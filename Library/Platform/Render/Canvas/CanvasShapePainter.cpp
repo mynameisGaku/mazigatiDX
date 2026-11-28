@@ -161,6 +161,19 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 					DrawY1 = Bottom - Half;
 				}
 			}
+			else if ( !bFill && View.Type == EDrawCommand::BoxAA )
+			{
+				// DxLib の DrawBoxAA は、枠線の帯を、辺から半画素だけ内側の線（左・上は X0 + 0.5、右・下は X1 - 0.5）を中心に、太さの分だけ引く。辺の座標を中心にはしない。座標の小数部には依らない。
+				// 太さ 1 と 3 以上は、DxLib と画素まで一致する。太さ 2 は、内側の縁の小数部が .5 か .75 のとき、DxLib はその画素を 1 画素ぶん濃く塗る（合わせていない）。太さ 1 未満は、DxLib が 1 画素の幅で描く（合わせていない）。
+				const float32 Left = NMath::Min( X0, X1 ), Right = NMath::Max( X0, X1 ), Top = NMath::Min( Y0, Y1 ), Bottom = NMath::Max( Y0, Y1 ); // 向きによらない矩形。
+				if ( Right - Left > 1.0f && Bottom - Top > 1.0f )
+				{
+					DrawX0 = Left + 0.5f;
+					DrawY0 = Top + 0.5f;
+					DrawX1 = Right - 0.5f;
+					DrawY1 = Bottom - 0.5f;
+				}
+			}
 			if ( Transform.bIdentity )
 			{
 				Canvas->Box( DrawX0, DrawY0, DrawX1, DrawY1, ShapeColor( Value ), bDrawFill, Thickness );
