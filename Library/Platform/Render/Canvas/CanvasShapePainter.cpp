@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "CanvasShapePainter.h"
+#include "Library/Platform/Render/Canvas/CanvasPixelShapes.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Math/MathUtils.h"
 #include "Library/Platform/System/BackendSupport.h"
@@ -9,6 +10,12 @@ namespace
 	using NCanvasValidation::Valid;
 	using NCanvasValidation::ValidPoints;
 	using NCanvasValidation::GetSegments;
+
+	// 整数の命令から来た、画素に揃えられる座標か（float から整数へ戻しても、あふれない範囲）。
+	bool IsPixelCoordinate( float32 Value )
+	{
+		return Valid( Value ) && NMath::Abs( Value ) < 1.0e7f;
+	}
 }
 
 CCanvasShapePainter::CCanvasShapePainter( FCanvasExecution& InRun )
@@ -225,6 +232,15 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 		{
 			break;
 		}
+		if ( View.Type == EDrawCommand::Line && Transform.bIdentity && IsPixelCoordinate( X0 ) && IsPixelCoordinate( Y0 ) && IsPixelCoordinate( X1 ) && IsPixelCoordinate( Y1 ) && Thickness >= 1.0f && Thickness < 1.0e4f )
+		{
+			// DxLib の整数座標の線は、画素の揃え方に決まりがある（CCanvasPixelShapes）。
+			const CCanvasPixelShapes PixelShapes( *Canvas );
+			if ( PixelShapes.DrawLine( static_cast<int32>( X0 ), static_cast<int32>( Y0 ), static_cast<int32>( X1 ), static_cast<int32>( Y1 ), ShapeColor( Value ), static_cast<int32>( Thickness ) ) )
+			{
+				break;
+			}
+		}
 		Transform.Apply( X0, Y0 );
 		Transform.Apply( X1, Y1 );
 		if ( Valid( X0 ) && Valid( Y0 ) && Valid( X1 ) && Valid( Y1 ) )
@@ -268,6 +284,14 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 			Segments = NMath::Clamp( Data.NumSegments, 0, 4096 );
 			Value = Data.Color;
 		}
+		if ( View.Type == EDrawCommand::Circle && Transform.bIdentity && IsPixelCoordinate( X ) && IsPixelCoordinate( Y ) && IsPixelCoordinate( Radius ) && Radius >= 0.0f && Thickness >= 1.0f && Thickness < 1.0e4f )
+		{
+			const CCanvasPixelShapes PixelShapes( *Canvas );
+			if ( PixelShapes.DrawCircle( static_cast<int32>( X ), static_cast<int32>( Y ), static_cast<int32>( Radius ), ShapeColor( Value ), bFill, static_cast<int32>( Thickness ) ) )
+			{
+				break;
+			}
+		}
 		if ( !Valid( X ) || !Valid( Y ) || !Valid( Radius ) || Radius <= 0 || !Valid( Thickness ) || Thickness <= 0 )
 		{
 			break;
@@ -290,6 +314,14 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 			break;
 		}
 		const auto Data = View.Read<FDrawOvalData>(); // 固定部を所有コピーする。
+		if ( !View.Has( FDrawFlag::AntiAlias ) && Transform.bIdentity && IsPixelCoordinate( Data.X ) && IsPixelCoordinate( Data.Y ) && IsPixelCoordinate( Data.Rx ) && IsPixelCoordinate( Data.Ry ) && Data.Thickness >= 1.0f && Data.Thickness < 1.0e4f )
+		{
+			const CCanvasPixelShapes PixelShapes( *Canvas );
+			if ( PixelShapes.DrawOval( static_cast<int32>( Data.X ), static_cast<int32>( Data.Y ), static_cast<int32>( Data.Rx ), static_cast<int32>( Data.Ry ), ShapeColor( Data.Color ), bFill, static_cast<int32>( Data.Thickness ) ) )
+			{
+				break;
+			}
+		}
 		DrawEllipse( Data.X, Data.Y, Data.Rx, Data.Ry, ShapeColor( Data.Color ), bFill, Data.Thickness, NMath::Clamp( Data.NumSegments, 0, 4096 ) );
 		break;
 	}
@@ -305,6 +337,14 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 		if ( !ValidPoints( Raw, 6 ) )
 		{
 			break;
+		}
+		if ( !View.Has( FDrawFlag::AntiAlias ) && Transform.bIdentity && IsPixelCoordinate( Data.X0 ) && IsPixelCoordinate( Data.Y0 ) && IsPixelCoordinate( Data.X1 ) && IsPixelCoordinate( Data.Y1 ) && IsPixelCoordinate( Data.Rx ) && IsPixelCoordinate( Data.Ry ) )
+		{
+			const CCanvasPixelShapes PixelShapes( *Canvas );
+			if ( PixelShapes.DrawRoundBox( static_cast<int32>( Data.X0 ), static_cast<int32>( Data.Y0 ), static_cast<int32>( Data.X1 ), static_cast<int32>( Data.Y1 ), static_cast<int32>( Data.Rx ), static_cast<int32>( Data.Ry ), ShapeColor( Data.Color ), bFill ) )
+			{
+				break;
+			}
 		}
 		const float32 Left = NMath::Min( Data.X0, Data.X1 ), Right = NMath::Max( Data.X0, Data.X1 ), Top = NMath::Min( Data.Y0, Data.Y1 ), Bottom = NMath::Max( Data.Y0, Data.Y1 ); // 向きをそろえた四辺。
 		const float32 Rx = NMath::Clamp( Data.Rx, 0.0f, ( Right - Left ) * 0.5f ), Ry = NMath::Clamp( Data.Ry, 0.0f, ( Bottom - Top ) * 0.5f ); // 丸みは、辺の半分まで。
@@ -355,6 +395,15 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 		}
 		const auto Data = View.Read<FDrawTriangleData>(); // 固定部を所有コピーする。
 		const float32 Points[6] = { Data.X0, Data.Y0, Data.X1, Data.Y1, Data.X2, Data.Y2 }; // XYの並び。
+		if ( !View.Has( FDrawFlag::AntiAlias ) && !bFill && Transform.bIdentity && IsPixelCoordinate( Points[0] ) && IsPixelCoordinate( Points[1] ) && IsPixelCoordinate( Points[2] ) && IsPixelCoordinate( Points[3] ) && IsPixelCoordinate( Points[4] ) && IsPixelCoordinate( Points[5] ) )
+		{
+			const int32 Integers[6] = { static_cast<int32>( Points[0] ), static_cast<int32>( Points[1] ), static_cast<int32>( Points[2] ), static_cast<int32>( Points[3] ), static_cast<int32>( Points[4] ), static_cast<int32>( Points[5] ) };
+			const CCanvasPixelShapes PixelShapes( *Canvas );
+			if ( PixelShapes.DrawPolygonFrame( Integers, 3, ShapeColor( Data.Color ) ) )
+			{
+				break;
+			}
+		}
 		DrawPolygon( Points, 3, ShapeColor( Data.Color ), bFill, Data.Thickness );
 		break;
 	}
@@ -367,6 +416,15 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 		}
 		const auto Data = View.Read<FDrawQuadData>(); // 固定部を所有コピーする。
 		const float32 Points[8] = { Data.X0, Data.Y0, Data.X1, Data.Y1, Data.X2, Data.Y2, Data.X3, Data.Y3 }; // XYの並び。
+		if ( !View.Has( FDrawFlag::AntiAlias ) && !bFill && Transform.bIdentity && IsPixelCoordinate( Points[0] ) && IsPixelCoordinate( Points[1] ) && IsPixelCoordinate( Points[2] ) && IsPixelCoordinate( Points[3] ) && IsPixelCoordinate( Points[4] ) && IsPixelCoordinate( Points[5] ) && IsPixelCoordinate( Points[6] ) && IsPixelCoordinate( Points[7] ) )
+		{
+			const int32 Integers[8] = { static_cast<int32>( Points[0] ), static_cast<int32>( Points[1] ), static_cast<int32>( Points[2] ), static_cast<int32>( Points[3] ), static_cast<int32>( Points[4] ), static_cast<int32>( Points[5] ), static_cast<int32>( Points[6] ), static_cast<int32>( Points[7] ) };
+			const CCanvasPixelShapes PixelShapes( *Canvas );
+			if ( PixelShapes.DrawPolygonFrame( Integers, 4, ShapeColor( Data.Color ) ) )
+			{
+				break;
+			}
+		}
 		DrawPolygon( Points, 4, ShapeColor( Data.Color ), bFill, Data.Thickness );
 		break;
 	}

@@ -40,6 +40,7 @@ $types = @(
     @{ Path = 'Library/Platform/Render/Canvas/CanvasDrawExecutor.h'; Type = 'CCanvasDrawExecutor'; Role = '機能' },
     @{ Path = 'Library/Platform/Render/Canvas/CanvasTargetScopes.h'; Type = 'CCanvasTargetScopes'; Role = '機能' },
     @{ Path = 'Library/Platform/Render/Canvas/CanvasStateCommands.h'; Type = 'CCanvasStateCommands'; Role = '機能' },
+    @{ Path = 'Library/Platform/Render/Canvas/CanvasPixelShapes.h'; Type = 'CCanvasPixelShapes'; Role = '機能' },
     @{ Path = 'Library/Platform/Render/Canvas/CanvasShapePainter.h'; Type = 'CCanvasShapePainter'; Role = '機能' },
     @{ Path = 'Library/Platform/Render/Canvas/CanvasImagePainter.h'; Type = 'CCanvasImagePainter'; Role = '機能' },
     @{ Path = 'Library/Platform/Render/Canvas/CanvasTextPainter.h'; Type = 'CCanvasTextPainter'; Role = '機能' },

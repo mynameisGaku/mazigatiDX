@@ -619,6 +619,7 @@
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasTextPainter.cpp" />
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasTargetScopes.cpp" />
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasStateCommands.cpp" />
+    <ClCompile Include="Library\Platform\Render\Canvas\CanvasPixelShapes.cpp" />
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasShapePainter.cpp" />
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasSceneCommands.cpp" />
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasImagePainter.cpp" />
@@ -1533,6 +1534,7 @@
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasTextPainter.h" />
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasTargetScopes.h" />
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasStateCommands.h" />
+    <ClInclude Include="Library\Platform\Render\Canvas\CanvasPixelShapes.h" />
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasShapePainter.h" />
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasSceneCommands.h" />
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasImagePainter.h" />
