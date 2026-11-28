@@ -15,6 +15,8 @@ private:
 	void DrawPolygon( const float32* Points, int32 Count, FColor32 Value, bool bFill, float32 Thickness );
 	// 楕円（半径が同じなら円）を、点列にして描く。
 	void DrawEllipse( float32 X, float32 Y, float32 Rx, float32 Ry, FColor32 Value, bool bFill, float32 Thickness, int32 Segments );
+	// アンチエイリアスつきの三角形・四角形の輪郭を、DxLib の帯の位置（辺から内側へ寄せた帯）で描く。
+	void DrawAntiAliasedFrame( const float32* Points, int32 Count, FColor32 Value, float32 Thickness );
 	FColor32 ShapeColor( FDrawRgb Value );
 	FCanvasExecution& Run; // 1 回の実行の状態と、借りた実行先。
 	IRenderCanvas2D*& Canvas; // Run.Canvas の別名。

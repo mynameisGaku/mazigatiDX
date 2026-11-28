@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "CanvasShapePainter.h"
+#include "Library/Platform/Render/Canvas/CanvasAntiAliasRules.h"
 #include "Library/Platform/Render/Canvas/CanvasPixelShapes.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Math/MathUtils.h"
@@ -85,6 +86,24 @@ void CCanvasShapePainter::DrawEllipse( float32 X, float32 Y, float32 Rx, float32
 		Points[Index * 2 + 1] = Y + Ry * NMath::Sin( Angle );
 	}
 	DrawPolygon( Points.GetData(), Count, Value, bFill, Thickness );
+}
+
+// アンチエイリアスつきの三角形・四角形の輪郭を、DxLib と同じ位置の帯で描く（辺から内側へ寄せた中心線に、帯の幅を掛ける）。
+void CCanvasShapePainter::DrawAntiAliasedFrame( const float32* Points, int32 Count, FColor32 Value, float32 Thickness )
+{
+	if ( Count < 3 || Count > 4 || !Valid( Thickness ) || Thickness <= 0 )
+	{
+		DrawPolygon( Points, Count, Value, false, Thickness );
+		return;
+	}
+	const NCanvasAntiAliasRules::FFrameBand Band = NCanvasAntiAliasRules::GetPolygonFrameBand( Thickness ); // 辺から内側へ寄せる量と、帯の幅。
+	float32 Moved[8] = {}; // 寄せた後の点列。
+	if ( Band.Inset != 0 && NCanvasAntiAliasRules::InsetPolygon( Points, Count, Band.Inset, Moved ) )
+	{
+		DrawPolygon( Moved, Count, Value, false, Band.Width );
+		return;
+	}
+	DrawPolygon( Points, Count, Value, false, Band.Inset == 0 ? Band.Width : Thickness ); // つぶれる小さな図形は、辺を中心にした帯で描く。
 }
 
 bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
@@ -241,6 +260,19 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 				break;
 			}
 		}
+		if ( View.Type == EDrawCommand::LineAA )
+		{
+			// DxLib の DrawLineAA は、座標に半画素を足した位置に引く（終点側は、半画素縮む）。
+			float32 Segment[4] = { 0, 0, 0, 0 }; // 寄せた端点。
+			if ( !NCanvasAntiAliasRules::GetLineSegment( X0, Y0, X1, Y1, Segment ) )
+			{
+				break;
+			}
+			X0 = Segment[0];
+			Y0 = Segment[1];
+			X1 = Segment[2];
+			Y1 = Segment[3];
+		}
 		Transform.Apply( X0, Y0 );
 		Transform.Apply( X1, Y1 );
 		if ( Valid( X0 ) && Valid( Y0 ) && Valid( X1 ) && Valid( Y1 ) )
@@ -296,13 +328,40 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 		{
 			break;
 		}
+		bool bCircleFill = bFill; // 描く向き（輪郭の内側が無くなると、塗りつぶしになる）。
+		if ( View.Type == EDrawCommand::CircleAA )
+		{
+			// DxLib の DrawCircleAA は、中心に半画素を足した位置に、正多角形を引く（分割は ResolveSegments と同じ）。塗りつぶしは、外接する半径が 半径 + 0.5、輪郭は、外側が 半径 + 太さ / 2 で、幅の分だけ内側まで。
+			Segments = NCanvasAntiAliasRules::GetSegments( Radius, Segments );
+			X += NCanvasAntiAliasRules::PointShift;
+			Y += NCanvasAntiAliasRules::PointShift;
+			if ( bFill )
+			{
+				Radius += NCanvasAntiAliasRules::FillSpread;
+			}
+			else
+			{
+				const NCanvasAntiAliasRules::FFrameBand Band = NCanvasAntiAliasRules::GetCurveFrameBand( Thickness ); // 半径から内側へ寄せる量と、帯の幅。
+				const float32 Center = Radius - Band.Inset; // 帯の中心線の半径。
+				if ( Center - Band.Width * 0.5f <= 0 )
+				{
+					Radius = Center + Band.Width * 0.5f;
+					bCircleFill = true;
+				}
+				else
+				{
+					Radius = Center;
+					Thickness = NCanvasAntiAliasRules::GetEdgeWidth( Band.Width, Segments );
+				}
+			}
+		}
 		if ( Transform.bIdentity )
 		{
-			Canvas->Circle( X, Y, Radius, ShapeColor( Value ), bFill, Thickness, Segments );
+			Canvas->Circle( X, Y, Radius, ShapeColor( Value ), bCircleFill, Thickness, Segments );
 		}
 		else
 		{
-			DrawEllipse( X, Y, Radius, Radius, ShapeColor( Value ), bFill, Thickness, Segments );
+			DrawEllipse( X, Y, Radius, Radius, ShapeColor( Value ), bCircleFill, Thickness, Segments );
 		}
 		break;
 	}
@@ -322,7 +381,40 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 				break;
 			}
 		}
-		DrawEllipse( Data.X, Data.Y, Data.Rx, Data.Ry, ShapeColor( Data.Color ), bFill, Data.Thickness, NMath::Clamp( Data.NumSegments, 0, 4096 ) );
+		float32 OvalX = Data.X, OvalY = Data.Y, OvalRx = Data.Rx, OvalRy = Data.Ry, OvalThickness = Data.Thickness; // 描く楕円（アンチエイリアスつきは、DxLib の位置と太さへ直す）。
+		int32 OvalSegments = NMath::Clamp( Data.NumSegments, 0, 4096 ); // 多角形の分割（0 は自動）。
+		bool bOvalFill = bFill;
+		if ( View.Has( FDrawFlag::AntiAlias ) && Valid( OvalX ) && Valid( OvalY ) && Valid( OvalRx ) && Valid( OvalRy ) && Valid( OvalThickness ) && OvalRx > 0 && OvalRy > 0 && OvalThickness > 0 )
+		{
+			// DxLib の DrawOvalAA は、円と同じ決まりで引く（中心に半画素を足した位置に、DxLib と同じ分割の多角形）。
+			OvalSegments = NCanvasAntiAliasRules::GetSegments( NMath::Max( OvalRx, OvalRy ), OvalSegments );
+			OvalX += NCanvasAntiAliasRules::PointShift;
+			OvalY += NCanvasAntiAliasRules::PointShift;
+			if ( bFill )
+			{
+				OvalRx += NCanvasAntiAliasRules::FillSpread;
+				OvalRy += NCanvasAntiAliasRules::FillSpread;
+			}
+			else
+			{
+				const NCanvasAntiAliasRules::FFrameBand Band = NCanvasAntiAliasRules::GetCurveFrameBand( OvalThickness ); // 半径から内側へ寄せる量と、帯の幅。
+				const float32 CenterRx = OvalRx - Band.Inset, CenterRy = OvalRy - Band.Inset; // 帯の中心線の半径。
+				const float32 HalfWidth = Band.Width * 0.5f; // 帯の幅の半分。
+				if ( CenterRx - HalfWidth <= 0 || CenterRy - HalfWidth <= 0 )
+				{
+					OvalRx = CenterRx + HalfWidth;
+					OvalRy = CenterRy + HalfWidth;
+					bOvalFill = true;
+				}
+				else
+				{
+					OvalRx = CenterRx;
+					OvalRy = CenterRy;
+					OvalThickness = NCanvasAntiAliasRules::GetEdgeWidth( Band.Width, OvalSegments );
+				}
+			}
+		}
+		DrawEllipse( OvalX, OvalY, OvalRx, OvalRy, ShapeColor( Data.Color ), bOvalFill, OvalThickness, OvalSegments );
 		break;
 	}
 	case EDrawCommand::RoundBox:
@@ -346,16 +438,31 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 				break;
 			}
 		}
-		const float32 Left = NMath::Min( Data.X0, Data.X1 ), Right = NMath::Max( Data.X0, Data.X1 ), Top = NMath::Min( Data.Y0, Data.Y1 ), Bottom = NMath::Max( Data.Y0, Data.Y1 ); // 向きをそろえた四辺。
-		const float32 Rx = NMath::Clamp( Data.Rx, 0.0f, ( Right - Left ) * 0.5f ), Ry = NMath::Clamp( Data.Ry, 0.0f, ( Bottom - Top ) * 0.5f ); // 丸みは、辺の半分まで。
+		float32 Left = NMath::Min( Data.X0, Data.X1 ), Right = NMath::Max( Data.X0, Data.X1 ), Top = NMath::Min( Data.Y0, Data.Y1 ), Bottom = NMath::Max( Data.Y0, Data.Y1 ); // 向きをそろえた四辺。
+		float32 Rx = NMath::Clamp( Data.Rx, 0.0f, ( Right - Left ) * 0.5f ), Ry = NMath::Clamp( Data.Ry, 0.0f, ( Bottom - Top ) * 0.5f ); // 丸みは、辺の半分まで。
 		if ( Right - Left <= 0 || Bottom - Top <= 0 )
 		{
 			break;
 		}
+		float32 RoundThickness = Data.Thickness; // 輪郭の太さ（アンチエイリアスつきは、DxLib の帯の位置と幅へ直す）。
+		if ( View.Has( FDrawFlag::AntiAlias ) && !bFill && Valid( RoundThickness ) && RoundThickness > 0 )
+		{
+			const NCanvasAntiAliasRules::FFrameBand Band = NCanvasAntiAliasRules::GetRoundBoxFrameBand( RoundThickness ); // 辺から内側へ寄せる量と、帯の幅。
+			if ( Band.Inset > 0 && Right - Left > Band.Inset * 2 && Bottom - Top > Band.Inset * 2 )
+			{
+				Left += Band.Inset;
+				Right -= Band.Inset;
+				Top += Band.Inset;
+				Bottom -= Band.Inset;
+				Rx = NMath::Max( 0.0f, Rx - Band.Inset );
+				Ry = NMath::Max( 0.0f, Ry - Band.Inset );
+				RoundThickness = Band.Width;
+			}
+		}
 		if ( Rx <= 0 || Ry <= 0 )
 		{
 			const float32 Points[8] = { Left, Top, Right, Top, Right, Bottom, Left, Bottom }; // 丸みなしは、矩形。
-			DrawPolygon( Points, 4, ShapeColor( Data.Color ), bFill, Data.Thickness );
+			DrawPolygon( Points, 4, ShapeColor( Data.Color ), bFill, RoundThickness );
 			break;
 		}
 		const int32 PerCorner = NMath::Clamp( GetSegments( NMath::Max( Rx, Ry ), NMath::Clamp( Data.NumSegments, 0, 4096 ) ) / 4, 2, 120 ); // 角 1 つの分割。
@@ -370,7 +477,7 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 				Points.Add( CenterY[Corner] + Ry * NMath::Sin( Angle ) );
 			}
 		}
-		DrawPolygon( Points.GetData(), Points.Num() / 2, ShapeColor( Data.Color ), bFill, Data.Thickness );
+		DrawPolygon( Points.GetData(), Points.Num() / 2, ShapeColor( Data.Color ), bFill, RoundThickness );
 		break;
 	}
 	case EDrawCommand::Pixel:
@@ -404,6 +511,11 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 				break;
 			}
 		}
+		if ( View.Has( FDrawFlag::AntiAlias ) && !bFill )
+		{
+			DrawAntiAliasedFrame( Points, 3, ShapeColor( Data.Color ), Data.Thickness );
+			break;
+		}
 		DrawPolygon( Points, 3, ShapeColor( Data.Color ), bFill, Data.Thickness );
 		break;
 	}
@@ -424,6 +536,11 @@ bool CCanvasShapePainter::Execute( const FDrawCommandView& View )
 			{
 				break;
 			}
+		}
+		if ( View.Has( FDrawFlag::AntiAlias ) && !bFill )
+		{
+			DrawAntiAliasedFrame( Points, 4, ShapeColor( Data.Color ), Data.Thickness );
+			break;
 		}
 		DrawPolygon( Points, 4, ShapeColor( Data.Color ), bFill, Data.Thickness );
 		break;

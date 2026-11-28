@@ -1501,6 +1501,9 @@
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasStateCommands.cpp">
       <Filter>Library\Platform\Render\Canvas</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\Render\Canvas\CanvasAntiAliasRules.cpp">
+      <Filter>Library\Platform\Render\Canvas</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\Render\Canvas\CanvasPixelShapes.cpp">
       <Filter>Library\Platform\Render\Canvas</Filter>
     </ClCompile>
@@ -4240,6 +4243,9 @@
       <Filter>Library\Platform\Render\Canvas</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasStateCommands.h">
+      <Filter>Library\Platform\Render\Canvas</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\Render\Canvas\CanvasAntiAliasRules.h">
       <Filter>Library\Platform\Render\Canvas</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Render\Canvas\CanvasPixelShapes.h">
