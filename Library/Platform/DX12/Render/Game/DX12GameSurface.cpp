@@ -49,6 +49,11 @@ void CDX12GameSurface::RecordClear( FColor32 Color )
 	{
 		Renderer.RecordClear( Color );
 	}
+	// DxLib の ClearDrawScreen は、色と同時に Z バッファも消す（実測: 近い物を描いて Clear したところへ、遠い物を描くと見える）。消さないと、前のフレームの深度が残り、新しい物が欠ける。
+	if ( IRenderGeometry3D *Geometry = GetGeometry3D() )
+	{
+		Geometry->ClearDepth();
+	}
 }
 bool CDX12GameSurface::WaitForGPU() { return Device.Wait(); }
 bool CDX12GameSurface::BeginOffscreenCapture( const FOffscreenCaptureDesc &Desc )
