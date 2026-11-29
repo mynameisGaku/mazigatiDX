@@ -17,7 +17,22 @@ bool FMatrix4x4::TryInverse( FMatrix4x4& OutInverse ) const
 	const float32 c0 = m[2][0] * m[3][1] - m[3][0] * m[2][1];
 
 	const float32 Det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
-	if ( NMath::Abs( Det ) <= NMath::SmallNumber )
+	// 特異かどうかは、行列式の大きさを、行列そのものの大きさと比べて決める。行列式は、成分の大きさの積で小さくなる（0.001 倍に縮めた変換は 1e-9、幅 1280・高さ 720・奥行き 1000 の正射影は 4e-9）ので、
+	// 絶対値の基準（以前は 1e-8）では、逆行列のある行列が「特異」にされていた。各行の最大の成分の積（行列式の上限の目安）に対する割合が、float の丸めの大きさ（1e-7）以下のときだけ、特異とする。
+	// 最後の列が (0, 0, 0, 1) のアフィン変換は、行列式が 3 x 3 の部分の行列式と同じなので、平行移動の行（大きな値になりうる）を比べに入れない。NaN は、特異として断る。
+	const bool bAffine = m[0][3] == 0.0f && m[1][3] == 0.0f && m[2][3] == 0.0f && m[3][3] == 1.0f;
+	float64 RowScale = 1.0;
+	for ( int32 Row = 0; Row < ( bAffine ? 3 : 4 ); ++Row )
+	{
+		float64 RowMax = 0.0;
+		for ( int32 Column = 0; Column < ( bAffine ? 3 : 4 ); ++Column )
+		{
+			const float64 Value = NMath::Abs( static_cast<float64>( m[Row][Column] ) );
+			RowMax = Value > RowMax ? Value : RowMax;
+		}
+		RowScale *= RowMax;
+	}
+	if ( !( static_cast<float64>( NMath::Abs( Det ) ) > 1.0e-7 * RowScale ) )
 	{
 		return false;
 	}
