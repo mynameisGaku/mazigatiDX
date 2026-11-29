@@ -259,6 +259,69 @@ $detailedEdge = Op2 'Add' $edgeNoise (Op2 'Multiply' (Op2 'Subtract' $edgeDetail
 $script:Nodes[$edgeMask - 1]['Inputs'][2] = $detailedEdge
 Save-Material 'Surface\RustedMetal.gxmaterial' 'RustedMetal' 'Surface' 'Substrate' @{ Surface = $mixed }
 
+# 水: どんな形の面にも使える（平面でなくてよい。位置は、ワールドの座標で、法線は、面の法線から傾ける）。
+#   - 色と透明度: 後ろの不透明な物までの長さ（OpaqueThickness）で決まる。Beer-Lambert の減衰 exp( -長さ / 深さ ) で、浅いところは明るい色で透明、深いところは濃い色で不透明（岸辺ほど、底が見える）
+#   - 波: 2 つのノイズを、別の向きへ流して、勾配から法線を作る（Noise3DNormal）。遠くで細かすぎる波は、画素の大きさに応じて消える（ちらつかない。面の向きに依らない）
+#   - 反射: Substrate の F0 = 0.02（水。屈折率 1.33）。斜めに見るほどフレネルで強く、空（環境マップか空の色）を映す
+#   - 水の深さ: 視線に沿った長さ d ではなく、面に垂直な深さ h = d * |n . v|（視線の角度で、岸の幅が変わらない）。深さ h は、底の点が、水面からどれだけ下にあるか
+#   - 波打ち際: 水の縁が、周期 SwashPeriod で、岸の斜面を前後する（放物線。SwashRange だけ引く。場所ごとに位相をずらして、縁を不ぞろいにする）。引いた分の深さ h' = h - SwashRange * 引き具合
+#   - 岸の泡: h' が 0 の縁では 0 で、smoothstep( 0, EdgeSoft, h' ) で立ち上がり、縁から離れるほど exp( -h' / FoamDecay ) で減る（波が引いたあとの泡が、半減期で消える Tessendorf 2023 の式を、距離に置き換えた形）。
+#     ノイズでしきい値をずらして、穴のあいた泡（レース状）にする。縁では、水も泡も透明になるので、陸との境が、段にならない。泡の模様は、波の法線の傾きで歪ませる（Valve。水面に乗って見える）
+#   - 泡は光を出さない。拡散だけの面（反射率は FoamColor。Dupuy & Bruneton 2012 は、泡を反射率 0.4 のランバート面とする）で、周りの光で明るさが変わる
+# 描くときは、アルファ合成にして、深度は読むだけ（Draw.Blend( EDrawBlend::Alpha )）。深度の画像（CMaterialSceneDepth）を FMaterialSceneState::OpaqueDepth に渡さないと、どこも深い水になる
+Reset-Graph
+$position = Add-Node -Kind 'WorldPosition'
+$surfaceNormal = Add-Node -Kind 'WorldNormal'
+$time = Add-Node -Kind 'Time'
+$flowA = Add-Node -Kind 'VectorParameter' -Name 'FlowA' -Value @(0.35, 0.0, 0.20, 0.0) -Components 3
+$flowB = Add-Node -Kind 'VectorParameter' -Name 'FlowB' -Value @(-0.22, 0.0, 0.30, 0.0) -Components 3
+$positionA = Op2 'Add' $position (Op2 'Multiply' $flowA $time)
+$positionB = Op2 'Add' $position (Op2 'Multiply' $flowB $time)
+$waveScale = Scalar 'WaveScale' 1.2
+$waveStrength = Scalar 'WaveStrength' 0.2
+$waveA = Add-Node -Kind 'Noise3DNormal' -Inputs @($positionA, $waveScale, $waveStrength)
+$waveB = Add-Node -Kind 'Noise3DNormal' -Inputs @($positionB, (Op2 'Multiply' $waveScale (Num 2.7)), (Op2 'Multiply' $waveStrength (Num 0.5)))
+$waves = Op1 'Normalize' (Op2 'Subtract' (Op2 'Add' $waveA $waveB) $surfaceNormal)
+
+# 後ろの不透明な物までの長さ（色・透明度の減衰）と、水面からの深さ（岸の幅）
+$thickness = Add-Node -Kind 'OpaqueThickness'
+$cameraVector = Add-Node -Kind 'CameraVector'
+$waterDepth = Op2 'Multiply' $thickness (Op1 'Abs' (Op2 'Dot' $cameraVector $surfaceNormal))
+$euler = Num 0.36788
+$colorMix = Op1 'OneMinus' (Op2 'Power' $euler (Op2 'Divide' $thickness (Scalar 'ColorDepth' 4.0)))
+$shallow = Mask (ColorParam 'ShallowColor' 0.12 0.72 0.68) 'xyz'
+$deep = Mask (ColorParam 'DeepColor' 0.02 0.16 0.34) 'xyz'
+$waterColor = Lerp3 $shallow $deep $colorMix
+$opacityMix = Op1 'OneMinus' (Op2 'Power' $euler (Op2 'Divide' $thickness (Scalar 'OpacityDepth' 1.5)))
+$opacity = Lerp3 (Scalar 'ShoreOpacity' 0.0) (Scalar 'DeepOpacity' 0.92) $opacityMix
+
+# 波打ち際: 水の縁の前後（周期 SwashPeriod。位相は、場所のノイズでずらす）。放物線 4 t ( 1 - t ) は、岸へ上がって戻る 1 回の動き
+$phaseNoise = Add-Node -Kind 'Noise3D' -Inputs @($position, (Num 0.12))
+$swashPhase = Op1 'Frac' (Op2 'Add' (Op2 'Divide' $time (Scalar 'SwashPeriod' 7.0)) (Op2 'Multiply' $phaseNoise (Scalar 'SwashSpread' 0.5)))
+$swashRecede = Op1 'OneMinus' (Op2 'Multiply' (Num 4.0) (Op2 'Multiply' $swashPhase (Op1 'OneMinus' $swashPhase)))
+$edgeDepth = Op2 'Subtract' $waterDepth (Op2 'Multiply' (Scalar 'SwashRange' 0.4) $swashRecede)
+$wet = Add-Node -Kind 'SmoothStep' -Inputs @((Num 0.0), (Scalar 'EdgeSoft' 0.22), $edgeDepth)
+
+# 岸の泡: 縁では 0、縁から離れると指数で減る。ノイズでしきい値をずらして、穴のあいた泡にする（最後に、縁の重みを掛けて、縁では必ず 0）
+$foamDepth = Scalar 'FoamDepth' 1.3
+$foamTrail = Op2 'Power' $euler (Op2 'Divide' (Op2 'Max' $edgeDepth (Num 0.0)) (Scalar 'FoamDecay' 0.5))
+$foamWindow = Op1 'OneMinus' (Add-Node -Kind 'SmoothStep' -Inputs @((Op2 'Multiply' $foamDepth (Num 0.5)), $foamDepth, $edgeDepth))
+$foamEnvelope = Op2 'Multiply' (Op2 'Multiply' $wet $foamTrail) $foamWindow
+$foamPosition = Op2 'Add' (Op2 'Add' $position (Op2 'Multiply' $flowA (Op2 'Multiply' $time (Num 0.5)))) (Op2 'Multiply' (Op2 'Subtract' $waves $surfaceNormal) (Scalar 'FoamRipple' 0.6))
+$foamScale = Scalar 'FoamScale' 3.0
+$foamCoarse = Add-Node -Kind 'Noise3D' -Inputs @($foamPosition, $foamScale)
+$foamFine = Add-Node -Kind 'Noise3D' -Inputs @($foamPosition, (Op2 'Multiply' $foamScale (Num 3.1)))
+$foamPattern = Op2 'Add' (Op2 'Multiply' $foamCoarse (Num 0.65)) (Op2 'Multiply' $foamFine (Num 0.35))
+$foamLevel = Op2 'Add' $foamEnvelope (Op2 'Multiply' (Op2 'Subtract' $foamPattern (Num 0.5)) (Scalar 'FoamRagged' 0.64))
+$foam = Op2 'Multiply' (Op2 'Multiply' (Add-Node -Kind 'SmoothStep' -Inputs @((Num 0.35), (Num 0.65), $foamLevel)) $wet) $foamWindow
+
+$foamColor = Mask (ColorParam 'FoamColor' 0.92 0.95 0.98) 'xyz'
+$baseColor = Lerp3 $waterColor $foamColor $foam
+$surfaceRoughness = Lerp3 (Scalar 'Roughness' 0.06) (Scalar 'FoamRoughness' 0.8) $foam
+$finalOpacity = Op2 'Max' (Op2 'Multiply' $opacity $wet) $foam
+$slab = Add-Node -Kind 'SubstrateSlab' -Inputs @($baseColor, (Vec3 0.02 0.02 0.02), $surfaceRoughness, -1, -1, $finalOpacity, -1, -1, -1, -1, -1, $waves)
+Save-Material 'Surface\Water.gxmaterial' 'Water' 'Surface' 'Substrate' @{ Surface = $slab }
+
 # キャンディ塗装: 金属の層の上に、色のついた透明な層を重ねる（SubstrateLayer。下の金属の光沢が、上の層の色に染まって見え、いちばん上に、色のない鋭い光沢が乗る）
 Reset-Graph
 $flakes = Add-Node -Kind 'SubstrateSlab' -Inputs @((Mask (ColorParam 'Metal' 0.85 0.85 0.88) 'xyz'), -1, (Scalar 'MetalRoughness' 0.4), (Num 1.0))

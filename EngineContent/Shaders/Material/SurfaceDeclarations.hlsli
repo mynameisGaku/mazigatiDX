@@ -15,6 +15,8 @@ cbuffer cbScene : register( b4 )
 	float4 g_PointLightColors[4];
 	row_major float4x4 g_ShadowViewProjection;
 	float4 g_ShadowOptions;
+	float4 g_CameraForward;   // xyz = the direction the camera faces (unit), w = 1 for an orthographic camera
+	float4 g_OpaqueDepth;     // x = 1 when the depth map of the opaque scene is bound, yz = size of that map / size of the target
 };
 
 cbuffer cbObject : register( b5 )
@@ -25,6 +27,14 @@ cbuffer cbObject : register( b5 )
 };
 
 SamplerState g_Sampler : register( s0 );
+
+// The depth of a point: its distance from the camera along the camera's forward axis (world units).
+// It is computed from the world position (interpolated with perspective correction), not from SV_Position.w, whose meaning differs between backends (measured: DX12 gives w_clip, the specification says 1 / w_clip).
+// The same for a perspective and an orthographic camera.
+float MatViewDepth( float3 world )
+{
+	return dot( world - g_CameraPosition.xyz, g_CameraForward.xyz );
+}
 
 struct VertexOutput
 {

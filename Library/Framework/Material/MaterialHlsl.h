@@ -52,11 +52,15 @@ namespace NMaterialHlsl
 	// 環境マップ・影のマップを置く段（t レジスタ）。マテリアルの画像の、すぐあと
 	int32 GetEnvironmentRegister( const FMaterialProgram& Program );
 	int32 GetShadowRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features );
+	// 後ろの不透明な物の深度の画像を置く段（FMaterialProgram::bUsesOpaqueDepth のとき。環境マップ・影のマップの、次）
+	int32 GetOpaqueDepthRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features );
 
 	// Surface の標準の頂点シェーダー（頂点の位置をワールド行列とビュー射影行列で変え、法線・ワールド位置・UV・頂点の色を渡す）
 	FString GetSurfaceVertexSource();
 	// 深度だけを書くピクセルシェーダー（影のマップ用。標準の頂点シェーダーと組み合わせて、R に、0〜1 の深度を書く）
 	FString GetSurfaceDepthPixelSource();
+	// カメラから見た深度（カメラが向く向きの距離を Far で割ったもの）を書くピクセルシェーダー（後ろの不透明な物の深度の画像 CMaterialSceneDepth 用。標準の頂点シェーダーと組み合わせる）
+	FString GetSurfaceSceneDepthPixelSource();
 	// 切り抜きのSurfaceグラフの不透明度だけを使って深度を書く。未対応のProgramでは空を返す。
 	FString GetMaskedSurfaceDepthPixelSource( const FMaterialProgram& Program );
 }

@@ -50,7 +50,8 @@ enum class EMaterialInput : uint8
 	WorldTangent,    // Surface: 面に沿った向き（UV の U が増える向き。法線に垂直）
 	WorldBitangent,  // Surface: 面に沿った向き（UV の V が増える向き。法線に垂直）
 	LocalPosition,   // Surface: 個体の配置前の位置。
-	LocalNormal      // Surface: 個体の配置前の法線。
+	LocalNormal,     // Surface: 個体の配置前の法線。
+	OpaqueThickness  // Surface: この面から、視線の先にある不透明な物までの長さ（ワールドの長さ。深度の画像が無ければ Far）
 };
 
 enum class EMaterialUnary : uint8
@@ -189,6 +190,8 @@ struct FMaterialProgram
 	// 負なら通常の出力。0以上なら画素シェーダーで不透明度を検査する。
 	float32 OpacityCutoff = -1.0f;
 	bool bUsesSceneDepth = false;
+	// Surface: 後ろの不透明な物までの距離（OpaqueThickness）を読む（深度の画像 CMaterialSceneDepth を、マテリアルの画像のあと（環境マップ・影のマップの次）に置く）
+	bool bUsesOpaqueDepth = false;
 	// 光を、フルのモデル（MaterialSubstrate.h）で計算する（バックエンドの能力から。Surface の DefaultLit と Substrate。false なら、簡略版で、Outputs の値だけを使う）
 	bool bFullSubstrate = false;
 	// フルの評価で、陰影を別々に計算する層（1〜NMaterialSubstrate::MaxSlabs。DefaultLit は、いつも 1 つ）

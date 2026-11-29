@@ -277,6 +277,12 @@
     <ClCompile Include="Source\Materials\MaterialsView.cpp">
       <Filter>Source\Materials</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Water\WaterSample.cpp">
+      <Filter>Source\Water</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Water\WaterView.cpp">
+      <Filter>Source\Water</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Physics\PhysicsBody.cpp">
       <Filter>Source\Physics</Filter>
     </ClCompile>
@@ -849,6 +855,15 @@
     <ClInclude Include="Source\Materials\MaterialsView.h">
       <Filter>Source\Materials</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Water\WaterDemoState.h">
+      <Filter>Source\Water</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Water\WaterSample.h">
+      <Filter>Source\Water</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Water\WaterView.h">
+      <Filter>Source\Water</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Physics\PhysicsBody.h">
       <Filter>Source\Physics</Filter>
     </ClInclude>
@@ -1225,6 +1240,9 @@
     </Filter>
     <Filter Include="Source\Materials">
       <UniqueIdentifier>{08F0118C-2678-5E7D-868E-526FFF313AF2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Water">
+      <UniqueIdentifier>{0DB81E86-E9CF-4422-9DBF-BB99451DFD9A}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source\Physics">
       <UniqueIdentifier>{E38D2DD8-C584-E77B-3BFE-E6AE76D6AEFB}</UniqueIdentifier>

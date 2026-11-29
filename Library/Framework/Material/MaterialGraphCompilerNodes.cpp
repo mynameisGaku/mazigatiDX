@@ -77,6 +77,14 @@ namespace NMaterialGraphCompiler
 			return ScalarResult( EmitInput( EMaterialInput::WorldTangent, EMaterialValueType::Float3, Id ) );
 		case K::WorldBitangent:
 			return ScalarResult( EmitInput( EMaterialInput::WorldBitangent, EMaterialValueType::Float3, Id ) );
+		case K::OpaqueThickness:
+			if ( !Capabilities.bSceneDepthRead )
+			{
+				Report( EMaterialSeverity::Info, "this backend cannot read the scene depth: OpaqueThickness is replaced by 1000 (deep)", Id );
+				return ScalarResult( EmitScalar( 1000.0f, Id ) );
+			}
+			Program.bUsesOpaqueDepth = true;
+			return ScalarResult( EmitInput( EMaterialInput::OpaqueThickness, EMaterialValueType::Float, Id ) );
 		case K::ParticleLife:
 			return ScalarResult( EmitInput( EMaterialInput::ParticleLife, EMaterialValueType::Float, Id ) );
 		case K::ParticleAge:

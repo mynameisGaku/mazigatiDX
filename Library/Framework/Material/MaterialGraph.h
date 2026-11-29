@@ -44,6 +44,7 @@ enum class EMaterialNodeKind : uint8
 	CameraVector,       // Surface: 表面からカメラへの向き（長さ 1）（Float3）
 	WorldTangent,       // Surface: 面に沿った向き（UV の U が増える向き。長さ 1）（Float3）
 	WorldBitangent,     // Surface: 面に沿った向き（UV の V が増える向き。長さ 1）（Float3）
+	OpaqueThickness,    // Surface: この面から、視線の先にある不透明な物までの長さ（ワールドの長さ。水の深さ。Float）。深度の画像（CMaterialSceneDepth）が無ければ Far
 	SceneColor,         // PostProcess: シーンの色（Float4）。入力: UV（つながなければ、画面の UV）
 	SceneDepth,         // PostProcess: シーンの深度（カメラからの距離に直したもの。Float）。入力: UV
 	ParticleLife,       // Particle: 粒子の寿命の位置（生まれたときが 0、消えるときが 1）（Float）

@@ -151,6 +151,8 @@
     <ClCompile Include="Source\Materials\MaterialsRig.cpp" />
     <ClCompile Include="Source\Materials\MaterialsSample.cpp" />
     <ClCompile Include="Source\Materials\MaterialsView.cpp" />
+    <ClCompile Include="Source\Water\WaterSample.cpp" />
+    <ClCompile Include="Source\Water\WaterView.cpp" />
     <ClCompile Include="Source\Physics\PhysicsBody.cpp" />
     <ClCompile Include="Source\Physics\PhysicsSample.cpp" />
     <ClCompile Include="Source\Physics\RopeJoint.cpp" />
@@ -344,6 +346,9 @@
     <ClInclude Include="Source\Materials\MaterialsRig.h" />
     <ClInclude Include="Source\Materials\MaterialsSample.h" />
     <ClInclude Include="Source\Materials\MaterialsView.h" />
+    <ClInclude Include="Source\Water\WaterDemoState.h" />
+    <ClInclude Include="Source\Water\WaterSample.h" />
+    <ClInclude Include="Source\Water\WaterView.h" />
     <ClInclude Include="Source\Physics\PhysicsBody.h" />
     <ClInclude Include="Source\Physics\PhysicsSample.h" />
     <ClInclude Include="Source\Physics\RopeJoint.h" />

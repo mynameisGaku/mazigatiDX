@@ -1143,3 +1143,22 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **未対応の指摘**: `FQuaternion::Equals` の許容が内積にかかり、既定で 0.16 度まで「等しい」（呼び出し 32 か所）。距離フォグは奥行き（z）で決まる・色空間（光・混ぜ合わせ・フォグ・画像のフィルターが sRGB の値のまま。ミップは線形の光）・点光源の窓関数・鏡面の打ち切り（16）・影を受ける光の `saturate`。アニメーションの混ぜ合わせ・スキニング・Jolt・音・UI のレイアウトは、まだ精査していない（MATH_AUDIT.md）。
 - **落とし穴**: 一時フォルダーのパスに `	`（例 `D:\ClaudeVerification	mp`）があると、アセットの自己確認の `console-builtin` が 3 件失敗する（パスの中の `	` が、タブとして解釈される）。`TEMP` は、`\scratch` のような名前にする。
 - **push はしていない**。
+
+## 2026-11-29（続き）: 水のシェーダー（後ろの不透明な物までの長さ `OpaqueThickness`・深度の画像 `CMaterialSceneDepth`・組み込みの `Water`・サンプル `Water`）と、凹凸のある法線の反射の折り返し
+- **依頼（利用者）**: Qiita の海のシェーダー（深度による色と透明度・空の映り込みとフレネル・ノイズの波・遠くのちらつきの抑え）を使えるようにし、**平面以外のジオメトリにも使えるように**。設計は [マテリアルの「水・ガラス・霧」](MATERIAL.md)。
+- **作ったもの**: Surface の入力ノード `OpaqueThickness`（この面から視線の先の不透明な物までの長さ。深度の差を、視線とカメラの向きの cos で割る）、`CMaterialSceneDepth`（不透明な形を、カメラから見た深度の画像へ描く。`CMaterialShadowMap` と同じ使い方）、`FMaterialSceneState::SetCamera`・`OpaqueDepth`、cbScene への `CameraForward`・`OpaqueDepth`、`Engine:/Materials/Surface/Water.gxmaterial`（Beer-Lambert の色と透明度・2 つのノイズの波・F0 = 0.02 の Substrate・岸の泡。`Tools/GenerateEngineMaterials.ps1`）、サンプル `Water`（平面の湖と、宙に浮かぶ水の玉。1 キーで深度・2 キーで玉・3 キーで時間）。波は、ワールドの座標の 3 次元ノイズ（`Noise3DNormal`）で、画素より細かい波は、位置の画面上の微分で消えるので、面の向きに依らない（元の記事は水平な平面を仮定した `ddy( length( v.xz ) )`）。
+- **測って分かったこと**: (1) DX12 のピクセルシェーダーで `SV_Position.w` は、仕様の `1 / w_clip` でなく `w_clip`（約 30）だった。最初の版は、これで深度を書いて、水が全部「厚さ 0」になった。ワールドの位置から `dot( 位置 - カメラ, 向き )` で求める形にした（バックエンドに依らない）。(2) 凹凸のある法線の反射が、形の面の下へ潜り、地面の色を映して、水が暗い染みになった。見ている側へ折り返す形に直した（Substrate の C++ と HLSL。凹凸のある面すべてに効く）。(3) 1 回に描ける頂点の数に上限があり、9,409 頂点の地形が黙って描かれなかった。169 頂点の区画に分けた。
+- **検査**: `AssetSelfTestMaterial.cpp` の `TestOpaqueThickness`（型・コンパイル・HLSL・深度の画像の段・能力が無いバックエンド・Water の読み込み）。`RunDX12SampleImageTests.ps1` の Water: 平らな底（水面の 2 下）で長さを灰色で見せ、解析的な `2 / |視線の y|` と画素を比べる（DxLib・DX12 とも 93 点で最大の差 0.6 / 255）。DxLib と DX12 の絵は、ほぼ同じ（平均 0.05、16 を超える画素 0.06%）。変異: シェーダー 6 件（`Docs/AI_WORKFLOW/tools/water_thickness_mutation_run.ps1`）・反射の折り返し 4 件（`math_audit_mutation_run.ps1`）、すべて検出。`MathAuditContract` に折り返しの 4 項目（56 項目）。
+- **未対応**: 固定した材質（`CreateSurfaceSnapshot`）の深度の画像。水中の光の屈折・コースティクス・水に入ったときの波紋（記事の「今後」）。水面の動く頂点（高さの波）。
+- **落とし穴**: プロジェクトの一覧は、`GenerateProjectFiles.bat` が、ファイルの順を入れ替えて大きな差を作るので、`mazigatiDX.vcxproj`・`Samples/Samples.vcxproj`（と `.filters`）は、新しいファイルの行だけを手で足した。ビルドの出力を取り違えると（ライブラリを作り直したあと、Samples を作り直さない）、古い絵を測ってしまう。
+- **push はしていない**。
+
+## 2026-11-30: 水の岸の泡が、陸との境で段になる問題（泡を縁で 0 から立ち上げる）と、水の作り方の調査
+- **依頼（利用者）**: 「水と陸の間の泡の境界がハッキリしすぎてて違和感がすごい。陸になる時にパッキリ切れてるからだと思う。貼ったやつ以外の水の作り方色々調べて続けて欲しい」「式とかは論文とかもあるだろうから、そういうのも見てみて」。
+- **原因**: 泡の帯が `saturate( 1 - 厚み / FoamDepth )` で、厚み 0（陸との接触線）で最大。不透明度が `max( 水, 泡 )`、泡は発光。水の面は接触線で深度に切られるので、泡が全強度のまま陸へ段で切れた（拡大した画像で確認）。
+- **調べたこと**: 論文（Dupuy & Bruneton 2012・Tessendorf 2004/2023・Bosboom & Stive）・講演（Valve の Portal 2・Naughty Dog の Uncharted）・記事（ameye・Godot の gist・80.lv・Unity・UE フォーラム）。読めた範囲・読めなかったものは [WATER_SURVEY.md](WATER_SURVEY.md)。貼られた note の記事は前編で、深度の透明度の入口だけだった。
+- **直したこと**（`Tools/GenerateEngineMaterials.ps1` の Water。ノードの追加なし）: 水深を、面に垂直な深さ `h = d * abs( n . v )` に。縁の重み `smoothstep( 0, EdgeSoft, h' )` を、水の不透明度と泡に掛けて、接触線で 0 に。泡は縁から `exp( -h' / FoamDecay )` で減り、ノイズでしきい値をずらして穴をあけ（レース状）、模様は波の法線で歪ませる（Valve）。泡は発光をやめて、拡散の面に（Dupuy & Bruneton は、泡を反射率 0.4 のランバート面とする）。水の縁は、周期で前後する（`SwashRange`・`SwashPeriod`・`SwashSpread`）。`FoamStrength` は無くなり、`EdgeSoft`・`FoamDecay`・`FoamRagged`・`FoamRipple`・`FoamRoughness` が増えた。
+- **検査**: `AssetSelfTestMaterial.cpp` の `TestWaterShore`（接触線で不透明度 0・深さに沿った変化に段が無い・深い所は 0.92・泡は白で発光でない・同じ水深なら視線の角度に依らない・縁の往復）。変異 `water_shore_mutation_run.ps1`（H01〜H11）は、性質を壊す 9 件をすべて検出（泡の荒さだけを大きくする変異は、泡が深さの範囲の外へ出ないようにしたので、残る）。`opaque thickness` のドメインの検査は、ノードを出力につないでいない誤りがあり、直した（コンパイラは、出力につながったノードだけを検査する）。
+- **落とし穴**: `GenerateEngineMaterials.ps1` を、Windows PowerShell 5.1 で動かすと、コミット済みの `RustedMetal.gxmaterial`（別の整形で保存されている）が、書式だけ変わる。意味は同じなので、`git checkout` で戻す（コミットしない）。
+- **未対応**: 岸線のマスク・距離場（深度の方式の限界: 水面に近い砂州を岸と見る）、波頭の泡（頂点を動かす波が無い）、泡の時間の履歴、屈折・コースティクス、波長ごとの吸収（Pope & Fry の表は、数値を取り出せていない）。
+- **push はしていない**。

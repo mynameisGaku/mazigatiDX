@@ -25,6 +25,8 @@ struct FMaterialSceneConstants
 	FVector4 PointLightColors[4];
 	FMatrix4x4 ShadowViewProjection = FMatrix4x4::Identity;
 	FVector4 ShadowOptions = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );     // 影のマップの大きさ・深度のずらし・法線の向きのずらし
+	FVector4 CameraForward = FVector4( 0.0f, 0.0f, 1.0f, 0.0f );     // xyz = カメラが向く向き（長さ 1）、w = 正射影なら 1
+	FVector4 OpaqueDepth = FVector4( 0.0f, 1.0f, 1.0f, 0.0f );       // x = 後ろの不透明な物の深度の画像があれば 1、y・z = その画像の大きさ / 描く先の大きさ（幅・高さ）
 };
 
 // HLSL の cbObject

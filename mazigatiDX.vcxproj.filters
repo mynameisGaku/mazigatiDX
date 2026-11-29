@@ -766,6 +766,9 @@
     <ClCompile Include="Library\Framework\Material\MaterialShadowMap.cpp">
       <Filter>Library\Framework\Material</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Material\MaterialSceneDepth.cpp">
+      <Filter>Library\Framework\Material</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\Material\MaterialSubstrate.cpp">
       <Filter>Library\Framework\Material</Filter>
     </ClCompile>
@@ -3361,6 +3364,9 @@
       <Filter>Library\Framework\Material</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Material\MaterialShadowMap.h">
+      <Filter>Library\Framework\Material</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Material\MaterialSceneDepth.h">
       <Filter>Library\Framework\Material</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Material\MaterialSubstrate.h">
@@ -6510,6 +6516,8 @@
     <None Include="EngineContent\Shaders\Material\LightingEnd.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\LightingStart.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\ShadowFunction.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
+    <None Include="EngineContent\Shaders\Material\OpaqueDepth.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
+    <None Include="EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SubstrateFunctions.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SurfaceDeclarations.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SurfaceDepthPixel.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>

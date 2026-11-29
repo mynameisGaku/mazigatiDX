@@ -11,7 +11,7 @@
 |`UI`|部品のブラシ（矩形）|`TexCoord`・`Size`・`HoverAmount`・`PressAmount`・`Value01`・`Enabled`・`VertexColor`・`Time`|`Color`（Float3）・`Opacity`（Float）|
 |`Particle`|エフェクトの粒子（ワールドの四角形）・矩形|`TexCoord`・`VertexColor`（粒子の色）・`Time`・`ParticleLife`・`ParticleAge`・`ParticleRandom`・`ParticleSpeed`|`Color`・`Opacity`（粒子の色が、出力に掛かる）|
 |`PostProcess`|画面全体|`TexCoord`・`SceneColor`・`SceneDepth`・`Size`（画面の大きさ）・`Time`|`Color`（つながないと、シーンの色のまま）|
-|`Surface`|メッシュの表面|`TexCoord`・`LocalPosition`・`WorldPosition`・`WorldNormal`・`WorldTangent`・`WorldBitangent`・`CameraVector`・`VertexColor`・`Time`|陰影で変わる（下）|
+|`Surface`|メッシュの表面|`TexCoord`・`LocalPosition`・`WorldPosition`・`WorldNormal`・`WorldTangent`・`WorldBitangent`・`CameraVector`・`OpaqueThickness`（後ろの不透明な物までの長さ。下の「水・ガラス・霧」）・`VertexColor`・`Time`|陰影で変わる（下）|
 
 Surface の陰影（`EMaterialShading`）: **Unlit**（`Emissive`・`Opacity`）/ **DefaultLit**（`BaseColor`・`Emissive`・`Opacity`・`Roughness`・`Metallic`・`Specular`・`Normal`。標準の光: 拡散 + 鏡面。下の万能モデルの、層 1 つとして計算される）/ **Substrate**（`Surface` 1 つ。`SubstrateSlab` ノードの層。下の「Substrate 風の万能モデル」）。光を計算する 2 つは、場面の光（下の「場面の光」）を受けます。
 
@@ -22,7 +22,7 @@ Surface の陰影（`EMaterialShading`）: **Unlit**（`Emissive`・`Opacity`）
 |分類|ノード|
 |---|---|
 |値|`Constant`・`ScalarParameter`・`VectorParameter`・`ParameterCollectionScalar`・`ParameterCollectionVector`・`TextureSample`・`TextureSampleTiled`|
-|入力|`TexCoord`・`Time`・`Size`・`HoverAmount`・`PressAmount`・`Value01`・`Enabled`・`VertexColor`・`LocalPosition`・`LocalNormal`・`WorldPosition`・`WorldNormal`・`WorldTangent`・`WorldBitangent`・`CameraVector`・`SceneColor`・`SceneDepth`|
+|入力|`TexCoord`・`Time`・`Size`・`HoverAmount`・`PressAmount`・`Value01`・`Enabled`・`VertexColor`・`LocalPosition`・`LocalNormal`・`WorldPosition`・`WorldNormal`・`WorldTangent`・`WorldBitangent`・`CameraVector`・`OpaqueThickness`・`SceneColor`・`SceneDepth`|
 |算術|`Add`・`Subtract`・`Multiply`・`Divide`・`Min`・`Max`・`Power`・`Mod`・`Step`・`Dot`・`Distance`|
 |3 つ|`Lerp`・`Clamp`・`SmoothStep`|
 |1 つ|`Abs`・`Saturate`・`OneMinus`・`Negate`・`Sin`・`Cos`・`Frac`・`Floor`・`Ceil`・`Sqrt`・`Length`・`Normalize`|
@@ -57,6 +57,53 @@ G.Connect( Lit, 1, White );
 G.Connect( Lit, 2, Hover );
 G.SetOutput( "Color", Lit );
 ```
+
+## 水・ガラス・霧: 後ろの不透明な物までの長さ（`OpaqueThickness`）
+
+面の向こうにある不透明な物までの距離で、色や透明度が変わるマテリアル（水の深さ・ガラスの厚み・霧）は、Surface の入力ノード `OpaqueThickness` を読みます。**この面から、視線の先にある不透明な物までの長さ**（ワールドの長さ。視線に沿った長さ: 視線がカメラの向きと斜めのときは、深度の差を、視線とカメラの向きの cos で割る）です。平面でなくてよく、どんな形の面でも、同じです。
+
+後ろの不透明な物の深度は、**もう一度、不透明な形を、カメラから見た深度の画像（`CMaterialSceneDepth`）へ描いて**用意します（影のマップ `CMaterialShadowMap` と同じ使い方。光でなく、カメラから見る）。深度は、ワールドの位置から、カメラの向きの距離を求めて、Far で割った値で書きます（`SV_Position.w` は、バックエンドで意味が違うので、使いません。DX12 では、仕様の `1 / w` でなく `w` が来ることを測って確かめました）。
+
+```cpp
+TSharedPtr<CMaterialSceneDepth> Depth = CMaterialSceneDepth::Create( *Assets, "SceneDepth", 1280, 640 );   // 描く先と同じ大きさ（小さくしてもよい）
+
+FMaterialSceneState Scene;
+Scene.SetCamera( Camera, FCameraViewport { 1280, 640 } );      // 行列・位置・Near / Far・向き・射影の種類・描く先の大きさ
+Scene.Time = Time;
+// ① 不透明な形の深度を、カメラから見た深度の画像へ（場面を描く前に）
+if ( Depth->Begin( Draw, Scene ) )
+{
+    Depth->DrawMesh( Draw, Vertices, NumVertices, Indices, NumIndices, World );   // 不透明な形ごと。水自身は描かない
+    Depth->End( Draw );
+}
+// ② 場面: 不透明な形を描いたあとで、水を、アルファ合成（深度は読むだけ）で描く
+Scene.OpaqueDepth = Depth;
+Draw.Depth( { true, false } );
+Draw.Blend( EDrawBlend::Alpha, 255 );
+Water->BeginSurface( Draw, Scene );
+Water->DrawSurfaceMesh( Draw, WaterVertices, NumWaterVertices, WaterIndices, NumWaterIndices, FMatrix4x4::Identity );   // 平面でも、球でも、どんな形でも
+Water->EndSurface( Draw );
+```
+
+- 深度の画像を渡さない（`Scene.OpaqueDepth` が null）と、`OpaqueThickness` は Far（どこも深い）です。深度を読めないバックエンド（`FMaterialCapabilities::bSceneDepthRead` が false）では、コンパイルのとき 1000（深い）の定数になり、Info の診断で知らせます。
+- 深度の画像は、場面を描く画素と同じ位置で読みます（大きさが違えば、比で合わせる）。不透明な形を、深度の画像と場面の両方に描き忘れると、水が、その形を無視します。
+- 深度の画像は、`Float32` の描画先 1 枚です。固定した材質（`CreateSurfaceSnapshot`）には、まだ対応しません。
+- 検査: 平らな底（水面の 2 下）の場面で、長さを灰色で見せるマテリアル（サンプルの `--water-debug-thickness --water-flat`）を撮り、カメラの行列から解析的に求めた `2 / |視線の y|` と、画素で比べます（`RunDX12SampleImageTests.ps1`。DxLib・DX12 とも、最大の差は 0.6 / 255）。シェーダーの 6 つの変異（`water_thickness_mutation_run.ps1`）は、すべて検出します。
+
+### 組み込みの水（`Engine:/Materials/Surface/Water.gxmaterial`）
+
+`OpaqueThickness` を使った、Substrate の層 1 つのマテリアルです（`Tools/GenerateEngineMaterials.ps1` が書き出します）。サンプル `Water`（平面の湖と、宙に浮かぶ水の玉）で、DxLib と DX12 に同じ絵が出ます。
+
+|要素|作り方|
+|---|---|
+|色と透明度|Beer-Lambert の減衰 `exp( -長さ / 深さ )`。浅いところは明るい色（`ShallowColor`）で透明（`ShoreOpacity`）、深いところは濃い色（`DeepColor`）でほぼ不透明（`DeepOpacity`）。深さの目安は `ColorDepth`・`OpacityDepth`|
+|波|ワールドの座標の 3 次元ノイズ（`Noise3DNormal`）を、別の向き（`FlowA`・`FlowB`）へ流し、2 つの勾配から法線を作る（`WaveScale`・`WaveStrength`）。画素より細かい波は、画素の大きさ（位置の画面上の微分）に応じて消えるので、遠くでちらつかない。面の向きに依らないので、平面でなくてよい（Qiita の海のシェーダーは、水平な平面を仮定して `ddy( length( v.xz ) )` で抑えている）|
+|反射|`F0 = 0.02`（水の屈折率 1.33）の Substrate。斜めに見るほどフレネルで強く、空（環境マップか空の色）を映す。波で傾いた法線の反射が、面の下へ潜るときは、見ている側へ折り返す（凹凸のある面すべてに効く。折り返さないと、地面を映して暗い染みになる）|
+|水の深さ|視線に沿った長さ `d`（`OpaqueThickness`）と、**水面に垂直な深さ** `h = d * abs( n . v )`（`CameraVector`・`WorldNormal`。底の点が、水面からどれだけ下か）を、使い分ける。色と不透明度は、光が水の中を通る道のり `d` の Beer-Lambert。岸の幅（泡・縁）は、視線の角度で変わらない `h`|
+|波打ち際|水の縁が、周期 `SwashPeriod` で、岸の斜面を前後する（放物線の往復。引く深さは `SwashRange`。場所ごとに位相をずらして `SwashSpread`、縁を不ぞろいにする）。縁の深さ `h' = h - SwashRange * 引き具合` が 0 以下の所は、水も泡も透明|
+|岸の泡|縁の重み `smoothstep( 0, EdgeSoft, h' )` で、縁では 0 から立ち上がり、縁から離れるほど `exp( -h' / FoamDecay )` で減る（`FoamDepth` で打ち切り）。ノイズ（`FoamScale`）でしきい値をずらして、穴のあいた泡（レース状。荒さは `FoamRagged`）にし、模様は波の法線の傾きで歪ませる（`FoamRipple`。水面に乗って見える）。**接触線（陸との境）で、水も泡も透明になるので、境が段にならない**。泡は発光でなく、光を受ける拡散の面（`FoamColor`・`FoamRoughness`）|
+
+調べた作り方と、式の出どころは [WATER_SURVEY.md](WATER_SURVEY.md)。検査は、`AssetSelfTestMaterial.cpp` の `TestWaterShore`（接触線の透明・深さに沿った変化・視線の角度に依らない・縁の往復）と、変異 9 件（`water_shore_mutation_run.ps1`）。
 
 ## コンパイルと診断
 

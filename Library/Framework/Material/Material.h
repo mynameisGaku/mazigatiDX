@@ -11,9 +11,11 @@
 #include "Library/Framework/Material/MaterialEnvironmentMap.h"
 #include "Library/Framework/Material/MaterialEval.h"
 #include "Library/Framework/Material/MaterialHlsl.h"
+#include "Library/Framework/Material/MaterialSceneDepth.h"
 #include "Library/Framework/Material/MaterialShadowMap.h"
 #include "Library/Framework/Material/MaterialSubstrate.h"
 #include "Library/Framework/Material/Surface/MaterialSurfaceSnapshot.h"
+#include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/Render/Types/ShaderVertex.h"
 #include "Library/Math/Color.h"
@@ -100,6 +102,18 @@ struct FMaterialSceneState
 	float32 EnvironmentIntensity = 1.0f;
 	// 平行光の影（null なら、影は落ちない）。先に、影を落とす形を描いておく（CMaterialShadowMap）
 	TSharedPtr<CMaterialShadowMap> ShadowMap;
+
+	// ---- 水など、後ろにある不透明な物までの距離を読むマテリアル（OpaqueThickness ノード）が使う ----
+	// カメラが向く向き（長さ 1）。正射影か。描く先の大きさ（画素）。SetCamera で、上のカメラの項目と一緒に決まる
+	FVector3 CameraForward = FVector3( 0.0f, 0.0f, 1.0f );
+	bool bOrthographic = false;
+	int32 ViewportWidth = 1280;
+	int32 ViewportHeight = 720;
+	// 後ろの不透明な物の深度（null なら、水は、どこでも Far まで深いものとして描かれる）。先に、不透明な形を描いておく（CMaterialSceneDepth。同じカメラ・同じ描く先の大きさで）
+	TSharedPtr<CMaterialSceneDepth> OpaqueDepth;
+
+	// カメラ（行列・位置・手前と奥の面・向き・射影の種類）と、描く先の大きさを決める
+	void SetCamera( const FCamera& Camera, const FCameraViewport& Viewport );
 
 	// CPU で陰影を計算するための、同じ光（NMaterialSubstrate::ShadeSlab へ渡す。Shadow は 1 = 影の外。平行光の向きは、FSubstrateGeometry::ToLight に、-LightDirection を入れる）。
 	// 環境マップは、この FMaterialSceneState が持つものを指すので、使い終わるまで、手放さないこと

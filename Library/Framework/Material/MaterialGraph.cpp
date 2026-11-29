@@ -91,6 +91,7 @@ namespace
 		Set( Make( K::CameraVector, "CameraVector", "Inputs", DomainSurface ) );
 		Set( Make( K::WorldTangent, "WorldTangent", "Inputs", DomainSurface ) );
 		Set( Make( K::WorldBitangent, "WorldBitangent", "Inputs", DomainSurface ) );
+		Set( Make( K::OpaqueThickness, "OpaqueThickness", "Inputs", DomainSurface ) );
 		Set( Make( K::SceneColor, "SceneColor", "Inputs", DomainPost, { UvPin() } ) );
 		Set( Make( K::SceneDepth, "SceneDepth", "Inputs", DomainPost, { UvPin() } ) );
 		Set( Make( K::ParticleLife, "ParticleLife", "Inputs", DomainParticle ) );

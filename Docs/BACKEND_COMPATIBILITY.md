@@ -12,7 +12,7 @@
 |---|---:|---:|---:|---:|---:|---:|---:|
 |API|384|9|1|202|171|0|1|
 |Draw|106|0|0|62|40|4|0|
-|Sample|35|29|0|5|1|0|0|
+|Sample|36|29|0|5|2|0|0|
 |Editor|11|11|0|0|0|0|0|
 
 ## API
@@ -553,6 +553,7 @@
 |[Sample.Text](../Samples/Source/Text/TextSample.cpp#L14)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.UI](../Samples/Source/UI/UISample.cpp#L10)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Village](../Samples/Source/Village/VillageSample.cpp#L19)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
+|[Sample.Water](../Samples/Source/Water/WaterSample.cpp#L15)|Implemented|R7|DxLib／DX12で起動し、平らな底（水面の2下）の場面で、後ろの不透明な物までの長さ（OpaqueThickness）を灰色で撮って、カメラの行列から求めた解析的な値と画素で比べる（最大の差は0.6/255）。DxLibとDX12の絵が同じことを比べる|後ろの不透明な物までの長さで色と透明度が変わる水（組み込みのWater）。平面でなくてよい。深度はCMaterialSceneDepthへ不透明な形を描いて測る。固定した材質の深度の画像は未対応|Docs/MATERIAL.md; Source/SelfTest/RunDX12SampleImageTests.ps1; Source/SelfTest/AssetSelfTestMaterial.cpp|
 |[Sample.World](../Samples/Source/World/WorldSample.cpp#L26)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 
 ## Editor

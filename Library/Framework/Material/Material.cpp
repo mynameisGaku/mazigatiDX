@@ -768,6 +768,13 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Constants.ShadowViewProjection = Scene.ShadowMap->GetViewProjection();
 		Constants.ShadowOptions = FVector4( static_cast<float32>( Scene.ShadowMap->GetSize() ), Scene.ShadowMap->DepthBias, Scene.ShadowMap->GetNormalOffset(), 0.0f );
 	}
+	// 後ろの不透明な物までの距離（OpaqueThickness）を読むマテリアルだけが使う。深度の画像が、描く先と同じ大きさでなくても、画素の位置を、大きさの比で合わせる
+	const bool bOpaqueDepth = Data.Program.bUsesOpaqueDepth && Scene.OpaqueDepth && Scene.OpaqueDepth->GetTarget() && Scene.ViewportWidth > 0 && Scene.ViewportHeight > 0;
+	Constants.CameraForward = FVector4( Scene.CameraForward, Scene.bOrthographic ? 1.0f : 0.0f );
+	if ( bOpaqueDepth )
+	{
+		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Scene.OpaqueDepth->GetWidth() ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Scene.OpaqueDepth->GetHeight() ) / static_cast<float32>( Scene.ViewportHeight ), 0.0f );
+	}
 	Draw.ShaderConstants( EShaderStage::Vertex, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 6, Block.GetData(), Block.Num() * static_cast<int32>( sizeof( FVector4 ) ) );
@@ -779,6 +786,11 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	if ( Features.bShadowMap )
 	{
 		BindImage( Draw, NMaterialHlsl::GetShadowRegister( Data.Program, Features ), Scene.ShadowMap->GetTarget(), Capture, false );
+	}
+	if ( Data.Program.bUsesOpaqueDepth )
+	{
+		// 宣言した画像は、必ず置く（深度の画像が無いときは、外しておく。シェーダーは、g_OpaqueDepth.x が 0 なら、読まない）
+		BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ), bOpaqueDepth ? Scene.OpaqueDepth->GetTarget() : TSharedPtr<IImage>(), Capture, false );
 	}
 	Draw.UseVertexShader( Data.Vertex );
 	Draw.UsePixelShader( Pixel );
@@ -809,6 +821,23 @@ void CMaterial::EndSurface( FDrawContext& Draw )
 		Draw.StopUsingShaderTexture( Program.Textures.Num() );
 		Draw.StopUsingShaderTexture( Program.Textures.Num() + 1 );
 	}
+	if ( Program.bUsesOpaqueDepth )
+	{
+		// 後ろの不透明な物の深度の画像は、環境マップ・影のマップの次の段（光を計算しなければ、マテリアルの画像のすぐあと）
+		Draw.StopUsingShaderTexture( Program.Textures.Num() + ( NMaterialHlsl::UsesSceneLighting( Program ) ? 2 : 0 ) );
+	}
+}
+
+void FMaterialSceneState::SetCamera( const FCamera& Camera, const FCameraViewport& Viewport )
+{
+	ViewProjection = Camera.GetViewMatrix() * Camera.GetProjectionMatrix( Viewport );
+	CameraPosition = Camera.Position;
+	NearPlane = Camera.Near;
+	FarPlane = Camera.Far;
+	CameraForward = Camera.GetForward();
+	bOrthographic = Camera.Projection == ECameraProjection::Orthographic;
+	ViewportWidth = Viewport.Width;
+	ViewportHeight = Viewport.Height;
 }
 
 FMaterialSurfaceSnapshot CMaterial::CreateSurfaceSnapshot( const FMaterialSceneState& Scene )

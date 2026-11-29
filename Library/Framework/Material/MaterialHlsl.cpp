@@ -102,6 +102,8 @@ namespace
 			return "SubstrateTangent( normalize( i.Normal ), i.World, i.Uv )";
 		case EMaterialInput::WorldBitangent:
 			return "SubstrateBitangent( normalize( i.Normal ), i.World, i.Uv )";
+		case EMaterialInput::OpaqueThickness:
+			return "MatOpaqueThickness( i.Position, i.World )";
 		default:
 			( void ) Domain;
 			return "normalize( g_CameraPosition.xyz - i.World )";
@@ -319,6 +321,16 @@ int32 NMaterialHlsl::GetShadowRegister( const FMaterialProgram& Program, const F
 	return Program.Textures.Num() + ( Features.bEnvironmentMap ? 1 : 0 );
 }
 
+int32 NMaterialHlsl::GetOpaqueDepthRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features )
+{
+	return Program.Textures.Num() + ( Features.bEnvironmentMap ? 1 : 0 ) + ( Features.bShadowMap ? 1 : 0 );
+}
+
+FString NMaterialHlsl::GetSurfaceSceneDepthPixelSource()
+{
+	return FString( SurfaceDeclarations ) + NEngineShaderSources::Material_SurfaceSceneDepthPixel;
+}
+
 // 色と影で同じグラフの命令・入力・資源の配置を生成する。
 static FString GeneratePixel( const FMaterialProgram& Program, const FString& CustomBody, const FMaterialHlslFeatures& Features, bool bShadowDepth )
 {
@@ -357,6 +369,13 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 		{
 			Source += FString::Printf( "Texture2D g_ShadowMap : register( t%d );\n", NMaterialHlsl::GetShadowRegister( Program, Features ) );
 		}
+	}
+	if ( bSurface && Program.bUsesOpaqueDepth && !Program.bCustomHlsl )
+	{
+		// 後ろの不透明な物の深度の画像（CMaterialSceneDepth）は、環境マップ・影のマップの、次の段
+		const FMaterialHlslFeatures LitFeatures = bLit ? Features : FMaterialHlslFeatures();
+		Source += FString::Printf( "Texture2D g_OpaqueDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) );
+		Source += NEngineShaderSources::Material_OpaqueDepth;
 	}
 	if ( bLit || ( bSurface && bUsesTangent && !Program.bCustomHlsl ) )
 	{
