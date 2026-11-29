@@ -427,16 +427,41 @@ bool NMaterialEval::Evaluate( const FMaterialProgram& Program, const FMaterialEv
 			Result.x = Noise( Value( Instruction.A ).x, Value( Instruction.A ).y );
 			break;
 		case EMaterialOp::Noise3D:
-			Result.x = Noise3DGradient( Value( Instruction.A ) ).x;
+			if ( Instruction.B >= 0 )
+			{
+				const FVector4 Position = Value( Instruction.A ); // 層の無い座標。
+				const FVector4 Layers = Value( Instruction.B ); // Octaves・Lacunarity・Gain。
+				Result.x = NMaterialEval::Noise3DFractal( FVector3( Position.x, Position.y, Position.z ), Layers.x, Layers.y, Layers.z );
+			}
+			else
+			{
+				Result.x = Noise3DGradient( Value( Instruction.A ) ).x;
+			}
 			break;
 		case EMaterialOp::Noise3DNormal:
 		{
 			const FVector4 ValueAndGradient = Noise3DGradient( Value( Instruction.A ) ); // 位置のノイズ値と勾配。
-			const FVector3 Gradient( ValueAndGradient.y, ValueAndGradient.z, ValueAndGradient.w ); // 凹凸を作る局所勾配。
+			FVector3 Gradient( ValueAndGradient.y, ValueAndGradient.z, ValueAndGradient.w ); // 凹凸を作る局所勾配。
+			if ( Instruction.C >= 0 )
+			{
+				const FVector4 Position = Value( Instruction.A );
+				const FVector4 Layers = Value( Instruction.C );
+				Gradient = NMaterialEval::Noise3DFractalGradient( FVector3( Position.x, Position.y, Position.z ), Layers.x, Layers.y, Layers.z );
+			}
 			const FVector3 N = Context.LocalNormal.LengthSquared() > 1.0e-12f ? Context.LocalNormal.Normalized() : FVector3( 0.0f, 1.0f, 0.0f ); // 面の局所法線。
 			const FVector3 Perturbed = N - ( Gradient - N * FVector3::Dot( Gradient, N ) ) * Value( Instruction.B ).x; // 面に沿う勾配で傾けた法線。
 			const FVector3 Normal = TransformLocalNormal( Perturbed, Context ); // 有効な最終法線。
 			Result = FVector4( Normal.x, Normal.y, Normal.z, 0.0f );
+			break;
+		}
+		case EMaterialOp::TravelingWaves:
+		{
+			const FVector4 A = Value( Instruction.A ); // 位置と時刻。
+			const FVector4 B = Value( Instruction.B ); // 振幅・波長・折れ具合・速さ。
+			const FVector4 C = Value( Instruction.C ); // 向き・広がり・頂点の間隔。
+			const FVector4 D = Value( Instruction.D ); // 上の向き。
+			const FVector3 Offset = NMaterialEval::TravelingWaves( FVector3( A.x, A.y, A.z ), A.w, B.x, B.y, B.z, C.x, C.y, B.w, C.z, FVector3( D.x, D.y, D.z ) );
+			Result = FVector4( Offset.x, Offset.y, Offset.z, 0.0f );
 			break;
 		}
 		case EMaterialOp::LocalNormalToWorld:
@@ -527,4 +552,93 @@ bool NMaterialEval::DisplaceVertex( const FMaterialProgram& Program, const FMate
 		OutNormal = FVector3::Dot( Unit, Rest.WorldNormal ) < 0.0f ? Unit * -1.0f : Unit;
 	}
 	return true;
+}
+
+const float32 NMaterialEval::TravelingWaveDirectionOffsets[NMaterialEval::NumTravelingWaves] = { 0.0f, 0.62f, -0.81f, 0.37f, -0.47f, 0.93f };
+const float32 NMaterialEval::TravelingWavePhases[NMaterialEval::NumTravelingWaves] = { 0.0f, 2.1f, 4.3f, 1.2f, 5.4f, 3.3f };
+
+FVector3 NMaterialEval::TravelingWaves( const FVector3& Position, float32 Time, float32 Amplitude, float32 Wavelength, float32 Steepness, float32 Direction, float32 Spread, float32 Speed, float32 Spacing, const FVector3& Up )
+{
+	if ( !( Wavelength > 0.0f ) )
+	{
+		return FVector3( 0.0f, 0.0f, 0.0f );
+	}
+	// 上の向きと、それに垂直な 2 つの向き（HLSL と同じ作り方）
+	const FVector3 U = Up.LengthSquared() > 1.0e-12f ? Up.Normalized() : FVector3( 0.0f, 1.0f, 0.0f );
+	const FVector3 E1 = FVector3::Cross( U, NMath::Abs( U.z ) < 0.99f ? FVector3( 0.0f, 0.0f, 1.0f ) : FVector3( 1.0f, 0.0f, 0.0f ) ).Normalized();
+	const FVector3 E2 = FVector3::Cross( E1, U );
+	const float32 PX = FVector3::Dot( Position, E1 );
+	const float32 PY = FVector3::Dot( Position, E2 );
+	float32 Heights[NumTravelingWaves];
+	float32 SlopeSum = 0.0f;
+	for ( int32 Index = 0; Index < NumTravelingWaves; ++Index )
+	{
+		const float32 Scale = NMath::Pow( 0.7f, static_cast<float32>( Index ) );
+		const float32 WaveLength = Wavelength * Scale;
+		const float32 Ramp = NMath::Clamp( ( WaveLength - 2.0f * Spacing ) / NMath::Max( 2.0f * Spacing, 1.0e-6f ), 0.0f, 1.0f );
+		const float32 Fade = Spacing > 0.0f ? Ramp * Ramp * ( 3.0f - 2.0f * Ramp ) : 1.0f;
+		Heights[Index] = Amplitude * Scale * Fade;
+		SlopeSum += 6.28318531f / WaveLength * NMath::Abs( Heights[Index] );
+	}
+	// 面が折り重ならない限界（横の写像のヤコビアンの最小の固有値 1 - q Σ k A が 0 以上）
+	const float32 Wanted = NMath::Max( Steepness, 0.0f );
+	const float32 Q = SlopeSum > 1.0e-6f ? NMath::Min( Wanted, 1.0f / SlopeSum ) : Wanted;
+	FVector3 Offset( 0.0f, 0.0f, 0.0f );
+	for ( int32 Index = 0; Index < NumTravelingWaves; ++Index )
+	{
+		const float32 WaveLength = Wavelength * NMath::Pow( 0.7f, static_cast<float32>( Index ) );
+		const float32 K = 6.28318531f / WaveLength;
+		const float32 Angle = ( Direction + Spread * TravelingWaveDirectionOffsets[Index] ) * 0.0174532925f;
+		const float32 DX = NMath::Cos( Angle );
+		const float32 DY = NMath::Sin( Angle );
+		const float32 Omega = NMath::Sqrt( 9.81f * K ) * Speed;
+		const float32 Phase = K * ( DX * PX + DY * PY ) - Omega * Time + TravelingWavePhases[Index];
+		const float32 Horizontal = Q * Heights[Index] * NMath::Cos( Phase );
+		Offset = Offset + ( E1 * DX + E2 * DY ) * Horizontal + U * ( Heights[Index] * NMath::Sin( Phase ) );
+	}
+	return Offset;
+}
+
+namespace
+{
+	// 層 Index の重み（HLSL の MatFractalWeight と同じ）
+	float32 FractalWeight( int32 Index, float32 Octaves, float32 Gain )
+	{
+		const float32 Count = NMath::Clamp( Octaves, 1.0f, 8.0f );
+		const float32 Presence = NMath::Clamp( Count - static_cast<float32>( Index ), 0.0f, 1.0f );
+		return Presence * NMath::Pow( NMath::Max( Gain, 0.0f ), static_cast<float32>( Index ) );
+	}
+}
+
+float32 NMaterialEval::Noise3DFractal( const FVector3& Position, float32 Octaves, float32 Lacunarity, float32 Gain )
+{
+	float32 Sum = 0.0f;
+	float32 Total = 0.0f;
+	float32 Scale = 1.0f;
+	for ( int32 Index = 0; Index < 8; ++Index )
+	{
+		const float32 Weight = FractalWeight( Index, Octaves, Gain );
+		const FVector3 P = Position * Scale;
+		Sum += Weight * ( Noise3DGradient( FVector4( P.x, P.y, P.z, 0.0f ) ).x - 0.5f );
+		Total += Weight;
+		Scale *= Lacunarity;
+	}
+	return 0.5f + Sum / NMath::Max( Total, 1.0e-6f );
+}
+
+FVector3 NMaterialEval::Noise3DFractalGradient( const FVector3& Position, float32 Octaves, float32 Lacunarity, float32 Gain )
+{
+	FVector3 Gradient( 0.0f, 0.0f, 0.0f );
+	float32 Total = 0.0f;
+	float32 Scale = 1.0f;
+	for ( int32 Index = 0; Index < 8; ++Index )
+	{
+		const float32 Weight = FractalWeight( Index, Octaves, Gain );
+		const FVector3 P = Position * Scale;
+		const FVector4 Layer = Noise3DGradient( FVector4( P.x, P.y, P.z, 0.0f ) );
+		Gradient = Gradient + FVector3( Layer.y, Layer.z, Layer.w ) * ( Weight * Scale );
+		Total += Weight;
+		Scale *= Lacunarity;
+	}
+	return Gradient * ( 1.0f / NMath::Max( Total, 1.0e-6f ) );
 }

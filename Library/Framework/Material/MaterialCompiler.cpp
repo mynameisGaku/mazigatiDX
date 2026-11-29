@@ -52,7 +52,7 @@ void NMaterialVertexStage::MarkDependencies( const FMaterialProgram& Program, in
 			continue;
 		}
 		const FMaterialInstruction& Instruction = Program.Code[Index];
-		const int32 Operands[3] = { Instruction.A, Instruction.B, Instruction.C };
+		const int32 Operands[4] = { Instruction.A, Instruction.B, Instruction.C, Instruction.D };
 		for ( int32 Operand : Operands )
 		{
 			if ( Operand >= 0 && Operand < Index )

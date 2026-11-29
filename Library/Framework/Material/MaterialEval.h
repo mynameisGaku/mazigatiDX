@@ -67,6 +67,23 @@ namespace NMaterialEval
 	// ノードの値（そのノードが、コンパイルされていなければ、0）
 	FVector4 GetNodeValue( const FMaterialProgram& Program, const TArray<FVector4>& Values, int32 NodeId, bool* bOutFound = nullptr );
 
+	// 何層も重ねた 3 次元ノイズ（Noise3D の Octaves・Lacunarity・Gain。HLSL の MatNoise3DFractal と同じ計算。CPU は画素の大きさで細部を弱めない）。
+	//   層 i の座標は Lacunarity^i 倍、重みは Gain^i * saturate( Octaves - i )（Octaves は 1〜8）。値は 0.5 + Σ 重み ( 層の値 - 0.5 ) / Σ 重み
+	float32 Noise3DFractal( const FVector3& Position, float32 Octaves, float32 Lacunarity, float32 Gain );
+	// 同じ層の勾配（層 i の勾配は Lacunarity^i 倍。重みの和で割る）
+	FVector3 Noise3DFractalGradient( const FVector3& Position, float32 Octaves, float32 Lacunarity, float32 Gain );
+
+	// 進む波の和（TravelingWaves ノード。HLSL の MatTravelingWaves と同じ計算）。返すのは、動かす量（ワールドの長さ）。
+	//   - 波 i（0〜5）の波長 Wavelength * 0.7^i、振幅 Amplitude * 0.7^i（振幅と波長の比は一定）。向きは Direction 度を中心に、Spread 度 * TravelingWaveDirectionOffsets[i]。位相を TravelingWavePhases[i] ずらす
+	//   - 速さ: 深い水の分散 omega = sqrt( 9.81 k )（長さはメートル）を Speed 倍
+	//   - Steepness: 横への動き。1 は、深い水の Gerstner 波（水の粒が、振幅と同じ半径の円を描く）。0 は上下だけ。面が折り重ならないよう、Steepness * Σ k A を 1 までに抑える
+	//   - Spacing: 頂点の間隔（0 は使わない）。波長が間隔の 4 倍より短い波を弱め、2 倍以下で消す
+	//   - Up: 上の向き（長さ 0 なら +Y）。Direction 0 度は、Up が +Y のとき +X、90 度は +Z
+	constexpr int32 NumTravelingWaves = 6;
+	extern const float32 TravelingWaveDirectionOffsets[NumTravelingWaves];
+	extern const float32 TravelingWavePhases[NumTravelingWaves];
+	FVector3 TravelingWaves( const FVector3& Position, float32 Time, float32 Amplitude, float32 Wavelength, float32 Steepness, float32 Direction, float32 Spread, float32 Speed, float32 Spacing, const FVector3& Up );
+
 	// 頂点を、マテリアルの WorldPositionOffset で動かした位置と法線（ワールド）。頂点シェーダーと同じ計算（CPU で、波の高さを調べる・浮かぶ物を置く・検査に使う）。
 	//   LocalPosition / LocalNormal / LocalTangent は、配置前（Context.ObjectToWorld で、ワールドへ置く）。Context の残り（時刻・パラメーター）は、そのまま使う。
 	//   法線は、面に沿う 2 つの向きへ、局所の NMaterialVertexStage::NormalStep だけずらした点も動かして、その差の外積で求める（中心差分）。接線が法線と平行なら、法線から作る。

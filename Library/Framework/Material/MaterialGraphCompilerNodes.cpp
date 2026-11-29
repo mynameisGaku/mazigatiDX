@@ -386,8 +386,48 @@ namespace NMaterialGraphCompiler
 			const int32 Position = PinValue( Node, 0 );
 			const int32 Scale = PinValue( Node, 1 );
 			const int32 Scaled = EmitBinary( EMaterialBinary::Multiply, Position, Splat( Scale, 3, Id ), Id );
-			if ( Node.Kind == K::Noise3D ) { return ScalarResult( Emit( EMaterialOp::Noise3D, EMaterialValueType::Float, Id, Scaled ) ); }
-			return ScalarResult( Emit( EMaterialOp::Noise3DNormal, EMaterialValueType::Float3, Id, Scaled, PinValue( Node, 2 ) ) );
+			// 層（Octaves・Lacunarity・Gain）: Octaves をつながず 1 のままなら、層の無い、これまでと同じ命令
+			const int32 OctavesPin = Node.Kind == K::Noise3D ? 2 : 3;
+			const bool bOctavesConnected = OctavesPin < Node.Inputs.Num() && Node.Inputs[OctavesPin] >= 0;
+			int32 Layers = -1;
+			if ( bOctavesConnected || PinDefault( Node, OctavesPin ) != 1.0f )
+			{
+				const int32 Pair = Emit( EMaterialOp::Append, EMaterialValueType::Float2, Id, PinValue( Node, OctavesPin ), PinValue( Node, OctavesPin + 1 ) );
+				Layers = Emit( EMaterialOp::Append, EMaterialValueType::Float3, Id, Pair, PinValue( Node, OctavesPin + 2 ) );
+			}
+			if ( Node.Kind == K::Noise3D ) { return ScalarResult( Emit( EMaterialOp::Noise3D, EMaterialValueType::Float, Id, Scaled, Layers ) ); }
+			return ScalarResult( Emit( EMaterialOp::Noise3DNormal, EMaterialValueType::Float3, Id, Scaled, PinValue( Node, 2 ), Layers ) );
+		}
+		case K::TravelingWaves:
+		{
+			// つないでいない位置は、面の位置（Surface）か UV（ほかのドメイン）。つないでいない時刻は、時刻
+			const bool bPositionConnected = Node.Inputs.Num() > 0 && Node.Inputs[0] >= 0;
+			const bool bTimeConnected = Node.Inputs.Num() > 1 && Node.Inputs[1] >= 0;
+			int32 Position = -1;
+			if ( bPositionConnected )
+			{
+				Position = PinValue( Node, 0 );
+			}
+			else if ( Definition.Domain == EMaterialDomain::Surface )
+			{
+				Position = EmitInput( EMaterialInput::WorldPosition, EMaterialValueType::Float3, Id );
+			}
+			else
+			{
+				Position = Emit( EMaterialOp::Append, EMaterialValueType::Float3, Id, UvValue( Id ), EmitScalar( 0.0f, Id ) );
+			}
+			const int32 Time = bTimeConnected ? PinValue( Node, 1 ) : EmitInput( EMaterialInput::Time, EMaterialValueType::Float, Id );
+			auto Join = [&]( int32 A, int32 B )
+			{
+				return Emit( EMaterialOp::Append, NMaterial::TypeFromComponents( NumOf( A ) + NumOf( B ) ), Id, A, B );
+			};
+			const int32 PositionTime = Join( Position, Time );
+			const int32 Shape = Join( Join( Join( PinValue( Node, 2 ), PinValue( Node, 3 ) ), PinValue( Node, 4 ) ), PinValue( Node, 7 ) );
+			const int32 Spread = Join( Join( PinValue( Node, 5 ), PinValue( Node, 6 ) ), PinValue( Node, 8 ) );
+			const int32 Up = PinValue( Node, 9 );
+			const int32 Waves = Emit( EMaterialOp::TravelingWaves, EMaterialValueType::Float3, Id, PositionTime, Shape, Spread );
+			Program.Code[Waves].D = Up;
+			return ScalarResult( Waves );
 		}
 		case K::Checker:
 		{

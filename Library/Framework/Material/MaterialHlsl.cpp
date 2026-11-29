@@ -413,11 +413,35 @@ static FString EmitInstructions( const FMaterialProgram& Program, const TArray<b
 			break;
 		case EMaterialOp::Noise3D:
 			// 頂点シェーダーには、画素の大きさが無いので、細部を弱めない
-			Expression = ( bVertexStage ? "MatNoise3DGradient( " + Name( Instruction.A ) + " ).x" : "MatNoise3DFiltered( " + Name( Instruction.A ) + " )" );
+			if ( Instruction.B >= 0 )
+			{
+				const FString Layers = Name( Instruction.B );
+				Expression = FString( bVertexStage ? "MatNoise3DFractal( " : "MatNoise3DFractalFiltered( " ) + Name( Instruction.A ) + ", " + Layers + ".x, " + Layers + ".y, " + Layers + ".z )";
+			}
+			else
+			{
+				Expression = ( bVertexStage ? "MatNoise3DGradient( " + Name( Instruction.A ) + " ).x" : "MatNoise3DFiltered( " + Name( Instruction.A ) + " )" );
+			}
 			break;
 		case EMaterialOp::Noise3DNormal:
-			Expression = "MatNoise3DNormal( " + Name( Instruction.A ) + ", i.LocalNormal, " + Name( Instruction.B ) + ", g_World, i.Normal )";
+			if ( Instruction.C >= 0 )
+			{
+				const FString Layers = Name( Instruction.C );
+				Expression = "MatNoise3DNormalFractal( " + Name( Instruction.A ) + ", i.LocalNormal, " + Name( Instruction.B ) + ", g_World, i.Normal, " + Layers + ".x, " + Layers + ".y, " + Layers + ".z )";
+			}
+			else
+			{
+				Expression = "MatNoise3DNormal( " + Name( Instruction.A ) + ", i.LocalNormal, " + Name( Instruction.B ) + ", g_World, i.Normal )";
+			}
 			break;
+		case EMaterialOp::TravelingWaves:
+		{
+			const FString A = Name( Instruction.A );
+			const FString B = Name( Instruction.B );
+			const FString C = Name( Instruction.C );
+			Expression = "MatTravelingWaves( " + A + ".xyz, " + A + ".w, " + B + ".x, " + B + ".y, " + B + ".z, " + C + ".x, " + C + ".y, " + B + ".w, " + C + ".z, " + Name( Instruction.D ) + " )";
+			break;
+		}
 		case EMaterialOp::LocalNormalToWorld:
 			Expression = "MatTransformLocalNormal( " + Name( Instruction.A ) + ", g_World, i.Normal )";
 			break;

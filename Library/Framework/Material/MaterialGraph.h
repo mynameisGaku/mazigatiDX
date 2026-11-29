@@ -99,8 +99,9 @@ enum class EMaterialNodeKind : uint8
 	SubstrateMix,       // 2 つの層を、Mix で混ぜる（横に並べる）。入力: A, B（Slab）, Mix
 	SubstrateLayer,     // 層を、縦に重ねる（Top が上）。入力: Top, Bottom（Slab）, Transmittance（上の層を通り抜ける光の色）, Coverage（上の層が覆う割合）
 	LocalPosition,      // Surface: 個体の配置前の位置（Float3）。
-	Noise3D,            // 3次元の値ノイズ。入力: Position, Scale。
-	Noise3DNormal,      // 3次元ノイズから表面の凹凸を作る。入力: Position, Scale, Strength。
+	Noise3D,            // 3次元の値ノイズ。入力: Position, Scale, Octaves（層の数 1〜8。小数は最後の層を少し）, Lacunarity（層ごとの細かさの倍率）, Gain（層ごとの重みの倍率）。
+	Noise3DNormal,      // 3次元ノイズから表面の凹凸を作る。入力: Position, Scale, Strength, Octaves, Lacunarity, Gain（Noise3D と同じ層）。
+	TravelingWaves,     // 進む波の和（Float3: 動かす量。WorldPositionOffset・色・模様に）。入力: Position, Time, Amplitude, Wavelength, Steepness, Direction, Spread, Speed, Spacing, Up
 	LocalNormal,        // Surface: 個体の配置前の法線（Float3）。
 	LocalNormalToWorld, // Surface: 局所法線をワールド法線へ変換する。
 	TextureSampleTiled, // 画像を繰り返して読む。境界でも繰り返し前の座標からミップを選ぶ。

@@ -24,10 +24,11 @@ enum class EMaterialOp : uint8
 	Sample,      // 画像を読む（Slot = Textures の番号、A = UV）。Float4
 	SceneDepth,  // シーンの深度（Slot = Textures の番号、A = UV）。カメラからの距離（Float）
 	Noise,       // 値のノイズ（A = UV）。Float
-	Noise3D,     // 3次元ノイズ（A = 位置）。Float
-	Noise3DNormal, // 3次元ノイズの勾配からワールド法線を作る（A = 位置、B = 強さ）。
+	Noise3D,     // 3次元ノイズ（A = 位置、B = 層（Octaves, Lacunarity, Gain）。B が無ければ 1 層）。Float
+	Noise3DNormal, // 3次元ノイズの勾配からワールド法線を作る（A = 位置、B = 強さ、C = 層。C が無ければ 1 層）。
 	LocalNormalToWorld, // 局所法線をワールド法線へ変換する（A = 法線）。
-	SampleTiled // 繰り返し前の座標からミップを選んで画像を読む（A = UV）。
+	SampleTiled, // 繰り返し前の座標からミップを選んで画像を読む（A = UV）。
+	TravelingWaves // 進む波の和（A = 位置と時刻、B = 振幅・波長・折れ具合・速さ、C = 向き・広がり・頂点の間隔、D = 上の向き）。Float3
 };
 
 enum class EMaterialInput : uint8
@@ -100,6 +101,7 @@ struct FMaterialInstruction
 	int32 A = -1;
 	int32 B = -1;
 	int32 C = -1;
+	int32 D = -1;                  // 4 つめの値（TravelingWaves の上の向き）
 	int32 Slot = -1;
 	int32 Node = -1;               // 元のノード（診断・エディタのプレビュー用。展開で増えた命令は、元のノード）
 	FVector4 Constant = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );

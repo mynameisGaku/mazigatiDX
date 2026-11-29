@@ -133,8 +133,11 @@ namespace
 		Set( Make( K::Panner, "Panner", "Utility", DomainAll, { UvPin() } ) );
 		Set( Make( K::Tiling, "Tiling", "Utility", DomainAll, { UvPin() } ) );
 		Set( Make( K::Noise, "Noise", "Utility", DomainAll, { UvPin(), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ) } ) );
-		Set( Make( K::Noise3D, "Noise3D", "Utility", DomainSurface, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ) } ) );
-		Set( Make( K::Noise3DNormal, "Noise3DNormal", "Utility", DomainSurface, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ), Typed( "Strength", EMaterialPinExpect::Float, 0.25f ) } ) );
+		Set( Make( K::Noise3D, "Noise3D", "Utility", DomainSurface, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ), Typed( "Octaves", EMaterialPinExpect::Float, 1.0f ), Typed( "Lacunarity", EMaterialPinExpect::Float, 2.0f ), Typed( "Gain", EMaterialPinExpect::Float, 0.5f ) } ) );
+		Set( Make( K::Noise3DNormal, "Noise3DNormal", "Utility", DomainSurface, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ), Typed( "Strength", EMaterialPinExpect::Float, 0.25f ), Typed( "Octaves", EMaterialPinExpect::Float, 1.0f ), Typed( "Lacunarity", EMaterialPinExpect::Float, 2.0f ), Typed( "Gain", EMaterialPinExpect::Float, 0.5f ) } ) );
+		// 進む波の和。Position・Time をつながなければ、面の位置（Surface。ほかのドメインは UV）と時刻。長さはメートル、角度は度
+		Set( Make( K::TravelingWaves, "TravelingWaves", "Utility", DomainAll, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Time", EMaterialPinExpect::Float, 0.0f ), Typed( "Amplitude", EMaterialPinExpect::Float, 0.25f ), Typed( "Wavelength", EMaterialPinExpect::Float, 10.0f ), Typed( "Steepness", EMaterialPinExpect::Float, 0.5f ),
+					 Typed( "Direction", EMaterialPinExpect::Float, 0.0f ), Typed( "Spread", EMaterialPinExpect::Float, 30.0f ), Typed( "Speed", EMaterialPinExpect::Float, 1.0f ), Typed( "Spacing", EMaterialPinExpect::Float, 0.0f ), Typed( "Up", EMaterialPinExpect::Float3, 0.0f ) } ) );
 		Set( Make( K::Checker, "Checker", "Utility", DomainAll, { UvPin(), Typed( "Count", EMaterialPinExpect::Float, 8.0f ) } ) );
 		Set( Make( K::Fresnel, "Fresnel", "Utility", DomainSurface, { Typed( "Exponent", EMaterialPinExpect::Float, 3.0f ) } ) );
 		Set( Make( K::NormalMap, "NormalMap", "Utility", DomainSurface, { Typed( "Color", EMaterialPinExpect::Float3, 0.5f ), Typed( "Strength", EMaterialPinExpect::Float, 1.0f ) } ) );
