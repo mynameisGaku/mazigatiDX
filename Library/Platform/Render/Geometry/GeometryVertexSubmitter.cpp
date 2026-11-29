@@ -310,7 +310,29 @@ bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EG
 		Request.Textures[1] = ShadowSlotMaps[ReceiverSlot];
 		return ShaderSource->DrawShader( Request, *Geometry );
 	}
+	if ( Run.bWideLines && Topology == EGeometryTopology::Lines )
+	{
+		return DrawWideLines( Output, Texture, Image, Viewport ); // DxLib の線の太さ（幅約 1.37 画素）で描く。
+	}
 	return Texture >= 0 ? Geometry->DrawTexturedGeometry( Output.GetData(), Output.Num(), State, Image ) : Geometry->DrawGeometry( Output.GetData(), Output.Num(), State );
+}
+
+bool CGeometryVertexSubmitter::DrawWideLines( const TArray<FGeometryVertex>& Lines, int32 Texture, const FTextureDrawView& Image, const FCameraViewport& Viewport )
+{
+	constexpr int32 MaxVerticesPerDraw = 65532; // 1 回の描画の上限（65536）以下の、6 の倍数（線 1 本 = 6 頂点）。
+	TArray<FGeometryVertex> Quads; // 線を広げた三角形。
+	NGeometryCommand::ExpandLinesToQuads( Lines.GetData(), Lines.Num(), static_cast<float32>( Viewport.Width ), static_cast<float32>( Viewport.Height ), NGeometryCommand::DxLibLineHalfWidth, Quads );
+	const EGeometryCulling OldCulling = State.Culling; // 成功・失敗のどちらでも元に戻す（つなぎ方は、Submit が毎回決め直す）。
+	State.Topology = EGeometryTopology::Triangles;
+	State.Culling = EGeometryCulling::None;
+	bool bResult = true;
+	for ( int32 First = 0; First < Quads.Num() && bResult; First += MaxVerticesPerDraw )
+	{
+		const int32 Count = NMath::Min( MaxVerticesPerDraw, Quads.Num() - First );
+		bResult = Texture >= 0 ? Geometry->DrawTexturedGeometry( Quads.GetData() + First, Count, State, Image ) : Geometry->DrawGeometry( Quads.GetData() + First, Count, State );
+	}
+	State.Culling = OldCulling;
+	return bResult;
 }
 
 bool CGeometryVertexSubmitter::SubmitShadowCaster( const TArray<FDrawVertex3D>& Vertices, EGeometryTopology Topology, int32 Alpha, int32 Texture, bool bAllowTransient )

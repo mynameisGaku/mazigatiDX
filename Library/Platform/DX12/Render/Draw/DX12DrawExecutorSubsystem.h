@@ -39,6 +39,7 @@ public:
 	bool SupportsModelMaterialEffects() const override { return true; }
 private:
 	bool bSolidShapeAlphaSquared = true; // 見た目の水準が compat（DxLib に合わせる）なら、立体図形の半透明をアルファの 2 乗で描く。
+	bool bWideLines = true; // 見た目の水準が compat なら、3D の線を、DxLib と同じ太さ（幅約 1.37 画素）で描く。
 	IRenderSurface* Surface = nullptr; // 借用する描画先。
 	IStaticModelSource* Models = nullptr; // 借用する静的モデル。
 	IGeometryBufferSource* Buffers = nullptr; // 借用する登録形状。

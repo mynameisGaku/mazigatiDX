@@ -21,6 +21,8 @@ public:
 	bool SubmitCachedMesh( const FGeometryVertexBufferView& Vertices, const FGeometryIndexBufferView& Indices, uint64 MeshKey, uint64 MeshVersion, int32 FirstIndex, int32 NumIndices, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend, int32 Texture );
 
 private:
+	// 線のリスト（クリップ座標）を、DxLib と同じ幅の長方形（三角形）にして描く。Culling は、線ごとに向きが違うので切って描き、終わったら元へ戻す。成功・失敗とも、状態を戻す。
+	bool DrawWideLines( const TArray<FGeometryVertex>& Lines, int32 Texture, const FTextureDrawView& Image, const FCameraViewport& Viewport );
 	// 影の絵を描いているとき、図形を光から見た深度として描く。影を落とさない図形（線・点・画像つき・半透明）は、何もせず成功。
 	bool SubmitShadowCaster( const TArray<FDrawVertex3D>& Vertices, EGeometryTopology Topology, int32 Alpha, int32 Texture, bool bAllowTransient );
 	FGeometryExecution& Run; // このSpanだけの3Dの状態と、借りた実行先。

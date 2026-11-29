@@ -68,6 +68,8 @@ public:
 	void SetForwardPath( bool bEnable ) { Run.bUseForwardPath = bEnable; }
 	// 立体図形（立方体・球・カプセル・円錐）の面の半透明を、DxLib と同じく、アルファの 2 乗で描くか。DxLib は、この 4 つだけ、指定したアルファを 2 乗で効かせる（実測: 64 -> 0.06、130 -> 0.26、200 -> 0.61）。三角形・線・点・画像・モデルは、指定どおり。
 	void SetSolidShapeAlphaSquared( bool bEnable ) { Run.bSolidShapeAlphaSquared = bEnable; }
+	// 3D の線（Line3D・図形の線・線のリスト）を、DxLib と同じく、幅約 1.37 画素の長方形で描くか（実測: DxLib は、画素の中心が、線から 0.686 画素以内の画素を塗る）。線の頂点バッファの描画は、そのまま。
+	void SetWideLines( bool bEnable ) { Run.bWideLines = bEnable; }
 	// 画像番号から描画用の矩形を取得する窓口（無ければ nullptr）。
 	ITextureDrawSource* GetTextures() const { return Run.Textures; }
 	// 借用している静的モデルの窓口（無ければ nullptr）。

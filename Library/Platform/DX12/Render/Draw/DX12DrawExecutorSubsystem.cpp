@@ -29,6 +29,7 @@ void CDX12DrawExecutorSubsystem::Initialize( FSubsystemCollection& Collection )
 		Look = ERenderLook::Compat;
 	}
 	bSolidShapeAlphaSquared = Look == ERenderLook::Compat;
+	bWideLines = Look == ERenderLook::Compat;
 }
 
 void CDX12DrawExecutorSubsystem::Deinitialize()
@@ -48,6 +49,7 @@ void CDX12DrawExecutorSubsystem::Execute( const FDrawSpan& Span )
 	{
 		CCanvasDrawExecutor Executor( *Surface, Textures, Buffers, Models, Fonts, Targets, Shaders ); // 状態を呼び出し単位で分離する。
 		Executor.SetSolidShapeAlphaSquared( bSolidShapeAlphaSquared );
+		Executor.SetWideLines( bWideLines );
 		Executor.Execute( Span );
 	}
 }

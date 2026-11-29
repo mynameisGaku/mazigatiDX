@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Memory/Memory.h"
+#include "Library/Core/Render/GeometryVertex.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Math/Color.h"
@@ -36,4 +37,10 @@ namespace NGeometryCommand
 	float32 GetHeightFogVisibility( const FDrawFogData& Fog, float32 Height );
 	// 0..1 の色の成分を、0..255 に丸める（範囲の外は端へ）。
 	int32 ToByte( float32 Value );
+	// DxLib の 3D の線の太さ（画素）の半分。DxLib は、線を、幅約 1.37 画素の長方形（端は延ばさない）として、画素の中心が入る画素だけを塗る（実測: 画素の中心から線までの距離が 0.6846 以下は塗り、0.6866 以上は塗らない。向きによらない）。
+	constexpr float32 DxLibLineHalfWidth = 0.686f;
+	// 線のリスト（クリップ座標の 2 頂点で 1 本）を、同じ幅の長方形（三角形 2 つ = 6 頂点）に展開して、Out へ足す。幅は、画面の画素（ViewportWidth x ViewportHeight）で、HalfWidth の 2 倍。
+	// 近い面と、画面の 2 倍の外で切ってから広げる（画面の外の遠い端で、幅が潰れないように）。切った端の色と画像座標は、補間する。画面に入らない線と、長さ 0 の線は、足さない。
+	// 頂点の深度と W は、線の端のままなので、深度は、線と同じ（幅の方向には変わらない）。向き（巻き方向）は、線ごとに違うので、Culling は切って描くこと。
+	void ExpandLinesToQuads( const FGeometryVertex* Lines, int32 NumVertices, float32 ViewportWidth, float32 ViewportHeight, float32 HalfWidth, TArray<FGeometryVertex>& Out );
 }
