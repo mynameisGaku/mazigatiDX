@@ -40,6 +40,32 @@ namespace
 		EGeometryBlend Saved; // 戻す合成の方式。
 	};
 
+	// 描く間だけ、距離のフォグと高さのフォグを切り、抜けるときに元へ戻す（成功・失敗のどちらでも）。DxLib は、三角形（Triangle3D）・線（Line3D）・点（Pixel3D）に、フォグを掛けない（実測）。
+	class FScopedNoFog
+	{
+	public:
+		explicit FScopedNoFog( FGeometryExecution& InRun )
+			: Run( InRun )
+			, SavedFog( InRun.Fog )
+			, SavedHeightFog( InRun.HeightFog )
+		{
+			Run.Fog.Mode = 0;
+			Run.HeightFog.Mode = 0;
+		}
+		~FScopedNoFog()
+		{
+			Run.Fog = SavedFog;
+			Run.HeightFog = SavedHeightFog;
+		}
+		FScopedNoFog( const FScopedNoFog& ) = delete;
+		FScopedNoFog& operator=( const FScopedNoFog& ) = delete;
+
+	private:
+		FGeometryExecution& Run; // 借用する 3D の状態。
+		FDrawFogData SavedFog; // 戻す距離のフォグ。
+		FDrawFogData SavedHeightFog; // 戻す高さのフォグ。
+	};
+
 	// 登録したバッファの三角形を、GPU の共有メッシュとして描く、最小の添字の数（これより小さいと、頂点を展開して送るほうが、同じか速い）。
 	constexpr int32 MinIndicesForSharedMesh = 512;
 }
@@ -69,6 +95,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawPixel3DData>(); // 検査後の固定部。
+		const FScopedNoFog NoFog( Run ); // 点には、フォグを掛けない（DxLib と同じ）。
 		TArray<FDrawVertex3D> Vertices; // 点 1 つ。
 		Vertices.Add( Vertex( Data.Pos, Data.Color ) );
 		return Submitter.Submit( Vertices, EGeometryTopology::Points, Bright, Alpha, bAlphaBlend ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
@@ -96,6 +123,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawLine3DData>(); // 検査後の固定部。
+		const FScopedNoFog NoFog( Run ); // 線には、フォグを掛けない（DxLib と同じ）。
 		TArray<FDrawVertex3D> Vertices; // この命令の点列。
 		Vertices.Add( Vertex( Data.P0, Data.Color ) );
 		Vertices.Add( Vertex( Data.P1, Data.Color ) );
@@ -108,6 +136,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawTriangle3DData>(); // 検査後の固定部。
+		const FScopedNoFog NoFog( Run ); // 三角形には、フォグを掛けない（DxLib と同じ）。
 		TArray<FDrawVertex3D> Vertices; // この命令の点列。
 		if ( View.Has( FDrawFlag::Fill ) )
 		{
