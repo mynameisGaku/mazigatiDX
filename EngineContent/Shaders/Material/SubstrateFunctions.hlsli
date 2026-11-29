@@ -216,7 +216,8 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 
 	float3 reflected = s.N * ( 2.0 * dot( s.N, s.V ) ) - s.V;
 	float3 environmentFresnel = s.SpecularColor + ( 1.0 - s.SpecularColor ) * ( SubstratePow5( 1.0 - s.NdotV ) * ( 1.0 - roughness ) );
-	float3 ambient = s.DiffuseColor * SubstrateEnvironment( s.N, 1.0, lighting ) + environmentFresnel * SubstrateEnvironment( reflected, roughness, lighting );
+	// the diffuse light from the surroundings is only what the specular did not reflect (1 - Fresnel); without it a white surface returns 1.58 times the light around it at grazing angles
+	float3 ambient = s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting ) + environmentFresnel * SubstrateEnvironment( reflected, roughness, lighting );
 	float3 color = direct + ambient;
 
 	float coatFresnelView = ( 0.04 + 0.96 * SubstratePow5( 1.0 - s.NdotV ) ) * s.Coat;
