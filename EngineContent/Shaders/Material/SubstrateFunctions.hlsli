@@ -215,6 +215,11 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	}
 
 	float3 reflected = s.N * ( 2.0 * dot( s.N, s.V ) ) - s.V;
+	// With a perturbed normal (a normal map, waves) the reflection can point below the surface of the geometry. That ray would hit the surface again and leave upward, so fold it back to the side the viewer is on
+	// (otherwise the bumps reflect the ground, and water gets dark stains at grazing angles). The geometry normal is flipped when the surface is seen from behind.
+	float3 viewSideNormal = dot( geometryNormal, s.V ) < 0.0 ? -geometryNormal : geometryNormal;
+	float belowSurface = dot( reflected, viewSideNormal );
+	reflected = belowSurface < 0.0 ? reflected - viewSideNormal * ( 2.0 * belowSurface ) : reflected;
 	float3 environmentFresnel = s.SpecularColor + ( 1.0 - s.SpecularColor ) * ( SubstratePow5( 1.0 - s.NdotV ) * ( 1.0 - roughness ) );
 	// the diffuse light from the surroundings is only what the specular did not reflect (1 - Fresnel); without it a white surface returns 1.58 times the light around it at grazing angles
 	float3 ambient = s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting ) + environmentFresnel * SubstrateEnvironment( reflected, roughness, lighting );

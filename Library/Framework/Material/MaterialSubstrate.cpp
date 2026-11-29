@@ -354,7 +354,15 @@ FVector3 NMaterialSubstrate::ShadeSlab( const FSubstrateSlab& Slab, const FSubst
 	}
 
 	// 環境: 拡散は、まわり全体からの光。鏡面は、反射の向きの映り込み（粗いほど、ぼける）
-	const FVector3 Reflected = S.N * ( 2.0f * FVector3::Dot( S.N, S.V ) ) - S.V;
+	FVector3 Reflected = S.N * ( 2.0f * FVector3::Dot( S.N, S.V ) ) - S.V;
+	// 凹凸のある法線（法線マップ・波）では、反射の向きが、形の面の下へ潜ることがある。その光線は、面に当たり直して上へ出るので、見ている側へ折り返す
+	// （折り返さないと、凹凸が地面を映して、水が、斜めから見たとき、暗い染みになる）。裏から見ているときは、形の法線を反対向きにする
+	const FVector3 ViewSideNormal = FVector3::Dot( GeometryNormal, S.V ) < 0.0f ? GeometryNormal * -1.0f : GeometryNormal;
+	const float32 BelowSurface = FVector3::Dot( Reflected, ViewSideNormal );
+	if ( BelowSurface < 0.0f )
+	{
+		Reflected = Reflected - ViewSideNormal * ( 2.0f * BelowSurface );
+	}
 	const FVector3 EnvironmentFresnel = S.SpecularColor + ( FVector3( 1.0f, 1.0f, 1.0f ) - S.SpecularColor ) * ( Pow5( 1.0f - S.NdotV ) * ( 1.0f - Roughness ) );
 	// まわりからの光の拡散は、鏡面が反射した残り（1 - フレネル）だけ。引かないと、白い物が、斜めから見たとき、まわりの明るさの 1.58 倍を返してしまう（鏡面の反射率が、拡散の上に足されるだけになる）。
 	const FVector3 Ambient = S.DiffuseColor * ( FVector3( 1.0f, 1.0f, 1.0f ) - EnvironmentFresnel ) * EnvironmentColor( Lighting, S.N, 1.0f ) + EnvironmentFresnel * EnvironmentColor( Lighting, Reflected, Roughness );
