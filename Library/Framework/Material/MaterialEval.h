@@ -66,4 +66,10 @@ namespace NMaterialEval
 	FVector4 GetOutput( const FMaterialProgram& Program, const TArray<FVector4>& Values, const FString& Pin, bool* bOutFound = nullptr );
 	// ノードの値（そのノードが、コンパイルされていなければ、0）
 	FVector4 GetNodeValue( const FMaterialProgram& Program, const TArray<FVector4>& Values, int32 NodeId, bool* bOutFound = nullptr );
+
+	// 頂点を、マテリアルの WorldPositionOffset で動かした位置と法線（ワールド）。頂点シェーダーと同じ計算（CPU で、波の高さを調べる・浮かぶ物を置く・検査に使う）。
+	//   LocalPosition / LocalNormal / LocalTangent は、配置前（Context.ObjectToWorld で、ワールドへ置く）。Context の残り（時刻・パラメーター）は、そのまま使う。
+	//   法線は、面に沿う 2 つの向きへ、局所の NMaterialVertexStage::NormalStep だけずらした点も動かして、その差の外積で求める（中心差分）。接線が法線と平行なら、法線から作る。
+	//   WorldPositionOffset の無いマテリアルは、動かさない（配置しただけの位置と法線）。プログラムが無効なら false
+	bool DisplaceVertex( const FMaterialProgram& Program, const FMaterialEvalContext& Context, const FVector3& LocalPosition, const FVector3& LocalNormal, const FVector3& LocalTangent, FVector3& OutPosition, FVector3& OutNormal );
 }

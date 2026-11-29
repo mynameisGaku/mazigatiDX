@@ -57,6 +57,11 @@ namespace NMaterialHlsl
 
 	// Surface の標準の頂点シェーダー（頂点の位置をワールド行列とビュー射影行列で変え、法線・ワールド位置・UV・頂点の色を渡す）
 	FString GetSurfaceVertexSource();
+	// そのマテリアルの頂点シェーダー。WorldPositionOffset をつないだマテリアルは、頂点を動かす専用の頂点シェーダー（グラフのうち、オフセットに要る命令だけ。
+	// 法線は、面に沿う 2 つの向きへ、局所の NMaterialVertexStage::NormalStep だけずらした点も動かして、その差の外積で求める）。それ以外は、標準の頂点シェーダー
+	FString GetSurfaceVertexSource( const FMaterialProgram& Program );
+	// 頂点を動かすマテリアルか（Surface で、WorldPositionOffset をつないだもの）
+	bool UsesWorldPositionOffset( const FMaterialProgram& Program );
 	// 深度だけを書くピクセルシェーダー（影のマップ用。標準の頂点シェーダーと組み合わせて、R に、0〜1 の深度を書く）
 	FString GetSurfaceDepthPixelSource();
 	// カメラから見た深度（カメラが向く向きの距離を Far で割ったもの）を書くピクセルシェーダー（後ろの不透明な物の深度の画像 CMaterialSceneDepth 用。標準の頂点シェーダーと組み合わせる）

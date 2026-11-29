@@ -13,7 +13,8 @@ struct VertexInput
 	float2 SubUv : TEXCOORD1;
 };
 
-VertexOutput main( VertexInput i )
+// 頂点を動かす前の、標準の頂点の値（ワールドの位置・法線・UV・色・局所の位置と法線）
+VertexOutput MatSurfaceVertexRest( VertexInput i )
 {
 	VertexOutput o;
 	float4 world = mul( float4( i.Position, 1 ), g_World );
@@ -33,3 +34,56 @@ VertexOutput main( VertexInput i )
 	o.LocalNormal = i.Normal;
 	return o;
 }
+
+#ifdef MATERIAL_WORLD_POSITION_OFFSET
+// MatWorldPositionOffset( VertexOutput i )（頂点を動かす量。ワールドの長さ）は、マテリアルのグラフ（WorldPositionOffset の出力）から、このファイルの前に生成される
+
+// 局所の位置 local を、ワールドへ置いて動かした点（局所の位置・ワールドの位置を、グラフの入力にする）
+float3 MatDisplacedPoint( VertexOutput rest, float3 local )
+{
+	VertexOutput i = rest;
+	i.LocalPosition = local;
+	i.World = mul( float4( local, 1 ), g_World ).xyz;
+	return i.World + MatWorldPositionOffset( i );
+}
+
+// 面に沿う 2 つの向き（局所）。メッシュの接線が無ければ、法線から作る
+void MatSurfaceDirections( VertexInput v, out float3 tangent, out float3 bitangent )
+{
+	float3 n = dot( v.Normal, v.Normal ) > 1.0e-12 ? normalize( v.Normal ) : float3( 0, 1, 0 );
+	float3 t = v.Tangent - n * dot( v.Tangent, n );
+	if ( dot( t, t ) < 1.0e-8 )
+	{
+		t = abs( n.y ) < 0.99 ? cross( float3( 0, 1, 0 ), n ) : cross( float3( 1, 0, 0 ), n );
+	}
+	tangent = normalize( t );
+	bitangent = cross( n, tangent );
+}
+
+VertexOutput main( VertexInput v )
+{
+	VertexOutput o = MatSurfaceVertexRest( v );
+	float3 displaced = o.World + MatWorldPositionOffset( o );
+	// 動かしたあとの面の法線: 面に沿う 2 つの向きへ、少し（局所の長さ MAT_VERTEX_NORMAL_STEP）ずらした点も動かして、その差の外積（中心差分）
+	float3 tangent, bitangent;
+	MatSurfaceDirections( v, tangent, bitangent );
+	const float step = MAT_VERTEX_NORMAL_STEP;
+	float3 alongTangent = MatDisplacedPoint( o, v.Position + tangent * step ) - MatDisplacedPoint( o, v.Position - tangent * step );
+	float3 alongBitangent = MatDisplacedPoint( o, v.Position + bitangent * step ) - MatDisplacedPoint( o, v.Position - bitangent * step );
+	float3 normal = cross( alongBitangent, alongTangent );
+	if ( dot( normal, normal ) > 1.0e-20 )
+	{
+		normal = normalize( normal );
+		// 向きは、動かす前の法線の側にそろえる（鏡映の変換や、接線の巻き方に依らない）
+		o.Normal = dot( normal, o.Normal ) < 0.0 ? -normal : normal;
+	}
+	o.World = displaced;
+	o.Position = mul( float4( displaced, 1 ), g_ViewProjection );
+	return o;
+}
+#else
+VertexOutput main( VertexInput i )
+{
+	return MatSurfaceVertexRest( i );
+}
+#endif

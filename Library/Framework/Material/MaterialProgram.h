@@ -192,6 +192,8 @@ struct FMaterialProgram
 	bool bUsesSceneDepth = false;
 	// Surface: 後ろの不透明な物までの距離（OpaqueThickness）を読む（深度の画像 CMaterialSceneDepth を、マテリアルの画像のあと（環境マップ・影のマップの次）に置く）
 	bool bUsesOpaqueDepth = false;
+	// Surface: 頂点を動かす（出力 WorldPositionOffset をつないだ）。そのマテリアルだけの頂点シェーダーを作り、パラメーターを頂点シェーダーにも置く
+	bool bUsesWorldPositionOffset = false;
 	// 光を、フルのモデル（MaterialSubstrate.h）で計算する（バックエンドの能力から。Surface の DefaultLit と Substrate。false なら、簡略版で、Outputs の値だけを使う）
 	bool bFullSubstrate = false;
 	// フルの評価で、陰影を別々に計算する層（1〜NMaterialSubstrate::MaxSlabs。DefaultLit は、いつも 1 つ）
@@ -221,3 +223,16 @@ struct FMaterialProgram
 		return nullptr;
 	}
 };
+
+// 頂点シェーダーで計算する出力（WorldPositionOffset）の決まり
+namespace NMaterialVertexStage
+{
+	// 頂点を動かしたあとの法線を、面に沿ってずらして求めるときの長さ（配置前の局所の長さ）。HLSL の MAT_VERTEX_NORMAL_STEP
+	constexpr float32 NormalStep = 0.01f;
+
+	// 頂点シェーダーで計算できる命令か（画像・シーンの深度・後ろの物までの長さ・画素の大きさを使う命令は、画素シェーダーだけ）
+	bool CanEvaluate( const FMaterialInstruction& Instruction );
+
+	// Value の値を作るのに要る命令に、印を付ける（命令の番号ごと。Value 自身も含む）
+	void MarkDependencies( const FMaterialProgram& Program, int32 Value, TArray<bool>& OutNeeded );
+}

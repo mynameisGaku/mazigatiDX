@@ -219,6 +219,13 @@ TArray<FMaterialOutputPin> NMaterialNodes::GetOutputPins( EMaterialDomain Domain
 		{
 			Pins.Add( MakePin( "Surface", EMaterialValueType::Slab, 0.0f ) );
 		}
+		{
+			// 頂点を動かす量（ワールドの長さ）。どの陰影でも使える（波・旗・草・布・地形の変形）。法線は、動かした面から自動で求める
+			FMaterialOutputPin Offset = MakePin( "WorldPositionOffset", EMaterialValueType::Float3, 0.0f );
+			Offset.bOnlyWhenConnected = true;
+			Offset.bVertexStage = true;
+			Pins.Add( Offset );
+		}
 		break;
 	}
 	return Pins;

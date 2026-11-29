@@ -144,6 +144,8 @@ struct FMaterialOutputPin
 	EMaterialValueType Type = EMaterialValueType::Float3;
 	float32 Default = 0.0f;                    // つながないときの数（成分に広げる）
 	bool bDefaultIsSceneColor = false;         // つながないと、シーンの色になる（PostProcess の Color）
+	bool bOnlyWhenConnected = false;           // つないだときだけ作る（つながなければ、出力そのものが無い）
+	bool bVertexStage = false;                 // 頂点シェーダーで計算する（画像・深度・画素の大きさを使うノードは、つなげない）
 };
 
 namespace NMaterialNodes

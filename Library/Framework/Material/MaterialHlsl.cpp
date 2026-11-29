@@ -301,6 +301,11 @@ FString NMaterialHlsl::GetSurfaceVertexSource()
 	return FString( SurfaceDeclarations ) + NEngineShaderSources::Material_SurfaceVertex;
 }
 
+bool NMaterialHlsl::UsesWorldPositionOffset( const FMaterialProgram& Program )
+{
+	return Program.bValid && Program.Domain == EMaterialDomain::Surface && Program.bUsesWorldPositionOffset && !Program.bCustomHlsl && Program.FindOutput( "WorldPositionOffset" ) != nullptr;
+}
+
 FString NMaterialHlsl::GetSurfaceDepthPixelSource()
 {
 	return FString( SurfaceDeclarations ) + NEngineShaderSources::Material_SurfaceDepthPixel;
@@ -329,6 +334,98 @@ int32 NMaterialHlsl::GetOpaqueDepthRegister( const FMaterialProgram& Program, co
 FString NMaterialHlsl::GetSurfaceSceneDepthPixelSource()
 {
 	return FString( SurfaceDeclarations ) + NEngineShaderSources::Material_SurfaceSceneDepthPixel;
+}
+
+// 命令を、1 つずつ、変数にする。Needed が null なら全部、あれば印の付いた命令だけ（頂点シェーダーの出力に要る命令）
+static FString EmitInstructions( const FMaterialProgram& Program, const TArray<bool>* Needed, bool bVertexStage )
+{
+	FString Source;
+	for ( int32 Index = 0; Index < Program.Code.Num(); ++Index )
+	{
+		if ( Needed != nullptr && !( *Needed )[Index] )
+		{
+			continue;
+		}
+		const FMaterialInstruction& Instruction = Program.Code[Index];
+		FString Expression;
+		switch ( Instruction.Op )
+		{
+		case EMaterialOp::Const:
+			Expression = ConstantExpression( Instruction );
+			break;
+		case EMaterialOp::Param:
+			Expression = ParamExpression( Program.Params[Instruction.Slot] );
+			break;
+		case EMaterialOp::Input:
+			Expression = InputExpression( static_cast<EMaterialInput>( Instruction.Sub ), Program.Domain );
+			break;
+		case EMaterialOp::Unary:
+			Expression = UnaryExpression( static_cast<EMaterialUnary>( Instruction.Sub ), Name( Instruction.A ) );
+			break;
+		case EMaterialOp::Binary:
+			Expression = BinaryExpression( static_cast<EMaterialBinary>( Instruction.Sub ), Name( Instruction.A ), Name( Instruction.B ) );
+			break;
+		case EMaterialOp::Ternary:
+		{
+			const FString A = Name( Instruction.A );
+			const FString B = Name( Instruction.B );
+			const FString C = Name( Instruction.C );
+			switch ( static_cast<EMaterialTernary>( Instruction.Sub ) )
+			{
+			case EMaterialTernary::Lerp:
+				Expression = "lerp( " + A + ", " + B + ", " + C + " )";
+				break;
+			case EMaterialTernary::Clamp:
+				Expression = "clamp( " + A + ", " + B + ", " + C + " )";
+				break;
+			default:
+				Expression = "smoothstep( " + A + ", " + B + ", " + C + " )";
+				break;
+			}
+			break;
+		}
+		case EMaterialOp::Splat:
+			Expression = FString::Printf( "( %s )%s", TypeName( Instruction.Type ), *Name( Instruction.A ) );
+			break;
+		case EMaterialOp::Append:
+			Expression = FString( TypeName( Instruction.Type ) ) + "( " + Name( Instruction.A ) + ", " + Name( Instruction.B ) + " )";
+			break;
+		case EMaterialOp::Mask:
+		{
+			Expression = Name( Instruction.A ) + ".";
+			for ( int32 Component = 0; Component < Instruction.NumSwizzle; ++Component )
+			{
+				Expression += SwizzleLetters[Instruction.Swizzle[Component]];
+			}
+			break;
+		}
+		case EMaterialOp::Sample:
+			Expression = FString::Printf( "g_Tex%d.Sample( g_Sampler, %s )", Program.Textures[Instruction.Slot].Register, *Name( Instruction.A ) );
+			break;
+		case EMaterialOp::SampleTiled:
+			Expression = FString::Printf( "g_Tex%d.SampleGrad( g_Sampler, frac( %s ), ddx( %s ), ddy( %s ) )", Program.Textures[Instruction.Slot].Register, *Name( Instruction.A ), *Name( Instruction.A ), *Name( Instruction.A ) );
+			break;
+		case EMaterialOp::SceneDepth:
+			Expression = FString::Printf( "MatLinearDepth( g_Tex%d.Sample( g_Sampler, %s ).r )", Program.Textures[Instruction.Slot].Register, *Name( Instruction.A ) );
+			break;
+		case EMaterialOp::Noise:
+			Expression = "MatNoise( " + Name( Instruction.A ) + " )";
+			break;
+		case EMaterialOp::Noise3D:
+			// 頂点シェーダーには、画素の大きさが無いので、細部を弱めない
+			Expression = ( bVertexStage ? "MatNoise3DGradient( " + Name( Instruction.A ) + " ).x" : "MatNoise3DFiltered( " + Name( Instruction.A ) + " )" );
+			break;
+		case EMaterialOp::Noise3DNormal:
+			Expression = "MatNoise3DNormal( " + Name( Instruction.A ) + ", i.LocalNormal, " + Name( Instruction.B ) + ", g_World, i.Normal )";
+			break;
+		case EMaterialOp::LocalNormalToWorld:
+			Expression = "MatTransformLocalNormal( " + Name( Instruction.A ) + ", g_World, i.Normal )";
+			break;
+		}
+		// Splat は、( float3 )v のように、スカラーからの型の変換。式の中の優先順位が、まぎれないように、括弧で包む
+		Source += FString::Printf( "\t%s %s = %s;\n", TypeName( Instruction.Type ), *Name( Index ), *Expression );
+	}
+	return Source;
 }
 
 // 色と影で同じグラフの命令・入力・資源の配置を生成する。
@@ -401,86 +498,7 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	if ( bShadowDepth ) { Source += "\nfloat EvaluateShadowOpacity( VertexOutput i )\n{\n"; }
 	else if ( bMasked ) { Source += "\nfloat4 EvaluateMaskedSurface( VertexOutput i )\n{\n"; }
 	else { Source += bSurface ? "\nfloat4 main( VertexOutput i ) : SV_Target\n{\n" : "\nfloat4 main( PixelInput i ) : SV_Target\n{\n"; }
-	for ( int32 Index = 0; Index < Program.Code.Num(); ++Index )
-	{
-		const FMaterialInstruction& Instruction = Program.Code[Index];
-		FString Expression;
-		switch ( Instruction.Op )
-		{
-		case EMaterialOp::Const:
-			Expression = ConstantExpression( Instruction );
-			break;
-		case EMaterialOp::Param:
-			Expression = ParamExpression( Program.Params[Instruction.Slot] );
-			break;
-		case EMaterialOp::Input:
-			Expression = InputExpression( static_cast<EMaterialInput>( Instruction.Sub ), Program.Domain );
-			break;
-		case EMaterialOp::Unary:
-			Expression = UnaryExpression( static_cast<EMaterialUnary>( Instruction.Sub ), Name( Instruction.A ) );
-			break;
-		case EMaterialOp::Binary:
-			Expression = BinaryExpression( static_cast<EMaterialBinary>( Instruction.Sub ), Name( Instruction.A ), Name( Instruction.B ) );
-			break;
-		case EMaterialOp::Ternary:
-		{
-			const FString A = Name( Instruction.A );
-			const FString B = Name( Instruction.B );
-			const FString C = Name( Instruction.C );
-			switch ( static_cast<EMaterialTernary>( Instruction.Sub ) )
-			{
-			case EMaterialTernary::Lerp:
-				Expression = "lerp( " + A + ", " + B + ", " + C + " )";
-				break;
-			case EMaterialTernary::Clamp:
-				Expression = "clamp( " + A + ", " + B + ", " + C + " )";
-				break;
-			default:
-				Expression = "smoothstep( " + A + ", " + B + ", " + C + " )";
-				break;
-			}
-			break;
-		}
-		case EMaterialOp::Splat:
-			Expression = FString::Printf( "( %s )%s", TypeName( Instruction.Type ), *Name( Instruction.A ) );
-			break;
-		case EMaterialOp::Append:
-			Expression = FString( TypeName( Instruction.Type ) ) + "( " + Name( Instruction.A ) + ", " + Name( Instruction.B ) + " )";
-			break;
-		case EMaterialOp::Mask:
-		{
-			Expression = Name( Instruction.A ) + ".";
-			for ( int32 Component = 0; Component < Instruction.NumSwizzle; ++Component )
-			{
-				Expression += SwizzleLetters[Instruction.Swizzle[Component]];
-			}
-			break;
-		}
-		case EMaterialOp::Sample:
-			Expression = FString::Printf( "g_Tex%d.Sample( g_Sampler, %s )", Program.Textures[Instruction.Slot].Register, *Name( Instruction.A ) );
-			break;
-		case EMaterialOp::SampleTiled:
-			Expression = FString::Printf( "g_Tex%d.SampleGrad( g_Sampler, frac( %s ), ddx( %s ), ddy( %s ) )", Program.Textures[Instruction.Slot].Register, *Name( Instruction.A ), *Name( Instruction.A ), *Name( Instruction.A ) );
-			break;
-		case EMaterialOp::SceneDepth:
-			Expression = FString::Printf( "MatLinearDepth( g_Tex%d.Sample( g_Sampler, %s ).r )", Program.Textures[Instruction.Slot].Register, *Name( Instruction.A ) );
-			break;
-		case EMaterialOp::Noise:
-			Expression = "MatNoise( " + Name( Instruction.A ) + " )";
-			break;
-		case EMaterialOp::Noise3D:
-			Expression = "MatNoise3DFiltered( " + Name( Instruction.A ) + " )";
-			break;
-		case EMaterialOp::Noise3DNormal:
-			Expression = "MatNoise3DNormal( " + Name( Instruction.A ) + ", i.LocalNormal, " + Name( Instruction.B ) + ", g_World, i.Normal )";
-			break;
-		case EMaterialOp::LocalNormalToWorld:
-			Expression = "MatTransformLocalNormal( " + Name( Instruction.A ) + ", g_World, i.Normal )";
-			break;
-		}
-		// Splat は、( float3 )v のように、スカラーからの型の変換。式の中の優先順位が、まぎれないように、括弧で包む
-		Source += FString::Printf( "\t%s %s = %s;\n", TypeName( Instruction.Type ), *Name( Index ), *Expression );
-	}
+	Source += EmitInstructions( Program, nullptr, false );
 
 	if ( bShadowDepth )
 	{
@@ -523,4 +541,27 @@ FString NMaterialHlsl::GetMaskedSurfaceDepthPixelSource( const FMaterialProgram&
 {
 	if ( !Program.bValid || Program.Domain != EMaterialDomain::Surface || Program.bCustomHlsl || Program.OpacityCutoff < 0.0f ) { return FString(); }
 	return GeneratePixel( Program, FString(), FMaterialHlslFeatures(), true );
+}
+
+FString NMaterialHlsl::GetSurfaceVertexSource( const FMaterialProgram& Program )
+{
+	if ( !UsesWorldPositionOffset( Program ) )
+	{
+		return GetSurfaceVertexSource();
+	}
+	const FMaterialOutputValue* Offset = Program.FindOutput( "WorldPositionOffset" );
+	TArray<bool> Needed;
+	NMaterialVertexStage::MarkDependencies( Program, Offset->Value, Needed );
+	FString Source = "// Generated by the material system. Surface vertex shader with a WorldPositionOffset\n";
+	// パラメーターは、画素シェーダーと同じ置き場（b6）。頂点シェーダーにも置く（CMaterial::BeginSurface）
+	Source += FString::Printf( "cbuffer cbMaterialParams : register( b6 )\n{\n\tfloat4 g_Params[%d];\n};\n", Program.Params.Num() > 0 ? Program.Params.Num() : 1 );
+	Source += "#define MATERIAL_WORLD_POSITION_OFFSET\n";
+	Source += "#define MAT_VERTEX_NORMAL_STEP " + Literal( NMaterialVertexStage::NormalStep ) + "\n";
+	Source += SurfaceDeclarations;
+	Source += Helpers;
+	Source += "\nfloat3 MatWorldPositionOffset( VertexOutput i )\n{\n";
+	Source += EmitInstructions( Program, &Needed, true );
+	Source += "\treturn " + Name( Offset->Value ) + ";\n}\n";
+	Source += NEngineShaderSources::Material_SurfaceVertex;
+	return Source;
 }

@@ -532,7 +532,8 @@ bool CMaterial::PrepareShaders()
 	}
 	if ( Data.Program.Domain == EMaterialDomain::Surface )
 	{
-		Data.Vertex = CShader::Compile( EShaderStage::Vertex, NMaterialHlsl::GetSurfaceVertexSource(), "main", &Message );
+		// 頂点を動かすマテリアル（WorldPositionOffset）は、そのマテリアルだけの頂点シェーダー
+		Data.Vertex = CShader::Compile( EShaderStage::Vertex, NMaterialHlsl::GetSurfaceVertexSource( Data.Program ), "main", &Message );
 		if ( !Data.Vertex )
 		{
 			Report( EMaterialSeverity::Error, FString( "the surface vertex shader could not be compiled: " ) + Message );
@@ -778,6 +779,11 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	Draw.ShaderConstants( EShaderStage::Vertex, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 6, Block.GetData(), Block.Num() * static_cast<int32>( sizeof( FVector4 ) ) );
+	if ( NMaterialHlsl::UsesWorldPositionOffset( Data.Program ) )
+	{
+		// 頂点を動かす量も、パラメーターで変わる（頂点シェーダーも、同じ置き場 b6 を読む）
+		Draw.ShaderConstants( EShaderStage::Vertex, 6, Block.GetData(), Block.Num() * static_cast<int32>( sizeof( FVector4 ) ) );
+	}
 	if ( !BindTextures( Draw, TSharedPtr<IImage>(), TSharedPtr<IImage>(), Capture, bCaptureCpuImages ) ) { return Fail( "could not capture a Surface texture version" ); }
 	if ( Features.bEnvironmentMap && !BindImage( Draw, NMaterialHlsl::GetEnvironmentRegister( Data.Program ), Scene.EnvironmentMap->GetTexture(), Capture, bCaptureCpuImages ) )
 	{

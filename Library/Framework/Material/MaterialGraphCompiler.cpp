@@ -59,8 +59,33 @@ namespace NMaterialGraphCompiler
 		{
 			AddDefaultLitSlab();
 		}
+		ValidateVertexStage();
 		Finish();
 		return Program;
+	}
+
+	void FCompiler::ValidateVertexStage()
+	{
+		const FMaterialOutputValue* Offset = Program.FindOutput( "WorldPositionOffset" );
+		if ( Offset == nullptr )
+		{
+			return;
+		}
+		Program.bUsesWorldPositionOffset = true;
+		TArray<bool> Needed;
+		NMaterialVertexStage::MarkDependencies( Program, Offset->Value, Needed );
+		TArray<int32> Reported; // 1 つのノードが、複数の命令になることがある。ノードごとに 1 回だけ知らせる
+		for ( int32 Index = 0; Index < Needed.Num(); ++Index )
+		{
+			const FMaterialInstruction& Instruction = Program.Code[Index];
+			if ( !Needed[Index] || NMaterialVertexStage::CanEvaluate( Instruction ) || Reported.Contains( Instruction.Node ) )
+			{
+				continue;
+			}
+			Reported.Add( Instruction.Node );
+			const FMaterialNode* Node = Graph.FindNode( Instruction.Node );
+			Report( EMaterialSeverity::Error, FString::Printf( "%s cannot be used for WorldPositionOffset: it needs the pixel shader (textures, the scene depth or the size of a pixel)", Node != nullptr ? NMaterialNodes::GetInfo( Node->Kind ).Name : "a node" ), Instruction.Node );
+		}
 	}
 
 	void FCompiler::Report( EMaterialSeverity Severity, const FString& Message, int32 NodeId )
@@ -459,6 +484,10 @@ namespace NMaterialGraphCompiler
 	void FCompiler::CompileOutput( const FMaterialOutputPin& Pin )
 	{
 		const int32 Link = Graph.GetOutput( Pin.Name );
+		if ( Pin.bOnlyWhenConnected && Link < 0 )
+		{
+			return;
+		}
 		if ( Pin.Type == EMaterialValueType::Slab )
 		{
 			CompileSlabOutput( Link );

@@ -473,3 +473,58 @@ FVector4 NMaterialEval::GetNodeValue( const FMaterialProgram& Program, const TAr
 	}
 	return bFound ? Values[*Index] : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 }
+
+namespace
+{
+	// 配置前の局所の点を、ワールドへ置いて、WorldPositionOffset で動かした点（頂点シェーダーの MatDisplacedPoint と同じ）
+	FVector3 DisplacedPoint( const FMaterialProgram& Program, const FMaterialEvalContext& Rest, const FVector3& Local, int32 OffsetValue )
+	{
+		FMaterialEvalContext Context = Rest;
+		Context.LocalPosition = Local;
+		Context.WorldPosition = Rest.ObjectToWorld.TransformPoint( Local );
+		TArray<FVector4> Values;
+		if ( !NMaterialEval::Evaluate( Program, Context, Values ) || !Values.IsValidIndex( OffsetValue ) )
+		{
+			return Context.WorldPosition;
+		}
+		const FVector4 Offset = Values[OffsetValue];
+		return Context.WorldPosition + FVector3( Offset.x, Offset.y, Offset.z );
+	}
+}
+
+bool NMaterialEval::DisplaceVertex( const FMaterialProgram& Program, const FMaterialEvalContext& Context, const FVector3& LocalPosition, const FVector3& LocalNormal, const FVector3& LocalTangent, FVector3& OutPosition, FVector3& OutNormal )
+{
+	FMaterialEvalContext Rest = Context;
+	Rest.LocalPosition = LocalPosition;
+	Rest.LocalNormal = LocalNormal;
+	Rest.WorldPosition = Context.ObjectToWorld.TransformPoint( LocalPosition );
+	Rest.WorldNormal = TransformLocalNormal( LocalNormal, Context );
+	OutPosition = Rest.WorldPosition;
+	OutNormal = Rest.WorldNormal;
+	const FMaterialOutputValue* Offset = Program.FindOutput( "WorldPositionOffset" );
+	if ( !Program.bValid || Offset == nullptr )
+	{
+		return Program.bValid;
+	}
+	// 面に沿う 2 つの向き（HLSL の MatSurfaceDirections と同じ）
+	const FVector3 N = LocalNormal.LengthSquared() > 1.0e-12f ? LocalNormal.Normalized() : FVector3( 0.0f, 1.0f, 0.0f );
+	FVector3 Tangent = LocalTangent - N * FVector3::Dot( LocalTangent, N );
+	if ( Tangent.LengthSquared() < 1.0e-8f )
+	{
+		Tangent = NMath::Abs( N.y ) < 0.99f ? FVector3::Cross( FVector3( 0.0f, 1.0f, 0.0f ), N ) : FVector3::Cross( FVector3( 1.0f, 0.0f, 0.0f ), N );
+	}
+	Tangent = Tangent.Normalized();
+	const FVector3 Bitangent = FVector3::Cross( N, Tangent );
+	const float32 Step = NMaterialVertexStage::NormalStep;
+	OutPosition = DisplacedPoint( Program, Rest, LocalPosition, Offset->Value );
+	const FVector3 AlongTangent = DisplacedPoint( Program, Rest, LocalPosition + Tangent * Step, Offset->Value ) - DisplacedPoint( Program, Rest, LocalPosition - Tangent * Step, Offset->Value );
+	const FVector3 AlongBitangent = DisplacedPoint( Program, Rest, LocalPosition + Bitangent * Step, Offset->Value ) - DisplacedPoint( Program, Rest, LocalPosition - Bitangent * Step, Offset->Value );
+	const FVector3 Normal = FVector3::Cross( AlongBitangent, AlongTangent );
+	if ( Normal.LengthSquared() > 1.0e-20f )
+	{
+		// 向きは、動かす前の法線の側にそろえる
+		const FVector3 Unit = Normal.Normalized();
+		OutNormal = FVector3::Dot( Unit, Rest.WorldNormal ) < 0.0f ? Unit * -1.0f : Unit;
+	}
+	return true;
+}

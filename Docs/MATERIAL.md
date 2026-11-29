@@ -105,6 +105,42 @@ Water->EndSurface( Draw );
 
 調べた作り方と、式の出どころは [WATER_SURVEY.md](WATER_SURVEY.md)。検査は、`AssetSelfTestMaterial.cpp` の `TestWaterShore`（接触線の透明・深さに沿った変化・視線の角度に依らない・縁の往復）と、変異 9 件（`water_shore_mutation_run.ps1`）。
 
+## 頂点を動かす（`WorldPositionOffset`）
+
+Surface の出力ピン `WorldPositionOffset` へつなぐと、そのマテリアルで描く面の頂点を、グラフで計算した量（ワールドの長さ。Float3）だけ動かします。陰影（Unlit・DefaultLit・Substrate）に依らず使えます。波・旗のはためき・草のなびき・布の揺れ・地形の変形など、どれも同じ仕組みです。
+
+- **頂点シェーダーで計算します**: つないだマテリアルにだけ、専用の頂点シェーダーを作ります（グラフのうち、オフセットに要る命令だけが入ります）。つながなければ、これまでどおり標準の頂点シェーダーです。
+- **頂点シェーダーでの入力**: `WorldPosition` は、**動かす前**の位置です（`LocalPosition`・`WorldNormal`・`LocalNormal`・`Uv`・`VertexColor`・`Time`・パラメーター・数の計算・`Noise3D` も使えます）。画素シェーダーでは、`WorldPosition`・`WorldNormal` は、動かしたあとの値です。
+- **使えないノード**（コンパイルのエラー）: 画像（`TextureSample` など）・`OpaqueThickness`・`Noise3DNormal`・`WorldTangent`・`WorldBitangent`。どれも、画素シェーダーにしかない情報（画像・深度の画像・画素の大きさ）を使います。色の側で使うのは、かまいません。
+- **`Noise3D`**: 頂点シェーダーには画素の大きさが無いので、細部を弱めない値です（画素シェーダーの `Noise3D` は、画素より細かい模様を平均へ近づけます）。
+- **法線は自動**: 動かしたあとの面の法線を、面に沿う 2 つの向きへ、局所の長さ `NMaterialVertexStage::NormalStep`（0.01）だけずらした点も動かして、その差の外積で求めます（中心差分。波の式を知らないグラフでも、陰影が正しくなります）。接線はメッシュの `Tangent` を使い、無ければ法線から作ります。`Uv` を使うオフセットは、ずらした点でも同じ `Uv` として計算します（UV に沿った変化は、法線に入りません）。
+- **頂点の細かさ**: 動くのは頂点だけです。細かい波には、細かいメッシュが要ります（頂点の間隔は、いちばん短い波長の 1/4 以下が目安。GPU Gems 1 章）。画素より細かい揺れは、法線（`Noise3DNormal` など）で足します。
+- **CPU で同じ計算**: `NMaterialEval::DisplaceVertex( Program, Context, 局所の位置, 局所の法線, 局所の接線, 位置, 法線 )` が、頂点シェーダーと同じ位置と法線を返します（その点の波の高さを調べる・浮かぶ物を置く・検査）。
+- **未対応**: 影のマップ（`CMaterialShadowMap`）と、深度の画像（`CMaterialSceneDepth`）のパスは、標準の頂点シェーダーで描きます（動かした形は、影と深度に入りません）。
+
+```cpp
+// 高さ = Height * sin( x * Frequency )。上へだけ動かす（WorldPosition は、頂点シェーダーでは、動かす前の位置）
+FMaterialGraph& G = Definition.Graph;
+const int32 X = G.AddNode( EMaterialNodeKind::Mask, "x" );
+G.Connect( X, 0, G.AddNode( EMaterialNodeKind::WorldPosition ) );
+const int32 Phase = G.AddNode( EMaterialNodeKind::Multiply );
+G.Connect( Phase, 0, X );
+G.Connect( Phase, 1, G.AddNode( EMaterialNodeKind::ScalarParameter, "Frequency", FVector4( 0.8f, 0.0f, 0.0f, 0.0f ) ) );
+const int32 Wave = G.AddNode( EMaterialNodeKind::Sin );
+G.Connect( Wave, 0, Phase );
+const int32 Lift = G.AddNode( EMaterialNodeKind::Multiply );
+G.Connect( Lift, 0, Wave );
+G.Connect( Lift, 1, G.AddNode( EMaterialNodeKind::ScalarParameter, "Height", FVector4( 0.3f, 0.0f, 0.0f, 0.0f ) ) );
+const int32 Zero = G.AddNode( EMaterialNodeKind::Constant );
+const int32 Offset = G.AddNode( EMaterialNodeKind::Append );
+G.Connect( Offset, 0, Zero );
+G.Connect( Offset, 1, Lift );
+G.Connect( Offset, 2, Zero );
+G.SetOutput( "WorldPositionOffset", Offset );   // Float3（ワールドの長さ）
+```
+
+検査: `AssetSelfTestMaterial.cpp` の `TestWorldPositionOffset`（ピン・つながないマテリアルは標準のまま・頂点シェーダーにはオフセットの命令だけ・使えないノードのエラー・CPU の位置と法線が、正弦波の解析的な値に一致。拡大・平行移動した個体でも）と、`SubstrateIntegrationMain`（生成した頂点シェーダーが、D3DCompile でコンパイルでき、b4・b5・b6 を読み、DX12 のパイプラインになる。既定の GPU と WARP）。
+
 ## コンパイルと診断
 
 `NMaterialCompiler::Compile` が、型の検査・ドメインの検査・輪の検出・出力の検査・パラメーターと画像の置き場の割り当てをして、中間表現（`FMaterialProgram`）を作ります。問題は、止まらずにすべて `Diagnostics`（重さ: Info・Warning・Error。問題のあるノードの番号つき。エディタが、そのノードへジャンプできる）に入ります。Error が 1 つでもあれば、`bValid` は false です。

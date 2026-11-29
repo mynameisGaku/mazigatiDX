@@ -78,6 +78,8 @@ namespace NMaterialGraphCompiler
 		void Report( EMaterialSeverity Severity, const FString& Message, int32 NodeId = -1 );
 		void Finish();
 		FMaterialProgram RunCustom();
+		// 頂点シェーダーで計算する出力（WorldPositionOffset）に、画素シェーダーだけのノードが混ざっていないか
+		void ValidateVertexStage();
 
 		// ---- 命令を足す ----
 		int32 Emit( EMaterialOp Op, EMaterialValueType Type, int32 Node, int32 A = -1, int32 B = -1, int32 C = -1, uint8 Sub = 0 );
