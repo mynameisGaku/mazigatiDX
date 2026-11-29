@@ -20,6 +20,11 @@ struct FWaterDemoState
 	static constexpr int32 ViewWidth = 1280;
 	static constexpr int32 ViewHeight = 640;
 
+	// 湖の水面（細かい格子。頂点の波が、なめらかに動くよう、頂点の間隔 0.25）
+	static constexpr float32 LakeHalfSize = 16.0f;
+	static constexpr int32 LakeCells = 128;
+	static constexpr float32 LakeSpacing = LakeHalfSize * 2.0f / static_cast<float32>( LakeCells );
+
 	float32 Time = 0.0f;
 	bool bTimeRunning = true;
 	bool bDepthEnabled = true;   // 後ろの不透明な物までの距離（深度の画像）を、水へ渡すか。切ると、どこも深い水になる
@@ -28,15 +33,18 @@ struct FWaterDemoState
 
 	FCamera Camera;
 
-	TSharedPtr<CMaterial> Water;   // 水（EngineContent/Materials/Surface/Water.gxmaterial）。平面にも、球にも使う
+	TSharedPtr<CMaterial> Water;        // 水（EngineContent/Materials/Surface/Water.gxmaterial）
+	TSharedPtr<CMaterial> WaterSurface; // 湖: 水のインスタンス（MeshSpacing に頂点の間隔を入れて、格子より短い波を消す）
+	TSharedPtr<CMaterial> WaterBall;    // 水の玉: 水のインスタンス（平面でないので、頂点の波の高さ WaveHeight を 0 にする。色・深さ・細かい波は、そのまま）
 	TSharedPtr<CMaterial> Sand;    // 地面（市松模様の砂）
 	TSharedPtr<CMaterial> Rock;    // 岩
-	TSharedPtr<CMaterial> Debug;   // --water-debug-thickness: 後ろの不透明な物までの長さを、灰色で見せる（測定用）
+	TSharedPtr<CMaterial> Debug;   // 測定用: --water-debug-thickness（後ろの不透明な物までの長さを灰色で）・--water-debug-waves（頂点の波の高さと法線を色で）
 	TSharedPtr<CMaterialEnvironmentMap> Environment;
 	TSharedPtr<CMaterialSceneDepth> SceneDepth;
 	TSharedPtr<CRenderTarget> SceneTarget;
 
-	TArray<NShaderMeshes::FMesh> Terrain;   // 湖の底と岸（高さの場から作る。平面ではない）。一度に描ける大きさに収まるよう、小さな区画に分ける
+	NShaderMeshes::FMesh Terrain;   // 湖の底と岸（高さの場から作る格子。平面ではない）
+	NShaderMeshes::FMesh Lake;      // 湖の水面（平らな格子。頂点の波で動かす）
 
 	FCameraViewport GetSceneViewport() const { return FCameraViewport { ViewWidth, ViewHeight }; }
 };

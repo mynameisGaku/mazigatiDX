@@ -102,3 +102,50 @@ const NShaderMeshes::FMesh& NShaderMeshes::GetGround()
 	static const FMesh Mesh = MakeGround();
 	return Mesh;
 }
+
+NShaderMeshes::FMesh NShaderMeshes::MakeGrid( float32 HalfSize, int32 Cells, const TCallable<float32( float32 X, float32 Z )>& Height )
+{
+	FMesh Mesh;
+	if ( Cells < 1 || ( Cells + 1 ) * ( Cells + 1 ) > 65536 || !( HalfSize > 0.0f ) )
+	{
+		return Mesh;
+	}
+	const float32 Step = HalfSize * 2.0f / static_cast<float32>( Cells );
+	const float32 Delta = Step * 0.5f; // 法線を求める高さの差の幅
+	for ( int32 Row = 0; Row <= Cells; ++Row )
+	{
+		for ( int32 Column = 0; Column <= Cells; ++Column )
+		{
+			const float32 X = -HalfSize + Step * static_cast<float32>( Column );
+			const float32 Z = -HalfSize + Step * static_cast<float32>( Row );
+			float32 Y = 0.0f;
+			FVector3 Normal( 0.0f, 1.0f, 0.0f );
+			if ( Height )
+			{
+				Y = Height( X, Z );
+				const float32 DX = Height( X + Delta, Z ) - Height( X - Delta, Z );
+				const float32 DZ = Height( X, Z + Delta ) - Height( X, Z - Delta );
+				Normal = FVector3( -DX / ( 2.0f * Delta ), 1.0f, -DZ / ( 2.0f * Delta ) ).Normalized();
+			}
+			Mesh.Vertices.Add( FShaderVertex3D::Make( FVector3( X, Y, Z ), Normal, FColor32( 255, 255, 255, 255 ), static_cast<float32>( Column ) / static_cast<float32>( Cells ), static_cast<float32>( Row ) / static_cast<float32>( Cells ) ) );
+		}
+	}
+	const int32 Stride = Cells + 1;
+	for ( int32 Row = 0; Row < Cells; ++Row )
+	{
+		for ( int32 Column = 0; Column < Cells; ++Column )
+		{
+			const uint16 TopLeft = static_cast<uint16>( Row * Stride + Column );
+			const uint16 TopRight = static_cast<uint16>( TopLeft + 1 );
+			const uint16 BottomLeft = static_cast<uint16>( TopLeft + Stride );
+			const uint16 BottomRight = static_cast<uint16>( BottomLeft + 1 );
+			Mesh.Indices.Add( TopLeft );
+			Mesh.Indices.Add( BottomLeft );
+			Mesh.Indices.Add( TopRight );
+			Mesh.Indices.Add( TopRight );
+			Mesh.Indices.Add( BottomLeft );
+			Mesh.Indices.Add( BottomRight );
+		}
+	}
+	return Mesh;
+}

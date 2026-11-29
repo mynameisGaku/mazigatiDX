@@ -25,6 +25,7 @@
 |[Tessendorf 2023](https://jtessen.people.clemson.edu/reports/papers_files/whitecap_fraction.pdf) 白波の現象論|導入・モデル（式 7・8）|白波の濃さ `O` は、生まれる所で 1 にして、それ以外では `O <- O e^(-dt/T)`（半減期で消える）|時間の減衰を、**距離の減衰**へ置き換えた（下）|
 |[Tessendorf 2004](https://jtessen.people.clemson.edu/reports/papers_files/coursenotes2004.pdf) 海の水のシミュレーション|分散関係・ヤコビアンの節|浅い水の分散 `w^2 = g k tanh( k D )`。ヤコビアン `J` が 0 以下の所（波が折り重なる所）に、泡・しぶき|未採用（頂点を動かす波が、まだ無い）|
 |[Bosboom & Stive, Coastal Dynamics](https://geo.libretexts.org/Bookshelves/Oceanography/Coastal_Dynamics_(Bosboom_and_Stive)/05%3A_Coastal_hydrodynamics/5.02%3A_Wave_transformation/5.2.5%3A_Wave_breaking) 砕波|砕波・浅水化・屈折の節（遡上の節は無い）|砕波の指数 `H_b / h_b` は 0.78（孤立波）〜 0.88（Miche）。浅水化で波高は `h^(-1/4)` に比例。緩い斜面では、沖から広い範囲で崩れ、薄い泡の層が残る|泡の幅は、波の高さに比例して決める目安（未使用。`FoamDepth` で手動）|
+|[GPU Gems 1 章: 物理モデルによる水（Finch）](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models)|本文と、式の画像（式 9〜13。画像を読んだ）|Gerstner 波の位置 `P = ( x + Σ Q_i A_i D_i.x cos(...), y + Σ Q_i A_i D_i.y cos(...), Σ A_i sin(...) )`、接線・従法線・法線（式 10〜12）、分散 `w = sqrt( g 2π / L )`（式 13）。振幅と波長の比を一定に、向きは風向きの周りの範囲、頂点の波は 4 本。頂点の間隔は、いちばん短い波長の半分以下。波長が辺の 4 倍より短い波を弱め、2 倍で消す|**頂点の波**（汎用のノード `TravelingWaves`。6 本、振幅と波長の比は一定、間隔で短い波を消す）。ただし、`Q_i` の正規化（振幅 0 でも横に揺れる）は使わず、`Steepness = 1` を物理の円の軌道にした。法線の式 12（各波の項の和）は、波が複数あると厳密でない（倍精度で 1.4〜31 度ずれた）ので、使わない（動かした面の差分の外積）|
 |[Valve: Portal 2 の水（GDC 2011）](https://www.hlportal.de/files/GDC2011_BronwenGrimes_NonstandardTextures.pdf)|泡の節|泡を、法線の揺れで歪ませると、水面に乗って見える。泡は、流れが遅い所・縁に集まり、乱れた所では減る|**泡の位置を、波の法線で歪ませる**（`FoamRipple`）|
 |[ameye.dev: 様式化した水](https://ameye.dev/notes/stylized-water-shader)|全文（要約経由）|深度の差から、水深・色・不透明度・交差の泡。視線の角度で水深が変わるので、ワールド空間の深度を勧める。泡のしきい値を深度で変える|水深を、**面に垂直な深さ** `h = d * abs( n . v )` にした|
 |[Godot の様式化した水（gist）](https://gist.github.com/BanchouBoo/3a219148b29dbac4747321476c0df501)|コード全文（要約経由）|泡のしきい値 = 水深に比例。縁は `smoothstep( しきい値 ± 0.01 )`（ほぼ段）。接触で 0 に落とす処理は無い|反面教師（原因と同じ構造）|
@@ -52,7 +53,7 @@
 |もの|理由|
 |---|---|
 |岸線のマスク・距離場（UE フォーラム）|深度の方式の限界（水面に近い砂州を岸と見る）を、避けられる。ただし、形ごとのマスクが要る。「どんな形にも使える」を優先して、深度の方式のまま|
-|波頭の泡（ヤコビアン・Gerstner）|頂点を動かす波が、まだ無い（今は法線だけ）。頂点の変位は、別の仕事|
+|波頭の泡（ヤコビアン）|頂点の波（`TravelingWaves`）はできた。泡は、横の写像のヤコビアン（`1 - q Σ k A sin`）から作れるが、まだ入れていない|
 |泡の時間の履歴（減衰する画像）|前の画面を覚える描画先が要る。代わりに、縁からの距離の指数で近似した|
 |屈折（底の見え方のずれ）・コースティクス|描画先の色を読む機能が、まだ無い|
 |波長ごとの吸収（赤が先に消える）|Pope & Fry の吸収の表は、数値を取り出せていない。色空間の整理（R7 の最初の仕事）のあとに行う|

@@ -1162,3 +1162,15 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **落とし穴**: `GenerateEngineMaterials.ps1` を、Windows PowerShell 5.1 で動かすと、コミット済みの `RustedMetal.gxmaterial`（別の整形で保存されている）が、書式だけ変わる。意味は同じなので、`git checkout` で戻す（コミットしない）。
 - **未対応**: 岸線のマスク・距離場（深度の方式の限界: 水面に近い砂州を岸と見る）、波頭の泡（頂点を動かす波が無い）、泡の時間の履歴、屈折・コースティクス、波長ごとの吸収（Pope & Fry の表は、数値を取り出せていない）。
 - **push はしていない**。
+
+## 2026-11-30（続き）: 頂点で動かす波（WorldPositionOffset・TravelingWaves）・ノイズの層・大きなメッシュの分割
+- **依頼（利用者）**: 「ノーマルでの波もいいんだけど、やっぱり頂点で波作りたい。あとこの水も錆の時と同じで解像度が荒く見える。どうにかしてほしい。使用者がパラメータ調整しやすいようにしておいて。マテリアルエディタのUX改善も後のタスクに組み込んどいて」。最初に水専用のノードで設計を示したら、「この機能限定の実装ってすごく無駄なので、他でも使いまわせるような設計にしてほしい」。部品は、どれも「水」の名前を持たない汎用のものにした。
+- **頂点シェーダー段**（コミット `5814369`）: Surface の出力 `WorldPositionOffset`（Float3。どの陰影でも）。つないだマテリアルだけ、グラフのうちオフセットに要る命令で、専用の頂点シェーダーを作る（`NMaterialHlsl::GetSurfaceVertexSource( Program )`。パラメーターは頂点シェーダーにも b6 で置く）。法線は、面に沿う 2 方向へ局所の 0.01 ずらした点も動かし、差分の外積で自動に求める。画素シェーダーだけのノード（画像・`OpaqueThickness`・`Noise3DNormal`・接線）はエラー。CPU は `NMaterialEval::DisplaceVertex`。
+- **`TravelingWaves`**: 進む波の和（6 本、波長比 0.7、振幅と波長の比は一定、深い水の分散 `ω = sqrt( g k )`、`Steepness = 1` は物理の Gerstner の円の軌道、`Steepness * Σ k A <= 1` で折り重ならない、`Spacing` で格子より短い波を消す、`Up` で向きを変えられる）。式は GPU Gems 1 章（本文の式は画像なので、画像を読んだ）。論文の法線の式（各波の和）は、波が複数あると 1.4〜31 度ずれる近似だったので、使わない。
+- **ノイズの層**: `Noise3D`・`Noise3DNormal` に `Octaves`・`Lacunarity`・`Gain`。画素シェーダーでは層ごとに画素の大きさで弱める。1 層のままなら、これまでと同じ命令。
+- **大きなメッシュの分割**（`NShaderMeshSplit`）: 1 つの命令の上限（約 2,600 頂点）を超えるメッシュを、`DrawSurfaceMesh`・深度・影のパスが、何も知らせずに描かなかった（以前、水のサンプルの地形が消えた原因）。三角形の順のまま、分けて描く。
+- **水とサンプル**: `Water.gxmaterial` は、頂点の波（`WaveHeight` ほか）・層つきの細かい波（`DetailOctaves`）。サンプルは、格子（`NShaderMeshes::MakeGrid`）1 枚の地形と湖、湖は `MeshSpacing` を入れたインスタンス、水の玉は `WaveHeight` 0 のインスタンス。`--water-debug-waves` で、動かした面の高さと法線を色で見せる。
+- **検査**: `TestWorldPositionOffset`・`TestTravelingWavesNode`・`TestNoiseOctaves`・`TestShaderMeshSplit`（assets）、`MathAuditContract`（64 項目。波の倍精度の基準・折り重ならない・抑えを外すと折り重なる）、`SubstrateIntegrationMain`（生成した頂点シェーダーが D3DCompile でき、b4・b5・b6 を読み、DX12 のパイプラインになる。既定の GPU と WARP）、`RunDX12SampleImageTests.ps1`（`--water-debug-waves` を DX12 と DxLib で撮り、同じ式から解析的に求めた高さ・法線と比べる。最大の差: 高さ 1.2 段・法線 3.6 段）。変異: CPU 側 `vertex_offset_mutation_run.ps1`（13 件中 11 件を検出。残る 2 件は GPU だけの HLSL）、GPU 側 `vertex_offset_gpu_mutation_run.ps1`（Release のサンプルを作り直して両方のバックエンドで撮る）。
+- **落とし穴**: (1) 定数の Speed = 1 だと、HLSL の速さの掛け算を外しても値が同じ（等価な変異）。測定用の速さを 0.7 にした。(2) DX12 は、画素シェーダーの b6 の定数を頂点シェーダーからも読めるので、頂点側の置き場を間違えても DX12 では気づかない（DxLib で撮る）。(3) PowerShell では `a * 255, b * 255` のカンマが掛け算より先に配列を作る。(4) HLSL の三項演算子は両方の枝を計算するので、`normalize( up )` が `up = 0` の定数で、ゼロ除算の警告になる。
+- **後のタスク**: マテリアルエディタの UX 改善（`ROADMAP.md` の「後で入れる制作環境の改善」）。パラメーターの範囲・グループ・説明と、どのマテリアルにも使える調整パネルは、次に入れる。
+- **push はしていない**。

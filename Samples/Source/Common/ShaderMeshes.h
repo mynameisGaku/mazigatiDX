@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Types/Callable.h"
 #include "Library/Framework/Render/Types/ShaderVertex.h"
 
 //=============================================================================
@@ -29,4 +30,9 @@ namespace NShaderMeshes
 
 	// 地面の広さ（片側。ワールドの単位）
 	constexpr float32 GroundHalfSize = 40.0f;
+
+	// 格子の面（x-z。中心が原点、一辺 HalfSize * 2 を Cells x Cells のますに分ける。頂点の数は ( Cells + 1 )^2 で、65,536 まで）。
+	// Height が無ければ y = 0（法線は上）、あれば y = Height( x, z )（法線は高さの差から）。接線は +X、UV は 0〜1。
+	// 頂点を動かすマテリアル（WorldPositionOffset）の水面・地形に使う。1 回の描画の上限より大きくても、CMaterial::DrawSurfaceMesh が分けて描く
+	FMesh MakeGrid( float32 HalfSize, int32 Cells, const TCallable<float32( float32 X, float32 Z )>& Height = TCallable<float32( float32 X, float32 Z )>() );
 }

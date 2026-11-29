@@ -26,12 +26,14 @@ Surface の陰影（`EMaterialShading`）: **Unlit**（`Emissive`・`Opacity`）
 |算術|`Add`・`Subtract`・`Multiply`・`Divide`・`Min`・`Max`・`Power`・`Mod`・`Step`・`Dot`・`Distance`|
 |3 つ|`Lerp`・`Clamp`・`SmoothStep`|
 |1 つ|`Abs`・`Saturate`・`OneMinus`・`Negate`・`Sin`・`Cos`・`Frac`・`Floor`・`Ceil`・`Sqrt`・`Length`・`Normalize`|
-|便利|`Append`・`Mask`（`"xyz"`・`"rgb"`・`"a"`）・`Panner`・`Tiling`・`Noise`・`Noise3D`・`Noise3DNormal`・`Checker`・`Fresnel`・`NormalMap`（法線マップの色を、ワールドの法線にする）・`LocalNormalToWorld`|
+|便利|`Append`・`Mask`（`"xyz"`・`"rgb"`・`"a"`）・`Panner`・`Tiling`・`Noise`・`Noise3D`・`Noise3DNormal`・`TravelingWaves`・`Checker`・`Fresnel`・`NormalMap`（法線マップの色を、ワールドの法線にする）・`LocalNormalToWorld`|
 |Substrate|`SubstrateSlab`（`DiffuseColor`・`F0`・`Roughness`・`Metallic`・`Emissive`・`Opacity`・`ClearCoat`・`ClearCoatRoughness`・`Subsurface`・`Anisotropy`・`ThinFilm`・`Normal`）・`SubstrateMix`（2 つの層を、横に並べて混ぜる）・`SubstrateLayer`（2 つの層を、縦に重ねる）|
 
 型: 算術は、同じ型どうし、または Float と、ほかの型（Float が広がる）。成分の数が違うベクトルどうし（Float2 と Float3 など）は、エラーです。ピンに求められる型より大きいベクトルは、切り詰めます（Float4 から Float3 へは、知らせなし。ほかは、注意）。
 
 `LocalPosition` はモデルの配置前の頂点位置です。`Noise3D(Position, Scale)` は連続する3次元の値を返し、`Noise3DNormal(Position, Scale, Strength)` は同じ値の勾配から表面の凹凸を作ってワールド法線を返します。局所位置を接続するとUVの切れ目に依存せず、個体の移動・回転・拡大にも模様が追従します。法線は非一様拡大と鏡映を逆転置で扱います。凹凸は陰影を変えるもので、輪郭や衝突形状は変えません。入力位置が変形前か後かは、描画に渡された頂点の座標に従います。
+
+**ノイズの層（`Octaves`・`Lacunarity`・`Gain`）**: `Noise3D` と `Noise3DNormal` は、細かさの違う層を重ねられます（fBm）。層 i の座標は `Lacunarity^i` 倍、重みは `Gain^i`（既定は 2 と 0.5）。値は重みの和で割るので、0〜1・平均 0.5 のままです。`Octaves` は 1〜8 で、小数なら最後の層をその割合だけ足します（スライダーで動かしても、見た目が跳びません）。画素シェーダーでは、層ごとに、画素より細かい層を平均へ近づけるので、遠くでちらつかず、近づくと細部が出ます（「解像度が荒い」ときは、層を増やす）。`Octaves` をつながず 1 のままなら、これまでと同じ 1 層の命令です。CPU は `NMaterialEval::Noise3DFractal` / `Noise3DFractalGradient`。
 
 `LocalNormal` は配置前の単位法線、`LocalNormalToWorld(Normal)` は局所法線を個体の配置後の単位法線に変換します。非一様拡大と鏡映には逆転置を使い、変換できない場合は面のワールド法線を使います。CPU 評価には `LocalNormal` と `ObjectToWorld` を設定します。
 
@@ -97,7 +99,8 @@ Water->EndSurface( Draw );
 |要素|作り方|
 |---|---|
 |色と透明度|Beer-Lambert の減衰 `exp( -長さ / 深さ )`。浅いところは明るい色（`ShallowColor`）で透明（`ShoreOpacity`）、深いところは濃い色（`DeepColor`）でほぼ不透明（`DeepOpacity`）。深さの目安は `ColorDepth`・`OpacityDepth`|
-|波|ワールドの座標の 3 次元ノイズ（`Noise3DNormal`）を、別の向き（`FlowA`・`FlowB`）へ流し、2 つの勾配から法線を作る（`WaveScale`・`WaveStrength`）。画素より細かい波は、画素の大きさ（位置の画面上の微分）に応じて消えるので、遠くでちらつかない。面の向きに依らないので、平面でなくてよい（Qiita の海のシェーダーは、水平な平面を仮定して `ddy( length( v.xz ) )` で抑えている）|
+|頂点の波|`TravelingWaves` を `WorldPositionOffset` へ（`WaveHeight`・`WaveLength`・`WaveSteepness`・`WaveDirection`・`WaveSpread`・`WaveSpeed`。長さはメートル、角度は度）。格子が粗いときは `MeshSpacing` に頂点の間隔を入れる。平面でない面（水の玉）は、`WaveHeight` を 0 にしたインスタンス|
+|細かい波|ワールドの座標の層つき 3 次元ノイズ（`Noise3DNormal`。層の数 `DetailOctaves`）を、別の向き（`FlowA`・`FlowB`）へ流し、2 つの勾配で、動かしたあとの面の法線を傾ける（`WaveScale`・`WaveStrength`）。画素より細かい波は、画素の大きさ（位置の画面上の微分）に応じて消えるので、遠くでちらつかない。面の向きに依らないので、平面でなくてよい（Qiita の海のシェーダーは、水平な平面を仮定して `ddy( length( v.xz ) )` で抑えている）|
 |反射|`F0 = 0.02`（水の屈折率 1.33）の Substrate。斜めに見るほどフレネルで強く、空（環境マップか空の色）を映す。波で傾いた法線の反射が、面の下へ潜るときは、見ている側へ折り返す（凹凸のある面すべてに効く。折り返さないと、地面を映して暗い染みになる）|
 |水の深さ|視線に沿った長さ `d`（`OpaqueThickness`）と、**水面に垂直な深さ** `h = d * abs( n . v )`（`CameraVector`・`WorldNormal`。底の点が、水面からどれだけ下か）を、使い分ける。色と不透明度は、光が水の中を通る道のり `d` の Beer-Lambert。岸の幅（泡・縁）は、視線の角度で変わらない `h`|
 |波打ち際|水の縁が、周期 `SwashPeriod` で、岸の斜面を前後する（放物線の往復。引く深さは `SwashRange`。場所ごとに位相をずらして `SwashSpread`、縁を不ぞろいにする）。縁の深さ `h' = h - SwashRange * 引き具合` が 0 以下の所は、水も泡も透明|
@@ -140,6 +143,32 @@ G.SetOutput( "WorldPositionOffset", Offset );   // Float3（ワールドの長�
 ```
 
 検査: `AssetSelfTestMaterial.cpp` の `TestWorldPositionOffset`（ピン・つながないマテリアルは標準のまま・頂点シェーダーにはオフセットの命令だけ・使えないノードのエラー・CPU の位置と法線が、正弦波の解析的な値に一致。拡大・平行移動した個体でも）と、`SubstrateIntegrationMain`（生成した頂点シェーダーが、D3DCompile でコンパイルでき、b4・b5・b6 を読み、DX12 のパイプラインになる。既定の GPU と WARP）。
+
+## 進む波（`TravelingWaves`）
+
+進む波の和（6 本）を、動かす量（Float3。ワールドの長さ）として返すノードです。`WorldPositionOffset` へつなげば、頂点が波で動きます（法線は自動）。色や模様にも使えます。水面に限らず、旗のはためき・草のなびき・布の揺れにも、同じノードを使います（上の向き `Up` を変える）。`Position`・`Time` をつながなければ、面の位置（Surface。ほかのドメインは UV）と時刻を使うので、置いて出力へつなぐだけで、波が立ちます。
+
+|ピン|既定|意味|
+|---|---|---|
+|`Position`|（面の位置）|波を計算する位置（ワールド。頂点シェーダーでは、動かす前の位置）|
+|`Time`|（時刻）|秒|
+|`Amplitude`|0.25|いちばん長い波の振幅（メートル）。0 なら、まったく動かない|
+|`Wavelength`|10|いちばん長い波の波長（メートル）。波 i は `Wavelength * 0.7^i`、振幅も `0.7^i`（振幅と波長の比は一定。GPU Gems 1 章）|
+|`Steepness`|0.5|横の動き。0 は上下だけ（正弦波）、1 は深い水の Gerstner 波（水の粒が、振幅と同じ半径の円を描き、山がとがって谷が広い）。面が折り重ならないよう、`Steepness * Σ k A <= 1` で抑える|
+|`Direction`|0|進む向き（度）。`Up` が +Y のとき、0 度は +X、90 度は +Z|
+|`Spread`|30|6 本の向きの広がり（度）|
+|`Speed`|1|速さの倍率。1 は深い水の分散関係 `ω = sqrt( g k )`（g = 9.81。長さはメートル）。0 で止まる|
+|`Spacing`|0|頂点の間隔（0 は使わない）。波長が間隔の 4 倍より短い波を弱め、2 倍以下で消す（粗い格子で、波が乱れない。GPU Gems 1 章）|
+|`Up`|（+Y）|上の向き。波は `Up` に垂直な面を進み、高さは `Up` の向き|
+
+式（波 i。`p` は位置を `Up` に垂直な面へ写した 2 次元の座標、`d_i` は向き、`φ_i = k_i d_i・p - ω_i t + 位相_i`）:
+
+- 位置: `p + Σ q A_i d_i cos φ_i`（横）、`Σ A_i sin φ_i`（`Up` の向き）。`q = min( Steepness, 1 / Σ k_i A_i )`
+- 折り重ならない理由: 横の写像のヤコビアンの最小の固有値は `1 - q Σ k_i A_i` 以上（各波が、大きさ `q k_i A_i` 以下の 1 次元の縮みしか足さない）
+- GPU Gems の `Q_i = Q / ( ω_i A_i 波の数 )` は使わない（振幅を 0 にしても横に揺れる癖がある）。ここでの `Steepness = 1` は、物理の Gerstner 波（円の軌道）
+- 法線: GPU Gems の式 12（各波の項の和）は、波が 1 本のときだけ厳密で、複数のときは、交差項を落とした近似（倍精度で測ると、1.4〜31 度ずれた）。頂点の法線は、動かした面の差分の外積（`WorldPositionOffset` の自動の法線）で求める
+
+CPU は `NMaterialEval::TravelingWaves`（ゲームのコードで、波の高さを調べる・浮かぶ物を置くのにも使える。頂点ごとの位置と法線は `NMaterialEval::DisplaceVertex`）。検査: `MathAuditContract`（倍精度の基準と一致・折れ具合 10 でも折り重ならない・抑えを外すと折り重なる・振幅 0 は動かない・`Up` を変えても同じ形）、`AssetSelfTestMaterial.cpp` の `TestTravelingWavesNode`（既定のピン・HLSL の引数の並び・HLSL と C++ の表）、`RunDX12SampleImageTests.ps1`（サンプル `Water` の `--water-debug-waves`。動かした面の高さと法線を、DX12 と DxLib で撮り、同じ式から解析的に求めた値と比べる。最大の差: 高さ 1.2 段・法線 3.6 段（255 段中））。
 
 ## コンパイルと診断
 
@@ -249,7 +278,7 @@ if ( Material->BeginParticles( Draw, FrameState ) )
 Material->DrawPostProcess( Draw, X, Y, Width, Height, SceneImage, DepthImage, FrameState );
 // Surface: 標準の頂点シェーダーで、メッシュ（FShaderVertex3D）を描く。SceneState は、カメラと光（上の「場面の光」）
 Material->BeginSurface( Draw, SceneState );
-Material->DrawSurfaceMesh( Draw, Vertices, NumVertices, Indices, NumIndices, World, Tint );
+Material->DrawSurfaceMesh( Draw, Vertices, NumVertices, Indices, NumIndices, World, Tint );   // 1 つの命令に収まらない大きなメッシュ（頂点 2,600 個ほど以上）は、分けて描く（NShaderMeshSplit）
 Material->EndSurface( Draw );
 ```
 

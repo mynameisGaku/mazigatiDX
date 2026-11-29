@@ -27,9 +27,6 @@ namespace
 	constexpr float32 NearDistance = 0.5f;
 	constexpr float32 FarDistance = 200.0f;
 
-	// 湖の水面（y = 0）の広さ（GetGround は片側 40。岸の外は、地面の下になって見えない）
-	constexpr float32 LakeScale = 0.4f;
-
 	// 宙に浮かぶ水の玉（平面でない水）と、その中の石
 	const FVector3 BallCenter( -5.5f, 3.4f, 5.5f );
 	constexpr float32 BallRadius = 2.4f;
@@ -138,10 +135,7 @@ void CWaterView::Tick( float32 DeltaTime )
 template<typename TVisit>
 void CWaterView::VisitOpaque( TVisit&& Visit ) const
 {
-	for ( const NShaderMeshes::FMesh& Patch : State->Terrain )
-	{
-		Visit( *State->Sand, Patch, FMatrix4x4::Identity );
-	}
+	Visit( *State->Sand, State->Terrain, FMatrix4x4::Identity );
 	if ( State->bFlatFloor )
 	{
 		return;
@@ -176,8 +170,7 @@ void CWaterView::RecordScene( FDrawContext& CommandList, const FMaterialSceneSta
 		}
 	} );
 
-	// 水: アルファ合成。深度は、読むだけ（水どうしが、互いを隠さない）。--water-debug-thickness のときは、長さを灰色で見せる（合成なし）
-	CMaterial& Water = State->Debug ? *State->Debug : *State->Water;
+	// 水: アルファ合成。深度は、読むだけ（水どうしが、互いを隠さない）。測定用（--water-debug-thickness・--water-debug-waves）は、合成なしで、湖だけ
 	FDepthState WaterDepth;
 	WaterDepth.bTestDepth = true;
 	WaterDepth.bWriteDepth = false;
@@ -186,18 +179,19 @@ void CWaterView::RecordScene( FDrawContext& CommandList, const FMaterialSceneSta
 	{
 		CommandList.Blend( EDrawBlend::Alpha, 255 );
 	}
-	if ( Water.BeginSurface( CommandList, Scene ) )
+	CMaterial& Lake = State->Debug ? *State->Debug : *State->WaterSurface;
+	if ( Lake.BeginSurface( CommandList, Scene ) )
 	{
-		const NShaderMeshes::FMesh& Ground = NShaderMeshes::GetGround();
-		Water.DrawSurfaceMesh( CommandList, Ground.Vertices.GetData(), Ground.Vertices.Num(), Ground.Indices.GetData(), Ground.Indices.Num(), FMatrix4x4::Scale( FVector3( LakeScale, 1.0f, LakeScale ) ), FColor32( 255, 255, 255, 255 ) );
-		if ( State->bBallVisible && !State->Debug )
-		{
-			// 玉の裏側は、描かない（表側だけ。裏側まで描くと、水が二重に重なる）
-			CommandList.Culling( EDrawCulling::BackFaces );
-			const NShaderMeshes::FMesh& Ball = NShaderMeshes::GetSphere();
-			Water.DrawSurfaceMesh( CommandList, Ball.Vertices.GetData(), Ball.Vertices.Num(), Ball.Indices.GetData(), Ball.Indices.Num(), FMatrix4x4::Scale( BallRadius ) * FMatrix4x4::Translate( BallCenter ), FColor32( 255, 255, 255, 255 ) );
-		}
-		Water.EndSurface( CommandList );
+		Lake.DrawSurfaceMesh( CommandList, State->Lake.Vertices.GetData(), State->Lake.Vertices.Num(), State->Lake.Indices.GetData(), State->Lake.Indices.Num(), FMatrix4x4::Identity, FColor32( 255, 255, 255, 255 ) );
+		Lake.EndSurface( CommandList );
+	}
+	if ( State->bBallVisible && !State->Debug && State->WaterBall->BeginSurface( CommandList, Scene ) )
+	{
+		// 玉の裏側は、描かない（表側だけ。裏側まで描くと、水が二重に重なる）
+		CommandList.Culling( EDrawCulling::BackFaces );
+		const NShaderMeshes::FMesh& Ball = NShaderMeshes::GetSphere();
+		State->WaterBall->DrawSurfaceMesh( CommandList, Ball.Vertices.GetData(), Ball.Vertices.Num(), Ball.Indices.GetData(), Ball.Indices.Num(), FMatrix4x4::Scale( BallRadius ) * FMatrix4x4::Translate( BallCenter ), FColor32( 255, 255, 255, 255 ) );
+		State->WaterBall->EndSurface( CommandList );
 	}
 	CommandList.Blend( EDrawBlend::Opaque );
 	CommandList.Culling( EDrawCulling::None );
@@ -216,7 +210,7 @@ void CWaterView::RecordLegend( FDrawContext& CommandList ) const
 	Lines[0] = FString::Printf( "1  Depth map (OpaqueThickness): %s", State->bDepthEnabled ? "on" : "off (every pixel is deep water)" );
 	Lines[1] = FString::Printf( "2  Water ball (a water surface that is not a plane): %s", State->bBallVisible ? "on" : "off" );
 	Lines[2] = FString::Printf( "3  Time: %s (%.1f s)", State->bTimeRunning ? "running" : "stopped", State->Time );
-	Lines[3] = "Water.gxmaterial: color and opacity by Beer-Lambert depth, 3D-noise waves, Fresnel sky reflection, shore foam";
+	Lines[3] = "Water.gxmaterial: vertex waves (TravelingWaves), Beer-Lambert depth color, layered noise ripples, Fresnel sky reflection, shore foam";
 	for ( int32 Index = 0; Index < 4; ++Index )
 	{
 		const FColor32 Color = Index == 3 ? FColor32( 170, 176, 192 ) : FColor32( 226, 232, 246 );

@@ -261,7 +261,10 @@ Save-Material 'Surface\RustedMetal.gxmaterial' 'RustedMetal' 'Surface' 'Substrat
 
 # 水: どんな形の面にも使える（平面でなくてよい。位置は、ワールドの座標で、法線は、面の法線から傾ける）。
 #   - 色と透明度: 後ろの不透明な物までの長さ（OpaqueThickness）で決まる。Beer-Lambert の減衰 exp( -長さ / 深さ ) で、浅いところは明るい色で透明、深いところは濃い色で不透明（岸辺ほど、底が見える）
-#   - 波: 2 つのノイズを、別の向きへ流して、勾配から法線を作る（Noise3DNormal）。遠くで細かすぎる波は、画素の大きさに応じて消える（ちらつかない。面の向きに依らない）
+#   - 頂点の波: 進む波の和（TravelingWaves。汎用のノード）を WorldPositionOffset へ。長さはメートル、角度は度（WaveHeight・WaveLength・WaveSteepness・WaveDirection・WaveSpread・WaveSpeed）。
+#     格子が粗いと波が乱れるので、MeshSpacing に頂点の間隔を入れる（間隔の 4 倍より短い波を弱め、2 倍で消す）。平面でない面（水の玉）は、WaveHeight 0 の個体にする
+#   - 細かい波: 2 つの層つきノイズ（Noise3DNormal の Octaves = DetailOctaves）を、別の向きへ流して、勾配から法線を傾ける。遠くで細かすぎる層は、画素の大きさに応じて消える
+#     （ちらつかない。面の向きに依らない）。傾きは、動かしたあとの面の法線（WorldNormal）に足す
 #   - 反射: Substrate の F0 = 0.02（水。屈折率 1.33）。斜めに見るほどフレネルで強く、空（環境マップか空の色）を映す
 #   - 水の深さ: 視線に沿った長さ d ではなく、面に垂直な深さ h = d * |n . v|（視線の角度で、岸の幅が変わらない）。深さ h は、底の点が、水面からどれだけ下にあるか
 #   - 波打ち際: 水の縁が、周期 SwashPeriod で、岸の斜面を前後する（放物線。SwashRange だけ引く。場所ごとに位相をずらして、縁を不ぞろいにする）。引いた分の深さ h' = h - SwashRange * 引き具合
@@ -279,9 +282,14 @@ $positionA = Op2 'Add' $position (Op2 'Multiply' $flowA $time)
 $positionB = Op2 'Add' $position (Op2 'Multiply' $flowB $time)
 $waveScale = Scalar 'WaveScale' 1.2
 $waveStrength = Scalar 'WaveStrength' 0.2
-$waveA = Add-Node -Kind 'Noise3DNormal' -Inputs @($positionA, $waveScale, $waveStrength)
-$waveB = Add-Node -Kind 'Noise3DNormal' -Inputs @($positionB, (Op2 'Multiply' $waveScale (Num 2.7)), (Op2 'Multiply' $waveStrength (Num 0.5)))
-$waves = Op1 'Normalize' (Op2 'Subtract' (Op2 'Add' $waveA $waveB) $surfaceNormal)
+$detailOctaves = Scalar 'DetailOctaves' 4.0
+$waveA = Add-Node -Kind 'Noise3DNormal' -Inputs @($positionA, $waveScale, $waveStrength, $detailOctaves)
+$waveB = Add-Node -Kind 'Noise3DNormal' -Inputs @($positionB, (Op2 'Multiply' $waveScale (Num 2.7)), (Op2 'Multiply' $waveStrength (Num 0.5)), $detailOctaves)
+# 細かい波は、動かす前の面の法線からの傾き。動かしたあとの面の法線（WorldNormal。頂点の波）に、その傾きを足す（頂点の波が無ければ、これまでと同じ）
+$restNormal = Add-Node -Kind 'LocalNormalToWorld' -Inputs @((Add-Node -Kind 'LocalNormal'))
+$detailTilt = Op2 'Subtract' (Op2 'Add' $waveA $waveB) (Op2 'Multiply' $restNormal (Num 2.0))
+$waves = Op1 'Normalize' (Op2 'Add' $surfaceNormal $detailTilt)
+$vertexWaves = Add-Node -Kind 'TravelingWaves' -Inputs @(-1, -1, (Scalar 'WaveHeight' 0.18), (Scalar 'WaveLength' 9.0), (Scalar 'WaveSteepness' 0.6), (Scalar 'WaveDirection' 20.0), (Scalar 'WaveSpread' 35.0), (Scalar 'WaveSpeed' 1.0), (Scalar 'MeshSpacing' 0.0), -1)
 
 # 後ろの不透明な物までの長さ（色・透明度の減衰）と、水面からの深さ（岸の幅）
 $thickness = Add-Node -Kind 'OpaqueThickness'
@@ -320,7 +328,7 @@ $baseColor = Lerp3 $waterColor $foamColor $foam
 $surfaceRoughness = Lerp3 (Scalar 'Roughness' 0.06) (Scalar 'FoamRoughness' 0.8) $foam
 $finalOpacity = Op2 'Max' (Op2 'Multiply' $opacity $wet) $foam
 $slab = Add-Node -Kind 'SubstrateSlab' -Inputs @($baseColor, (Vec3 0.02 0.02 0.02), $surfaceRoughness, -1, -1, $finalOpacity, -1, -1, -1, -1, -1, $waves)
-Save-Material 'Surface\Water.gxmaterial' 'Water' 'Surface' 'Substrate' @{ Surface = $slab }
+Save-Material 'Surface\Water.gxmaterial' 'Water' 'Surface' 'Substrate' @{ Surface = $slab; WorldPositionOffset = $vertexWaves }
 
 # キャンディ塗装: 金属の層の上に、色のついた透明な層を重ねる（SubstrateLayer。下の金属の光沢が、上の層の色に染まって見え、いちばん上に、色のない鋭い光沢が乗る）
 Reset-Graph
