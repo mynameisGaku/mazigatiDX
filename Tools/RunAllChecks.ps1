@@ -154,6 +154,7 @@ foreach ($configuration in $Configurations) {
     Invoke-Step "deferred contracts $configuration" (Join-Path $selfTest 'RunDeferredTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "light culling contracts $configuration" (Join-Path $selfTest 'RunLightCullingTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "texture mips contracts $configuration" (Join-Path $selfTest 'RunTextureMipsTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
+    Invoke-Step "math audit contracts $configuration" (Join-Path $selfTest 'RunMathAuditTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
 }
 
 if (-not $Quick) {
