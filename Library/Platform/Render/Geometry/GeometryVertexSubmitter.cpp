@@ -16,7 +16,9 @@
 namespace
 {
 	using NGeometryCommand::Finite;
+	using NGeometryCommand::GetFogFactor;
 	using NGeometryCommand::GetFogVisibility;
+	using NGeometryCommand::GetHeightFogFactor;
 	using NGeometryCommand::GetHeightFogVisibility;
 	using NGeometryCommand::ToByte;
 }
@@ -88,9 +90,9 @@ bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EG
 		NormalMatrix = InverseWorld.Transposed();
 	}
 	const bool bAnyFog = Fog.Mode != 0 || HeightFog.Mode != 0; // 距離か高さのフォグがあるか。
-	const bool bFog = bAnyFog && Texture < 0; // 頂点の色へ混ぜる（画像つきは、画像の色を掛けたあとに混ぜるので、下のシェーダーで混ぜる）。
-	const bool bFogTextured = bAnyFog && Texture >= 0 && !bReceive && Topology == EGeometryTopology::Triangles && ShaderSource != nullptr; // 画像つきの三角形のフォグ。
-	TArray<FDrawShaderVertex3D> FogVertices; // 画像つきのフォグの頂点。
+	const bool bFogShader = bAnyFog && !bReceive && Topology == EGeometryTopology::Triangles && ShaderSource != nullptr; // 三角形のフォグ（画像なしも、画像つきも）。頂点ごとに、丸めない係数を求め、補間してから、画素ごとに丸めて混ぜる（DxLib と同じ。大きな多角形でも、画素ごとの式になる）。
+	const bool bFog = bAnyFog && Texture < 0 && !bFogShader; // 頂点の色へ混ぜる（線・点など、シェーダーで描けないもの。画像つきの線・点には、掛けない）。
+	TArray<FDrawShaderVertex3D> FogVertices; // フォグの頂点。
 	const bool bPixelLit = bLit && Lighting.IsEnabled() && Lighting.GetOptions().bPixelLighting && !bReceive && !bAnyFog && Topology == EGeometryTopology::Triangles && ShaderSource != nullptr; // 画素ごとの光（フォグと重なるときは、頂点ごと）。
 	TArray<FDrawShaderVertex3D> PixelLitVertices; // 画素ごとの光の頂点。
 	const FMatrix4x4 ViewMatrix = Camera.GetViewMatrix(); // フォグの距離（カメラから見た奥行き）に使う。
@@ -205,49 +207,40 @@ bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EG
 				static_cast<uint8>( NMath::Min( 255, Input.Diffuse[1] + Input.Specular[1] ) * Bright.G / 255 ),
 				static_cast<uint8>( NMath::Min( 255, Input.Diffuse[2] + Input.Specular[2] ) * Bright.B / 255 ), static_cast<uint8>( Input.Diffuse[3] * Alpha / 255 ) );
 		}
-		if ( bFog || bFogTextured )
+		if ( bFog || bFogShader )
 		{
 			const FVector3 WorldPoint = World.TransformPoint( FVector3( Input.Position[0], Input.Position[1], Input.Position[2] ) ); // 世界の点。
-			const float32 VisibilityDistance = Fog.Mode != 0 ? GetFogVisibility( Fog, NMath::Max( 0.0f, ViewMatrix.TransformPoint( WorldPoint ).z ) ) : 1.0f; // 距離のフォグに隠れない割合。
-			const float32 VisibilityHeight = HeightFog.Mode != 0 ? GetHeightFogVisibility( HeightFog, WorldPoint.y ) : 1.0f; // 高さのフォグに隠れない割合。
-			if ( bFog )
+			const float32 Depth = ViewMatrix.TransformPoint( WorldPoint ).z; // カメラから見た奥行き（カメラの後ろは負）。
+			if ( bFogShader )
 			{
-				const auto Mix = [&]( uint8 Channel, uint8 FogChannel, float32 Visibility ) { return static_cast<uint8>( FogChannel + ( Channel - FogChannel ) * Visibility + 0.5f ); }; // フォグの色へ寄せる。
-				if ( Fog.Mode != 0 )
-				{
-					Value.Color = FColor32( Mix( Value.Color.r, Fog.Color.R, VisibilityDistance ), Mix( Value.Color.g, Fog.Color.G, VisibilityDistance ), Mix( Value.Color.b, Fog.Color.B, VisibilityDistance ), Value.Color.a );
-				}
-				if ( HeightFog.Mode != 0 )
-				{
-					Value.Color = FColor32( Mix( Value.Color.r, HeightFog.Color.R, VisibilityHeight ), Mix( Value.Color.g, HeightFog.Color.G, VisibilityHeight ), Mix( Value.Color.b, HeightFog.Color.B, VisibilityHeight ), Value.Color.a );
-				}
-			}
-			else
-			{
-				// 画像つき: 距離 → 高さの順に混ぜたのと同じ結果を、1つの色と1つの割合で表す。
-				const float32 Total = VisibilityDistance * VisibilityHeight; // 全体で隠れない割合。
-				const float32 Weight = 1.0f - Total; // フォグの色の割合。
-				const float32 DistanceWeight = Weight > 1.0e-6f ? VisibilityHeight * ( 1.0f - VisibilityDistance ) / Weight : 0.0f; // フォグの色のうち、距離のフォグの分。
-				const float32 HeightWeight = Weight > 1.0e-6f ? ( 1.0f - VisibilityHeight ) / Weight : 0.0f;
-				FDrawShaderVertex3D FogVertex;
+				FDrawShaderVertex3D FogVertex; // 係数は、丸めずに渡す（補間してから、画素ごとに 0..1 へ丸めて混ぜる）。
 				FMemory::Memzero( &FogVertex, sizeof( FogVertex ) );
 				FMemory::Memcpy( FogVertex.Position, Input.Position, sizeof( FogVertex.Position ) );
 				FogVertex.SubPosition[0] = Value.Position[0];
 				FogVertex.SubPosition[1] = Value.Position[1];
 				FogVertex.SubPosition[2] = Value.Position[2];
 				FogVertex.SubPosition[3] = Value.Position[3];
+				FogVertex.Normal[0] = Fog.Mode != 0 ? GetFogFactor( Fog, Depth ) : 1.0f;
+				FogVertex.Normal[1] = HeightFog.Mode != 0 ? GetHeightFogFactor( HeightFog, WorldPoint.y ) : 1.0f;
 				FogVertex.Diffuse[0] = Value.Color.r;
 				FogVertex.Diffuse[1] = Value.Color.g;
 				FogVertex.Diffuse[2] = Value.Color.b;
 				FogVertex.Diffuse[3] = Value.Color.a;
-				FogVertex.Specular[0] = static_cast<uint8>( NMath::Clamp( DistanceWeight * Fog.Color.R + HeightWeight * HeightFog.Color.R + 0.5f, 0.0f, 255.0f ) );
-				FogVertex.Specular[1] = static_cast<uint8>( NMath::Clamp( DistanceWeight * Fog.Color.G + HeightWeight * HeightFog.Color.G + 0.5f, 0.0f, 255.0f ) );
-				FogVertex.Specular[2] = static_cast<uint8>( NMath::Clamp( DistanceWeight * Fog.Color.B + HeightWeight * HeightFog.Color.B + 0.5f, 0.0f, 255.0f ) );
-				FogVertex.Specular[3] = static_cast<uint8>( NMath::Clamp( Total * 255.0f + 0.5f, 0.0f, 255.0f ) );
 				FogVertex.U = Input.U;
 				FogVertex.V = Input.V;
 				FogVertices.Add( FogVertex );
 				continue;
+			}
+			const float32 VisibilityDistance = Fog.Mode != 0 ? GetFogVisibility( Fog, NMath::Max( 0.0f, Depth ) ) : 1.0f; // 距離のフォグに隠れない割合。
+			const float32 VisibilityHeight = HeightFog.Mode != 0 ? GetHeightFogVisibility( HeightFog, WorldPoint.y ) : 1.0f; // 高さのフォグに隠れない割合。
+			const auto Mix = [&]( uint8 Channel, uint8 FogChannel, float32 Visibility ) { return static_cast<uint8>( FogChannel + ( Channel - FogChannel ) * Visibility + 0.5f ); }; // フォグの色へ寄せる。
+			if ( Fog.Mode != 0 )
+			{
+				Value.Color = FColor32( Mix( Value.Color.r, Fog.Color.R, VisibilityDistance ), Mix( Value.Color.g, Fog.Color.G, VisibilityDistance ), Mix( Value.Color.b, Fog.Color.B, VisibilityDistance ), Value.Color.a );
+			}
+			if ( HeightFog.Mode != 0 )
+			{
+				Value.Color = FColor32( Mix( Value.Color.r, HeightFog.Color.R, VisibilityHeight ), Mix( Value.Color.g, HeightFog.Color.G, VisibilityHeight ), Mix( Value.Color.b, HeightFog.Color.B, VisibilityHeight ), Value.Color.a );
 			}
 		}
 		Value.U = Input.U;
@@ -276,16 +269,24 @@ bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EG
 		Request.Textures[0] = Texture;
 		return ShaderSource->DrawShader( Request, *Geometry );
 	}
-	if ( bFogTextured )
+	if ( bFogShader )
 	{
-		FShaderDrawRequest FogRequest; // 画像つきの三角形を、フォグへ混ぜて描く。
+		// フォグの色（距離・高さ。4 つ目は、使うなら 1）。係数は、頂点の Normal に入れてある。
+		const float32 FogColors[8] = { Fog.Color.R / 255.0f, Fog.Color.G / 255.0f, Fog.Color.B / 255.0f, Fog.Mode != 0 ? 1.0f : 0.0f,
+			HeightFog.Color.R / 255.0f, HeightFog.Color.G / 255.0f, HeightFog.Color.B / 255.0f, HeightFog.Mode != 0 ? 1.0f : 0.0f };
+		FShaderConstantData FogConstant;
+		FogConstant.Stage = static_cast<int32>( EShaderStage::Pixel );
+		FogConstant.Slot = 8;
+		FogConstant.Bytes = TArrayView<const uint8>( reinterpret_cast<const uint8*>( FogColors ), sizeof( FogColors ) );
+		FShaderDrawRequest FogRequest; // 三角形を、フォグへ混ぜて描く。
 		FogRequest.Builtin = EBuiltInVertexShader::ShadowLit;
-		FogRequest.BuiltinPixel = EBuiltInPixelShader::FogTextured;
+		FogRequest.BuiltinPixel = Texture >= 0 ? EBuiltInPixelShader::FogTextured : EBuiltInPixelShader::Fog;
 		FogRequest.State = State;
 		FogRequest.Topology = EGeometryTopology::Triangles;
 		FogRequest.bUseDepth = true;
 		FogRequest.Vertices = reinterpret_cast<const uint8*>( FogVertices.GetData() );
 		FogRequest.NumVertices = FogVertices.Num();
+		FogRequest.Constants = TArrayView<const FShaderConstantData>( &FogConstant, 1 );
 		FogRequest.Textures[0] = Texture;
 		return ShaderSource->DrawShader( FogRequest, *Geometry );
 	}

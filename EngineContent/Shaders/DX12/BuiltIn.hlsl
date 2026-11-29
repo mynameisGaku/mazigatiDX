@@ -33,7 +33,16 @@ float ShadowFactor( float3 p )
 float4 LitColor( LitOutput i, float4 baseColor ) { float s = ShadowFactor( i.LightPosition.xyz ); return float4( i.Color.rgb + i.Shadowed.rgb * s, i.Color.a ) * baseColor; }
 float4 ShadowLitMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, float4( 1, 1, 1, 1 ) ); if ( c.a <= 0.0 ) { discard; } return c; }
 float4 ShadowLitTexturedMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, g_Base.Sample( g_Sampler, i.Uv ) ); if ( c.a <= 0.0 ) { discard; } return c; }
-float4 FogTexturedMain( LitOutput i ) : SV_Target { float4 c = g_Base.Sample( g_Sampler, i.Uv ) * i.Color; if ( c.a <= 0.0 ) { discard; } c.rgb = lerp( i.Shadowed.rgb, c.rgb, i.Shadowed.a ); return c; }
+// フォグ: 頂点の LightPosition.xy = 距離・高さの係数（0..1 に丸めない値。DxLib と同じく、補間してから、画素ごとに 0..1 へ丸める）。
+cbuffer cbFog : register( b8 ) { float4 g_FogDistanceColor; float4 g_FogHeightColor; }; // rgb = フォグの色、w = 使うなら 1。
+float3 MixFog( float3 color, float2 factors )
+{
+	if ( g_FogDistanceColor.w != 0.0 ) { color = lerp( g_FogDistanceColor.rgb, color, saturate( factors.x ) ); }
+	if ( g_FogHeightColor.w != 0.0 ) { color = lerp( g_FogHeightColor.rgb, color, saturate( factors.y ) ); }
+	return color;
+}
+float4 FogTexturedMain( LitOutput i ) : SV_Target { float4 c = g_Base.Sample( g_Sampler, i.Uv ) * i.Color; if ( c.a <= 0.0 ) { discard; } c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
+float4 FogMain( LitOutput i ) : SV_Target { float4 c = i.Color; c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
 cbuffer cbImageOp : register( b5 ) { int4 g_Op; int4 g_Where; int4 g_ArgsA; int4 g_ArgsB; };
 Texture2D g_Aux : register( t2 );
 float4 FetchBase( int2 p ) { uint w, h; g_Base.GetDimensions( w, h ); return g_Base.Load( int3( clamp( p, int2( 0, 0 ), int2( w, h ) - 1 ), 0 ) ); }

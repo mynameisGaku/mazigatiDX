@@ -151,19 +151,28 @@ float ShadowFactor( float3 p )
 	}
 	return lit / 9.0;
 }
-float FogVisibility( float4 settings, float value, bool height )
+// フォグに隠れない割合を、0..1 に丸めずに返す（頂点で計算して補間し、ピクセルシェーダーで 0..1 に丸める。DxLib と同じ。大きな多角形でも、画素ごとの式と同じになる）。
+// 距離は、カメラの後ろ（負）も、そのまま使う。高さは、Start より下だけ。
+float FogFactor( float4 settings, float value, bool height )
 {
 	int mode = int( settings.w );
-	float depth = height ? max( 0.0, settings.x - value ) : max( 0.0, value );
-	float visibility = 1.0;
-	if ( mode == 1 ) { visibility = exp( -settings.z * depth ); }
-	else if ( mode == 2 ) { float d = settings.z * depth; visibility = exp( -d * d ); }
+	float depth = height ? max( 0.0, settings.x - value ) : value;
+	float factor = 1.0;
+	if ( mode == 1 ) { factor = exp( min( -settings.z * depth, 80.0 ) ); }
+	else if ( mode == 2 ) { float d = settings.z * depth; factor = exp( -d * d ); }
 	else if ( mode == 3 )
 	{
-		if ( height ) { visibility = 1.0 - saturate( settings.y != settings.x ? ( value - settings.x ) / ( settings.y - settings.x ) : ( value < settings.y ? 1.0 : 0.0 ) ); }
-		else { visibility = settings.y > settings.x ? ( settings.y - depth ) / ( settings.y - settings.x ) : ( depth < settings.y ? 1.0 : 0.0 ); }
+		if ( height ) { factor = 1.0 - ( settings.y != settings.x ? ( value - settings.x ) / ( settings.y - settings.x ) : ( value < settings.y ? 1.0 : 0.0 ) ); }
+		else { factor = settings.y > settings.x ? ( settings.y - depth ) / ( settings.y - settings.x ) : ( depth < settings.y ? 1.0 : 0.0 ); }
 	}
-	return isfinite( visibility ) ? saturate( visibility ) : 1.0;
+	return isfinite( factor ) ? factor : 1.0;
+}
+// 補間した係数（x = 距離、y = 高さ）を、画素ごとに 0..1 へ丸めて、フォグの色へ混ぜる（距離 → 高さの順）。
+float3 ApplyFog( float3 color, float2 factors )
+{
+	if ( g_DistanceFog.w != 0.0 ) { color = lerp( g_DistanceFogColor.rgb, color, saturate( factors.x ) ); }
+	if ( g_HeightFog.w != 0.0 ) { color = lerp( g_HeightFogColor.rgb, color, saturate( factors.y ) ); }
+	return color;
 }
 float3 RoundFogColor( float3 value ) { return floor( saturate( value ) * 255.0 + 0.5 ) / 255.0; }
 #ifdef SKINNED
@@ -196,24 +205,12 @@ VO ForwardVS( VI i )
 	{
 		color = saturate( i.Diffuse.rgb + i.Specular.rgb ) * g_LightBright.rgb;
 	}
-	o.Fog = float4( 0.0, 0.0, 0.0, 1.0 );
+	o.Fog = float4( 1.0, 1.0, 0.0, 0.0 ); // x = 距離の係数、y = 高さの係数（丸めない値。ピクセルシェーダーで、補間してから 0..1 に丸めて混ぜる）。
 	if ( g_DistanceFog.w != 0.0 || g_HeightFog.w != 0.0 )
 	{
-		float distanceVisibility = FogVisibility( g_DistanceFog, dot( float4( o.World, 1.0 ), g_FogDepth ), false );
-		float heightVisibility = FogVisibility( g_HeightFog, o.World.y, true );
 		color = RoundFogColor( color );
-		if ( g_Params.w > 0.5 )
-		{
-			float visibility = distanceVisibility * heightVisibility;
-			float weight = 1.0 - visibility;
-			float3 fogColor = weight > 1.0e-6 ? ( heightVisibility * ( 1.0 - distanceVisibility ) * g_DistanceFogColor.rgb + ( 1.0 - heightVisibility ) * g_HeightFogColor.rgb ) / weight : float3( 0.0, 0.0, 0.0 );
-			o.Fog = float4( RoundFogColor( fogColor ), floor( saturate( visibility ) * 255.0 + 0.5 ) / 255.0 );
-		}
-		else
-		{
-			if ( g_DistanceFog.w != 0.0 ) { color = RoundFogColor( lerp( g_DistanceFogColor.rgb, color, distanceVisibility ) ); }
-			if ( g_HeightFog.w != 0.0 ) { color = RoundFogColor( lerp( g_HeightFogColor.rgb, color, heightVisibility ) ); }
-		}
+		if ( g_DistanceFog.w != 0.0 ) { o.Fog.x = FogFactor( g_DistanceFog, dot( float4( o.World, 1.0 ), g_FogDepth ), false ); }
+		if ( g_HeightFog.w != 0.0 ) { o.Fog.y = FogFactor( g_HeightFog, o.World.y, true ); }
 	}
 	o.Color = float4( color, i.Diffuse.a * g_Params.y );
 	o.Shadowed = shadowed;
@@ -226,12 +223,17 @@ float4 ForwardColor( VO i )
 {
 	return g_Params.z > 0.5 ? float4( ForwardLight( i.World, normalize( i.Normal ), i.Color.rgb, i.Specular ), i.Color.a ) : i.Color;
 }
-float4 ForwardPS( VO i ) : SV_Target { return ForwardColor( i ); }
+float4 ForwardPS( VO i ) : SV_Target
+{
+	float4 c = ForwardColor( i );
+	c.rgb = ApplyFog( c.rgb, i.Fog.xy );
+	return c;
+}
 float4 ForwardTexturedPS( VO i ) : SV_Target
 {
 	float4 c = ForwardColor( i ) * g_Base.Sample( g_Sampler, i.Uv );
 	if ( c.a <= 0.0 ) { discard; }
-	c.rgb = lerp( i.Fog.rgb, c.rgb, i.Fog.a );
+	c.rgb = ApplyFog( c.rgb, i.Fog.xy );
 	return c;
 }
 float4 ForwardShadowColor( VO i ) { float s = ShadowFactor( i.LightPos ); return float4( i.Color.rgb + i.Shadowed * s, i.Color.a ); }

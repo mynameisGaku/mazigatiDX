@@ -141,6 +141,7 @@ private:
 	FShaderRecord BuiltInShadowLit;
 	FShaderRecord BuiltInShadowLitTextured;
 	FShaderRecord BuiltInFogTextured;
+	FShaderRecord BuiltInFog;
 	FShaderRecord BuiltInImageFilter;
 	FShaderRecord BuiltInImageBlend;
 	FShaderRecord BuiltInPixelLitVertex;

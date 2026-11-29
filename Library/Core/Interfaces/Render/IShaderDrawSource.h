@@ -32,13 +32,14 @@ enum class EBuiltInPixelShader : uint8
 	ShadowDepth,        // 影の絵へ、光から見た深度を書く（Quad3D の頂点シェーダーと組み合わせる。出力は R32Float の 1 つ）。
 	ShadowLit,          // 影を受けて色を決める（ShadowLit の頂点シェーダーと組み合わせる。t1 = 影の絵、定数 b4 = ( 影の絵の幅, 高さ, 補正の深さ, 0 )）。
 	ShadowLitTextured,  // 同じ。さらに、t0 の画像の色を掛ける（画像と頂点の色の積のアルファが 0 なら、描かない）。
-	FogTextured,        // t0 の画像に頂点の色（Diffuse）を掛け、フォグへ混ぜる（ShadowLit の頂点シェーダーと組み合わせる。Specular の RGB = フォグの色、A = 隠れない割合）。
+	FogTextured,        // t0 の画像に頂点の色（Diffuse）を掛け、フォグへ混ぜる（ShadowLit の頂点シェーダーと組み合わせる）。フォグの係数は、頂点の Normal.x = 距離・Normal.y = 高さ（0..1 に丸めない値。補間して、画素ごとに 0..1 へ丸める）。フォグの色は、定数 b8 = ( 距離の RGB, 使うなら 1 ), ( 高さの RGB, 使うなら 1 )。
 	ImageFilter,        // 画像のフィルター（Rect の頂点シェーダーと組み合わせる。t0 = 元の画像、t1 = グラデーションマップ、定数 b5 = 種類と引数）。画素の座標で、元の画像を読む。
 	PixelLit,           // 画素ごとの光（PixelLit の頂点シェーダーと組み合わせる。定数 b6 = 光・材質・カメラ）。光の式は、CVertexLighting と同じ。
 	PixelLitTextured,   // 同じ。さらに、t0 の画像の色を掛ける（アルファが 0 なら、描かない）。
 	EffectMaterial,     // 材質付き 3D 描画（EffectMaterial の頂点シェーダーと組み合わせる。t0 = 表示画像、t1 = 消失のマスク、t2 = ゆがみの画像、定数 b7 = 材質の設定）。画像・消失・境界の発光・UV のゆがみ。
 	ShadowPreview,      // 影の絵の中身（深度）を、赤の濃さで見せる（Rect の頂点シェーダーと組み合わせる。t1 = 影の絵）。深度 1 = 赤 255、近いほど暗い赤。
 	ImageBlend,         // 2 枚の画像の混ぜ合わせ（Rect の頂点シェーダーと組み合わせる。t0 = 元の画像、t1 = 混ぜる画像、定数 b5 = 種類と引数）。
+	Fog,                // 頂点の色（Diffuse）を、フォグへ混ぜる（画像なしの FogTextured。頂点と定数 b8 の意味は同じ）。
 };
 
 // 定数バッファの中身（シェーダーの cbuffer register( bN ) の N = Slot）

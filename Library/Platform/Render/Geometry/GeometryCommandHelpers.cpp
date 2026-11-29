@@ -52,45 +52,56 @@ FColor NGeometryCommand::ToColor( const float32 ( &Values )[3] )
 	return FColor( Values[0], Values[1], Values[2], 1.0f );
 }
 
-float32 NGeometryCommand::GetFogVisibility( const FDrawFogData& Fog, float32 Depth )
+float32 NGeometryCommand::GetFogFactor( const FDrawFogData& Fog, float32 Depth )
 {
-	float32 Visibility = 1.0f; // 通常の（フォグなしの）見え方。
+	constexpr float32 MaxExponent = 80.0f; // カメラの後ろの遠い点で、Exp が無限大にならないように（float の範囲は約 88）。
+	float32 Factor = 1.0f; // 通常の（フォグなしの）見え方。
 	switch ( static_cast<EDrawFogMode>( Fog.Mode ) )
 	{
 	case EDrawFogMode::Exponential:
-		Visibility = NMath::Exp( -Fog.Density * Depth );
+		Factor = NMath::Exp( NMath::Min( -Fog.Density * Depth, MaxExponent ) );
 		break;
 	case EDrawFogMode::ExponentialSquared:
-		Visibility = NMath::Exp( -( Fog.Density * Depth ) * ( Fog.Density * Depth ) );
+		Factor = NMath::Exp( -( Fog.Density * Depth ) * ( Fog.Density * Depth ) );
 		break;
 	case EDrawFogMode::Linear:
-		Visibility = Fog.End > Fog.Start ? ( Fog.End - Depth ) / ( Fog.End - Fog.Start ) : ( Depth < Fog.End ? 1.0f : 0.0f );
+		Factor = Fog.End > Fog.Start ? ( Fog.End - Depth ) / ( Fog.End - Fog.Start ) : ( Depth < Fog.End ? 1.0f : 0.0f );
 		break;
 	default:
 		break;
 	}
-	return NMath::IsFinite( Visibility ) ? NMath::Clamp( Visibility, 0.0f, 1.0f ) : 1.0f;
+	return NMath::IsFinite( Factor ) ? Factor : 1.0f;
 }
 
-float32 NGeometryCommand::GetHeightFogVisibility( const FDrawFogData& Fog, float32 Height )
+float32 NGeometryCommand::GetFogVisibility( const FDrawFogData& Fog, float32 Depth )
 {
-	float32 Visibility = 1.0f; // 通常の（フォグなしの）見え方。
+	return NMath::Clamp( GetFogFactor( Fog, Depth ), 0.0f, 1.0f );
+}
+
+float32 NGeometryCommand::GetHeightFogFactor( const FDrawFogData& Fog, float32 Height )
+{
+	float32 Factor = 1.0f; // 通常の（フォグなしの）見え方。
 	const float32 Below = NMath::Max( 0.0f, Fog.Start - Height ); // Start より下の深さ。
 	switch ( static_cast<EDrawFogMode>( Fog.Mode ) )
 	{
 	case EDrawFogMode::Exponential:
-		Visibility = NMath::Exp( -Fog.Density * Below );
+		Factor = NMath::Exp( -Fog.Density * Below );
 		break;
 	case EDrawFogMode::ExponentialSquared:
-		Visibility = NMath::Exp( -( Fog.Density * Below ) * ( Fog.Density * Below ) );
+		Factor = NMath::Exp( -( Fog.Density * Below ) * ( Fog.Density * Below ) );
 		break;
 	case EDrawFogMode::Linear:
-		Visibility = 1.0f - NMath::Clamp( Fog.End != Fog.Start ? ( Height - Fog.Start ) / ( Fog.End - Fog.Start ) : ( Height < Fog.End ? 1.0f : 0.0f ), 0.0f, 1.0f );
+		Factor = 1.0f - ( Fog.End != Fog.Start ? ( Height - Fog.Start ) / ( Fog.End - Fog.Start ) : ( Height < Fog.End ? 1.0f : 0.0f ) );
 		break;
 	default:
 		break;
 	}
-	return NMath::IsFinite( Visibility ) ? NMath::Clamp( Visibility, 0.0f, 1.0f ) : 1.0f;
+	return NMath::IsFinite( Factor ) ? Factor : 1.0f;
+}
+
+float32 NGeometryCommand::GetHeightFogVisibility( const FDrawFogData& Fog, float32 Height )
+{
+	return NMath::Clamp( GetHeightFogFactor( Fog, Height ), 0.0f, 1.0f );
 }
 
 int32 NGeometryCommand::ToByte( float32 Value )

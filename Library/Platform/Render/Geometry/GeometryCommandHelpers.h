@@ -25,9 +25,14 @@ namespace NGeometryCommand
 	void SetSpecular( TArray<FDrawVertex3D>& Vertices, FDrawRgb Specular );
 	// 3成分の色の命令の値を、色にする。
 	FColor ToColor( const float32 ( &Values )[3] );
-	// 距離 Depth（カメラから見た奥行き）での、フォグに隠れない割合（1 = 隠れない、0 = 完全にフォグの色）。
+	// 距離 Depth（カメラから見た奥行き。カメラの後ろは負）での、フォグに隠れない割合を、0..1 に丸めずに返す（1 を超えることも、負になることもある）。
+	// DxLib は、頂点ごとに、この丸めない値を計算し、補間してから、画素ごとに 0..1 へ丸める。大きな多角形でも、画素ごとの式と同じになる。
+	float32 GetFogFactor( const FDrawFogData& Fog, float32 Depth );
+	// 距離 Depth（カメラから見た奥行き）での、フォグに隠れない割合（1 = 隠れない、0 = 完全にフォグの色）。GetFogFactor を 0..1 へ丸めた値。
 	float32 GetFogVisibility( const FDrawFogData& Fog, float32 Depth );
-	// 高さ Height（ワールドの Y）での、フォグに隠れない割合。Exponential / ExponentialSquared は、Start より下だけ、低いほど濃い。Linear は、Start で 0、End で 1 の濃さ。
+	// 高さ Height（ワールドの Y）での、フォグに隠れない割合を、0..1 に丸めずに返す（Linear は、範囲の外で 0..1 を超える）。Exponential / ExponentialSquared は、Start より下だけ、低いほど濃い。Linear は、Start で 0、End で 1 の濃さ。
+	float32 GetHeightFogFactor( const FDrawFogData& Fog, float32 Height );
+	// 高さ Height（ワールドの Y）での、フォグに隠れない割合。GetHeightFogFactor を 0..1 へ丸めた値。
 	float32 GetHeightFogVisibility( const FDrawFogData& Fog, float32 Height );
 	// 0..1 の色の成分を、0..255 に丸める（範囲の外は端へ）。
 	int32 ToByte( float32 Value );

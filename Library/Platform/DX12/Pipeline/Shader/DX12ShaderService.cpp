@@ -112,6 +112,7 @@ void CDX12ShaderService::Shutdown()
 	BuiltInShadowLit = FShaderRecord();
 	BuiltInShadowLitTextured = FShaderRecord();
 	BuiltInFogTextured = FShaderRecord();
+	BuiltInFog = FShaderRecord();
 	BuiltInImageFilter = FShaderRecord();
 	BuiltInImageBlend = FShaderRecord();
 	BuiltInPixelLitVertex = FShaderRecord();
@@ -314,6 +315,7 @@ void CDX12ShaderService::BuildBuiltIns()
 	Build( EShaderStage::Pixel, "ShadowLitMain", BuiltInShadowLit );
 	Build( EShaderStage::Pixel, "ShadowLitTexturedMain", BuiltInShadowLitTextured );
 	Build( EShaderStage::Pixel, "FogTexturedMain", BuiltInFogTextured );
+	Build( EShaderStage::Pixel, "FogMain", BuiltInFog );
 	Build( EShaderStage::Pixel, "ImageFilterMain", BuiltInImageFilter );
 	Build( EShaderStage::Pixel, "ImageBlendMain", BuiltInImageBlend );
 	Build( EShaderStage::Vertex, "PixelLitVS", BuiltInPixelLitVertex );
@@ -334,7 +336,7 @@ const CDX12ShaderService::FShaderRecord* CDX12ShaderService::GetBuiltIn( EBuiltI
 const CDX12ShaderService::FShaderRecord* CDX12ShaderService::GetBuiltInPixel( EBuiltInPixelShader Kind )
 {
 	BuildBuiltIns();
-	const FShaderRecord* Record = Kind == EBuiltInPixelShader::ShadowDepth ? &BuiltInShadowDepth : Kind == EBuiltInPixelShader::ShadowLit ? &BuiltInShadowLit : Kind == EBuiltInPixelShader::ShadowLitTextured ? &BuiltInShadowLitTextured : Kind == EBuiltInPixelShader::FogTextured ? &BuiltInFogTextured : Kind == EBuiltInPixelShader::ImageFilter ? &BuiltInImageFilter : Kind == EBuiltInPixelShader::ImageBlend ? &BuiltInImageBlend : Kind == EBuiltInPixelShader::PixelLit ? &BuiltInPixelLit : Kind == EBuiltInPixelShader::PixelLitTextured ? &BuiltInPixelLitTextured : Kind == EBuiltInPixelShader::EffectMaterial ? &BuiltInEffectMaterial : Kind == EBuiltInPixelShader::ShadowPreview ? &BuiltInShadowPreview : nullptr;
+	const FShaderRecord* Record = Kind == EBuiltInPixelShader::ShadowDepth ? &BuiltInShadowDepth : Kind == EBuiltInPixelShader::ShadowLit ? &BuiltInShadowLit : Kind == EBuiltInPixelShader::ShadowLitTextured ? &BuiltInShadowLitTextured : Kind == EBuiltInPixelShader::FogTextured ? &BuiltInFogTextured : Kind == EBuiltInPixelShader::Fog ? &BuiltInFog : Kind == EBuiltInPixelShader::ImageFilter ? &BuiltInImageFilter : Kind == EBuiltInPixelShader::ImageBlend ? &BuiltInImageBlend : Kind == EBuiltInPixelShader::PixelLit ? &BuiltInPixelLit : Kind == EBuiltInPixelShader::PixelLitTextured ? &BuiltInPixelLitTextured : Kind == EBuiltInPixelShader::EffectMaterial ? &BuiltInEffectMaterial : Kind == EBuiltInPixelShader::ShadowPreview ? &BuiltInShadowPreview : nullptr;
 	return Record && !Record->Code.IsEmpty() ? Record : nullptr;
 }
 
