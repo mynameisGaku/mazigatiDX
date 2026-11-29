@@ -2,9 +2,10 @@
 #include "MaterialShadowMap.h"
 
 #include "Library/Framework/Asset/AssetSubsystem.h"
-#include "Library/Framework/Material/MaterialHlsl.h"
 #include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Material/MaterialHlsl.h"
 #include "Library/Framework/Material/MaterialSceneConstants.h"
+#include "Library/Framework/Render/Draw/ShaderMeshSplit.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
 #include "Library/Math/MathUtils.h"
 
@@ -77,7 +78,8 @@ bool CMaterialShadowMap::DrawMesh( FDrawContext& Draw, const FShaderVertex3D* Ve
 	Object.World = World;
 	Draw.ShaderConstants( EShaderStage::Vertex, 5, Object );
 	Draw.ShaderConstants( EShaderStage::Pixel, 5, Object );
-	return Draw.PrimitiveIndexedShader3D( Vertices, NumVertices, Indices, NumIndices, EDrawPrimitive::Triangles );
+	// 1 つの命令に収まらない大きなメッシュは、分けて描く
+	return NShaderMeshSplit::DrawTriangles( Draw, Vertices, NumVertices, Indices, NumIndices );
 }
 
 bool CMaterialShadowMap::DrawMaskedMesh( FDrawContext& Draw, const CMaterial& Material, const FMaterialSceneState& Scene, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint ) const

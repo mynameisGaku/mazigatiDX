@@ -934,6 +934,9 @@
     <ClCompile Include="Library\Framework\Render\Draw\DrawContextShaders.cpp">
       <Filter>Library\Framework\Render\Draw</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Render\Draw\ShaderMeshSplit.cpp">
+      <Filter>Library\Framework\Render\Draw</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\Render\Draw\DrawContext.cpp">
       <Filter>Library\Framework\Render\Draw</Filter>
     </ClCompile>
@@ -3556,6 +3559,9 @@
       <Filter>Library\Framework\Render\Draw</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\Draw\DrawContextShaders.h">
+      <Filter>Library\Framework\Render\Draw</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Render\Draw\ShaderMeshSplit.h">
       <Filter>Library\Framework\Render\Draw</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\Draw\DrawContext.h">

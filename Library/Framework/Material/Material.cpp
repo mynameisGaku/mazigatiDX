@@ -8,6 +8,7 @@
 #include "Library/Framework/Material/MaterialHlsl.h"
 #include "Library/Framework/Material/MaterialSceneConstants.h"
 #include "Library/Framework/Material/Surface/Private/MaterialSurfaceSnapshotData.h"
+#include "Library/Framework/Render/Draw/ShaderMeshSplit.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
 
 namespace
@@ -812,7 +813,8 @@ bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderVertex3D* Vert
 	Object.Options = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	Draw.ShaderConstants( EShaderStage::Vertex, 5, Object );
 	Draw.ShaderConstants( EShaderStage::Pixel, 5, Object );
-	return Draw.PrimitiveIndexedShader3D( Vertices, NumVertices, Indices, NumIndices, EDrawPrimitive::Triangles );
+	// 1 つの命令に収まらない大きなメッシュ（地形・水面の格子）は、分けて描く
+	return NShaderMeshSplit::DrawTriangles( Draw, Vertices, NumVertices, Indices, NumIndices );
 }
 
 void CMaterial::EndSurface( FDrawContext& Draw )

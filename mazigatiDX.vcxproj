@@ -430,6 +430,7 @@
     <ClCompile Include="Library\Framework\Render\Draw\DrawContextCameraState.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawContextLighting.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawContextShaders.cpp" />
+    <ClCompile Include="Library\Framework\Render\Draw\ShaderMeshSplit.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawContext.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawModelFrameOverrideData.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawModelFrameOverrideScope.cpp" />
@@ -1306,6 +1307,7 @@
     <ClInclude Include="Library\Framework\Render\Draw\DrawContextCameraState.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawContextLighting.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawContextShaders.h" />
+    <ClInclude Include="Library\Framework\Render\Draw\ShaderMeshSplit.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawContext.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawDistortedMaterialQuad.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawDistortedMaterialRibbon.h" />

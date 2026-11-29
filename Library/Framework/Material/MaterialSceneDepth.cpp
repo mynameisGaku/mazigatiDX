@@ -5,6 +5,7 @@
 #include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Material/MaterialHlsl.h"
 #include "Library/Framework/Material/MaterialSceneConstants.h"
+#include "Library/Framework/Render/Draw/ShaderMeshSplit.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
 #include "Library/Math/MathUtils.h"
 
@@ -65,7 +66,8 @@ bool CMaterialSceneDepth::DrawMesh( FDrawContext& Draw, const FShaderVertex3D* V
 	Object.World = World;
 	Draw.ShaderConstants( EShaderStage::Vertex, 5, Object );
 	Draw.ShaderConstants( EShaderStage::Pixel, 5, Object );
-	return Draw.PrimitiveIndexedShader3D( Vertices, NumVertices, Indices, NumIndices, EDrawPrimitive::Triangles );
+	// 1 つの命令に収まらない大きなメッシュ（地形・水面の格子）は、分けて描く
+	return NShaderMeshSplit::DrawTriangles( Draw, Vertices, NumVertices, Indices, NumIndices );
 }
 
 void CMaterialSceneDepth::End( FDrawContext& Draw )
