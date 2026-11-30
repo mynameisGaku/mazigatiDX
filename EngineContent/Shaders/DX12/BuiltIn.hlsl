@@ -30,19 +30,20 @@ float ShadowFactor( float3 p )
 	}
 	return lit / 9.0;
 }
-float4 LitColor( LitOutput i, float4 baseColor ) { float s = ShadowFactor( i.LightPosition.xyz ); return float4( i.Color.rgb + i.Shadowed.rgb * s, i.Color.a ) * baseColor; }
+// 影の外の色（Color）と、影の中で消える色（Shadowed）は、CPU が頂点ごとに計算した sRGB の値。区間の版は、線形の光へ直してから、影の割合で足す。
+float4 LitColor( LitOutput i, float4 baseColor ) { float s = ShadowFactor( i.LightPosition.xyz ); return float4( LIGHT_COLOR( i.Color.rgb ) + LIGHT_COLOR( i.Shadowed.rgb ) * s, i.Color.a ) * baseColor; }
 float4 ShadowLitMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, float4( 1, 1, 1, 1 ) ); if ( c.a <= 0.0 ) { discard; } return c; }
-float4 ShadowLitTexturedMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, g_Base.Sample( g_Sampler, i.Uv ) ); if ( c.a <= 0.0 ) { discard; } return c; }
+float4 ShadowLitTexturedMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ) ); if ( c.a <= 0.0 ) { discard; } return c; }
 // フォグ: 頂点の LightPosition.xy = 距離・高さの係数（0..1 に丸めない値。DxLib と同じく、補間してから、画素ごとに 0..1 へ丸める）。
 cbuffer cbFog : register( b8 ) { float4 g_FogDistanceColor; float4 g_FogHeightColor; }; // rgb = フォグの色、w = 使うなら 1。
 float3 MixFog( float3 color, float2 factors )
 {
-	if ( g_FogDistanceColor.w != 0.0 ) { color = lerp( g_FogDistanceColor.rgb, color, saturate( factors.x ) ); }
-	if ( g_FogHeightColor.w != 0.0 ) { color = lerp( g_FogHeightColor.rgb, color, saturate( factors.y ) ); }
+	if ( g_FogDistanceColor.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_FogDistanceColor.rgb ), color, saturate( factors.x ) ); }
+	if ( g_FogHeightColor.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_FogHeightColor.rgb ), color, saturate( factors.y ) ); }
 	return color;
 }
-float4 FogTexturedMain( LitOutput i ) : SV_Target { float4 c = g_Base.Sample( g_Sampler, i.Uv ) * i.Color; if ( c.a <= 0.0 ) { discard; } c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
-float4 FogMain( LitOutput i ) : SV_Target { float4 c = i.Color; c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
+float4 FogTexturedMain( LitOutput i ) : SV_Target { float4 c = LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ) * LightTexel( i.Color ); if ( c.a <= 0.0 ) { discard; } c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
+float4 FogMain( LitOutput i ) : SV_Target { float4 c = LightTexel( i.Color ); c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
 cbuffer cbImageOp : register( b5 ) { int4 g_Op; int4 g_Where; int4 g_ArgsA; int4 g_ArgsB; };
 Texture2D g_Aux : register( t2 );
 float4 FetchBase( int2 p ) { uint w, h; g_Base.GetDimensions( w, h ); return g_Base.Load( int3( clamp( p, int2( 0, 0 ), int2( w, h ) - 1 ), 0 ) ); }
@@ -269,75 +270,11 @@ float4 ImageBlendMain( VO i ) : SV_Target
 }
 struct PLO { float4 Position : SV_POSITION; float4 Diffuse : COLOR0; float4 Specular : COLOR1; float2 Uv : TEXCOORD0; float3 World : TEXCOORD1; float3 Normal : TEXCOORD2; };
 PLO PixelLitVS( VI i ) { PLO o; o.Position = i.SubPosition; o.Diffuse = i.Diffuse; o.Specular = i.Specular; o.Uv = i.Uv; o.World = i.Position; o.Normal = i.Normal; return o; }
-cbuffer cbPixelLight : register( b6 )
-{
-	float4 g_LightEye;
-	float4 g_LightBase;
-	float4 g_LightMaterialDiffuse;
-	float4 g_LightMaterialSpecular;
-	float4 g_LightMaterialAmbient;
-	float4 g_LightOptions;
-	float4 g_LightBright;
-	float4 g_Lights[42];
-};
-float3 PixelLightColor( PLO i )
-{
-	float3 n = normalize( i.Normal );
-	float3 toEye = normalize( g_LightEye.xyz - i.World );
-	float3 diffuseColor = g_LightMaterialDiffuse.a > 0.5 ? i.Diffuse.rgb : g_LightMaterialDiffuse.rgb;
-	float3 specularColor = g_LightMaterialSpecular.a > 0.5 ? i.Specular.rgb : g_LightMaterialSpecular.rgb;
-	float3 materialAmbient = g_LightMaterialAmbient.rgb;
-	float3 sum = g_LightBase.rgb;
-	int count = int( g_LightEye.w );
-	[loop] for ( int k = 0; k < count; ++k )
-	{
-		float4 position = g_Lights[k * 7];
-		float4 direction = g_Lights[k * 7 + 1];
-		float4 attenuation = g_Lights[k * 7 + 2];
-		float4 spot = g_Lights[k * 7 + 3];
-		float3 lightDiffuse = g_Lights[k * 7 + 4].rgb;
-		float3 lightSpecular = g_Lights[k * 7 + 5].rgb;
-		float3 lightAmbient = g_Lights[k * 7 + 6].rgb;
-		int type = int( position.w );
-		float3 toLight = normalize( -direction.xyz );
-		float reach = 1.0;
-		if ( type != 0 )
-		{
-			float3 offset = i.World - position.xyz;
-			float dist = length( offset );
-			toLight = normalize( -offset );
-			if ( dist > direction.w )
-			{
-				reach = 0.0;
-			}
-			else
-			{
-				reach = 1.0 / ( attenuation.x + attenuation.y * dist + attenuation.z * dist * dist );
-				if ( type == 2 )
-				{
-					float cosAngle = dot( direction.xyz, offset ) / max( dist, 1.0e-6 );
-					reach *= cosAngle <= attenuation.w ? 0.0 : ( cosAngle >= spot.x ? 1.0 : ( cosAngle - attenuation.w ) / ( spot.x - attenuation.w ) );
-				}
-			}
-		}
-		if ( reach == 0.0 ) { continue; }
-		float d = dot( n, toLight );
-		float angle = max( d, 0.0 );
-		if ( g_LightOptions.z > 0.5 ) { angle = 1.0; }
-		else if ( g_LightOptions.y > 0.5 ) { float w = d * 0.5 + 0.5; angle = w * w; }
-		float highlight = 0.0;
-		if ( g_LightOptions.x > 0.5 && d > 0.0 )
-		{
-			float b = dot( n, normalize( toLight + toEye ) );
-			if ( b > 0.0 ) { highlight = pow( b, g_LightMaterialAmbient.a ); }
-		}
-		sum += reach * ( diffuseColor * lightDiffuse * angle + materialAmbient * lightAmbient + specularColor * lightSpecular * highlight );
-	}
-	return saturate( sum ) * g_LightBright.rgb;
-}
+// 画素ごとの光（光の定数 cbLight と式 LightSum は、前に置く LightModel.hlsli）。頂点の色は sRGB の値なので、区間の版は、線形の光へ直して渡す。
+float3 PixelLightColor( PLO i ) { float3 shadowed; return LightSum( i.World, normalize( i.Normal ), LIGHT_COLOR( i.Diffuse.rgb ), LIGHT_COLOR( i.Specular.rgb ), 0, shadowed ); }
 float4 PixelLitMain( PLO i ) : SV_Target { return float4( PixelLightColor( i ), i.Diffuse.a ); }
 float4 ShadowPreviewMain( VO i ) : SV_Target { uint w, h; g_ShadowMap.GetDimensions( w, h ); int2 p = clamp( int2( i.Uv * float2( w, h ) ), int2( 0, 0 ), int2( w, h ) - 1 ); return float4( saturate( g_ShadowMap.Load( int3( p, 0 ) ).r ), 0, 0, 1 ); }
-float4 PixelLitTexturedMain( PLO i ) : SV_Target { float4 c = float4( PixelLightColor( i ), i.Diffuse.a ) * g_Base.Sample( g_Sampler, i.Uv ); if ( c.a <= 0.0 ) { discard; } return c; }
+float4 PixelLitTexturedMain( PLO i ) : SV_Target { float4 c = float4( PixelLightColor( i ), i.Diffuse.a ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ); if ( c.a <= 0.0 ) { discard; } return c; }
 struct MEO { float4 Position : SV_POSITION; float4 Color : COLOR0; float2 Uv : TEXCOORD0; float3 Params : TEXCOORD1; float4 Offsets : TEXCOORD2; };
 MEO EffectMaterialVS( VI i ) { MEO o; o.Position = i.SubPosition; o.Color = i.Diffuse; o.Uv = i.Uv; o.Params = i.Normal; o.Offsets = float4( i.Tangent.xy, i.Binormal.xy ); return o; }
 cbuffer cbEffectMaterial : register( b7 ) { float4 g_EffectA; float4 g_EffectB; float4 g_EffectEdge; float4 g_EffectBright; float4 g_EffectDistortion; float4 g_EffectSourceRect; float4 g_EffectMaskRect; float4 g_EffectDistortionRect; };
@@ -379,20 +316,13 @@ float4 EffectMaterialPS( MEO i ) : SV_Target
 	float4 src = g_Base.SampleLevel( g_Sampler, lerp( g_EffectSourceRect.xy, g_EffectSourceRect.zw, uv ), 0 );
 	float alpha = src.a * i.Color.a * g_EffectB.y;
 	if ( alpha <= 0.0 ) { discard; }
-	float3 emissive = src.rgb * i.Color.rgb * i.Params.y + g_EffectEdge.rgb * edge;
+	float3 emissive = LIGHT_COLOR( src.rgb ) * LIGHT_COLOR( i.Color.rgb ) * i.Params.y + LIGHT_COLOR( g_EffectEdge.rgb ) * edge;
+#if defined( SCENE_LINEAR_OUTPUT )
+	return float4( emissive * LIGHT_COLOR( g_EffectBright.rgb ), alpha ); // 区間の版は、1 を超える光も、そのまま（書き戻しでトーンマップする）
+#else
 	return float4( min( emissive * g_EffectBright.rgb, 1.0 ), alpha );
+#endif
 }
 
-#if defined( SCENE_LINEAR_OUTPUT )
-// The 3D part of the standard look (Docs/R7_COLOR_SPACE.md): the same pixel, written in linear light for the HDR target.
-// Stage B1: the shading still works on sRGB values and the result is turned into linear light at the end.
-float3 SceneSrgbToLinear( float3 c ) { c = saturate( c ); return c <= 0.04045 ? c / 12.92 : pow( max( ( c + 0.055 ) / 1.055, 0.0 ), 2.4 ); }
-float4 SceneOutput( float4 c ) { return float4( SceneSrgbToLinear( c.rgb ), c.a ); }
-float4 ShadowLitMainScene( LitOutput i ) : SV_Target { return SceneOutput( ShadowLitMain( i ) ); }
-float4 ShadowLitTexturedMainScene( LitOutput i ) : SV_Target { return SceneOutput( ShadowLitTexturedMain( i ) ); }
-float4 FogTexturedMainScene( LitOutput i ) : SV_Target { return SceneOutput( FogTexturedMain( i ) ); }
-float4 FogMainScene( LitOutput i ) : SV_Target { return SceneOutput( FogMain( i ) ); }
-float4 PixelLitMainScene( PLO i ) : SV_Target { return SceneOutput( PixelLitMain( i ) ); }
-float4 PixelLitTexturedMainScene( PLO i ) : SV_Target { return SceneOutput( PixelLitTexturedMain( i ) ); }
-float4 EffectMaterialPSScene( MEO i ) : SV_Target { return SceneOutput( EffectMaterialPS( i ) ); }
-#endif
+// 標準見た目の 3D の区間の版（SCENE_LINEAR_OUTPUT）は、3D を描く入り口（ShadowLitMain・ShadowLitTexturedMain・FogMain・FogTexturedMain・PixelLitMain・PixelLitTexturedMain・EffectMaterialPS）を、
+// その定義つきでコンパイルしたもの。色を線形の光へ直して計算し、線形の光を書く（LightModel.hlsli）。頂点シェーダーは、従来の版と同じものを使う。

@@ -1197,3 +1197,10 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **検査**: `CaptureContract`（版つきのパイプライン: 白 241・229 以下そのまま・半透明は線形の光の基準・加算も触れた割合が付く・版なしは従来どおり）、`RenderTargetContract`（RGBA8 のパスでの区間・途中の消去・途中の写し・同じ大きさの組の使い回し）、`GraphicsPipelineContract`（版は RGBA16F の 1 枚だけ）、`ShaderMeshCacheContract`（組み込みのピクセルシェーダーごとの版）、`RunDX12SampleImageTests.ps1`（Lighting・Materials・Water・StaticModel が区間で描かれる数、Lighting と Materials は中間の明るさが 2 つの見た目で 100% 一致）。見本 25 個で、段階 A と B1 の互換見た目は 1 画素も変わらない。変異 `scene_pipeline_mutation_run.ps1`（B01〜B20 の 18 個、すべて検出。最初に残った 3 個は契約の検査を足して検出）。
 - **落とし穴**: (1) 描画先のパスは、パスごとに大きさの違う描画先を受け持つ。大きさが変わるたびに同じ記述子を書き直すと、前のパスの命令が GPU で実行される前に書き換える危険があるので、大きさごとの組にした。(2) 描画先のパスの契約テストのリンクが、ライブラリの中の目的ファイルの破損で `LNK1163` になったことがある（作り直すと直る。LNK1103 と同類の不安定さ）。(3) 見本どうしを比べるとき、Materials・Water は描画先のパス、PostEffects は浮動小数点の描画先、Deferred は MRT なので、B1 の前後で変わり方が違う（PostEffects・Deferred は B1 でも変わらない）。(4) 加算の粒子は、線形の光で足すと、オレンジのまま明るくなる（sRGB の値で足すと黄白へずれていた）。芯が白い火は、段階 C の HDR の光で取り戻す。
 - **push はしていない**。
+
+## 2026-11-30（続き）: R7 段階 B2a、光の式を線形の光で計算する
+- **きっかけ**: B1 の区間の版は、計算は sRGB の値のまま、最後に線形の光へ直すだけだった。
+- **やったこと**: 組み込みの画素ごとの光と前方描画の模型の光の式を `EngineContent/Shaders/DX12/LightModel.hlsli`（`cbLight` と `LightSum`）にまとめ、C++ が 2 つのソースの前に置く（互換見た目は 1 画素も変わらない）。区間の版は、同じ入り口を `SCENE_LINEAR_OUTPUT` つきでコンパイルしたもの（`LIGHT_COLOR` が色を線形の光へ直す）。色（材質・光・環境光・明るさ・頂点・画像・フォグ）を線形へ直し、光を線形で足し、和を丸めない（HDR）。影を受ける光と受けない光も丸めずに足す（精査の 12 番）。前方描画の模型は、頂点シェーダーにも区間の版（GPU スキニングの段階ごとの版は、初めて使うときに作る）。効果の材質は、線形の光で掛けて丸めない。詳細: `Docs/R7_COLOR_SPACE.md` の「段階 B2a」。
+- **検査**: `CaptureContract` の `CheckSceneLighting`（前方描画の模型 8 例）と `CheckSceneBuiltIns`（組み込み 4 例）を、倍精度の基準と比べる（GPU と WARP。1 段以内）。`ForwardMeshContract`（区間の版の頂点・ピクセルシェーダー）。見本 22 個で、互換見た目は 1 画素も変わらない。見本の画像の検査の MidShare は、Lighting から外した（光の式が変わったので、中間の明るさも変わってよい）。変異 `scene_light_mutation_run.ps1`（L01〜L21。21 個すべて検出）。
+- **落とし穴**: (1) 互換見た目の明るさに合わせて決めた光（太陽 + 補助光 + 環境光の和が 1 を超える場面）は、標準見た目で暗めになる（sRGB の値で足すと明るすぎた）。段階 C の露出で合わせる。(2) `GetGeometry3D()` は、撮影の `Begin` と `End` の間だけ有効。(3) `-File` で渡すと、カンマ区切りの配列は 1 つの文字列になる（見本の撮り比べのスクリプトは、同じ PowerShell の中で `&` で呼ぶ）。
+- **push はしていない**。

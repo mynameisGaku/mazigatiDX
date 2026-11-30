@@ -64,6 +64,8 @@ private:
 	bool BuildShaders();
 	// GPU スキニングの頂点シェーダー（骨の数の段階 Tier = 1〜NumSkinBoneTiers。bDepth なら、影の絵へ深度だけを書く方）を、初めて使うときに作る（作るのに時間がかかるので、使う分だけ）。
 	bool BuildSkinnedShader( int32 Tier, bool bDepth );
+	// GPU スキニングの頂点シェーダーの、標準見た目の 3D の区間の版（Tier = 1〜NumSkinBoneTiers）。作れないときは空。
+	const TArray<uint8>& GetSceneSkinnedVertexCode( int32 Tier );
 	// 頂点・添字を GPU に置く（版が同じなら、置いてあるものを使う）。置けなければ nullptr。
 	const FMesh* AcquireMesh( const FForwardMeshDraw& Draw );
 	void ReleaseMesh( FMesh& Mesh );
@@ -90,6 +92,7 @@ private:
 	TArray<uint8> ShadowPixelCode;           // 影を受ける描画（画像なし）。
 	TArray<uint8> ShadowTexturedPixelCode;   // 影を受ける描画（画像あり）。
 	TArray<uint8> ScenePixelCode[4];         // 上の 4 つの、標準見た目の 3D の区間で使う版（画像なし・画像あり・影・影と画像。作れなければ空）。
+	TArray<uint8> SceneVertexCode;           // 頂点シェーダーの、標準見た目の 3D の区間で使う版（光を線形の光で計算する。作れなければ空）。
 	bool bSceneLinear = false;               // 標準見た目の 3D の区間へ描く版を作るか。
 	TArray<uint8> DepthVertexCode;           // 影の絵へ深度だけを書く描画の頂点シェーダー。
 	TArray<uint8> DepthPixelCode;            // 同じく、ピクセルシェーダー。
@@ -100,6 +103,9 @@ private:
 	bool bSkinnedReady[NumSkinBoneTiers] = {};
 	bool bSkinnedDepthTried[NumSkinBoneTiers] = {};
 	bool bSkinnedDepthReady[NumSkinBoneTiers] = {};
+	TArray<uint8> SceneSkinnedVertexCode[NumSkinBoneTiers]; // GPU スキニングの頂点シェーダーの、標準見た目の 3D の区間の版（使う段階だけ、初めて使うときに作る）。
+	bool bSceneSkinnedTried[NumSkinBoneTiers] = {};
+	bool bSceneSkinnedReady[NumSkinBoneTiers] = {};
 	TArray<float32> PaletteScratch;          // 骨の行列を、シェーダーの定数の大きさ（骨の数の段階に揃える）で渡すための作業領域。
 	bool bShadersTried = false;
 	bool bShadersReady = false;

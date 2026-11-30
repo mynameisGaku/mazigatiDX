@@ -5,6 +5,8 @@
 |場所|担当|
 |---|---|
 |`DX12/ForwardMesh.hlsl`|共有モデル・編集メッシュ・基本図形の変換、頂点／画素照明、UV、距離／高さフォグ|
+|`DX12/LightModel.hlsli`|光の定数（`cbLight`、b6）と光の式（`LightSum`。DxLib と同じ式）。C++ が `ForwardMesh.hlsl` と `BuiltIn.hlsl` の前に置いてコンパイルする（`#line 1` で、エラーの行番号は元のファイルのまま）。標準見た目の 3D の区間の版（`SCENE_LINEAR_OUTPUT`）では、色を線形の光へ直して計算する。[R7 色空間](R7_COLOR_SPACE.md)|
+|`DX12/SceneColor.hlsl`|標準見た目の 3D の区間の持ち上げと書き戻し（トーンマップ）。[R7 色空間](R7_COLOR_SPACE.md)|
 |`DX12/Geometry.hlsl`|同次座標の図形・画像・マスクと、反転などの合成|
 |`DX12/BuiltIn.hlsl`|矩形・四角形、影、画像フィルターと混合、既存の画素照明、材質効果のエントリー|
 |`DX12/DepthClear.hlsl`・`ColorClear.hlsl`・`CaptureClear.hlsl`|描画先・撮影先を塗る小さなシェーダー|

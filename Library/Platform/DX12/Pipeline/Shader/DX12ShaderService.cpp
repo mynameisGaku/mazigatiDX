@@ -58,8 +58,12 @@ namespace
 		}
 	}
 
-	// 組み込みの頂点シェーダー（ShaderRect / ShaderQuad3D）。入力は、FDrawShaderVertex3D の全部。出力は、ピクセルシェーダーへ、色・画像の座標・Extra
-	constexpr const char* BuiltInSource = NEngineShaderSources::DX12_BuiltIn;
+	// 組み込みのシェーダーのソース（入力は、FDrawShaderVertex3D の全部）。前に、光の式（LightModel.hlsli）を置く。#line で、エラーの行番号は BuiltIn.hlsl のまま。
+	// bSceneLinear なら、標準見た目の 3D の区間の版（SCENE_LINEAR_OUTPUT を定義する。Docs/R7_COLOR_SPACE.md）。
+	FString MakeBuiltInSource( bool bSceneLinear )
+	{
+		return FString( bSceneLinear ? "#define SCENE_LINEAR_OUTPUT 1\n" : "" ) + NEngineShaderSources::DX12_LightModel + "\n#line 1\n" + NEngineShaderSources::DX12_BuiltIn;
+	}
 
 	uint32 RoundUp( uint32 Value, uint32 Unit )
 	{
@@ -335,12 +339,13 @@ void CDX12ShaderService::BuildBuiltIns()
 		return;
 	}
 	bBuiltInTried = true;
-	const int32 Length = static_cast<int32>( NCString::Length( BuiltInSource ) );
+	const FString Source = MakeBuiltInSource( false );
+	const int32 Length = Source.Len();
 	const auto Build = [&]( EShaderStage Stage, const char* Entry, FShaderRecord& Out )
 	{
 		TArray<uint8> Code;
 		FString Message;
-		if ( !Compile( Stage, BuiltInSource, Length, "BuiltInShader", Entry, "5_0", Code, Message ) || !Reflect( Stage, Code.GetData(), Code.Num(), Out ) )
+		if ( !Compile( Stage, Source.GetData(), Length, "BuiltInShader", Entry, "5_0", Code, Message ) || !Reflect( Stage, Code.GetData(), Code.Num(), Out ) )
 		{
 			LOG( LogDX12, Warning, "CDX12ShaderService: the built-in shader '%s' cannot be built: %s", Entry, *Message );
 		}
@@ -377,12 +382,11 @@ void CDX12ShaderService::BuildBuiltInSceneVariant( const char* Entry, FShaderRec
 	{
 		return;
 	}
-	const FString Source = FString( "#define SCENE_LINEAR_OUTPUT 1\n#line 1\n" ) + BuiltInSource;
-	const FString SceneEntry = FString( Entry ) + "Scene";
+	const FString Source = MakeBuiltInSource( true ); // 同じ入り口を、区間の版としてコンパイルする
 	TArray<uint8> Code;
 	FString Message;
 	FShaderRecord Variant;
-	if ( !Compile( EShaderStage::Pixel, Source.GetData(), Source.Len(), "BuiltInShader", SceneEntry.GetData(), "5_0", Code, Message ) || !Reflect( EShaderStage::Pixel, Code.GetData(), Code.Num(), Variant ) )
+	if ( !Compile( EShaderStage::Pixel, Source.GetData(), Source.Len(), "BuiltInShader", Entry, "5_0", Code, Message ) || !Reflect( EShaderStage::Pixel, Code.GetData(), Code.Num(), Variant ) )
 	{
 		LOG( LogDX12, Warning, "CDX12ShaderService: the scene-linear variant of the built-in shader '%s' cannot be built: %s", Entry, *Message );
 		return;

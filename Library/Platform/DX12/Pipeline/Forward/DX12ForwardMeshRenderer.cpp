@@ -16,15 +16,25 @@ namespace
 	constexpr uint64 IdleDraws = 8192;
 
 	// SkinBones が 0 より大きければ、GPU スキニングの頂点シェーダー（骨の行列を SkinBones 個ぶん持つ）。
-	// bSceneLinear なら、標準見た目の 3D の区間で使う版（SCENE_LINEAR_OUTPUT。線形の光を書く）。
+	// bSceneLinear なら、標準見た目の 3D の区間で使う版（SCENE_LINEAR_OUTPUT。光を線形の光で計算して、線形の光を書く）。
+	// ソースは、光の式（LightModel.hlsli）を前に置いた ForwardMesh.hlsl（#line で、エラーの行番号は ForwardMesh.hlsl のまま）。
 	bool CompileEntry( const char* Entry, const char* Target, TArray<uint8>& Out, int32 SkinBones = 0, bool bSceneLinear = false )
 	{
-		const char* Source = NEngineShaderSources::DX12_ForwardMesh; // 資源管理とシェーダーの式を分離する。
+		const FString Source = FString( NEngineShaderSources::DX12_LightModel ) + "\n#line 1\n" + NEngineShaderSources::DX12_ForwardMesh; // 資源管理とシェーダーの式を分離する。
 		const FString BoneCount = FString::Printf( "%d", SkinBones );
-		const D3D_SHADER_MACRO Skinning[] = { { "SKINNED", "1" }, { "MAX_SKIN_BONES", BoneCount.GetData() }, { nullptr, nullptr } };
-		const D3D_SHADER_MACRO Scene[] = { { "SCENE_LINEAR_OUTPUT", "1" }, { nullptr, nullptr } };
+		D3D_SHADER_MACRO Macros[4] = {};
+		int32 NumMacros = 0;
+		if ( SkinBones > 0 )
+		{
+			Macros[NumMacros++] = { "SKINNED", "1" };
+			Macros[NumMacros++] = { "MAX_SKIN_BONES", BoneCount.GetData() };
+		}
+		if ( bSceneLinear )
+		{
+			Macros[NumMacros++] = { "SCENE_LINEAR_OUTPUT", "1" };
+		}
 		Microsoft::WRL::ComPtr<ID3DBlob> Code, Errors;
-		const HRESULT Result = D3DCompile( Source, NCString::Length( Source ), "ForwardMesh", SkinBones > 0 ? Skinning : ( bSceneLinear ? Scene : nullptr ), nullptr, Entry, Target, 0, 0, &Code, &Errors );
+		const HRESULT Result = D3DCompile( Source.GetData(), static_cast<SIZE_T>( Source.Len() ), "ForwardMesh", Macros, nullptr, Entry, Target, 0, 0, &Code, &Errors );
 		if ( FAILED( Result ) || !Code )
 		{
 			LOG( LogDX12, Error, "CDX12ForwardMeshRenderer: the forward shader '%s' cannot be compiled: %s", Entry, Errors ? static_cast<const char*>( Errors->GetBufferPointer() ) : "unknown error" );
@@ -106,6 +116,7 @@ void CDX12ForwardMeshRenderer::Shutdown()
 	{
 		Code.Reset();
 	}
+	SceneVertexCode.Reset();
 	VertexCode.Reset();
 	PixelCode.Reset();
 	TexturedPixelCode.Reset();
@@ -117,6 +128,9 @@ void CDX12ForwardMeshRenderer::Shutdown()
 	{
 		SkinnedVertexCode[Tier].Reset();
 		SkinnedDepthVertexCode[Tier].Reset();
+		SceneSkinnedVertexCode[Tier].Reset();
+		bSceneSkinnedTried[Tier] = false;
+		bSceneSkinnedReady[Tier] = false;
 		bSkinnedTried[Tier] = false;
 		bSkinnedReady[Tier] = false;
 		bSkinnedDepthTried[Tier] = false;
@@ -138,9 +152,11 @@ bool CDX12ForwardMeshRenderer::BuildShaders()
 		bShadersReady = CompileEntry( "ForwardVS", "vs_5_0", VertexCode ) && CompileEntry( "ForwardPS", "ps_5_0", PixelCode ) && CompileEntry( "ForwardTexturedPS", "ps_5_0", TexturedPixelCode )
 			&& CompileEntry( "ForwardShadowPS", "ps_5_0", ShadowPixelCode ) && CompileEntry( "ForwardShadowTexturedPS", "ps_5_0", ShadowTexturedPixelCode )
 			&& CompileEntry( "ForwardDepthVS", "vs_5_0", DepthVertexCode ) && CompileEntry( "ForwardDepthPS", "ps_5_0", DepthPixelCode );
-		// 標準見た目の 3D の区間で使う版。作れなければ、その描画は区間を閉じて、従来の版で描く
-		const char* SceneEntries[4] = { "ForwardPSScene", "ForwardTexturedPSScene", "ForwardShadowPSScene", "ForwardShadowTexturedPSScene" };
-		for ( int32 Index = 0; Index < 4 && bShadersReady && bSceneLinear; ++Index )
+		// 標準見た目の 3D の区間で使う版（同じ入り口を、SCENE_LINEAR_OUTPUT つきでコンパイルする。頂点シェーダーも、光を線形の光で計算する版）。
+		// 作れなければ、その描画は区間を閉じて、従来の版で描く
+		const char* SceneEntries[4] = { "ForwardPS", "ForwardTexturedPS", "ForwardShadowPS", "ForwardShadowTexturedPS" };
+		const bool bSceneVertex = bShadersReady && bSceneLinear && CompileEntry( "ForwardVS", "vs_5_0", SceneVertexCode, 0, true );
+		for ( int32 Index = 0; Index < 4 && bSceneVertex; ++Index )
 		{
 			if ( !CompileEntry( SceneEntries[Index], "ps_5_0", ScenePixelCode[Index], 0, true ) )
 			{
@@ -172,6 +188,23 @@ bool CDX12ForwardMeshRenderer::BuildSkinnedShader( int32 Tier, bool bDepth )
 		bReady = bDepth ? CompileEntry( "ForwardDepthVS", "vs_5_0", SkinnedDepthVertexCode[Index], Tier * SkinBoneTierSize ) : CompileEntry( "ForwardVS", "vs_5_0", SkinnedVertexCode[Index], Tier * SkinBoneTierSize );
 	}
 	return bReady;
+}
+
+// GPU スキニングの頂点シェーダーの、標準見た目の 3D の区間の版を、初めて使うときに作る。作れなければ空のまま（その描画は、区間を閉じて従来の版で描く）。
+const TArray<uint8>& CDX12ForwardMeshRenderer::GetSceneSkinnedVertexCode( int32 Tier )
+{
+	static const TArray<uint8> Empty;
+	if ( Tier < 1 || Tier > NumSkinBoneTiers || !bSceneLinear )
+	{
+		return Empty;
+	}
+	const int32 Index = Tier - 1;
+	if ( !bSceneSkinnedTried[Index] )
+	{
+		bSceneSkinnedTried[Index] = true;
+		bSceneSkinnedReady[Index] = CompileEntry( "ForwardVS", "vs_5_0", SceneSkinnedVertexCode[Index], Tier * SkinBoneTierSize, true );
+	}
+	return bSceneSkinnedReady[Index] ? SceneSkinnedVertexCode[Index] : Empty;
 }
 
 void CDX12ForwardMeshRenderer::ReleaseMesh( FMesh& Mesh )
@@ -420,9 +453,11 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 	// 標準見た目の 3D の区間で使う版（Docs/R7_COLOR_SPACE.md）: 色を描く描画で、描画先が RGBA8 のとき。深度だけの描画には作らない
 	FGraphicsPipelineHandle SceneHandle;
 	const TArray<uint8>& ScenePixel = ScenePixelCode[( bReceive ? 2 : 0 ) + ( bTextured ? 1 : 0 )];
-	if ( Handle.IsValid() && bSceneLinear && !Draw.bDepthOnly && TargetFormat == ERenderTargetColorFormat::RGBA8 && !ScenePixel.IsEmpty() )
+	const TArray<uint8>& SceneVertex = bSkinned ? GetSceneSkinnedVertexCode( SkinTier ) : SceneVertexCode;
+	if ( Handle.IsValid() && bSceneLinear && !Draw.bDepthOnly && TargetFormat == ERenderTargetColorFormat::RGBA8 && !ScenePixel.IsEmpty() && !SceneVertex.IsEmpty() )
 	{
 		FGraphicsPipelineDesc SceneDesc = Desc;
+		SceneDesc.VertexShaderBytecode = TArrayView<const uint8>( SceneVertex.GetData(), SceneVertex.Num() );
 		SceneDesc.PixelShaderBytecode = TArrayView<const uint8>( ScenePixel.GetData(), ScenePixel.Num() );
 		SceneDesc.RenderTargetFormats[0] = ERenderTargetColorFormat::RGBA16F;
 		SceneDesc.bSceneLinear = true;

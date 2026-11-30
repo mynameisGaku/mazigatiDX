@@ -16,17 +16,7 @@ cbuffer cbObject : register( b0 )
 	row_major float4x4 g_LightViewProjection;
 	float4 g_ShadowParams; // x = 影の絵の幅、y = 高さ、z = 補正の深さ、w = 影を受けるスロットの印（0 なら、影を受けない）
 };
-cbuffer cbLight : register( b6 )
-{
-	float4 g_LightEye;
-	float4 g_LightBase;
-	float4 g_LightMaterialDiffuse;
-	float4 g_LightMaterialSpecular;
-	float4 g_LightMaterialAmbient;
-	float4 g_LightOptions;
-	float4 g_LightBright;
-	float4 g_Lights[42];
-};
+// 光の定数（cbLight、b6）と光の式（LightSum）は、前に置く LightModel.hlsli にある。
 #ifdef SKINNED
 // GPU スキニング。骨の行列（3 つの float4 = 行列の 1〜3 列。v * M の行ベクトルの規約）。MAX_SKIN_BONES 個ぶん（32 の倍数。32〜256。描画ごとに転送する量を、使う骨の数に合わせて小さくするため、段階ごとに別のシェーダーにする）。
 #ifndef MAX_SKIN_BONES
@@ -69,62 +59,7 @@ struct VO { float4 Position : SV_POSITION; float4 Color : COLOR0; float2 Uv : TE
 // 影を受けるライト（印が g_ShadowParams.w と重なる）の分は、shadowed へ。それ以外（と、環境光・自己発光）は、戻り値へ。
 float3 ForwardLightSplit( float3 world, float3 n, float3 vertexDiffuse, float3 vertexSpecular, out float3 shadowed )
 {
-	float3 toEye = normalize( g_LightEye.xyz - world );
-	float3 diffuseColor = g_LightMaterialDiffuse.a > 0.5 ? vertexDiffuse : g_LightMaterialDiffuse.rgb;
-	float3 specularColor = g_LightMaterialSpecular.a > 0.5 ? vertexSpecular : g_LightMaterialSpecular.rgb;
-	float3 materialAmbient = g_LightMaterialAmbient.rgb;
-	float3 sum = g_LightBase.rgb;
-	float3 shadowedSum = float3( 0.0, 0.0, 0.0 );
-	int shadowMask = int( g_ShadowParams.w );
-	int count = int( g_LightEye.w );
-	[loop] for ( int k = 0; k < count; ++k )
-	{
-		float4 position = g_Lights[k * 7];
-		float4 direction = g_Lights[k * 7 + 1];
-		float4 attenuation = g_Lights[k * 7 + 2];
-		float4 spot = g_Lights[k * 7 + 3];
-		float3 lightDiffuse = g_Lights[k * 7 + 4].rgb;
-		float3 lightSpecular = g_Lights[k * 7 + 5].rgb;
-		float3 lightAmbient = g_Lights[k * 7 + 6].rgb;
-		int type = int( position.w );
-		float3 toLight = normalize( -direction.xyz );
-		float reach = 1.0;
-		if ( type != 0 )
-		{
-			float3 offset = world - position.xyz;
-			float dist = length( offset );
-			toLight = normalize( -offset );
-			if ( dist > direction.w )
-			{
-				reach = 0.0;
-			}
-			else
-			{
-				reach = 1.0 / ( attenuation.x + attenuation.y * dist + attenuation.z * dist * dist );
-				if ( type == 2 )
-				{
-					float cosAngle = dot( direction.xyz, offset ) / max( dist, 1.0e-6 );
-					reach *= cosAngle <= attenuation.w ? 0.0 : ( cosAngle >= spot.x ? 1.0 : ( cosAngle - attenuation.w ) / ( spot.x - attenuation.w ) );
-				}
-			}
-		}
-		if ( reach == 0.0 ) { continue; }
-		float d = dot( n, toLight );
-		float angle = max( d, 0.0 );
-		if ( g_LightOptions.z > 0.5 ) { angle = 1.0; }
-		else if ( g_LightOptions.y > 0.5 ) { float w = d * 0.5 + 0.5; angle = w * w; }
-		float highlight = 0.0;
-		if ( g_LightOptions.x > 0.5 && d > 0.0 )
-		{
-			float b = dot( n, normalize( toLight + toEye ) );
-			if ( b > 0.0 ) { highlight = pow( b, g_LightMaterialAmbient.a ); }
-		}
-		float3 contribution = reach * ( diffuseColor * lightDiffuse * angle + materialAmbient * lightAmbient + specularColor * lightSpecular * highlight );
-		if ( ( int( spot.y ) & shadowMask ) != 0 ) { shadowedSum += contribution; }
-		else { sum += contribution; }
-	}
-	shadowed = saturate( shadowedSum ) * g_LightBright.rgb;
-	return saturate( sum ) * g_LightBright.rgb;
+	return LightSum( world, n, vertexDiffuse, vertexSpecular, int( g_ShadowParams.w ), shadowed );
 }
 float3 ForwardLight( float3 world, float3 n, float3 vertexDiffuse, float3 vertexSpecular )
 {
@@ -167,11 +102,11 @@ float FogFactor( float4 settings, float value, bool height )
 	}
 	return isfinite( factor ) ? factor : 1.0;
 }
-// 補間した係数（x = 距離、y = 高さ）を、画素ごとに 0..1 へ丸めて、フォグの色へ混ぜる（距離 → 高さの順）。
+// 補間した係数（x = 距離、y = 高さ）を、画素ごとに 0..1 へ丸めて、フォグの色へ混ぜる（距離 → 高さの順。区間の版は、線形の光で混ぜる）。
 float3 ApplyFog( float3 color, float2 factors )
 {
-	if ( g_DistanceFog.w != 0.0 ) { color = lerp( g_DistanceFogColor.rgb, color, saturate( factors.x ) ); }
-	if ( g_HeightFog.w != 0.0 ) { color = lerp( g_HeightFogColor.rgb, color, saturate( factors.y ) ); }
+	if ( g_DistanceFog.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_DistanceFogColor.rgb ), color, saturate( factors.x ) ); }
+	if ( g_HeightFog.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_HeightFogColor.rgb ), color, saturate( factors.y ) ); }
 	return color;
 }
 float3 RoundFogColor( float3 value ) { return floor( saturate( value ) * 255.0 + 0.5 ) / 255.0; }
@@ -193,22 +128,25 @@ VO ForwardVS( VI i )
 	float3 normal = mul( float4( modelNormal, 0.0 ), g_NormalMatrix ).xyz;
 	float normalLength = length( normal );
 	o.Normal = normalLength > 1.0e-4 ? normal / normalLength : float3( 0.0, 1.0, 0.0 );
-	o.Specular = i.Specular.rgb;
+	// 頂点の色は、この版の色にして渡す（区間の版では、線形の光。光の計算も、線形の光で行う）。
+	o.Specular = LIGHT_COLOR( i.Specular.rgb );
 	float3 color;
 	float3 shadowed = float3( 0.0, 0.0, 0.0 );
-	if ( g_Params.z > 0.5 ) { color = i.Diffuse.rgb; }
+	if ( g_Params.z > 0.5 ) { color = LIGHT_COLOR( i.Diffuse.rgb ); }
 	else if ( g_Params.x > 0.5 )
 	{
-		color = ForwardLightSplit( o.World, o.Normal, i.Diffuse.rgb, i.Specular.rgb, shadowed );
+		color = ForwardLightSplit( o.World, o.Normal, LIGHT_COLOR( i.Diffuse.rgb ), LIGHT_COLOR( i.Specular.rgb ), shadowed );
 	}
 	else
 	{
-		color = saturate( i.Diffuse.rgb + i.Specular.rgb ) * g_LightBright.rgb;
+		color = LIGHT_COLOR( saturate( i.Diffuse.rgb + i.Specular.rgb ) ) * LIGHT_COLOR( g_LightBright.rgb );
 	}
 	o.Fog = float4( 1.0, 1.0, 0.0, 0.0 ); // x = 距離の係数、y = 高さの係数（丸めない値。ピクセルシェーダーで、補間してから 0..1 に丸めて混ぜる）。
 	if ( g_DistanceFog.w != 0.0 || g_HeightFog.w != 0.0 )
 	{
-		color = RoundFogColor( color );
+#if !defined( SCENE_LINEAR_OUTPUT )
+		color = RoundFogColor( color ); // DxLib と同じく、フォグを混ぜる前の色を 8 ビットに丸める（区間の版は、丸めない）
+#endif
 		if ( g_DistanceFog.w != 0.0 ) { o.Fog.x = FogFactor( g_DistanceFog, dot( float4( o.World, 1.0 ), g_FogDepth ), false ); }
 		if ( g_HeightFog.w != 0.0 ) { o.Fog.y = FogFactor( g_HeightFog, o.World.y, true ); }
 	}
@@ -231,14 +169,14 @@ float4 ForwardPS( VO i ) : SV_Target
 }
 float4 ForwardTexturedPS( VO i ) : SV_Target
 {
-	float4 c = ForwardColor( i ) * g_Base.Sample( g_Sampler, i.Uv );
+	float4 c = ForwardColor( i ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) );
 	if ( c.a <= 0.0 ) { discard; }
 	c.rgb = ApplyFog( c.rgb, i.Fog.xy );
 	return c;
 }
 float4 ForwardShadowColor( VO i ) { float s = ShadowFactor( i.LightPos ); return float4( i.Color.rgb + i.Shadowed * s, i.Color.a ); }
 float4 ForwardShadowPS( VO i ) : SV_Target { float4 c = ForwardShadowColor( i ); if ( c.a <= 0.0 ) { discard; } return c; }
-float4 ForwardShadowTexturedPS( VO i ) : SV_Target { float4 c = ForwardShadowColor( i ) * g_Base.Sample( g_Sampler, i.Uv ); if ( c.a <= 0.0 ) { discard; } return c; }
+float4 ForwardShadowTexturedPS( VO i ) : SV_Target { float4 c = ForwardShadowColor( i ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ); if ( c.a <= 0.0 ) { discard; } return c; }
 // 影の絵へ、光から見た深度だけを書く（BuiltIn.hlsl の ShadowDepthMain と同じ）。b0 の g_Clip だけを使う。
 struct DepthVO { float4 Position : SV_POSITION; };
 #ifdef SKINNED
@@ -256,13 +194,5 @@ DepthVO ForwardDepthVS( VI i ) { DepthVO o; o.Position = mul( float4( i.Position
 #endif
 float4 ForwardDepthPS( DepthVO i ) : SV_Target { return float4( i.Position.z, 0.0, 0.0, 1.0 ); }
 
-#if defined( SCENE_LINEAR_OUTPUT )
-// The 3D part of the standard look (Docs/R7_COLOR_SPACE.md): the same pixel, written in linear light for the HDR target.
-// Stage B1: the shading still works on sRGB values and the result is turned into linear light at the end.
-float3 SceneSrgbToLinear( float3 c ) { c = saturate( c ); return c <= 0.04045 ? c / 12.92 : pow( max( ( c + 0.055 ) / 1.055, 0.0 ), 2.4 ); }
-float4 SceneOutput( float4 c ) { return float4( SceneSrgbToLinear( c.rgb ), c.a ); }
-float4 ForwardPSScene( VO i ) : SV_Target { return SceneOutput( ForwardPS( i ) ); }
-float4 ForwardTexturedPSScene( VO i ) : SV_Target { return SceneOutput( ForwardTexturedPS( i ) ); }
-float4 ForwardShadowPSScene( VO i ) : SV_Target { return SceneOutput( ForwardShadowPS( i ) ); }
-float4 ForwardShadowTexturedPSScene( VO i ) : SV_Target { return SceneOutput( ForwardShadowTexturedPS( i ) ); }
-#endif
+// 標準見た目の 3D の区間の版（SCENE_LINEAR_OUTPUT）は、同じ入り口（ForwardVS と 4 つのピクセルシェーダー）を、その定義つきでコンパイルしたもの。
+// 頂点シェーダーも区間の版を使い、光を線形の光で計算して、0..1 に丸めない値を渡す（影を受ける光と受けない光も、丸めずに足す）。
