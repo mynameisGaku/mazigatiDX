@@ -137,7 +137,8 @@ float3 SubstrateEnvironment( float3 direction, float blur, SubstrateLighting lig
 	float lower = floor( position );
 	int level0 = ( int )lower;
 	int level1 = min( level0 + 1, ( int )lighting.Environment.z - 1 );
-	return lerp( SubstrateEnvironmentLevel( direction, level0, lighting.Environment ), SubstrateEnvironmentLevel( direction, level1, lighting.Environment ), position - lower ) * lighting.Environment.w;
+	// the atlas holds sRGB values (8 bits); the scene-linear version turns the filtered color into linear light (MAT_COLOR, Helpers.hlsli)
+	return MAT_COLOR( lerp( SubstrateEnvironmentLevel( direction, level0, lighting.Environment ), SubstrateEnvironmentLevel( direction, level1, lighting.Environment ), position - lower ) ) * lighting.Environment.w;
 #else
 	float3 gradient = lerp( lighting.GroundColor, lighting.SkyColor, saturate( direction.y * 0.5 + 0.5 ) );
 	return lerp( gradient, lighting.AmbientColor, saturate( blur ) );

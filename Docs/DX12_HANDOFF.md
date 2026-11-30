@@ -1204,3 +1204,9 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **検査**: `CaptureContract` の `CheckSceneLighting`（前方描画の模型 8 例）と `CheckSceneBuiltIns`（組み込み 4 例）を、倍精度の基準と比べる（GPU と WARP。1 段以内）。`ForwardMeshContract`（区間の版の頂点・ピクセルシェーダー）。見本 22 個で、互換見た目は 1 画素も変わらない。見本の画像の検査の MidShare は、Lighting から外した（光の式が変わったので、中間の明るさも変わってよい）。変異 `scene_light_mutation_run.ps1`（L01〜L21。21 個すべて検出）。
 - **落とし穴**: (1) 互換見た目の明るさに合わせて決めた光（太陽 + 補助光 + 環境光の和が 1 を超える場面）は、標準見た目で暗めになる（sRGB の値で足すと明るすぎた）。段階 C の露出で合わせる。(2) `GetGeometry3D()` は、撮影の `Begin` と `End` の間だけ有効。(3) `-File` で渡すと、カンマ区切りの配列は 1 つの文字列になる（見本の撮り比べのスクリプトは、同じ PowerShell の中で `&` で呼ぶ）。
 - **push はしていない**。
+
+## 2026-11-30（続き）: R7 段階 B2b、材質を線形の光で計算する
+- **やったこと**: 材質の区間用の版で、`MAT_COLOR`（`Helpers.hlsli`）が、色の出力（層の `BaseColor`・`Emissive`・`Subsurface`、Unlit の発光、粒子の色）・光の色（`MatLighting`）・環境マップ・粒子の頂点の色を、線形の光へ直す。グラフの中は sRGB の値のまま（定数のノードに色の印が無いので、色の出力の手前で直す）。`MatSceneOutput` は、そのまま書く。精査の 11 番（点光源の減衰・鏡面の上限）は、光の単位と一緒に段階 C で決める。詳細: `Docs/R7_COLOR_SPACE.md` の「段階 B2b」。
+- **検査**: `CaptureContract` の `CheckSceneMaterial`（材質のシステムが作った HLSL を GPU と WARP で描き、CPU の `NMaterialEval` → `NMaterialSubstrate::Shade` を線形の光で計算した基準と比べる。7 例）。見本 22 個で、互換見た目は 1 画素も変わらない。見本の画像の検査は、Materials・Water を Differ で数え、錆のデータの段の検査は 1 段より違う画素を数える。変異 `scene_material_mutation_run.ps1`（M01〜M14。14 個すべて検出）。
+- **落とし穴**: (1) パイプラインは、使わない定数の枠を断る（パラメーターの無い材質は、b6 を読まない）。検査は、シェーダーの反映（`D3DReflect`）で、読む枠だけを渡す。(2) Bash のヒアドキュメントで書いた Python は、`\\n` が `\n` に半分になり、C++ の文字列に本物の改行が入った（Write で書く）。
+- **push はしていない**。

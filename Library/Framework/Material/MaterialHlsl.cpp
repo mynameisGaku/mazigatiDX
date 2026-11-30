@@ -215,18 +215,20 @@ namespace
 		for ( int32 Index = 0; Index < Program.SubstrateSlabs.Num(); ++Index )
 		{
 			const FMaterialSubstrateSlab& Slab = Program.SubstrateSlabs[Index];
-			auto Set = [&]( const char* Member, int32 FieldIndex )
+			// 色の欄（基本色・発光・表面下の色）は MAT_COLOR を通す（標準見た目の 3D の区間の版では、線形の光へ直す。Helpers.hlsli）
+			auto Set = [&]( const char* Member, int32 FieldIndex, bool bColor = false )
 			{
-				Text += FString( "\tslab." ) + Member + " = " + Name( Slab.Fields[FieldIndex] ) + ";\n";
+				const FString Value = Name( Slab.Fields[FieldIndex] );
+				Text += FString( "\tslab." ) + Member + " = " + ( bColor ? FString( "MAT_COLOR( " ) + Value + " )" : Value ) + ";\n";
 			};
-			Set( "BaseColor", NMaterialSlabField::BaseColor );
+			Set( "BaseColor", NMaterialSlabField::BaseColor, true );
 			Set( "F0", NMaterialSlabField::F0 );
 			Set( "Roughness", NMaterialSlabField::Roughness );
 			Set( "Metallic", NMaterialSlabField::Metallic );
-			Set( "Emissive", NMaterialSlabField::Emissive );
+			Set( "Emissive", NMaterialSlabField::Emissive, true );
 			Set( "ClearCoat", NMaterialSlabField::ClearCoat );
 			Set( "ClearCoatRoughness", NMaterialSlabField::ClearCoatRoughness );
-			Set( "Subsurface", NMaterialSlabField::Subsurface );
+			Set( "Subsurface", NMaterialSlabField::Subsurface, true );
 			Set( "Anisotropy", NMaterialSlabField::Anisotropy );
 			Set( "ThinFilm", NMaterialSlabField::ThinFilm );
 			Set( "Normal", NMaterialSlabField::Normal );
@@ -254,12 +256,12 @@ namespace
 		FString Text;
 		if ( Program.Shading == EMaterialShading::Unlit )
 		{
-			Text += "\treturn float4( " + Out( "Emissive" ) + ", " + Out( "Opacity" ) + " );\n";
+			Text += "\treturn float4( MAT_COLOR( " + Out( "Emissive" ) + " ), " + Out( "Opacity" ) + " );\n";
 			return Text;
 		}
 		const bool bSubstrate = Program.Shading == EMaterialShading::Substrate;
-		Text += "\tfloat3 baseColor = " + Out( "BaseColor" ) + ";\n";
-		Text += "\tfloat3 emissive = " + Out( "Emissive" ) + ";\n";
+		Text += "\tfloat3 baseColor = MAT_COLOR( " + Out( "BaseColor" ) + " );\n";
+		Text += "\tfloat3 emissive = MAT_COLOR( " + Out( "Emissive" ) + " );\n";
 		Text += "\tfloat opacity = " + Out( "Opacity" ) + ";\n";
 		Text += "\tfloat roughness = saturate( " + Out( "Roughness" ) + " );\n";
 		Text += "\tfloat metallic = saturate( " + Out( "Metallic" ) + " );\n";
@@ -544,9 +546,14 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 		{
 			Source += "\treturn float4( " + Out( "Color" ) + ", 1.0 );\n";
 		}
+		else if ( Program.Domain == EMaterialDomain::Particle )
+		{
+			// Particle: 粒子の色（と、不透明度）を掛ける。色は MAT_COLOR を通す（標準見た目の 3D の区間の版では、線形の光で掛ける）
+			Source += "\treturn float4( MAT_COLOR( " + Out( "Color" ) + " ) * MAT_COLOR( i.Color.rgb ), " + Out( "Opacity" ) + " * i.Color.a );\n";
+		}
 		else
 		{
-			// UI・Particle: 部品・粒子の色（と、不透明度）を掛ける
+			// UI: 部品の色（と、不透明度）を掛ける
 			Source += "\treturn float4( " + Out( "Color" ) + ", " + Out( "Opacity" ) + " ) * i.Color;\n";
 		}
 	}

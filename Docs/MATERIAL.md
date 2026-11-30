@@ -334,7 +334,7 @@ FUIBrush Glow = FUIBrush::MakeMaterial( GlowMaterial );                 // UI �
 
 ## 標準見た目の 3D の区間（R7）
 
-生成するピクセルシェーダーは、本体を `MatEvaluatePixel` にまとめ、`main` は `MatSceneOutput( MatEvaluatePixel( i ) )` を返します（切り抜き材質は `MatSceneOutput( MatMaskedOutput( … ) )`）。Surface・Particle の材質は、`CShader::CompileWithSceneLinearVariant` で、`SCENE_LINEAR_OUTPUT` を定義した「区間用の版」も作ります。DX12 の標準見た目（`--dx12-look=standard`）では、その版で 3D の区間（線形の光の HDR。[R7_COLOR_SPACE.md](R7_COLOR_SPACE.md)）へ描き、半透明は線形の光で混ざり、明るい色はトーンマップされます。段階 B1 の `MatSceneOutput` は、sRGB の値で計算した色を、最後に線形の光へ直すだけです（段階 B2 で、材質の計算そのものを線形にします）。HLSL を直に書いた材質（`CustomHlsl`）・UI・ポスト処理の材質は、版を作らず、従来どおり描きます（3D の区間は、その前で閉じます）。
+生成するピクセルシェーダーは、本体を `MatEvaluatePixel` にまとめ、`main` は `MatSceneOutput( MatEvaluatePixel( i ) )` を返します（切り抜き材質は `MatSceneOutput( MatMaskedOutput( … ) )`）。Surface・Particle の材質は、`CShader::CompileWithSceneLinearVariant` で、`SCENE_LINEAR_OUTPUT` を定義した「区間用の版」も作ります。DX12 の標準見た目（`--dx12-look=standard`）では、その版で 3D の区間（線形の光の HDR。[R7_COLOR_SPACE.md](R7_COLOR_SPACE.md)）へ描き、半透明は線形の光で混ざり、明るい色はトーンマップされます。段階 B2b から、区間用の版は、材質の計算を線形の光で行います: 色の出力（`BaseColor`・`Emissive`・`Subsurface`、粒子の `Color`）・光の色（平行光・点光源・空・地面・環境光）・環境マップ・頂点の色（粒子）を、`MAT_COLOR`（`Helpers.hlsli`）で線形の光へ直してから、陰影を計算します（`F0`・粗さ・金属・不透明度・法線などの値は、そのまま）。グラフの中の計算（色の混ぜ合わせなど）は、sRGB の値のまま行います（色の出力の手前で直す）。`MatSceneOutput` は、計算した色をそのまま書きます。HLSL を直に書いた材質（`CustomHlsl`）・UI・ポスト処理の材質は、版を作らず、従来どおり描きます（3D の区間は、その前で閉じます）。
 
 ## HLSL の直指定
 

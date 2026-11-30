@@ -3,4 +3,4 @@
 SubstrateLighting MatLighting( float3 world, float3 normal )
 {
 	SubstrateLighting lighting;
-	lighting.LightColor = g_LightColor.rgb;
+	lighting.LightColor = MAT_COLOR( g_LightColor.rgb );
