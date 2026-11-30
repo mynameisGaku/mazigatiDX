@@ -332,6 +332,10 @@ FUIBrush Glow = FUIBrush::MakeMaterial( GlowMaterial );                 // UI �
 
 マテリアルの入力 `HoverAmount`・`PressAmount`・`Value01`・`Enabled` は、このブラシを描く**部品の状態**です（`CUIWidget::PaintRecursive` が決める。スライダー・プログレスバー・チェックボックスは、自分の値を `Value01` に）。時間は、`CMaterialSubsystem` の時間です。
 
+## 標準見た目の 3D の区間（R7）
+
+生成するピクセルシェーダーは、本体を `MatEvaluatePixel` にまとめ、`main` は `MatSceneOutput( MatEvaluatePixel( i ) )` を返します（切り抜き材質は `MatSceneOutput( MatMaskedOutput( … ) )`）。Surface・Particle の材質は、`CShader::CompileWithSceneLinearVariant` で、`SCENE_LINEAR_OUTPUT` を定義した「区間用の版」も作ります。DX12 の標準見た目（`--dx12-look=standard`）では、その版で 3D の区間（線形の光の HDR。[R7_COLOR_SPACE.md](R7_COLOR_SPACE.md)）へ描き、半透明は線形の光で混ざり、明るい色はトーンマップされます。段階 B1 の `MatSceneOutput` は、sRGB の値で計算した色を、最後に線形の光へ直すだけです（段階 B2 で、材質の計算そのものを線形にします）。HLSL を直に書いた材質（`CustomHlsl`）・UI・ポスト処理の材質は、版を作らず、従来どおり描きます（3D の区間は、その前で閉じます）。
+
 ## HLSL の直指定
 
 グラフを使わずに、ピクセルシェーダーを直に書けます（バックエンド別の出口。移植性は、書いた人の責任）。`CustomHlsl` に、`main` を書きます。cbuffer・入力の構造体・補助関数（`MatNoise`・`MatLinearDepth`・`MatMod`）は、システムが、先頭に置きます（ドメインごとの決まりは `Library/Framework/Material/MaterialHlsl.h`）。パラメーターは、宣言の順に `g_Params[0]`、`g_Params[1]` ...（Float〜Float4 は、どれも 4 つ組 1 つ）、画像は、宣言の順に `t0` から（PostProcess は、`t0` がシーン）です。

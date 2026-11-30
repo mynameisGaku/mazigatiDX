@@ -77,7 +77,7 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	void SetSceneLinearTarget( ID3D12Resource *Color ) { SceneLinearTarget = Color; }
 	// 3D の描画の前に呼ぶ: 区間でなければ始める（描画先を HDR の画像へ持ち上げる）。区間を使わないフレームでは、何もしない
 	bool BeginSceneSegment();
-	// 2D・色の消去・ユーザーのシェーダーの前と、フレームの終わりに呼ぶ: 区間なら閉じる（HDR の画像を、トーンマップして書き戻す）
+	// 2D・色の消去・区間用の版を持たないシェーダーの前と、フレームの終わりに呼ぶ: 区間なら閉じる（HDR の画像を、トーンマップして書き戻す）
 	bool EndSceneSegment();
 	// 現在の命令位置で描画先全体の深度を指定値（0.0〜1.0）へ消す。
 	bool ClearDepthValue( float32 DepthValue );
@@ -141,6 +141,10 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	ID3D12Resource *SceneLinearTarget = nullptr; // このフレームの描画先（区間を使うときだけ）。
 	bool bSceneLinearFrame = false; // このフレームで区間を使うか。
 	bool bSceneSegment = false; // いま 3D の区間の中か。
+	D3D12_CPU_DESCRIPTOR_HANDLE SceneRtv = {}; // 区間用の版のパイプラインが描く先（HDR の画像の RTV。描くたびに入れる）。
+	static constexpr ERenderTargetColorFormat SceneFormat = ERenderTargetColorFormat::RGBA16F; // その形式。
+	// 区間用の版のパイプラインの描画の文脈（描画先が HDR の画像 1 枚）を作る。
+	void MakeSceneGraphicsDrawContext( FDX12GraphicsDrawTarget &OutTarget, FDX12GraphicsDrawLedger &OutLedger );
 	int32 BufferDrawCount = 0; // 一フレームの固定GPUバッファ描画は1024回まで。
 	int32 GraphicsDrawCount = 0; // 一フレームのカスタムグラフィックス描画は1024回まで。
 	TArray<FUploadRecord> Uploads; // GPU完了まで保持する頂点。

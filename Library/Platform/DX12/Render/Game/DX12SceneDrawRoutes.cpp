@@ -44,12 +44,12 @@ bool CDX12SceneDrawRoute::DrawBufferGeometry( const FGeometryBufferDraw &Draw, c
 
 bool CDX12SceneDrawRoute::DrawGraphicsPipeline( const FGraphicsPipelineDraw &Draw )
 {
-	return Geometry.DrawGraphicsPipeline( Draw ); // 描画器が、区間を閉じてから描く
+	return Geometry.DrawGraphicsPipeline( Draw ); // 区間用の版があれば区間で、なければ区間を閉じてから、描画器が描く
 }
 
 bool CDX12SceneDrawRoute::DrawGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw )
 {
-	return Geometry.DrawGraphicsPipelineTransient( Draw ); // 描画器が、区間を閉じてから描く
+	return Geometry.DrawGraphicsPipelineTransient( Draw ); // 区間用の版があれば区間で、なければ区間を閉じてから、描画器が描く
 }
 
 void CDX12SceneDrawRoute::ClearDepth()
@@ -89,12 +89,16 @@ bool CDX12OverlayDrawRoute::DrawBufferGeometry( const FGeometryBufferDraw &Draw,
 
 bool CDX12OverlayDrawRoute::DrawGraphicsPipeline( const FGraphicsPipelineDraw &Draw )
 {
-	return Geometry.DrawGraphicsPipeline( Draw );
+	FGraphicsPipelineDraw Overlay = Draw; // 2D は、区間用の版があっても使わない（従来の描画先へ）
+	Overlay.SceneLinearPipeline = FGraphicsPipelineHandle();
+	return Geometry.DrawGraphicsPipeline( Overlay );
 }
 
 bool CDX12OverlayDrawRoute::DrawGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw )
 {
-	return Geometry.DrawGraphicsPipelineTransient( Draw );
+	FGraphicsPipelineTransientDraw Overlay = Draw;
+	Overlay.SceneLinearPipeline = FGraphicsPipelineHandle();
+	return Geometry.DrawGraphicsPipelineTransient( Overlay );
 }
 
 void CDX12OverlayDrawRoute::ClearDepth()

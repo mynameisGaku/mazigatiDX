@@ -170,21 +170,8 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	NDX12BlendState::Configure( Desc.BlendState.RenderTarget[0], State.bAlphaBlend, State.Blend, State.CustomBlend ); // 混ぜ方は、利用者のシェーダーと同じ表。
 	if ( bSceneLinear )
 	{
-		// 3D の区間: 色は、決めた混ぜ方（線形の光で混ざる）。アルファは「3D が触れた割合」
-		//   アルファ合成（乗算済みも）: 2D と同じ over で積む（a + 今 x (1 - a)）。半透明を重ねるほど増え、最終の色のうち 3D から来た割合になる
-		//   それ以外（上書き・加算・乗算など）: max で残す（加算の光も、触れた分だけトーンマップされる）
-		D3D12_RENDER_TARGET_BLEND_DESC &Blend = Desc.BlendState.RenderTarget[0];
-		if ( !Blend.BlendEnable )
-		{
-			Blend.BlendEnable = TRUE;
-			Blend.SrcBlend = D3D12_BLEND_ONE;
-			Blend.DestBlend = D3D12_BLEND_ZERO;
-			Blend.BlendOp = D3D12_BLEND_OP_ADD;
-		}
-		const bool bOver = State.bAlphaBlend && ( State.Blend == EGeometryBlend::Alpha || State.Blend == EGeometryBlend::PremultipliedAlpha );
-		Blend.SrcBlendAlpha = D3D12_BLEND_ONE;
-		Blend.DestBlendAlpha = bOver ? D3D12_BLEND_INV_SRC_ALPHA : D3D12_BLEND_ONE;
-		Blend.BlendOpAlpha = bOver ? D3D12_BLEND_OP_ADD : D3D12_BLEND_OP_MAX;
+		// 3D の区間: 色は線形の光で混ざり、アルファは「3D が触れた割合」（アルファ合成は over で積み、ほかは max）
+		NDX12BlendState::ConfigureSceneCoverage( Desc.BlendState.RenderTarget[0], State.bAlphaBlend, State.Blend );
 	}
 	Desc.NumRenderTargets = 1;
 	Desc.RTVFormats[0] = bSceneLinear ? SceneLinearFormat : DXGI_FORMAT_R8G8B8A8_UNORM;

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12DrawExecutorSubsystem.h"
 #include "Library/Core/Render/RenderLook.h"
+#include "Library/Platform/DX12/Render/Look/DX12RenderLook.h"
 #include "Library/Platform/BackendSelection.h"
 #include "Library/Platform/Render/Canvas/CanvasDrawExecutor.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
@@ -23,11 +24,7 @@ void CDX12DrawExecutorSubsystem::Initialize( FSubsystemCollection& Collection )
 	Targets = Collection.InitializeDependency<IRenderTargetDrawSource>();
 	Shaders = Collection.InitializeDependency<IShaderDrawSource>();
 	// 見た目の水準（--dx12-look=compat | standard。DX12 の本体と同じ読み方で、読めなければ compat）。compat は、DxLib に合わせる。
-	ERenderLook Look = ERenderLook::Compat;
-	if ( const TOptional<FString> LookOption = NCommandLine::GetValue( "dx12-look" ); LookOption.IsSet() && !NRenderLook::TryParse( LookOption.GetValue().GetData(), Look ) )
-	{
-		Look = ERenderLook::Compat;
-	}
+	const ERenderLook Look = NDX12RenderLook::GetRequested();
 	bSolidShapeAlphaSquared = Look == ERenderLook::Compat;
 	bWideLines = Look == ERenderLook::Compat;
 }

@@ -96,6 +96,10 @@ void CDX12ShaderService::Shutdown()
 			{
 				Pipelines->ReleaseGraphicsPipeline( Pair.Value.Handle );
 			}
+			if ( Pair.Value.SceneHandle.IsValid() )
+			{
+				Pipelines->ReleaseGraphicsPipeline( Pair.Value.SceneHandle );
+			}
 		}
 	}
 	PipelineCache.Reset();
@@ -222,6 +226,35 @@ int32 CDX12ShaderService::Make( EShaderStage Stage, const void* Code, int32 NumB
 	return Handle;
 }
 
+int32 CDX12ShaderService::MakeWithSceneLinearVariant( EShaderStage Stage, const void* Code, int32 NumBytes, const void* SceneLinearCode, int32 SceneLinearBytes )
+{
+	const int32 Handle = Make( Stage, Code, NumBytes );
+	FShaderRecord* Record = Handle >= 0 ? Shaders.Find( Handle ) : nullptr;
+	if ( !Record || Stage != EShaderStage::Pixel || !SceneLinearCode || SceneLinearBytes < 1 )
+	{
+		return Handle;
+	}
+	FShaderRecord Variant;
+	bool bSame = Reflect( Stage, static_cast<const uint8*>( SceneLinearCode ), SceneLinearBytes, Variant ) && Variant.NumOutputs == Record->NumOutputs
+		&& Variant.Textures.Num() == Record->Textures.Num() && Variant.Constants.Num() == Record->Constants.Num() && Variant.bUnsupportedResource == Record->bUnsupportedResource;
+	for ( int32 Index = 0; bSame && Index < Variant.Textures.Num(); ++Index )
+	{
+		bSame = Variant.Textures[Index] == Record->Textures[Index];
+	}
+	for ( int32 Index = 0; bSame && Index < Variant.Constants.Num(); ++Index )
+	{
+		bSame = Variant.Constants[Index].Binding == Record->Constants[Index].Binding && Variant.Constants[Index].Size == Record->Constants[Index].Size;
+	}
+	if ( !bSame )
+	{
+		// 同じ定数・画像の並びで描くので、並びの違う版は使えない
+		LOG( LogDX12, Warning, "CDX12ShaderService: the scene-linear variant of pixel shader %d reads other constants, textures or outputs than the shader, so it is not used", Handle );
+		return Handle;
+	}
+	Record->SceneLinearCode = MoveTemp( Variant.Code );
+	return Handle;
+}
+
 void CDX12ShaderService::Delete( int32 Shader )
 {
 	if ( !Shaders.Find( Shader ) )
@@ -244,6 +277,10 @@ void CDX12ShaderService::Delete( int32 Shader )
 			if ( Pipelines && Entry->Handle.IsValid() )
 			{
 				Pipelines->ReleaseGraphicsPipeline( Entry->Handle );
+			}
+			if ( Pipelines && Entry->SceneHandle.IsValid() )
+			{
+				Pipelines->ReleaseGraphicsPipeline( Entry->SceneHandle );
 			}
 		}
 		PipelineCache.Remove( Key );
@@ -324,6 +361,33 @@ void CDX12ShaderService::BuildBuiltIns()
 	Build( EShaderStage::Vertex, "EffectMaterialVS", BuiltInEffectMaterialVertex );
 	Build( EShaderStage::Pixel, "EffectMaterialPS", BuiltInEffectMaterial );
 	Build( EShaderStage::Pixel, "ShadowPreviewMain", BuiltInShadowPreview );
+	// 3D を描く組み込みのピクセルシェーダーには、標準見た目の 3D の区間で使う版を付ける（画面の矩形・画像のフィルター・影の深度は、付けない）
+	BuildBuiltInSceneVariant( "ShadowLitMain", BuiltInShadowLit );
+	BuildBuiltInSceneVariant( "ShadowLitTexturedMain", BuiltInShadowLitTextured );
+	BuildBuiltInSceneVariant( "FogTexturedMain", BuiltInFogTextured );
+	BuildBuiltInSceneVariant( "FogMain", BuiltInFog );
+	BuildBuiltInSceneVariant( "PixelLitMain", BuiltInPixelLit );
+	BuildBuiltInSceneVariant( "PixelLitTexturedMain", BuiltInPixelLitTextured );
+	BuildBuiltInSceneVariant( "EffectMaterialPS", BuiltInEffectMaterial );
+}
+
+void CDX12ShaderService::BuildBuiltInSceneVariant( const char* Entry, FShaderRecord& Record )
+{
+	if ( Record.Code.IsEmpty() )
+	{
+		return;
+	}
+	const FString Source = FString( "#define SCENE_LINEAR_OUTPUT 1\n#line 1\n" ) + BuiltInSource;
+	const FString SceneEntry = FString( Entry ) + "Scene";
+	TArray<uint8> Code;
+	FString Message;
+	FShaderRecord Variant;
+	if ( !Compile( EShaderStage::Pixel, Source.GetData(), Source.Len(), "BuiltInShader", SceneEntry.GetData(), "5_0", Code, Message ) || !Reflect( EShaderStage::Pixel, Code.GetData(), Code.Num(), Variant ) )
+	{
+		LOG( LogDX12, Warning, "CDX12ShaderService: the scene-linear variant of the built-in shader '%s' cannot be built: %s", Entry, *Message );
+		return;
+	}
+	Record.SceneLinearCode = MoveTemp( Variant.Code );
 }
 
 const CDX12ShaderService::FShaderRecord* CDX12ShaderService::GetBuiltIn( EBuiltInVertexShader Kind )
@@ -378,8 +442,9 @@ bool CDX12ShaderService::GetEmptyTexture( FTextureResourceHandle& Out )
 	return true;
 }
 
-FGraphicsPipelineHandle CDX12ShaderService::GetPipeline( const FShaderDrawRequest& Request, const FShaderRecord& Vertex, const FShaderRecord& Pixel, const TArray<FGraphicsBufferSlot>& BufferSlots, const TArray<FGraphicsTextureSlot>& TextureSlots )
+FGraphicsPipelineHandle CDX12ShaderService::GetPipeline( const FShaderDrawRequest& Request, const FShaderRecord& Vertex, const FShaderRecord& Pixel, const TArray<FGraphicsBufferSlot>& BufferSlots, const TArray<FGraphicsTextureSlot>& TextureSlots, FGraphicsPipelineHandle& OutScene )
 {
+	OutScene = FGraphicsPipelineHandle();
 	const FGeometryDrawState& State = Request.State;
 	const int32 VertexId = Request.Builtin == EBuiltInVertexShader::None ? Request.VertexShader : -2 - static_cast<int32>( Request.Builtin );
 	const int32 PixelId = Request.BuiltinPixel == EBuiltInPixelShader::None ? Request.PixelShader : -2 - static_cast<int32>( Request.BuiltinPixel );
@@ -415,17 +480,20 @@ FGraphicsPipelineHandle CDX12ShaderService::GetPipeline( const FShaderDrawReques
 		Inputs.bLinearFilter = State.bLinearFilter;
 		if ( bLastPipelineValid && Inputs.Equals( LastPipelineInputs ) )
 		{
+			OutScene = LastSceneHandle;
 			return LastPipelineHandle;
 		}
 	}
-	const auto Remember = [&]( FGraphicsPipelineHandle Handle )
+	const auto Remember = [&]( FGraphicsPipelineHandle Handle, FGraphicsPipelineHandle SceneHandle = FGraphicsPipelineHandle() )
 	{
 		if ( bCanRemember )
 		{
 			LastPipelineInputs = Inputs;
 			LastPipelineHandle = Handle;
+			LastSceneHandle = SceneHandle;
 			bLastPipelineValid = true;
 		}
+		OutScene = SceneHandle;
 		return Handle;
 	};
 	FString Formats; // 書き込み先と読む画像の形式（パイプラインの形を決める）。
@@ -443,7 +511,7 @@ FGraphicsPipelineHandle CDX12ShaderService::GetPipeline( const FShaderDrawReques
 		State.bLinearFilter ? 1 : 0, static_cast<int32>( State.AddressU ), static_cast<int32>( State.AddressV ), State.bAlphaBlend ? static_cast<int32>( State.Blend ) : 0 ) + ( State.bAlphaBlend && State.Blend == EGeometryBlend::Custom ? FString::Printf( "|%u", State.CustomBlend.Pack() ) : FString() );
 	if ( const FPipelineEntry* Found = PipelineCache.Find( Key ) )
 	{
-		return Remember( Found->Handle );   // 作れなかった組み合わせは、無効なまま覚えて、毎回作り直さない。
+		return Remember( Found->Handle, Found->SceneHandle );   // 作れなかった組み合わせは、無効なまま覚えて、毎回作り直さない。
 	}
 	// 頂点シェーダーの入力を、頂点の中の位置へ割り当てる。
 	TArray<FGraphicsInputElement> Elements;
@@ -487,12 +555,26 @@ FGraphicsPipelineHandle CDX12ShaderService::GetPipeline( const FShaderDrawReques
 	Entry.VertexShader = Request.Builtin == EBuiltInVertexShader::None ? Request.VertexShader : -1;
 	Entry.PixelShader = Request.BuiltinPixel == EBuiltInPixelShader::None ? Request.PixelShader : -1;
 	Entry.Handle = Pipelines->CreateGraphicsPipeline( Desc );
+	// 標準見た目の 3D の区間で使う版: 区間用のピクセルシェーダーがあり、画面の矩形（2D）でなく、描画先が RGBA8 の 1 枚のとき（Docs/R7_COLOR_SPACE.md）。
+	// 鍵は、シェーダー・頂点の種類・描画先の形式を含むので、作るかどうかも、鍵で決まる
+	if ( Entry.Handle.IsValid() && bSceneLinear && !Pixel.SceneLinearCode.IsEmpty() && Request.Builtin != EBuiltInVertexShader::Rect && Request.NumTargets == 1 && Request.TargetFormats[0] == ERenderTargetColorFormat::RGBA8 )
+	{
+		FGraphicsPipelineDesc SceneDesc = Desc;
+		SceneDesc.PixelShaderBytecode = TArrayView<const uint8>( Pixel.SceneLinearCode.GetData(), Pixel.SceneLinearCode.Num() );
+		SceneDesc.RenderTargetFormats[0] = ERenderTargetColorFormat::RGBA16F;
+		SceneDesc.bSceneLinear = true;
+		Entry.SceneHandle = Pipelines->CreateGraphicsPipeline( SceneDesc );
+		if ( !Entry.SceneHandle.IsValid() )
+		{
+			LOG( LogDX12, Warning, "CDX12ShaderService: the scene-linear pipeline of the shaders (vertex %d, pixel %d) cannot be created, so they close the 3D part of the standard look", VertexId, PixelId );
+		}
+	}
 	if ( !Entry.Handle.IsValid() )
 	{
 		LOG( LogDX12, Warning, "CDX12ShaderService: the pipeline of the shaders (vertex %d, pixel %d) cannot be created (the shaders must be Shader Model 5, the vertex inputs must be readable, and the outputs of the vertex shader must cover the inputs of the pixel shader)", VertexId, PixelId );
 	}
 	PipelineCache.Add( Key, Entry );
-	return Remember( Entry.Handle );
+	return Remember( Entry.Handle, Entry.SceneHandle );
 }
 
 bool CDX12ShaderService::FPipelineInputs::Equals( const FPipelineInputs& Other ) const
@@ -584,7 +666,8 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 		}
 		TextureSlots.Add( Slot );
 	}
-	const FGraphicsPipelineHandle Pipeline = GetPipeline( Request, *Vertex, *Pixel, BufferSlots, TextureSlots );
+	FGraphicsPipelineHandle ScenePipeline; // 標準見た目の 3D の区間で使う版（無ければ無効）
+	const FGraphicsPipelineHandle Pipeline = GetPipeline( Request, *Vertex, *Pixel, BufferSlots, TextureSlots, ScenePipeline );
 	if ( !Pipeline.IsValid() )
 	{
 		return false;
@@ -661,6 +744,7 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 		if ( MeshBuffers.Acquire( VertexBytes, IndexBytes, Shared.VertexBuffer, Shared.IndexBuffer ) )
 		{
 			Shared.Pipeline = Pipeline;
+			Shared.SceneLinearPipeline = ScenePipeline;
 			Shared.VertexCount = static_cast<uint32>( Request.NumVertices );
 			Shared.IndexCount = Request.Indices ? static_cast<uint32>( Request.NumIndices ) : 0u;
 			Shared.IndexFormat = EGeometryIndexFormat::UInt32;
@@ -672,6 +756,7 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 	}
 	FGraphicsPipelineTransientDraw Draw; // 初回・登録失敗・共有描画の拒否では、何も描く前に従来の経路へ戻る。
 	Draw.Pipeline = Pipeline;
+	Draw.SceneLinearPipeline = ScenePipeline;
 	Draw.Vertices = Request.Vertices;
 	Draw.VertexCount = static_cast<uint32>( Request.NumVertices );
 	Draw.VertexStride = static_cast<uint32>( FShaderDrawRequest::VertexStride );

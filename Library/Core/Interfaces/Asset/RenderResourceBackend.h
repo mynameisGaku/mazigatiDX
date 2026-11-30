@@ -46,6 +46,9 @@ public:
 	//-------------------------------------------------------------------------
 	// コンパイル済みのシェーダー（バイト列）から作る。作れなければ負（NAsset::InvalidHandle）。形式が合わないバイト列・種類が違うもの（頂点用をピクセル用として読むなど）は作れない
 	virtual int32 MakeShader( EShaderStage /*Stage*/, const void* /*Code*/, int32 /*NumBytes*/ ) { return -1; }
+	// 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）で使う版（SCENE_LINEAR_OUTPUT を定義してコンパイルした、線形の光を書くピクセルシェーダー）つきで登録する。
+	// 区間を持たない実行先は、版を使わない（既定: Code だけで登録する）
+	virtual int32 MakeShaderWithSceneLinearVariant( EShaderStage Stage, const void* Code, int32 NumBytes, const void* /*SceneLinearCode*/, int32 /*SceneLinearBytes*/ ) { return MakeShader( Stage, Code, NumBytes ); }
 	virtual void DeleteShader( int32 /*Shader*/ ) {}
 	// HLSL のソース（UTF-8。NumBytes バイト）を、コンパイル済みのシェーダーにする。SourceName は、メッセージと #include の探し先に使う名前（ファイルの名前）、
 	// EntryPoint は入り口の関数の名前、ShaderModel は "4_0" など。失敗したら false で、OutMessage に理由（ソースの行番号つき）を入れる。コンパイラーが使えない実装は、いつも false

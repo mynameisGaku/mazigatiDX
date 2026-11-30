@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Interfaces/Render/IRenderSurface.h"
+#include "Library/Core/Render/RenderLook.h"
 #include "Library/Platform/DX12/Device/DX12QueueCompletion.h"
 #include "Library/Platform/DX12/Render/Game/DX12GameRenderer.h"
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureStore.h"
@@ -32,6 +33,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	bool End();
 	// 描画先パスの記録中だけtrue。
 	bool IsActive() const;
+	// 主画面と同じ見た目で描く（標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く。Docs/R7_COLOR_SPACE.md）。パスの外で決める
+	void SetRenderLook( ERenderLook InLook ) { Look = InLook; }
 	// 記録中の2Dキャンバスを貸す。
 	IRenderCanvas2D *GetCanvas2D() override;
 	// 記録中の3D描画器を貸す。
@@ -135,6 +138,7 @@ class CDX12RenderTargetPass : public IRenderSurface
 	bool bRecordClearFailed = false; // RecordClearの任意色クリアが失敗した印。
 	bool bActive = false; // 描画先パスの記録中か。
 	bool bHealthy = false; // GPU異常後の再利用を防ぐ印。
+	ERenderLook Look = ERenderLook::Compat; // 標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く（Docs/R7_COLOR_SPACE.md）。
 	bool bClosing = false; // 終了処理中の印。
 	static constexpr int32 MaxPending = 16; // 同時保持する未完了パス提出の上限。
 	static constexpr int32 MaxFreeRecordings = 16; // 再利用のために持っておく記録領域と命令列の組の上限。

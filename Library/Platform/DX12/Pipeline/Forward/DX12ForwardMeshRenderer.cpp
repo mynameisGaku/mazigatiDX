@@ -16,13 +16,15 @@ namespace
 	constexpr uint64 IdleDraws = 8192;
 
 	// SkinBones が 0 より大きければ、GPU スキニングの頂点シェーダー（骨の行列を SkinBones 個ぶん持つ）。
-	bool CompileEntry( const char* Entry, const char* Target, TArray<uint8>& Out, int32 SkinBones = 0 )
+	// bSceneLinear なら、標準見た目の 3D の区間で使う版（SCENE_LINEAR_OUTPUT。線形の光を書く）。
+	bool CompileEntry( const char* Entry, const char* Target, TArray<uint8>& Out, int32 SkinBones = 0, bool bSceneLinear = false )
 	{
 		const char* Source = NEngineShaderSources::DX12_ForwardMesh; // 資源管理とシェーダーの式を分離する。
 		const FString BoneCount = FString::Printf( "%d", SkinBones );
 		const D3D_SHADER_MACRO Skinning[] = { { "SKINNED", "1" }, { "MAX_SKIN_BONES", BoneCount.GetData() }, { nullptr, nullptr } };
+		const D3D_SHADER_MACRO Scene[] = { { "SCENE_LINEAR_OUTPUT", "1" }, { nullptr, nullptr } };
 		Microsoft::WRL::ComPtr<ID3DBlob> Code, Errors;
-		const HRESULT Result = D3DCompile( Source, NCString::Length( Source ), "ForwardMesh", SkinBones > 0 ? Skinning : nullptr, nullptr, Entry, Target, 0, 0, &Code, &Errors );
+		const HRESULT Result = D3DCompile( Source, NCString::Length( Source ), "ForwardMesh", SkinBones > 0 ? Skinning : ( bSceneLinear ? Scene : nullptr ), nullptr, Entry, Target, 0, 0, &Code, &Errors );
 		if ( FAILED( Result ) || !Code )
 		{
 			LOG( LogDX12, Error, "CDX12ForwardMeshRenderer: the forward shader '%s' cannot be compiled: %s", Entry, Errors ? static_cast<const char*>( Errors->GetBufferPointer() ) : "unknown error" );
@@ -89,6 +91,21 @@ void CDX12ForwardMeshRenderer::Shutdown()
 		}
 	}
 	PipelineCache.Reset();
+	if ( Pipelines )
+	{
+		for ( const auto& Pair : ScenePipelineCache )
+		{
+			if ( Pair.Value.IsValid() )
+			{
+				Pipelines->ReleaseGraphicsPipeline( Pair.Value );
+			}
+		}
+	}
+	ScenePipelineCache.Reset();
+	for ( TArray<uint8>& Code : ScenePixelCode )
+	{
+		Code.Reset();
+	}
 	VertexCode.Reset();
 	PixelCode.Reset();
 	TexturedPixelCode.Reset();
@@ -121,6 +138,15 @@ bool CDX12ForwardMeshRenderer::BuildShaders()
 		bShadersReady = CompileEntry( "ForwardVS", "vs_5_0", VertexCode ) && CompileEntry( "ForwardPS", "ps_5_0", PixelCode ) && CompileEntry( "ForwardTexturedPS", "ps_5_0", TexturedPixelCode )
 			&& CompileEntry( "ForwardShadowPS", "ps_5_0", ShadowPixelCode ) && CompileEntry( "ForwardShadowTexturedPS", "ps_5_0", ShadowTexturedPixelCode )
 			&& CompileEntry( "ForwardDepthVS", "vs_5_0", DepthVertexCode ) && CompileEntry( "ForwardDepthPS", "ps_5_0", DepthPixelCode );
+		// 標準見た目の 3D の区間で使う版。作れなければ、その描画は区間を閉じて、従来の版で描く
+		const char* SceneEntries[4] = { "ForwardPSScene", "ForwardTexturedPSScene", "ForwardShadowPSScene", "ForwardShadowTexturedPSScene" };
+		for ( int32 Index = 0; Index < 4 && bShadersReady && bSceneLinear; ++Index )
+		{
+			if ( !CompileEntry( SceneEntries[Index], "ps_5_0", ScenePixelCode[Index], 0, true ) )
+			{
+				ScenePixelCode[Index].Reset();
+			}
+		}
 	}
 	return bShadersReady;
 }
@@ -277,8 +303,9 @@ const CDX12ForwardMeshRenderer::FMesh* CDX12ForwardMeshRenderer::AcquireMesh( co
 	return Meshes.Find( Draw.MeshKey );
 }
 
-FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMeshDraw& Draw, bool bTextured, bool bReceive, ERenderTargetColorFormat TargetFormat, EComputeTextureFormat TextureFormat )
+FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMeshDraw& Draw, bool bTextured, bool bReceive, ERenderTargetColorFormat TargetFormat, EComputeTextureFormat TextureFormat, FGraphicsPipelineHandle& OutScene )
 {
+	OutScene = FGraphicsPipelineHandle();
 	const FGeometryDrawState& State = Draw.State;
 	const FGeometryCustomBlend& Custom = State.CustomBlend;
 	const bool bCustom = State.bAlphaBlend && State.Blend == EGeometryBlend::Custom; // 自分で決めた係数のときだけ、係数も鍵に入れる。
@@ -296,23 +323,27 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 		}
 		if ( bSame )
 		{
+			OutScene = LastSceneHandle;
 			return LastPipelineHandle;
 		}
 	}
-	const auto Remember = [&]( FGraphicsPipelineHandle Handle )
+	const auto Remember = [&]( FGraphicsPipelineHandle Handle, FGraphicsPipelineHandle SceneHandle )
 	{
 		for ( int32 Index = 0; Index < NumPipelineInputs; ++Index )
 		{
 			LastPipelineInputs[Index] = Inputs[Index];
 		}
 		LastPipelineHandle = Handle;
+		LastSceneHandle = SceneHandle;
 		bLastPipelineValid = true;
+		OutScene = SceneHandle;
 		return Handle;
 	};
 	const FString Key = FString::Printf( "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d,%d,%d,%d,%d,%d|%d", Inputs[0], Inputs[1], Inputs[2], Inputs[3], Inputs[4], Inputs[5], Inputs[6], Inputs[7], Inputs[8], Inputs[9], Inputs[10], Inputs[11], Inputs[12], Inputs[13], Inputs[14], Inputs[15], Inputs[16], Inputs[17], Inputs[18] );
 	if ( const FGraphicsPipelineHandle* Found = PipelineCache.Find( Key ) )
 	{
-		return Remember( *Found ); // 作れなかった組み合わせは、無効なまま覚えて、毎回作り直さない。
+		const FGraphicsPipelineHandle* FoundScene = ScenePipelineCache.Find( Key );
+		return Remember( *Found, FoundScene ? *FoundScene : FGraphicsPipelineHandle() ); // 作れなかった組み合わせは、無効なまま覚えて、毎回作り直さない。
 	}
 	// 頂点の並びは FDrawVertex3D（48 バイト）。
 	const FGraphicsInputElement Elements[5] = {
@@ -386,7 +417,26 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 		LOG( LogDX12, Warning, "CDX12ForwardMeshRenderer: the forward pipeline cannot be created" );
 	}
 	PipelineCache.Add( Key, Handle );
-	return Remember( Handle );
+	// 標準見た目の 3D の区間で使う版（Docs/R7_COLOR_SPACE.md）: 色を描く描画で、描画先が RGBA8 のとき。深度だけの描画には作らない
+	FGraphicsPipelineHandle SceneHandle;
+	const TArray<uint8>& ScenePixel = ScenePixelCode[( bReceive ? 2 : 0 ) + ( bTextured ? 1 : 0 )];
+	if ( Handle.IsValid() && bSceneLinear && !Draw.bDepthOnly && TargetFormat == ERenderTargetColorFormat::RGBA8 && !ScenePixel.IsEmpty() )
+	{
+		FGraphicsPipelineDesc SceneDesc = Desc;
+		SceneDesc.PixelShaderBytecode = TArrayView<const uint8>( ScenePixel.GetData(), ScenePixel.Num() );
+		SceneDesc.RenderTargetFormats[0] = ERenderTargetColorFormat::RGBA16F;
+		SceneDesc.bSceneLinear = true;
+		SceneHandle = Pipelines->CreateGraphicsPipeline( SceneDesc );
+		if ( SceneHandle.IsValid() )
+		{
+			ScenePipelineCache.Add( Key, SceneHandle );
+		}
+		else
+		{
+			LOG( LogDX12, Warning, "CDX12ForwardMeshRenderer: the scene-linear forward pipeline cannot be created, so the mesh closes the 3D part of the standard look" );
+		}
+	}
+	return Remember( Handle, SceneHandle );
 }
 
 bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry )
@@ -497,7 +547,8 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 		++NumSlotTextures;
 	}
 	++Clock;
-	const FGraphicsPipelineHandle Pipeline = GetPipeline( Draw, bTextured, bReceive, Geometry.GetColorFormat(), TextureFormat );
+	FGraphicsPipelineHandle ScenePipeline; // 標準見た目の 3D の区間で使う版（無ければ無効）
+	const FGraphicsPipelineHandle Pipeline = GetPipeline( Draw, bTextured, bReceive, Geometry.GetColorFormat(), TextureFormat, ScenePipeline );
 	if ( !Pipeline.IsValid() )
 	{
 		return false;
@@ -554,6 +605,7 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 	{
 		FGraphicsPipelineTransientDraw Transient; // 借用値は既存のフレーム転送領域へコピーされる。
 		Transient.Pipeline = Pipeline;
+		Transient.SceneLinearPipeline = ScenePipeline;
 		Transient.Vertices = Draw.Vertices;
 		Transient.VertexCount = Draw.NumVertices;
 		Transient.VertexStride = static_cast<uint32>( sizeof( FDrawVertex3D ) );
@@ -565,6 +617,7 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 	}
 	FGraphicsPipelineDraw Command;
 	Command.Pipeline = Pipeline;
+	Command.SceneLinearPipeline = ScenePipeline;
 	Command.VertexBuffer = Mesh->Vertices;
 	Command.VertexOffset = 0;
 	Command.VertexCount = static_cast<uint32>( Mesh->NumVertices );

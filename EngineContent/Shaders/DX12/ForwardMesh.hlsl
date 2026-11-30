@@ -255,3 +255,14 @@ DepthVO ForwardDepthVS( VI i, uint vertexId : SV_VertexID )
 DepthVO ForwardDepthVS( VI i ) { DepthVO o; o.Position = mul( float4( i.Position, 1.0 ), g_Clip ); return o; }
 #endif
 float4 ForwardDepthPS( DepthVO i ) : SV_Target { return float4( i.Position.z, 0.0, 0.0, 1.0 ); }
+
+#if defined( SCENE_LINEAR_OUTPUT )
+// The 3D part of the standard look (Docs/R7_COLOR_SPACE.md): the same pixel, written in linear light for the HDR target.
+// Stage B1: the shading still works on sRGB values and the result is turned into linear light at the end.
+float3 SceneSrgbToLinear( float3 c ) { c = saturate( c ); return c <= 0.04045 ? c / 12.92 : pow( max( ( c + 0.055 ) / 1.055, 0.0 ), 2.4 ); }
+float4 SceneOutput( float4 c ) { return float4( SceneSrgbToLinear( c.rgb ), c.a ); }
+float4 ForwardPSScene( VO i ) : SV_Target { return SceneOutput( ForwardPS( i ) ); }
+float4 ForwardTexturedPSScene( VO i ) : SV_Target { return SceneOutput( ForwardTexturedPS( i ) ); }
+float4 ForwardShadowPSScene( VO i ) : SV_Target { return SceneOutput( ForwardShadowPS( i ) ); }
+float4 ForwardShadowTexturedPSScene( VO i ) : SV_Target { return SceneOutput( ForwardShadowTexturedPS( i ) ); }
+#endif

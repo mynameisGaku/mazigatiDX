@@ -1276,6 +1276,9 @@
     <ClCompile Include="Library\Platform\DX12\Pipeline\Compute\DX12ComputePipelineStore.cpp">
       <Filter>Library\Platform\DX12\Pipeline\Compute</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\DX12\Pipeline\DX12BlendState.cpp">
+      <Filter>Library\Platform\DX12\Pipeline</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Pipeline\Forward\DX12ForwardMeshRenderer.cpp">
       <Filter>Library\Platform\DX12\Pipeline\Forward</Filter>
     </ClCompile>
@@ -1293,6 +1296,9 @@
     </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Render\Draw\DX12DrawExecutorSubsystem.cpp">
       <Filter>Library\Platform\DX12\Render\Draw</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Platform\DX12\Render\Look\DX12RenderLook.cpp">
+      <Filter>Library\Platform\DX12\Render\Look</Filter>
     </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Render\Game\DX12GameCapture.cpp">
       <Filter>Library\Platform\DX12\Render\Game</Filter>
@@ -4065,6 +4071,9 @@
     <ClInclude Include="Library\Platform\DX12\Render\Draw\DX12DrawExecutorSubsystem.h">
       <Filter>Library\Platform\DX12\Render\Draw</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Platform\DX12\Render\Look\DX12RenderLook.h">
+      <Filter>Library\Platform\DX12\Render\Look</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Render\Game\DX12GameCapture.h">
       <Filter>Library\Platform\DX12\Render\Game</Filter>
     </ClInclude>
@@ -6298,6 +6307,9 @@
     </Filter>
     <Filter Include="Library\Platform\DX12\Render\Geometry">
       <UniqueIdentifier>{66992AD4-2DFF-89A2-82FE-C87488EB6B27}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library\Platform\DX12\Render\Look">
+      <UniqueIdentifier>{F38919CE-AD28-409A-BF97-B2E04E3991D4}</UniqueIdentifier>
     </Filter>
     <Filter Include="Library\Platform\DX12\Render\Target">
       <UniqueIdentifier>{34E46017-57EA-6738-DEB0-A9917A212B2F}</UniqueIdentifier>

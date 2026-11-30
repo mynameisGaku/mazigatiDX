@@ -62,4 +62,7 @@ struct FGraphicsPipelineDesc
 	FGeometryCustomBlend CustomBlend;
 	// register(s0)サンプラに線形補間を使うか（falseはPoint）。
 	bool bLinearSampler = false;
+	// 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）の版か。ピクセルシェーダーは線形の光を書き、描画先は RGBA16F の 1 枚（NumRenderTargets = 1）。
+	// アルファは「3D が触れた割合」として積む（アルファ合成と乗算済みアルファは over、ほかは max）。描くときは、FGraphicsPipelineDraw::SceneLinearPipeline に置く
+	bool bSceneLinear = false;
 };

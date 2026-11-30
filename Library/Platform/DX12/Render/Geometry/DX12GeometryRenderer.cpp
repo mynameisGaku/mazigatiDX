@@ -139,11 +139,7 @@ bool CDX12GeometryRenderer::BindTarget( int32 InWidth, int32 InHeight, ID3D12Res
 	{
 		return false;
 	}
-	if ( InWidth != Width || InHeight != Height )
-	{
-		SceneColor.ReleaseSizedResources();
-	}
-	Width = InWidth;
+	Width = InWidth; // 3D の区間の画像は、大きさごとの組で持つ（CDX12SceneColor::Select）ので、ここでは外さない
 	Height = InHeight;
 	Depth = InDepth;
 	DsvHeap = InDepthHeap;
@@ -169,7 +165,7 @@ bool CDX12GeometryRenderer::Resize( int32 InWidth, int32 InHeight )
 	}
 	Depth = MoveTemp( NewDepth );
 	DsvHeap = MoveTemp( NewHeap );
-	SceneColor.ReleaseSizedResources();
+	SceneColor.ReleaseSizedResources(); // GPU が止まっているとき（Resize の約束）なので、組を作り直してよい
 	Width = InWidth;
 	Height = InHeight;
 	return true;
@@ -249,17 +245,9 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 	SrvHeap = InSrvHeap;
 	Clip = InClip;
 	bHazardRejected = false;
-	// 標準見た目の 3D の区間: 1 枚の RGBA8 の描画先で、HDR の画像を用意できたときだけ使う
+	// 標準見た目の 3D の区間: 1 枚の RGBA8 の描画先のときだけ使う（HDR の画像は、最初に 3D を描くときに用意する）
 	bSceneSegment = false;
-	bSceneLinearFrame = false;
-	if ( SceneLinearTarget && bSceneColorReady && ColorViewCount == 1 && ColorFormats[0] == ERenderTargetColorFormat::RGBA8 )
-	{
-		if ( !SceneColor.EnsureSize( Width, Height ) )
-		{
-			SceneColor.ReleaseSizedResources();
-		}
-		bSceneLinearFrame = SceneColor.EnsureSize( Width, Height );
-	}
+	bSceneLinearFrame = SceneLinearTarget && bSceneColorReady && ColorViewCount == 1 && ColorFormats[0] == ERenderTargetColorFormat::RGBA8;
 	if ( bInClearDepth )
 	{
 		ClearDepthValue( InClearDepth );
@@ -583,8 +571,13 @@ bool CDX12GeometryRenderer::BeginSceneSegment()
 	{
 		return false;
 	}
-	bSceneSegment = SceneColor.Promote( Commands, SceneLinearTarget );
-	return bSceneSegment;
+	// HDR の画像は、最初に 3D を描くときに選ぶ（2D だけのフレーム・パスでは作らない）。用意できなければ、このフレームは従来どおり描く
+	bSceneSegment = SceneColor.Select( Width, Height ) && SceneColor.Promote( Commands, SceneLinearTarget );
+	if ( !bSceneSegment )
+	{
+		bSceneLinearFrame = false;
+	}
+	return true;
 }
 
 bool CDX12GeometryRenderer::EndSceneSegment()
@@ -695,20 +688,44 @@ void CDX12GeometryRenderer::MakeGraphicsDrawContext( FDX12GraphicsDrawTarget &Ou
 	OutLedger.bHazardRejected = &bHazardRejected;
 }
 
+void CDX12GeometryRenderer::MakeSceneGraphicsDrawContext( FDX12GraphicsDrawTarget &OutTarget, FDX12GraphicsDrawLedger &OutLedger )
+{
+	MakeGraphicsDrawContext( OutTarget, OutLedger );
+	SceneRtv = SceneColor.GetRtv();
+	OutTarget.NumColorViews = 1;
+	OutTarget.ColorViews = &SceneRtv;
+	OutTarget.ColorFormats = &SceneFormat;
+}
+
 bool CDX12GeometryRenderer::DrawGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw )
 {
-	EndSceneSegment(); // ユーザー・材質のシェーダーは、まだ線形の光を書かないので、従来の描画先へ（Docs/R7_COLOR_SPACE.md の段階 A）
 	FDX12GraphicsDrawTarget Target;
 	FDX12GraphicsDrawLedger Ledger;
+	// 区間用の版（線形の光を書く）があり、このフレームで区間を使えるなら、HDR の画像へ描く（Docs/R7_COLOR_SPACE.md）
+	if ( Draw.SceneLinearPipeline.IsValid() && bSceneLinearFrame && BeginSceneSegment() && bSceneSegment )
+	{
+		MakeSceneGraphicsDrawContext( Target, Ledger );
+		FGraphicsPipelineTransientDraw Scene = Draw;
+		Scene.Pipeline = Draw.SceneLinearPipeline;
+		return GraphicsDrawer.RecordTransient( Scene, Target, Ledger );
+	}
+	EndSceneSegment(); // 区間用の版を持たないシェーダー（ユーザーのシェーダーなど）は、従来の描画先へ
 	MakeGraphicsDrawContext( Target, Ledger );
 	return GraphicsDrawer.RecordTransient( Draw, Target, Ledger );
 }
 
 bool CDX12GeometryRenderer::DrawGraphicsPipeline( const FGraphicsPipelineDraw &Draw )
 {
-	EndSceneSegment(); // ユーザー・材質のシェーダーは、まだ線形の光を書かないので、従来の描画先へ（Docs/R7_COLOR_SPACE.md の段階 A）
 	FDX12GraphicsDrawTarget Target;
 	FDX12GraphicsDrawLedger Ledger;
+	if ( Draw.SceneLinearPipeline.IsValid() && bSceneLinearFrame && BeginSceneSegment() && bSceneSegment )
+	{
+		MakeSceneGraphicsDrawContext( Target, Ledger );
+		FGraphicsPipelineDraw Scene = Draw;
+		Scene.Pipeline = Draw.SceneLinearPipeline;
+		return GraphicsDrawer.Record( Scene, Target, Ledger );
+	}
+	EndSceneSegment(); // 区間用の版を持たないシェーダー（ユーザーのシェーダーなど）は、従来の描画先へ
 	MakeGraphicsDrawContext( Target, Ledger );
 	return GraphicsDrawer.Record( Draw, Target, Ledger );
 }

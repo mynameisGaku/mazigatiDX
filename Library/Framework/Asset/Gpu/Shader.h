@@ -54,6 +54,12 @@ public:
 	// HLSL のファイルをコンパイルして作る。ファイルの中の #include は、そのファイルのあるフォルダーから探す
 	static TSharedPtr<CShader> CompileFile( EShaderStage Stage, const FString& Path, const char* EntryPoint = "main", FString* OutMessage = nullptr, const char* ShaderModel = "4_0" );
 
+	// Compile と同じ。ピクセルシェーダーなら、標準見た目の 3D の区間（DX12 の --dx12-look=standard。Docs/R7_COLOR_SPACE.md）で使う版も作る:
+	// 同じソースを、SCENE_LINEAR_OUTPUT を定義してコンパイルしたもの。その版は、線形の光（sRGB の値でなく）を書き、定数・画像・出力の並びは同じにする。
+	// 3D の描画（PrimitiveShader3D など）では、3D の区間を使える描画先なら、その版で HDR へ描く（半透明は線形の光で混ざり、明るい色はトーンマップされる）。
+	// 版を使わない実行先（互換見た目・DxLib）では、Compile と同じ。版がコンパイルできなければ nullptr（OutMessage に理由）
+	static TSharedPtr<CShader> CompileWithSceneLinearVariant( EShaderStage Stage, const FString& Source, const char* EntryPoint = "main", FString* OutMessage = nullptr, const char* ShaderModel = "4_0" );
+
 	~CShader() override;
 	CShader( const CShader& ) = delete;
 	CShader& operator=( const CShader& ) = delete;

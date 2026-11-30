@@ -110,4 +110,8 @@ namespace NDX12BlendState
 		Blend.LogicOp = D3D12_LOGIC_OP_NOOP;
 		Blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
 	}
+
+	// 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）: Configure した状態を、HDR の描画先の決まりへ直す。色は、決めた混ぜ方のまま（線形の光で混ざる）。
+	// アルファは「3D が触れた割合」: アルファ合成・乗算済みアルファは over（a + 今 x (1 - a)）、ほか（上書き・加算・乗算など）は max
+	void ConfigureSceneCoverage( D3D12_RENDER_TARGET_BLEND_DESC& Blend, bool bBlend, EGeometryBlend Mode );
 }

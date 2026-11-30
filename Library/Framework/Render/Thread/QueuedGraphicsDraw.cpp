@@ -12,6 +12,7 @@ struct FQueuedDrawHeader
 	bool bTransient = false; // 一時データの描画か。
 	bool bIndexed = false; // 一時データに添字があるか。
 	FGraphicsPipelineHandle Pipeline; // 描画するパイプライン。
+	FGraphicsPipelineHandle SceneLinearPipeline; // 標準見た目の 3D の区間で使う版（任意）。
 	FBufferResourceHandle VertexBuffer; // 共有の頂点バッファ。
 	FBufferResourceHandle IndexBuffer; // 共有の添字バッファ（添字なしなら無効）。
 	uint64 VertexOffset = 0; // 頂点バッファ内の位置。
@@ -282,6 +283,7 @@ FQueuedGraphicsDraw FQueuedGraphicsDraw::Copy( const FGraphicsPipelineDraw &Draw
 	}
 	FQueuedDrawHeader &Header = Storage->Header;
 	Header.Pipeline = Draw.Pipeline;
+	Header.SceneLinearPipeline = Draw.SceneLinearPipeline;
 	Header.VertexBuffer = Draw.VertexBuffer;
 	Header.IndexBuffer = Draw.IndexBuffer;
 	Header.VertexOffset = Draw.VertexOffset;
@@ -313,6 +315,7 @@ FQueuedGraphicsDraw FQueuedGraphicsDraw::Copy( const FGraphicsPipelineTransientD
 	Header.bTransient = true;
 	Header.bIndexed = bIndexed;
 	Header.Pipeline = Draw.Pipeline;
+	Header.SceneLinearPipeline = Draw.SceneLinearPipeline;
 	Header.VertexCount = Draw.VertexCount;
 	Header.IndexCount = Draw.IndexCount;
 	uint8 *Base = Storage->Bytes.GetData();
@@ -366,6 +369,7 @@ bool FQueuedGraphicsDraw::Execute( IRenderGeometry3D &Geometry ) const
 	{
 		FGraphicsPipelineTransientDraw Draw;
 		Draw.Pipeline = Header.Pipeline;
+		Draw.SceneLinearPipeline = Header.SceneLinearPipeline;
 		Draw.Vertices = Base + Header.VerticesOffset;
 		Draw.VertexCount = Header.VertexCount;
 		Draw.Indices = Header.bIndexed ? reinterpret_cast<const uint32 *>( Base + Header.IndicesOffset ) : nullptr;
@@ -376,6 +380,7 @@ bool FQueuedGraphicsDraw::Execute( IRenderGeometry3D &Geometry ) const
 	}
 	FGraphicsPipelineDraw Draw;
 	Draw.Pipeline = Header.Pipeline;
+	Draw.SceneLinearPipeline = Header.SceneLinearPipeline;
 	Draw.VertexBuffer = Header.VertexBuffer;
 	Draw.VertexOffset = Header.VertexOffset;
 	Draw.VertexCount = Header.VertexCount;

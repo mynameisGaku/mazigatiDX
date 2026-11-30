@@ -11,6 +11,7 @@
 #include "Library/Framework/Asset/Model/Import/ModelFormats.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/DX12/DX12Log.h"
+#include "Library/Platform/DX12/Render/Look/DX12RenderLook.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/DebugUI/Common/ImGuiTexture.h"
 #include "Library/Core/Interfaces/Render/IGpuMemoryInfo.h"
@@ -53,6 +54,10 @@ void CDX12AssetBackendSubsystem::Initialize( FSubsystemCollection& Collection )
 	IRenderBufferResources* BufferResources = Collection.InitializeDependency<IRenderBufferResources>();
 	ShaderService.Initialize( GraphicsPipelines, BufferResources, &Textures );
 	ForwardMeshes.Initialize( GraphicsPipelines, BufferResources, &Textures );
+	// 標準見た目では、3D のシェーダー（組み込み・模型・区間用の版を持つシェーダー）も、3D の区間（線形の光の HDR）へ描く（Docs/R7_COLOR_SPACE.md）
+	const bool bSceneLinear = NDX12RenderLook::GetRequested() == ERenderLook::Standard;
+	ShaderService.SetSceneLinear( bSceneLinear );
+	ForwardMeshes.SetSceneLinear( bSceneLinear );
 	GImGuiTextureOwner = this; // エディタのプレビューなどが、画像を ImGui へ表示できるようにする。
 	NDebugUI::FImGuiTextureCallbacks Callbacks;
 	Callbacks.GetTexture = &GetDX12ImGuiTexture;
@@ -454,6 +459,11 @@ bool CDX12AssetBackendSubsystem::SaveModelToMV1( int32 /*Model*/, const FString&
 int32 CDX12AssetBackendSubsystem::MakeShader( EShaderStage Stage, const void* Code, int32 NumBytes )
 {
 	return ShaderService.Make( Stage, Code, NumBytes );
+}
+
+int32 CDX12AssetBackendSubsystem::MakeShaderWithSceneLinearVariant( EShaderStage Stage, const void* Code, int32 NumBytes, const void* SceneLinearCode, int32 SceneLinearBytes )
+{
+	return ShaderService.MakeWithSceneLinearVariant( Stage, Code, NumBytes, SceneLinearCode, SceneLinearBytes );
 }
 
 void CDX12AssetBackendSubsystem::DeleteShader( int32 Shader )

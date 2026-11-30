@@ -162,6 +162,7 @@ CPU側の画像（`FPixelImage`）は、画素の並びを持つ値です（DxLi
 
 シェーダー（自分で書いた、頂点と画素の計算）も、`FDrawContext`に記録します。HLSL（DirectXのシェーダー言語）で書き、DxLibのDirect3D 11で動かします（シェーダーモデル4.0 / 4.1 / 5.0）。シェーダーは`Library/Framework/Asset/Gpu/Shader.h`の`CShader`、頂点は`Library/Framework/Render/Types/ShaderVertex.h`の`FShaderVertex3D`です。
 - 作る: `CShader::Compile( EShaderStage::Vertex, ソース, "main", &メッセージ )`が、HLSLのソースを実行のときにコンパイルして作ります（Windowsに入っている`d3dcompiler_47.dll`を使います。メインスレッドだけ）。失敗したら`nullptr`で、メッセージに理由（行番号つき）が入ります。ファイルからは`CompileFile`（`#include`は、そのファイルのフォルダーから探します）。コンパイル済みのバイト列は`Create`、ファイルは`LoadFile`で読みます（fxcの出力。コンパイラーが無くても使えます）。持っている間は有効で、手放すと解放されます。
+- 3D で描くピクセルシェーダーは、`CShader::CompileWithSceneLinearVariant`（引数は同じ）で作ると、DX12 の標準見た目で、3D の区間（線形の光の HDR。[R7_COLOR_SPACE.md](R7_COLOR_SPACE.md)）にそのまま描かれます。同じソースを、先頭で`SCENE_LINEAR_OUTPUT`を定義してもう一度コンパイルするので、`#if defined( SCENE_LINEAR_OUTPUT )`の中で、書く色を線形の光にします（定数・画像・出力の並びは変えない）。`Compile`で作ったシェーダーは、描く前に 3D の区間を閉じ、従来どおり sRGB の値の描画先へ描きます。
 - 使わせる: `UseVertexShader( シェーダー )` / `UsePixelShader( シェーダー )`（`FShaderScope Shaders( Draw, 頂点, ピクセル )`が、抜けると外します）。頂点シェーダーとピクセルシェーダーの**両方**が決まっていないと、シェーダーで描く命令は何も描きません。ふつうの図形・モデル（`Box`・`Cube3D`など）は、シェーダーを決めたままでも、いつもどおり描けます。
 - 描く: `PrimitiveShader3D( 頂点, 数, つなぎ方 )` / `PrimitiveIndexedShader3D( 頂点, 数, インデックス, インデックスの数, つなぎ方 )`。頂点は`FShaderVertex3D`（位置・補助の位置・法線・接線・従法線・色2つ・画像の座標2組）です。位置は、頂点シェーダーが自分の行列でクリップ座標にします（DxLibのカメラや`WorldMatrix`は掛かりません）。数の規則は`Primitive3D`と同じで、頂点は1つの命令に2,978個までです。
 - 頂点シェーダーの入力: **`FShaderVertex3D`の並びのとおりに、先頭から飛ばさずに宣言します**（DxLibが、宣言した順に詰めて読むためです。途中で止めるのは構いません。`uv`だけが欲しくても、その前の項目を全部宣言します）。

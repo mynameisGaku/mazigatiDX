@@ -166,6 +166,7 @@ public:
 	bool SaveModelToMV1( int32 Model, const FString& Path, const FModelSaveOptions& Options, FString& OutWarning ) override;
 	// シェーダーを登録する・コンパイルする・手放す（DX12はShader Model 5だけ）。描くときは、DrawShaderが、パイプラインを作って使う。
 	int32 MakeShader( EShaderStage Stage, const void* Code, int32 NumBytes ) override;
+	int32 MakeShaderWithSceneLinearVariant( EShaderStage Stage, const void* Code, int32 NumBytes, const void* SceneLinearCode, int32 SceneLinearBytes ) override;
 	void DeleteShader( int32 Shader ) override;
 	bool CompileShader( EShaderStage Stage, const char* Source, int32 NumBytes, const char* SourceName, const char* EntryPoint, const char* ShaderModel, TArray<uint8>& OutCode, FString& OutMessage ) override;
 	bool IsShaderValid( int32 Shader, EShaderStage Stage ) const override;

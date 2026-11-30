@@ -382,3 +382,17 @@ float4 EffectMaterialPS( MEO i ) : SV_Target
 	float3 emissive = src.rgb * i.Color.rgb * i.Params.y + g_EffectEdge.rgb * edge;
 	return float4( min( emissive * g_EffectBright.rgb, 1.0 ), alpha );
 }
+
+#if defined( SCENE_LINEAR_OUTPUT )
+// The 3D part of the standard look (Docs/R7_COLOR_SPACE.md): the same pixel, written in linear light for the HDR target.
+// Stage B1: the shading still works on sRGB values and the result is turned into linear light at the end.
+float3 SceneSrgbToLinear( float3 c ) { c = saturate( c ); return c <= 0.04045 ? c / 12.92 : pow( max( ( c + 0.055 ) / 1.055, 0.0 ), 2.4 ); }
+float4 SceneOutput( float4 c ) { return float4( SceneSrgbToLinear( c.rgb ), c.a ); }
+float4 ShadowLitMainScene( LitOutput i ) : SV_Target { return SceneOutput( ShadowLitMain( i ) ); }
+float4 ShadowLitTexturedMainScene( LitOutput i ) : SV_Target { return SceneOutput( ShadowLitTexturedMain( i ) ); }
+float4 FogTexturedMainScene( LitOutput i ) : SV_Target { return SceneOutput( FogTexturedMain( i ) ); }
+float4 FogMainScene( LitOutput i ) : SV_Target { return SceneOutput( FogMain( i ) ); }
+float4 PixelLitMainScene( PLO i ) : SV_Target { return SceneOutput( PixelLitMain( i ) ); }
+float4 PixelLitTexturedMainScene( PLO i ) : SV_Target { return SceneOutput( PixelLitTexturedMain( i ) ); }
+float4 EffectMaterialPSScene( MEO i ) : SV_Target { return SceneOutput( EffectMaterialPS( i ) ); }
+#endif

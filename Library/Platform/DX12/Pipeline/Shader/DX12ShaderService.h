@@ -38,6 +38,11 @@ public:
 
 	// コンパイル済みの DXBC（Shader Model 5。種類が合うもの）から登録する。作れなければ -1
 	int32 Make( EShaderStage Stage, const void* Code, int32 NumBytes );
+	// 標準見た目の 3D の区間で使う版（SCENE_LINEAR_OUTPUT を定義してコンパイルした、線形の光を書くピクセルシェーダー）つきで登録する。
+	// 版の定数・画像・出力が本体と違えば、版を使わない（本体だけを登録する）
+	int32 MakeWithSceneLinearVariant( EShaderStage Stage, const void* Code, int32 NumBytes, const void* SceneLinearCode, int32 SceneLinearBytes );
+	// 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）へ描く版を作るか。描く前に決める（作ったパイプラインは、決めた値のまま使い回す）
+	void SetSceneLinear( bool bEnabled ) { bSceneLinear = bEnabled; }
 	// 番号を空け、そのシェーダーを使ったパイプラインも手放す
 	void Delete( int32 Shader );
 	// HLSL のソースをコンパイルする。失敗したら false で、OutMessage に理由
@@ -69,6 +74,7 @@ private:
 	{
 		EShaderStage Stage = EShaderStage::Vertex;
 		TArray<uint8> Code;
+		TArray<uint8> SceneLinearCode;  // 標準見た目の 3D の区間で使う版（ピクセルシェーダーだけ。無ければ空）
 		TArray<FInput> Inputs;          // 頂点シェーダーの入力
 		TArray<FConstantInfo> Constants;
 		TArray<uint32> Textures;        // Texture2D の t 番号
@@ -78,6 +84,7 @@ private:
 	struct FPipelineEntry
 	{
 		FGraphicsPipelineHandle Handle;
+		FGraphicsPipelineHandle SceneHandle; // 標準見た目の 3D の区間で使う版（作らないときは無効）
 		int32 VertexShader = -1;
 		int32 PixelShader = -1;
 	};
@@ -90,8 +97,10 @@ private:
 	const FShaderRecord* GetBuiltInPixel( EBuiltInPixelShader Kind );
 	// 空の画像（段に何も置いていないとき、読むと 0 になる）の資源を返す
 	bool GetEmptyTexture( FTextureResourceHandle& Out );
-	// 状態に合うパイプラインを、作って（あれば使い回して）返す。作れなければ無効
-	FGraphicsPipelineHandle GetPipeline( const FShaderDrawRequest& Request, const FShaderRecord& Vertex, const FShaderRecord& Pixel, const TArray<FGraphicsBufferSlot>& BufferSlots, const TArray<FGraphicsTextureSlot>& TextureSlots );
+	// 状態に合うパイプラインを、作って（あれば使い回して）返す。作れなければ無効。OutScene は、標準見た目の 3D の区間で使う版（作らないときは無効）
+	FGraphicsPipelineHandle GetPipeline( const FShaderDrawRequest& Request, const FShaderRecord& Vertex, const FShaderRecord& Pixel, const TArray<FGraphicsBufferSlot>& BufferSlots, const TArray<FGraphicsTextureSlot>& TextureSlots, FGraphicsPipelineHandle& OutScene );
+	// 組み込みのピクセルシェーダーに、区間用の版（入り口の名前 + "Scene"）を付ける
+	void BuildBuiltInSceneVariant( const char* Entry, FShaderRecord& Record );
 
 	IGraphicsPipelineResources* Pipelines = nullptr;
 	IRenderBufferResources* Buffers = nullptr;
@@ -126,6 +135,8 @@ private:
 	};
 	FPipelineInputs LastPipelineInputs;          // 直前の GetPipeline の入力
 	FGraphicsPipelineHandle LastPipelineHandle;  // 直前の GetPipeline の答え
+	FGraphicsPipelineHandle LastSceneHandle;     // 直前の GetPipeline の、区間用の版の答え
+	bool bSceneLinear = false;                   // 標準見た目の 3D の区間へ描く版を作るか
 	bool bLastPipelineValid = false;             // 直前の入力と答えを覚えているか（シェーダーの削除・終了で捨てる）
 	TArray<uint8> ConstantScratch;               // DrawShader が、定数の中身を並べる作業領域（毎回の確保を避ける）
 	struct FConstantPlan

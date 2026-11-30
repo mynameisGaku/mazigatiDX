@@ -521,7 +521,7 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	// 本文: 命令を、1 つずつ、変数にする
 	if ( bShadowDepth ) { Source += "\nfloat EvaluateShadowOpacity( VertexOutput i )\n{\n"; }
 	else if ( bMasked ) { Source += "\nfloat4 EvaluateMaskedSurface( VertexOutput i )\n{\n"; }
-	else { Source += bSurface ? "\nfloat4 main( VertexOutput i ) : SV_Target\n{\n" : "\nfloat4 main( PixelInput i ) : SV_Target\n{\n"; }
+	else { Source += bSurface ? "\nfloat4 MatEvaluatePixel( VertexOutput i )\n{\n" : "\nfloat4 MatEvaluatePixel( PixelInput i )\n{\n"; }
 	Source += EmitInstructions( Program, nullptr, false );
 
 	if ( bShadowDepth )
@@ -551,8 +551,19 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 		}
 	}
 	Source += "}\n";
-	if ( bShadowDepth ) { Source += NEngineShaderSources::Material_SurfaceDepthPixel; }
-	else if ( bMasked ) { Source += "\nfloat4 main( VertexOutput i ) : SV_Target { return MatMaskedOutput( EvaluateMaskedSurface( i ), " + Literal( Program.OpacityCutoff ) + " ); }\n"; }
+	// 書く色は MatSceneOutput を通す（標準見た目の 3D の区間の版では、線形の光で書く）
+	if ( bShadowDepth )
+	{
+		Source += NEngineShaderSources::Material_SurfaceDepthPixel;
+	}
+	else if ( bMasked )
+	{
+		Source += "\nfloat4 main( VertexOutput i ) : SV_Target { return MatSceneOutput( MatMaskedOutput( EvaluateMaskedSurface( i ), " + Literal( Program.OpacityCutoff ) + " ) ); }\n";
+	}
+	else
+	{
+		Source += bSurface ? "\nfloat4 main( VertexOutput i ) : SV_Target { return MatSceneOutput( MatEvaluatePixel( i ) ); }\n" : "\nfloat4 main( PixelInput i ) : SV_Target { return MatSceneOutput( MatEvaluatePixel( i ) ); }\n";
+	}
 	return Source;
 }
 

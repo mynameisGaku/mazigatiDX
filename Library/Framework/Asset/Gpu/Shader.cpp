@@ -71,6 +71,48 @@ TSharedPtr<CShader> CShader::Compile( EShaderStage Stage, const FString& Source,
 	return Shader;
 }
 
+TSharedPtr<CShader> CShader::CompileWithSceneLinearVariant( EShaderStage Stage, const FString& Source, const char* EntryPoint, FString* OutMessage, const char* ShaderModel )
+{
+	if ( Stage != EShaderStage::Pixel )
+	{
+		return Compile( Stage, Source, EntryPoint, OutMessage, ShaderModel ); // 版は、ピクセルシェーダーだけ
+	}
+	SetMessage( OutMessage, FString() );
+	IAssetBackend* Backend = NAssetService::GetBackend();
+	if ( Backend == nullptr || !NAssetService::IsMainThread() )
+	{
+		SetMessage( OutMessage, "the shader can be made only on the main thread" );
+		return nullptr;
+	}
+	if ( Source.IsEmpty() || EntryPoint == nullptr || ShaderModel == nullptr )
+	{
+		SetMessage( OutMessage, "the source, the entry point and the shader model are required" );
+		return nullptr;
+	}
+	TArray<uint8> Code;
+	FString Message;
+	if ( !Backend->CompileShader( Stage, Source.GetData(), Source.Len(), "shader.hlsl", EntryPoint, ShaderModel, Code, Message ) || Code.IsEmpty() )
+	{
+		SetMessage( OutMessage, Message );
+		return nullptr;
+	}
+	// 区間用の版: 先頭で SCENE_LINEAR_OUTPUT を定義し、#line で行番号を元のソースに合わせる（エラーの行番号が、元のソースの行になる）
+	const FString SceneSource = FString( "#define SCENE_LINEAR_OUTPUT 1\n#line 1\n" ) + Source;
+	TArray<uint8> SceneCode;
+	if ( !Backend->CompileShader( Stage, SceneSource.GetData(), SceneSource.Len(), "shader.hlsl", EntryPoint, ShaderModel, SceneCode, Message ) || SceneCode.IsEmpty() )
+	{
+		SetMessage( OutMessage, FString( "the scene-linear variant (SCENE_LINEAR_OUTPUT) could not be compiled: " ) + Message );
+		return nullptr;
+	}
+	const int32 Shader = Backend->MakeShaderWithSceneLinearVariant( Stage, Code.GetData(), Code.Num(), SceneCode.GetData(), SceneCode.Num() );
+	if ( Shader < 0 )
+	{
+		SetMessage( OutMessage, "the compiled shader cannot be used" );
+		return nullptr;
+	}
+	return TSharedPtr<CShader>( new CShader( Shader, Stage ) );
+}
+
 TSharedPtr<CShader> CShader::CompileFile( EShaderStage Stage, const FString& Path, const char* EntryPoint, FString* OutMessage, const char* ShaderModel )
 {
 	SetMessage( OutMessage, FString() );

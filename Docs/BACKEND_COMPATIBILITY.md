@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|384|9|1|202|171|0|1|
+|API|385|9|1|202|172|0|1|
 |Draw|106|0|0|62|40|4|0|
 |Sample|36|29|0|5|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -299,15 +299,16 @@
 |[API.IRenderGeometry3D.GetWidth](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L18)|Partial|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|共通2D／基本3Dの実装あり。入力範囲と実機描画の契約確認が残る||
 |[API.IRenderGeometry3D.QueueGraphicsPipeline](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L44)|Implemented|R1|結果を待たない描画の契約（確かめ済みの繰り返しだけを複写して積む・順序・複写・拒否の数え・上限での同期への戻り・書き込み先を読む描画の同期）と、実GPUの全サンプルのDxLibとの画像比較|DrawGraphicsPipelineの、結果を待たない版。既定は同期の呼び出しと同じ。スレッド前面（CThreadedRenderSurface）だけが、同期で一度成功した組み合わせの繰り返しを、複写して積む。trueは「受け付けた」。積んだあとの拒否はログと数で知らせる。--dx12-sync-drawsで全部同期にできる|Docs/THREADING.md; Library/Framework/Render/Thread/AsyncDrawGate.cpp; Source/SelfTest/RenderThreadContractMain.cpp|
 |[API.IRenderGeometry3D.QueueGraphicsPipelineTransient](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L46)|Implemented|R1|結果を待たない描画の契約（確かめ済みの繰り返しだけを複写して積む・順序・複写・拒否の数え・上限での同期への戻り・書き込み先を読む描画の同期）と、実GPUの全サンプルのDxLibとの画像比較|DrawGraphicsPipelineTransientの、結果を待たない版。条件はQueueGraphicsPipelineと同じ。頂点1つの大きさ（VertexStride）が必要|Docs/THREADING.md; Library/Framework/Render/Thread/AsyncDrawGate.cpp; Source/SelfTest/RenderThreadContractMain.cpp|
-|[API.IRenderResourceBackend.CompileShader](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L52)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|D3DCompileで、4_0・4_1・5_0のソースを5_0としてコンパイルする||
+|[API.IRenderResourceBackend.CompileShader](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L55)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|D3DCompileで、4_0・4_1・5_0のソースを5_0としてコンパイルする||
 |[API.IRenderResourceBackend.CreateMeshBuffers](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L20)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||
 |[API.IRenderResourceBackend.DeleteIndexBuffer](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L22)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||
-|[API.IRenderResourceBackend.DeleteShader](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L49)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|番号を空け、そのシェーダーを使ったパイプラインも手放す||
+|[API.IRenderResourceBackend.DeleteShader](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L52)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|番号を空け、そのシェーダーを使ったパイプラインも手放す||
 |[API.IRenderResourceBackend.DeleteShadowMap](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L39)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|描画先を手放し、覚えてある行列も消す||
 |[API.IRenderResourceBackend.DeleteVertexBuffer](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L21)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||
 |[API.IRenderResourceBackend.GetShadowMapViewProjection](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L42)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|最後に影を描いたときの、光から見た行列（ビュー x 射影。行ベクトルの流儀）||
 |[API.IRenderResourceBackend.MakeIndexBuffer](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L30)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||
 |[API.IRenderResourceBackend.MakeShader](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L48)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|DXBC（Shader Model 5）を調べて登録する（4_0のバイト列は受け付けない）||
+|[API.IRenderResourceBackend.MakeShaderWithSceneLinearVariant](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L51)|Implemented|R7|DX12標準見た目で、材質（CShader::CompileWithSceneLinearVariant）の描画が3Dの区間で線形の光として書かれ、中間の明るさが互換見た目と一致することを見本の画像（Materials・Water）で検査。版つきのパイプラインの混ぜ方と書き戻しは契約（CaptureContract）で検査。変異で、版を作らない・変換しない・受け渡さないを検出|ピクセルシェーダーの区間用の版（SCENE_LINEAR_OUTPUT を定義してコンパイルしたもの）を本体と一緒に登録する。DX12は、定数・画像・出力の並びが本体と同じときだけ版を付け、標準見た目でRGBA8の1枚の描画先へ描くときに使う（並びが違うと警告して版なし）。互換見た目・DxLib・Nullと既定実装は、版を無視してMakeShaderと同じ|Docs/R7_COLOR_SPACE.md; Source/SelfTest/RunDX12SampleImageTests.ps1; Source/SelfTest/CaptureContractMain.cpp|
 |[API.IRenderResourceBackend.MakeShadowMap](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L38)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|光から見た深度を書く、R32Floatの描画先（と深度）として作る||
 |[API.IRenderResourceBackend.MakeVertexBuffer](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L26)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||
 |[API.IRenderResourceBackend.WriteIndexBuffer](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L32)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||

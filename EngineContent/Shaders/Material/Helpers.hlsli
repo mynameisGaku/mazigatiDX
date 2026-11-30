@@ -201,3 +201,19 @@ float3 MatNoise3DNormalFractal( float3 position, float3 localNormal, float stren
 	float3 perturbed = n - strength * ( gradient - n * dot( gradient, n ) );
 	return MatTransformLocalNormal( perturbed, world, fallback );
 }
+
+// The color the pixel shader writes. Plain: the material's color as it is. With SCENE_LINEAR_OUTPUT (the version for the 3D part of the standard look,
+// Docs/R7_COLOR_SPACE.md): linear light for the HDR target. Stage B1: the shading still works on sRGB values and the result is turned into linear light here.
+float3 MatSrgbToLinear( float3 c )
+{
+	c = saturate( c );
+	return c <= 0.04045 ? c / 12.92 : pow( max( ( c + 0.055 ) / 1.055, 0.0 ), 2.4 );
+}
+float4 MatSceneOutput( float4 color )
+{
+#if defined( SCENE_LINEAR_OUTPUT )
+	return float4( MatSrgbToLinear( color.rgb ), color.a );
+#else
+	return color;
+#endif
+}

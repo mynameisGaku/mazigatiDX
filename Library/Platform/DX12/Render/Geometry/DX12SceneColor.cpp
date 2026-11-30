@@ -61,30 +61,50 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	}
 	D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {};
 	RtvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-	RtvDesc.NumDescriptors = 1;
+	RtvDesc.NumDescriptors = MaxSizes;
 	D3D12_DESCRIPTOR_HEAP_DESC SrvDesc = {};
 	SrvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-	SrvDesc.NumDescriptors = 3;
+	SrvDesc.NumDescriptors = 3 * MaxSizes;
 	SrvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if ( FAILED( InDevice->CreateDescriptorHeap( &RtvDesc, IID_PPV_ARGS( &RtvHeap ) ) ) || FAILED( InDevice->CreateDescriptorHeap( &SrvDesc, IID_PPV_ARGS( &SrvHeap ) ) ) )
 	{
 		return false;
 	}
+	RtvStride = InDevice->GetDescriptorHandleIncrementSize( D3D12_DESCRIPTOR_HEAP_TYPE_RTV );
 	SrvStride = InDevice->GetDescriptorHandleIncrementSize( D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV );
 	Device = InDevice;
 	return true;
 }
 
-bool CDX12SceneColor::EnsureSize( int32 InWidth, int32 InHeight )
+bool CDX12SceneColor::Select( int32 InWidth, int32 InHeight )
 {
 	if ( !Device || InWidth <= 0 || InHeight <= 0 )
 	{
 		return false;
 	}
-	if ( Hdr )
+	int32 Empty = -1;
+	for ( int32 Index = 0; Index < MaxSizes; ++Index )
 	{
-		return Width == InWidth && Height == InHeight;
+		if ( Sets[Index].Hdr && Sets[Index].Width == InWidth && Sets[Index].Height == InHeight )
+		{
+			Selected = Index;
+			return true;
+		}
+		if ( !Sets[Index].Hdr && Empty < 0 )
+		{
+			Empty = Index;
+		}
 	}
+	if ( Empty < 0 || !CreateSized( Empty, InWidth, InHeight ) )
+	{
+		return false; // 組が埋まっている（使用中かもしれない記述子は書き直さない）か、作れない
+	}
+	Selected = Empty;
+	return true;
+}
+
+bool CDX12SceneColor::CreateSized( int32 Index, int32 InWidth, int32 InHeight )
+{
 	D3D12_HEAP_PROPERTIES Heap = {};
 	Heap.Type = D3D12_HEAP_TYPE_DEFAULT;
 	D3D12_RESOURCE_DESC Desc = {};
@@ -110,12 +130,15 @@ bool CDX12SceneColor::EnsureSize( int32 InWidth, int32 InHeight )
 	{
 		return false;
 	}
-	Device->CreateRenderTargetView( NewHdr.Get(), nullptr, RtvHeap->GetCPUDescriptorHandleForHeapStart() );
+	D3D12_CPU_DESCRIPTOR_HANDLE Rtv = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+	Rtv.ptr += static_cast<SIZE_T>( Index ) * RtvStride;
+	Device->CreateRenderTargetView( NewHdr.Get(), nullptr, Rtv );
 	D3D12_SHADER_RESOURCE_VIEW_DESC View = {};
 	View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
 	View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 	View.Texture2D.MipLevels = 1;
 	D3D12_CPU_DESCRIPTOR_HANDLE Slot = SrvHeap->GetCPUDescriptorHandleForHeapStart();
+	Slot.ptr += static_cast<SIZE_T>( 3 * Index ) * SrvStride;
 	View.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // [0] 写し: ハードウェアが sRGB を線形の光へ直して読む
 	Device->CreateShaderResourceView( NewBefore.Get(), &View, Slot );
 	Slot.ptr += SrvStride;
@@ -124,12 +147,13 @@ bool CDX12SceneColor::EnsureSize( int32 InWidth, int32 InHeight )
 	Slot.ptr += SrvStride;
 	View.Format = DXGI_FORMAT_R8G8B8A8_UNORM; // [2] 写し（アルファ）
 	Device->CreateShaderResourceView( NewBefore.Get(), &View, Slot );
-	Hdr = NewHdr;
-	Before = NewBefore;
-	HdrState = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	BeforeState = D3D12_RESOURCE_STATE_COPY_DEST;
-	Width = InWidth;
-	Height = InHeight;
+	FSized &Set = Sets[Index];
+	Set.Width = InWidth;
+	Set.Height = InHeight;
+	Set.Hdr = NewHdr;
+	Set.Before = NewBefore;
+	Set.HdrState = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	Set.BeforeState = D3D12_RESOURCE_STATE_COPY_DEST;
 	return true;
 }
 
@@ -151,8 +175,9 @@ void CDX12SceneColor::Transition( ID3D12GraphicsCommandList *Commands, ID3D12Res
 
 void CDX12SceneColor::DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 FirstDescriptor )
 {
-	const D3D12_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float32>( Width ), static_cast<float32>( Height ), 0.0f, 1.0f };
-	const D3D12_RECT Scissor = { 0, 0, static_cast<LONG>( Width ), static_cast<LONG>( Height ) };
+	const FSized &Set = Sets[Selected];
+	const D3D12_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float32>( Set.Width ), static_cast<float32>( Set.Height ), 0.0f, 1.0f };
+	const D3D12_RECT Scissor = { 0, 0, static_cast<LONG>( Set.Width ), static_cast<LONG>( Set.Height ) };
 	Commands->OMSetRenderTargets( 1, &Target, FALSE, nullptr );
 	Commands->RSSetViewports( 1, &Viewport );
 	Commands->RSSetScissorRects( 1, &Scissor );
@@ -160,7 +185,7 @@ void CDX12SceneColor::DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D1
 	Commands->SetDescriptorHeaps( 1, Heaps );
 	Commands->SetGraphicsRootSignature( RootSignature.Get() );
 	D3D12_GPU_DESCRIPTOR_HANDLE Table = SrvHeap->GetGPUDescriptorHandleForHeapStart();
-	Table.ptr += static_cast<UINT64>( FirstDescriptor ) * SrvStride;
+	Table.ptr += static_cast<UINT64>( 3 * Selected + FirstDescriptor ) * SrvStride;
 	Commands->SetGraphicsRootDescriptorTable( 0, Table );
 	Commands->SetPipelineState( Pipeline );
 	Commands->IASetPrimitiveTopology( D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST );
@@ -169,53 +194,62 @@ void CDX12SceneColor::DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D1
 
 bool CDX12SceneColor::Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Color )
 {
-	if ( !Commands || !Color || !Hdr )
+	if ( !Commands || !Color || Selected < 0 || !Sets[Selected].Hdr )
 	{
 		return false;
 	}
+	FSized &Set = Sets[Selected];
 	// 描画先を写す（区間の前の色とアルファ）
 	D3D12_RESOURCE_STATES ColorState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 	Transition( Commands, Color, ColorState, D3D12_RESOURCE_STATE_COPY_SOURCE );
-	Transition( Commands, Before.Get(), BeforeState, D3D12_RESOURCE_STATE_COPY_DEST );
-	Commands->CopyResource( Before.Get(), Color );
+	Transition( Commands, Set.Before.Get(), Set.BeforeState, D3D12_RESOURCE_STATE_COPY_DEST );
+	Commands->CopyResource( Set.Before.Get(), Color );
 	Transition( Commands, Color, ColorState, D3D12_RESOURCE_STATE_RENDER_TARGET );
-	Transition( Commands, Before.Get(), BeforeState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	Transition( Commands, Set.Before.Get(), Set.BeforeState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	// 線形の光へ直して、HDR の画像へ（アルファは 0）
-	Transition( Commands, Hdr.Get(), HdrState, D3D12_RESOURCE_STATE_RENDER_TARGET );
+	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_RENDER_TARGET );
 	DrawFullScreen( Commands, PromotePipeline.Get(), GetRtv(), 0 );
 	return true;
 }
 
 bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv )
 {
-	if ( !Commands || !Hdr )
+	if ( !Commands || Selected < 0 || !Sets[Selected].Hdr )
 	{
 		return false;
 	}
-	Transition( Commands, Hdr.Get(), HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	FSized &Set = Sets[Selected];
+	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	DrawFullScreen( Commands, ResolvePipeline.Get(), ColorRtv, 1 );
 	return true;
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE CDX12SceneColor::GetRtv() const
 {
-	return RtvHeap ? RtvHeap->GetCPUDescriptorHandleForHeapStart() : D3D12_CPU_DESCRIPTOR_HANDLE {};
+	if ( !RtvHeap || Selected < 0 )
+	{
+		return D3D12_CPU_DESCRIPTOR_HANDLE {};
+	}
+	D3D12_CPU_DESCRIPTOR_HANDLE Rtv = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+	Rtv.ptr += static_cast<SIZE_T>( Selected ) * RtvStride;
+	return Rtv;
 }
 
 void CDX12SceneColor::ReleaseSizedResources()
 {
-	if ( Hdr )
+	for ( FSized &Set : Sets )
 	{
-		Retired.Add( MoveTemp( Hdr ) );
+		if ( Set.Hdr )
+		{
+			Retired.Add( MoveTemp( Set.Hdr ) );
+		}
+		if ( Set.Before )
+		{
+			Retired.Add( MoveTemp( Set.Before ) );
+		}
+		Set = FSized();
 	}
-	if ( Before )
-	{
-		Retired.Add( MoveTemp( Before ) );
-	}
-	Hdr.Reset();
-	Before.Reset();
-	Width = 0;
-	Height = 0;
+	Selected = -1;
 }
 
 void CDX12SceneColor::TakeRetired( TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> &Out )

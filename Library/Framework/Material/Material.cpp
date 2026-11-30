@@ -13,6 +13,14 @@
 
 namespace
 {
+	// マテリアルのピクセルシェーダーをコンパイルする。3D のマテリアル（Surface・Particle）は、標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）で使う版も作る
+	// （生成する HLSL は、SCENE_LINEAR_OUTPUT で線形の光を書く）。自分で書いた HLSL は、SCENE_LINEAR_OUTPUT を扱わないので、版を作らない
+	TSharedPtr<CShader> CompileMaterialPixel( const FMaterialProgram& Program, const FString& Source, FString& OutMessage )
+	{
+		const bool bScene = ( Program.Domain == EMaterialDomain::Surface || Program.Domain == EMaterialDomain::Particle ) && !Program.bCustomHlsl;
+		return bScene ? CShader::CompileWithSceneLinearVariant( EShaderStage::Pixel, Source, "main", &OutMessage ) : CShader::Compile( EShaderStage::Pixel, Source, "main", &OutMessage );
+	}
+
 	// HLSL の cbMaterialFrame（UI・Particle・PostProcess）
 	struct FMaterialFrameConstants
 	{
@@ -87,7 +95,7 @@ TSharedPtr<CShader> CMaterial::FindLitPixel( const FMaterialHlslFeatures& Featur
 		}
 		Data.bLitPixelsTried[Index] = true;
 		FString Message;
-		Data.LitPixels[Index] = CShader::Compile( EShaderStage::Pixel, NMaterialHlsl::Generate( Data.Program, Data.Definition.CustomHlsl, Features ), "main", &Message );
+		Data.LitPixels[Index] = CompileMaterialPixel( Data.Program, NMaterialHlsl::Generate( Data.Program, Data.Definition.CustomHlsl, Features ), Message );
 		if ( !Data.LitPixels[Index] )
 		{
 			FMaterialDiagnostic Diagnostic;
@@ -525,7 +533,7 @@ bool CMaterial::PrepareShaders()
 		return false;
 	}
 	FString Message;
-	Data.Pixel = CShader::Compile( EShaderStage::Pixel, Data.Hlsl, "main", &Message );
+	Data.Pixel = CompileMaterialPixel( Data.Program, Data.Hlsl, Message );
 	if ( !Data.Pixel )
 	{
 		Report( EMaterialSeverity::Error, FString( "the pixel shader could not be compiled: " ) + Message );

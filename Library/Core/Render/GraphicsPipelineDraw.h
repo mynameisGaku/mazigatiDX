@@ -33,6 +33,9 @@ struct FGraphicsPipelineDraw
 {
 	// 実行する登録済みグラフィックスパイプライン。
 	FGraphicsPipelineHandle Pipeline;
+	// 任意。標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）で使う、同じ描画の版（FGraphicsPipelineDesc::bSceneLinear で作り、線形の光を RGBA16F の描画先へ書く）。
+	// 描く側が区間を使えるときだけ、Pipeline の代わりに使う（使えなければ Pipeline で描く）。バッファ・画像・定数の並びは、Pipeline と同じにする。
+	FGraphicsPipelineHandle SceneLinearPipeline;
 	// 頂点配列を含むGPUバッファ（範囲内のOffset + Count * VertexStride）。
 	FBufferResourceHandle VertexBuffer;
 	// VertexBuffer先頭からのバイトオフセット（VertexStrideに整合するか4の倍数）。
@@ -65,6 +68,8 @@ struct FGraphicsPipelineTransientDraw
 {
 	// 実行する登録済みグラフィックスパイプライン。
 	FGraphicsPipelineHandle Pipeline;
+	// 任意。標準見た目の 3D の区間で使う、同じ描画の版（FGraphicsPipelineDraw::SceneLinearPipeline と同じ）。
+	FGraphicsPipelineHandle SceneLinearPipeline;
 	// 頂点（パイプラインの VertexStride バイトずつ）。
 	const void* Vertices = nullptr;
 	// 頂点の数（1〜NGraphicsPipelineLimits::MaxTransientVertices = 65536）。

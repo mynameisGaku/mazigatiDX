@@ -580,6 +580,10 @@ FGraphicsPipelineHandle CDX12GraphicsPipelineStore::CreateGraphicsPipeline( cons
 	{
 		return {};
 	}
+	if ( Desc.bSceneLinear && ( Desc.NumRenderTargets != 1 || Desc.RenderTargetFormats[0] != ERenderTargetColorFormat::RGBA16F ) )
+	{
+		return {}; // 3D の区間の版は、HDR の描画先 1 枚へ書く
+	}
 	bool bNeedsRGBA16F = false; // RGBA16Fを含む場合はデバイス能力を照会する。
 	bool bNeedsR32Float = false; // R32Floatを含む場合はデバイス能力を照会する。
 	for ( uint32 Target = 0; Target < Desc.NumRenderTargets; ++Target )
@@ -707,6 +711,10 @@ FGraphicsPipelineHandle CDX12GraphicsPipelineStore::CreateGraphicsPipeline( cons
 	PsoDesc.VS = { Desc.VertexShaderBytecode.GetData(), static_cast<SIZE_T>( Desc.VertexShaderBytecode.Num() ) };
 	PsoDesc.PS = { Desc.PixelShaderBytecode.GetData(), static_cast<SIZE_T>( Desc.PixelShaderBytecode.Num() ) };
 	NDX12BlendState::Configure( PsoDesc.BlendState.RenderTarget[0], Desc.bAlphaBlend, Desc.Blend, Desc.CustomBlend ); // 全描画先に同じ混ぜ方を使う（IndependentBlendEnableは使わない）。
+	if ( Desc.bSceneLinear )
+	{
+		NDX12BlendState::ConfigureSceneCoverage( PsoDesc.BlendState.RenderTarget[0], Desc.bAlphaBlend, Desc.Blend ); // アルファは「3D が触れた割合」
+	}
 	PsoDesc.SampleMask = UINT_MAX;
 	PsoDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
 	PsoDesc.RasterizerState.CullMode = CullMode;

@@ -8,6 +8,7 @@
 #include "Library/Platform/DX12/Render/Game/DX12GameRenderer.h"
 #include "Library/Platform/DX12/Render/Game/DX12GameCapture.h"
 #include "Library/Platform/DX12/Render/Game/DX12GameSurface.h"
+#include "Library/Platform/DX12/Render/Look/DX12RenderLook.h"
 #include "Library/Platform/DX12/Render/Target/DX12RenderTargetPass.h"
 #include "Library/Platform/BackendSelection.h"
 #include "Library/Platform/System/BackendSupport.h"
@@ -132,12 +133,11 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 		return;
 	}
 	// 見た目の水準（--dx12-look=compat | standard。既定は compat）。画像を作る前に決める
-	RenderLook = ERenderLook::Compat;
-	const auto LookOption = NCommandLine::GetValue( "dx12-look" );
-	if ( LookOption.IsSet() && !NRenderLook::TryParse( LookOption.GetValue().GetData(), RenderLook ) )
+	bool bLookValid = true;
+	RenderLook = NDX12RenderLook::GetRequested( &bLookValid );
+	if ( !bLookValid )
 	{
-		LOG( LogDX12, Warning, "--dx12-look must be compat or standard (it is '%s'), so compat is used", LookOption.GetValue().GetData() );
-		RenderLook = ERenderLook::Compat;
+		LOG( LogDX12, Warning, "--dx12-look must be compat or standard (it is '%s'), so compat is used", NCommandLine::GetValue( "dx12-look" ).GetValue().GetData() );
 	}
 	if ( CDX12TextureStore *Store = Device->GetTextureResources() )
 	{
@@ -187,6 +187,7 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	CaptureRenderer = new CDX12GameCapture( *Device, GameText );
 	CaptureRenderer->SetRenderLook( RenderLook );
 	TargetPassRenderer = new CDX12RenderTargetPass();
+	TargetPassRenderer->SetRenderLook( RenderLook );
 	if ( !TargetPassRenderer->Initialize( Device->GetNativeDevice(), Device->GetNativeQueue(), *Device->GetTextureResources(), GameText, Device->GetImageDescriptorHeap(), Device->GetBufferResources(), Device->GetGraphicsPipelineStore(), Device->GetTimestampStore(), Device->GetUploadArena(), Device->GetSegmentTimer() ) )
 	{
 		Deinitialize();
