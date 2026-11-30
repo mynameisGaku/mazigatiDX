@@ -80,6 +80,7 @@ bool CDX12GameSurface::CopyColorRegion( int32 X0, int32 Y0, int32 X1, int32 Y1, 
 	{
 		return TargetPass->CopyColorRegion( X0, Y0, X1, Y1, Binding );
 	}
+	Renderer.EndSceneSegment(); // 3D の区間の絵を、写す前に画面へ書き戻す
 	return Device.RecordFrameColorCopy( X0, Y0, X1, Y1, Binding.Resource.Get() ) && Renderer.PinTexture( Binding );
 }
 
@@ -91,6 +92,10 @@ bool CDX12GameSurface::RecordTextureCopy( FTextureResourceHandle Source, FTextur
 
 bool CDX12GameSurface::SubmitPendingMainCommands()
 {
+	if ( !Capture.IsActive() && ( !TargetPass || !TargetPass->IsActive() ) )
+	{
+		Renderer.EndSceneSegment(); // 別の描画先へ移る前に、3D の区間の絵を画面へ書き戻す
+	}
 	return !Capture.IsActive() && ( !TargetPass || !TargetPass->IsActive() ) && ( !Renderer.GetCanvas2D() || Device.SubmitFrameSegment() );
 }
 bool CDX12GameSurface::EndRenderTargetPass()

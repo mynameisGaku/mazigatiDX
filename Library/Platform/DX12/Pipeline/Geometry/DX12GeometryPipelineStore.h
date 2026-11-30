@@ -12,9 +12,10 @@ struct FGeometryPipelineKey
 {
 	uint64 State = 0;
 	uint32 Custom = 0;
-	bool operator==( const FGeometryPipelineKey &Other ) const { return State == Other.State && Custom == Other.Custom; }
+	bool bSceneLinear = false; // 標準見た目の 3D の区間（線形の光の HDR の描画先）へ描く版
+	bool operator==( const FGeometryPipelineKey &Other ) const { return State == Other.State && Custom == Other.Custom ; }
 };
-inline uint32 GetTypeHash( const FGeometryPipelineKey &Key ) { return HashCombine( GetTypeHash( Key.State ), GetTypeHash( Key.Custom ) ); }
+FORCEINLINE uint32 GetTypeHash( const FGeometryPipelineKey &Key ) { return HashCombine( HashCombine( GetTypeHash( Key.State ), GetTypeHash( Key.Custom ) ), Key.bSceneLinear ? 1u : 0u ); }
 
 // 固定の同次頂点用シェーダー・資源配置・描画状態を作成し、GPU完了まで所有する。
 class CDX12GeometryPipelineStore
@@ -28,8 +29,12 @@ class CDX12GeometryPipelineStore
 	~CDX12GeometryPipelineStore() = default;
 	// 同じdeviceで頂点色と画像のシェーダーを用意する。二重初期化・作成失敗はfalse。
 	bool Initialize( ID3D12Device *InDevice );
-	// 状態に合うPSOを取得または作成する。未初期化・不正値・128個超過・GPU失敗はnullptr。
-	ID3D12PipelineState *GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured );
+	// 状態に合うPSOを取得または作成する。未初期化・不正値・種類ごとに128個超過（従来の描画先の版と、3D の区間の版で、別に数える）・GPU失敗はnullptr。
+	// bSceneLinear: 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）。描画先は線形の光の HDR（SceneLinearFormat）で、色は線形の光へ直して書き、
+	// アルファは「3D が触れた割合」として残す（アルファ合成は over で積み、ほかは max）。2D のマスクとは組み合わせない（nullptr）
+	ID3D12PipelineState *GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear = false );
+	// 3D の区間の描画先の形式
+	static constexpr DXGI_FORMAT SceneLinearFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	// 描画時に資源配置を借りる。未初期化ではnullptr、参照はResetまで有効。
 	ID3D12RootSignature *GetRootSignature() const;
 	// GPU完了または喪失後に所有物を戻す。以後は再初期化が必要。
@@ -47,5 +52,7 @@ class CDX12GeometryPipelineStore
 	Microsoft::WRL::ComPtr<ID3DBlob> MultiplyAlphaPixelShader, MultiplyAlphaTexturedPixelShader, MultiplyAlphaMaskedPixelShader, MultiplyAlphaMaskedTexturedPixelShader; // 色へアルファを掛けて乗算する（Blend が MultiplyAlpha）四つ。
 	Microsoft::WRL::ComPtr<ID3DBlob> InvertedPixelShader, InvertedTexturedPixelShader, InvertedMaskedPixelShader, InvertedMaskedTexturedPixelShader; // 描く色を反転する（Blend が Invert）四つ。
 	Microsoft::WRL::ComPtr<ID3DBlob> MaskedPixelShader, MaskedTexturedPixelShader; // 2Dのマスク（t1の画像の値で薄める）つきの二つ。
+	Microsoft::WRL::ComPtr<ID3DBlob> LinearPixelShader, LinearTexturedPixelShader, LinearInvertedPixelShader, LinearInvertedTexturedPixelShader, LinearMultiplyAlphaPixelShader, LinearMultiplyAlphaTexturedPixelShader; // 3D の区間で、線形の光へ直して書く六つ。
 	TMap<FGeometryPipelineKey, FPipelineRecord> Pipelines; // 深度・表裏・合成・画像・つなぎ方ごとのキャッシュ。
+	int32 NumSceneLinearPipelines = 0; // Pipelines のうち、3D の区間の版の数（上限は、種類ごとに数える）。
 };

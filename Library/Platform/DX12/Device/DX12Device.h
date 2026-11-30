@@ -80,6 +80,8 @@ class CDX12Device
 	ID3D12GraphicsCommandList *GetFrameCommands();
 	// 記録中の色の描画先。フレーム外・終了中は空の値。
 	D3D12_CPU_DESCRIPTOR_HANDLE GetFrameColorView() const;
+	// 記録中だけ: 今描く画面の色の実体（R8G8B8A8_UNORM、状態は RENDER_TARGET）。それ以外は nullptr
+	ID3D12Resource *GetFrameColorResource() const;
 	// GPUの固定描画幅。未初期化・終了後は0。
 	int32 GetWidth() const;
 	// GPUの固定描画高さ。未初期化・終了後は0。

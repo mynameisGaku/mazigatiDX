@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Interfaces/Render/IRenderSurface.h"
+#include "Library/Core/Render/RenderLook.h"
 #include "Library/Platform/DX12/Render/Capture/DX12CaptureTarget.h"
 #include "DX12GameRenderer.h"
 
@@ -30,6 +31,8 @@ class CDX12GameCapture : public IRenderSurface
 	void RecordClear( FColor32 Color ) override;
 	// 通常画面と同じキューの完了を待つ。
 	bool WaitForGPU() override;
+	// 主画面と同じ見た目で撮る（標準見た目なら、3D を線形の光の HDR で描く。Docs/R7_COLOR_SPACE.md）
+	void SetRenderLook( ERenderLook InLook ) { Look = InLook; }
 
   private:
 	CDX12Device &Owner; // 資源とキューを保持する借用先。
@@ -39,4 +42,5 @@ class CDX12GameCapture : public IRenderSurface
 	ID3D12Resource *BoundDepth = nullptr; // 描画先の作り直しを検出する借用値。
 	bool bActive = false; // その撮影でだけ描画を許可する。
 	bool bHealthy = false; // 失敗後に未完了の資源を再利用しないための印。
+	ERenderLook Look = ERenderLook::Compat; // 主画面と同じ見た目の水準。
 };

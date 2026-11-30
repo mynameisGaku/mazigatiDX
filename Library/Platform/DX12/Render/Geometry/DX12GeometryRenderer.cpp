@@ -87,6 +87,7 @@ bool CDX12GeometryRenderer::Initialize( ID3D12Device *InDevice, int32 InWidth, i
 	{
 		return false;
 	}
+	bSceneColorReady = SceneColor.Initialize( InDevice ); // できなければ、標準見た目でも 3D の区間を使わない（従来どおり描く）
 	D3D12_DESCRIPTOR_HEAP_DESC SamplerDesc = {}; // 各設定を一度だけ作る。
 	SamplerDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
 	SamplerDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
@@ -138,6 +139,10 @@ bool CDX12GeometryRenderer::BindTarget( int32 InWidth, int32 InHeight, ID3D12Res
 	{
 		return false;
 	}
+	if ( InWidth != Width || InHeight != Height )
+	{
+		SceneColor.ReleaseSizedResources();
+	}
 	Width = InWidth;
 	Height = InHeight;
 	Depth = InDepth;
@@ -164,6 +169,7 @@ bool CDX12GeometryRenderer::Resize( int32 InWidth, int32 InHeight )
 	}
 	Depth = MoveTemp( NewDepth );
 	DsvHeap = MoveTemp( NewHeap );
+	SceneColor.ReleaseSizedResources();
 	Width = InWidth;
 	Height = InHeight;
 	return true;
@@ -243,6 +249,17 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 	SrvHeap = InSrvHeap;
 	Clip = InClip;
 	bHazardRejected = false;
+	// 標準見た目の 3D の区間: 1 枚の RGBA8 の描画先で、HDR の画像を用意できたときだけ使う
+	bSceneSegment = false;
+	bSceneLinearFrame = false;
+	if ( SceneLinearTarget && bSceneColorReady && ColorViewCount == 1 && ColorFormats[0] == ERenderTargetColorFormat::RGBA8 )
+	{
+		if ( !SceneColor.EnsureSize( Width, Height ) )
+		{
+			SceneColor.ReleaseSizedResources();
+		}
+		bSceneLinearFrame = SceneColor.EnsureSize( Width, Height );
+	}
 	if ( bInClearDepth )
 	{
 		ClearDepthValue( InClearDepth );
@@ -252,6 +269,12 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 
 void CDX12GeometryRenderer::EndFrame()
 {
+	if ( Commands && !EndSceneSegment() )
+	{
+		bHazardRejected = true; // 書き戻せなければ、フレームを失敗にする
+	}
+	SceneLinearTarget = nullptr;
+	bSceneLinearFrame = false;
 	Commands = nullptr;
 	ColorViewCount = 0;
 	ForbiddenBindingCount = 0;
@@ -293,6 +316,7 @@ void CDX12GeometryRenderer::MoveFrameResources( TArray<FDX12BufferBinding> &OutB
 	}
 	Uploads.Reset();
 	UploadBytes = 0;
+	SceneColor.TakeRetired( OutUploads ); // 作り直した HDR の画像の古いものは、このフレームの完了まで持つ
 }
 
 void CDX12GeometryRenderer::MoveFrameResources( TArray<FDX12BufferBinding> &OutBuffers, TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> &OutUploads, TArray<FDX12TextureBinding> &OutTextures, TArray<FDX12GraphicsPipelineBinding> &OutPipelines )
@@ -429,7 +453,7 @@ bool CDX12GeometryRenderer::DrawInternal( const FGeometryVertex *Vertices, int32
 	{
 		return false;
 	}
-	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr ); // 今回だけのGPU状態。
+	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr, bSceneSegment ); // 今回だけのGPU状態（3D の区間なら、HDR へ描く版）。
 	if ( !Pipeline )
 	{
 		return false;
@@ -499,7 +523,8 @@ void CDX12GeometryRenderer::DrawPrepared( const FPendingDraw &Pending )
 		return;
 	}
 	const auto Dsv = DsvHeap->GetCPUDescriptorHandleForHeapStart(); // 所有する深度。
-	Commands->OMSetRenderTargets( 1, &Rtvs[0], FALSE, &Dsv );
+	const D3D12_CPU_DESCRIPTOR_HANDLE Target = bSceneSegment ? SceneColor.GetRtv() : Rtvs[0]; // 3D の区間は、HDR の画像へ
+	Commands->OMSetRenderTargets( 1, &Target, FALSE, &Dsv );
 	Commands->RSSetViewports( 1, &Viewport );
 	Commands->RSSetScissorRects( 1, &Scissor );
 	ID3D12DescriptorHeap *Heaps[] = { SrvHeap, SamplerHeap.Get() }; // 同じroot設定の連続描画でも、参照するheapをすべて保持する。
@@ -548,8 +573,33 @@ bool CDX12GeometryRenderer::ClearDepthValue( float32 DepthValue )
 	return true;
 }
 
+bool CDX12GeometryRenderer::BeginSceneSegment()
+{
+	if ( !bSceneLinearFrame || bSceneSegment )
+	{
+		return true;
+	}
+	if ( !Commands || !SceneLinearTarget )
+	{
+		return false;
+	}
+	bSceneSegment = SceneColor.Promote( Commands, SceneLinearTarget );
+	return bSceneSegment;
+}
+
+bool CDX12GeometryRenderer::EndSceneSegment()
+{
+	if ( !bSceneSegment )
+	{
+		return true;
+	}
+	bSceneSegment = false;
+	return Commands && SceneColor.Resolve( Commands, Rtvs[0] );
+}
+
 bool CDX12GeometryRenderer::ClearColor( FColor32 Color )
 {
+	EndSceneSegment(); // 色の消去は、描画先（sRGB の値）を置き換える。次の 3D は、消した色から持ち上げる
 	const FGeometryVertex Vertices[] = { { { -1, -1, 0, 1 }, Color }, { { -1, 3, 0, 1 }, Color }, { { 3, -1, 0, 1 }, Color } }; // 深度を変えずに全画素を覆う一枚。
 	FGeometryDrawState State; // 合成せずRGBAを置き換える。
 	State.bTestDepth = State.bWriteDepth = State.bAlphaBlend = false;
@@ -584,7 +634,7 @@ bool CDX12GeometryRenderer::DrawBufferGeometry( const FGeometryBufferDraw &Draw,
 		return false;
 	}
 	const FDX12BufferBinding Candidates[2] = { Vertices, Indices };
-	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr ); // すべての検査後に描画状態を用意する。
+	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr, bSceneSegment ); // すべての検査後に描画状態を用意する（3D の区間なら、HDR へ描く版）。
 	if ( !Pipeline || !Pins.CommitBuffers( TArrayView<const FDX12BufferBinding>( Candidates, bIndexed ? 2 : 1 ) ) )
 	{
 		return false;
@@ -647,6 +697,7 @@ void CDX12GeometryRenderer::MakeGraphicsDrawContext( FDX12GraphicsDrawTarget &Ou
 
 bool CDX12GeometryRenderer::DrawGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw )
 {
+	EndSceneSegment(); // ユーザー・材質のシェーダーは、まだ線形の光を書かないので、従来の描画先へ（Docs/R7_COLOR_SPACE.md の段階 A）
 	FDX12GraphicsDrawTarget Target;
 	FDX12GraphicsDrawLedger Ledger;
 	MakeGraphicsDrawContext( Target, Ledger );
@@ -655,6 +706,7 @@ bool CDX12GeometryRenderer::DrawGraphicsPipelineTransient( const FGraphicsPipeli
 
 bool CDX12GeometryRenderer::DrawGraphicsPipeline( const FGraphicsPipelineDraw &Draw )
 {
+	EndSceneSegment(); // ユーザー・材質のシェーダーは、まだ線形の光を書かないので、従来の描画先へ（Docs/R7_COLOR_SPACE.md の段階 A）
 	FDX12GraphicsDrawTarget Target;
 	FDX12GraphicsDrawLedger Ledger;
 	MakeGraphicsDrawContext( Target, Ledger );

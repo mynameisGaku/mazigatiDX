@@ -185,6 +185,7 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	}
 	const EWindowMode InitialMode = Settings.WindowMode; // 窓の作成後に起動モードへ移す。
 	CaptureRenderer = new CDX12GameCapture( *Device, GameText );
+	CaptureRenderer->SetRenderLook( RenderLook );
 	TargetPassRenderer = new CDX12RenderTargetPass();
 	if ( !TargetPassRenderer->Initialize( Device->GetNativeDevice(), Device->GetNativeQueue(), *Device->GetTextureResources(), GameText, Device->GetImageDescriptorHeap(), Device->GetBufferResources(), Device->GetGraphicsPipelineStore(), Device->GetTimestampStore(), Device->GetUploadArena(), Device->GetSegmentTimer() ) )
 	{
@@ -337,7 +338,12 @@ bool CDX12PlatformSubsystem::BeginFrame()
 	bool bStarted = false; // CPU側の区切りが戻るまで結果を借用する。
 	auto Start = [this, BackBuffer, &bStarted]()
 	{
-		bStarted = Device->BeginFrameForBuffer( BackBuffer ) && GameRenderer->BeginFrame( Device->GetFrameCommands(), Device->GetFrameColorView(), Device->GetImageDescriptorHeap() ) && ( !ImGuiFrameRenderer || ImGuiFrameRenderer->BeginFrame() );
+		bStarted = Device->BeginFrameForBuffer( BackBuffer );
+		if ( bStarted )
+		{
+			GameRenderer->SetSceneLinearTarget( RenderLook == ERenderLook::Standard ? Device->GetFrameColorResource() : nullptr ); // 標準見た目は、3D を線形の光の HDR で描く
+		}
+		bStarted = bStarted && GameRenderer->BeginFrame( Device->GetFrameCommands(), Device->GetFrameColorView(), Device->GetImageDescriptorHeap() ) && ( !ImGuiFrameRenderer || ImGuiFrameRenderer->BeginFrame() );
 		if ( bStarted && TargetPassRenderer )
 		{
 			TargetPassRenderer->CollectAfterGPUIdle();
@@ -389,6 +395,7 @@ void CDX12PlatformSubsystem::EndFrame()
 	bool bCapturePrepared = false, bSubmitted = false, bContentDropped = false; // 描画スレッドが返すこのフレームの結果。bContentDropped は、描画の内容が失敗して、表示しないフレーム。
 	auto Submit = [&, this]()
 	{
+		GameRenderer->EndSceneSegment(); // ゲームの絵を写す前に、3D の区間を画面へ書き戻す
 		bCapturePrepared = ( bGame || bUI ) && Device->PrepareFrameCapture( bGame, bUI );
 		if ( bCapturePrepared && bGame )
 		{

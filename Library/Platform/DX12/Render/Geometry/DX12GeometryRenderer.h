@@ -7,6 +7,7 @@
 #include "Library/Platform/DX12/Pipeline/Geometry/DX12GeometryPipelineStore.h"
 #include "DX12FramePins.h"
 #include "DX12GraphicsPipelineDrawer.h"
+#include "DX12SceneColor.h"
 #include "Library/Platform/DX12/Pipeline/Graphics/DX12GraphicsPipelineBinding.h"
 #include "Library/Platform/System/WindowsInclude.h"
 #include "Library/Core/Render/RenderClipRect.h"
@@ -71,6 +72,13 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	bool DrawGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw ) override;
 	// 現在の命令位置で描画先全体の深度を消す。
 	void ClearDepth() override;
+	// 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）。次の BeginFrame から EndFrame まで、Color（そのフレームの描画先。RGBA8、状態は RENDER_TARGET）を使い、
+	// 3D の描画を、線形の光の HDR の画像へ描く。nullptr（既定）なら使わない。描画先が 1 枚の RGBA8 でなければ、使わない。EndFrame で外れる
+	void SetSceneLinearTarget( ID3D12Resource *Color ) { SceneLinearTarget = Color; }
+	// 3D の描画の前に呼ぶ: 区間でなければ始める（描画先を HDR の画像へ持ち上げる）。区間を使わないフレームでは、何もしない
+	bool BeginSceneSegment();
+	// 2D・色の消去・ユーザーのシェーダーの前と、フレームの終わりに呼ぶ: 区間なら閉じる（HDR の画像を、トーンマップして書き戻す）
+	bool EndSceneSegment();
 	// 現在の命令位置で描画先全体の深度を指定値（0.0〜1.0）へ消す。
 	bool ClearDepthValue( float32 DepthValue );
 	// クリップと深度を変えず、全画素の色だけを置き換える。不正な状態・資源不足はfalse。
@@ -128,6 +136,11 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	Microsoft::WRL::ComPtr<ID3D12CommandQueue> BufferQueue; // 別キューへ再初期化された所有先を混在させない。
 	CDX12GraphicsPipelineDrawer GraphicsDrawer; // カスタムパイプラインの描画の検査と記録。記録先の状態は持たず、描画のたびに借りる。
 	CDX12FramePins Pins; // 記録が参照するGPUバッファ・画像・カスタムPSOを、提出の完了まで、重複なく・上限内で保持する。
+	CDX12SceneColor SceneColor; // 標準見た目の 3D の区間の HDR の画像と、持ち上げ・書き戻し。
+	bool bSceneColorReady = false; // SceneColor を初期化できたか（できなければ、区間を使わない）。
+	ID3D12Resource *SceneLinearTarget = nullptr; // このフレームの描画先（区間を使うときだけ）。
+	bool bSceneLinearFrame = false; // このフレームで区間を使うか。
+	bool bSceneSegment = false; // いま 3D の区間の中か。
 	int32 BufferDrawCount = 0; // 一フレームの固定GPUバッファ描画は1024回まで。
 	int32 GraphicsDrawCount = 0; // 一フレームのカスタムグラフィックス描画は1024回まで。
 	TArray<FUploadRecord> Uploads; // GPU完了まで保持する頂点。

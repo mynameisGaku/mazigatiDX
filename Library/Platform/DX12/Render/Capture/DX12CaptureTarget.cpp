@@ -223,6 +223,7 @@ bool CDX12CaptureTarget::IsRecording() const { return bRecording && !bClosing &&
 ID3D12GraphicsCommandList* CDX12CaptureTarget::GetCommands() const { return IsRecording() ? Commands.Get() : nullptr; }
 ID3D12Device* CDX12CaptureTarget::GetDevice() const { return Device.Get(); }
 D3D12_CPU_DESCRIPTOR_HANDLE CDX12CaptureTarget::GetColorView() const { return ColorHeap ? ColorHeap->GetCPUDescriptorHandleForHeapStart() : D3D12_CPU_DESCRIPTOR_HANDLE(); }
+ID3D12Resource* CDX12CaptureTarget::GetColorTexture() const { return ColorTexture.Get(); }
 ID3D12Resource* CDX12CaptureTarget::GetDepthTexture() const { return DepthTexture.Get(); }
 ID3D12DescriptorHeap* CDX12CaptureTarget::GetDepthHeap() const { return DepthHeap.Get(); }
 int32 CDX12CaptureTarget::GetWidth() const { return Width; }

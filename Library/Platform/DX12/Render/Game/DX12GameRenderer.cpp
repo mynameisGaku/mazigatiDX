@@ -40,7 +40,7 @@ bool CDX12GameRenderer::BeginFrame( ID3D12GraphicsCommandList *Commands, TArrayV
 	}
 	Clip = { 0, 0, Geometry.GetWidth(), Geometry.GetHeight() }; // MRTでCanvasが無効なパスでも描画先全体の切り取りを初期化する。
 	bAllowCanvas = ColorViews.Num() == 1 && ( ColorFormats.IsEmpty() || ColorFormats[0] == ERenderTargetColorFormat::RGBA8 );
-	if ( bAllowCanvas && !Canvas.BeginFrame( Geometry, *Textures, *Text, Clip, Scale ) )
+	if ( bAllowCanvas && !Canvas.BeginFrame( OverlayRoute, *Textures, *Text, Clip, Scale ) )
 	{
 		Geometry.EndFrame();
 		Geometry.AbortUploadTicket();
@@ -54,6 +54,7 @@ bool CDX12GameRenderer::BeginFrame( ID3D12GraphicsCommandList *Commands, TArrayV
 
 bool CDX12GameRenderer::EndFrame()
 {
+	EndSceneSegment(); // 3D の区間を閉じてから、結果を決める（書き戻せなければ失敗）
 	const bool bResult = !bActive || ( bDrawSucceeded && ( !bAllowCanvas || Canvas.DidFrameSucceed() ) && Geometry.DidFrameSucceed() ); // 失敗した文字や自己参照競合を成功扱いしない。
 	if ( bAllowCanvas )
 	{
@@ -95,11 +96,27 @@ void CDX12GameRenderer::AbortUploadTicket()
 }
 
 IRenderCanvas2D *CDX12GameRenderer::GetCanvas2D() { return bActive && bAllowCanvas ? &Canvas : nullptr; }
-IRenderGeometry3D *CDX12GameRenderer::GetGeometry3D() { return bActive ? &Geometry : nullptr; }
+IRenderGeometry3D *CDX12GameRenderer::GetGeometry3D() { return bActive ? &SceneRoute : nullptr; }
 void CDX12GameRenderer::RecordClear( FColor32 Color )
 {
 	if ( bActive )
 	{
 		bDrawSucceeded = Geometry.ClearColor( Color ) && bDrawSucceeded;
+	}
+}
+
+void CDX12GameRenderer::SetSceneLinearTarget( ID3D12Resource *Color )
+{
+	if ( !bActive )
+	{
+		Geometry.SetSceneLinearTarget( Color );
+	}
+}
+
+void CDX12GameRenderer::EndSceneSegment()
+{
+	if ( bActive && !Geometry.EndSceneSegment() )
+	{
+		bDrawSucceeded = false;
 	}
 }

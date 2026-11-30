@@ -1,0 +1,61 @@
+﻿// SPDX-License-Identifier: MIT
+#pragma once
+#include "Library/Core/Collection/Array.h"
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Platform/System/WindowsInclude.h"
+#include <d3d12.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+
+//=============================================================================
+// CDX12SceneColor
+//   標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）の描画先。線形の光の HDR の画像（R16G16B16A16_FLOAT）と、区間を始めたときの描画先の写しを持ち、
+//   次の 2 つを記録する。
+//     持ち上げ（Promote）: 描画先（RGBA8）を写し、sRGB の値を線形の光へ直して、HDR の画像へ書く。アルファは 0（3D がまだ触れていない）
+//     書き戻し（Resolve）: HDR の画像を、触れた割合（アルファ）の分だけトーンマップして、sRGB へ戻し、描画先へ上書きする。触れていない画素は、元に戻る
+//   GPU は 1 つのキューで順に実行するので、資源は、フレームをまたいで使い回す。大きさを変える（ReleaseSizedResources）のは、GPU が止まっているときだけ
+//=============================================================================
+class CDX12SceneColor
+{
+  public:
+	CDX12SceneColor() = default;
+	CDX12SceneColor( const CDX12SceneColor & ) = delete;
+	CDX12SceneColor &operator=( const CDX12SceneColor & ) = delete;
+	~CDX12SceneColor() = default;
+
+	// シェーダー・資源の配置・PSO を作る。二重の初期化・失敗は false
+	bool Initialize( ID3D12Device *InDevice );
+	// この大きさの画像を用意する（無ければ作る。違う大きさの画像が残っていれば false: 先に ReleaseSizedResources）
+	bool EnsureSize( int32 InWidth, int32 InHeight );
+	// 描画先（Color。RGBA8、状態は RENDER_TARGET）を写して、HDR の画像へ持ち上げる。終わると、HDR の画像は描画先の状態（GetRtv へ描ける）
+	bool Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Color );
+	// HDR の画像を、描画先（ColorRtv。RGBA8）へ書き戻す。終わると、HDR の画像は読む状態
+	bool Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv );
+	// 3D の区間で描く先（HDR の画像の RTV）
+	D3D12_CPU_DESCRIPTOR_HANDLE GetRtv() const;
+	// 大きさに合わせた画像を外す（次の EnsureSize で作り直す）。外した画像は、TakeRetired で受け取り、GPU が使い終わるまで持つ
+	void ReleaseSizedResources();
+	// 外した画像を受け取る（提出物へ入れて、GPU の完了まで持つため）
+	void TakeRetired( TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> &Out );
+	// GPU が止まっているときだけ: すべてを外す（以後は Initialize から）
+	void ResetAfterGPUIdle();
+
+  private:
+	void Transition( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Resource, D3D12_RESOURCE_STATES &State, D3D12_RESOURCE_STATES Next );
+	void DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 FirstDescriptor );
+
+	Microsoft::WRL::ComPtr<ID3D12Device> Device;
+	Microsoft::WRL::ComPtr<ID3D12RootSignature> RootSignature;   // 画素シェーダーの t0・t1（表 1 つ。補間なし: Load で読む）
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> PromotePipeline; // HDR（R16G16B16A16_FLOAT）へ書く
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> ResolvePipeline; // 描画先（R8G8B8A8_UNORM）へ書く
+	Microsoft::WRL::ComPtr<ID3D12Resource> Hdr;                  // 線形の光の HDR の画像
+	Microsoft::WRL::ComPtr<ID3D12Resource> Before;               // 区間を始めたときの描画先の写し（R8G8B8A8_TYPELESS）
+	TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> Retired;     // 外した画像（GPU の完了まで、提出物に持たせる）
+	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> RtvHeap;        // HDR の画像の RTV
+	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> SrvHeap;        // シェーダーから見える: [0] 写し（sRGB として読む）・[1] HDR・[2] 写し（アルファを読む）
+	D3D12_RESOURCE_STATES HdrState = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	D3D12_RESOURCE_STATES BeforeState = D3D12_RESOURCE_STATE_COPY_DEST;
+	uint32 SrvStride = 0;
+	int32 Width = 0;
+	int32 Height = 0;
+};

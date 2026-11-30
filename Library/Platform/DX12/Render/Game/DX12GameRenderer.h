@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "DX12SceneDrawRoutes.h"
 #include "Library/Platform/DX12/Render/Geometry/DX12GeometryRenderer.h"
 #include "Library/Platform/Render/Canvas/GeometryCanvas2D.h"
 
@@ -42,9 +43,15 @@ class CDX12GameRenderer
 	IRenderGeometry3D *GetGeometry3D();
 	// 深度とクリップを変えず、命令位置で画面全体のRGBAを置き換える。
 	void RecordClear( FColor32 Color );
+	// 次の BeginFrame の前に呼ぶ: 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）で使う描画先の色の実体（RGBA8、状態は RENDER_TARGET）。nullptr なら使わない
+	void SetSceneLinearTarget( ID3D12Resource *Color );
+	// 記録中に、描画先の色を読む・写す・別の命令列へ移る前に呼ぶ: 3D の区間を閉じて、描画先へ書き戻す
+	void EndSceneSegment();
 
   private:
 	CDX12GeometryRenderer Geometry; // GPUの描画状態・深度・完了まで保持する頂点。
+	CDX12SceneDrawRoute SceneRoute { Geometry }; // 公開する 3D の窓口（3D の区間を開ける）。
+	CDX12OverlayDrawRoute OverlayRoute { Geometry }; // 2D のキャンバスが描く先（3D の区間を閉じる）。
 	CGeometryCanvas2D Canvas; // API非依存の図形生成と文字画像の借用。
 	FRenderClipRect Clip; // 2Dと3Dで共有する描画先の切り取り範囲。
 	IRenderTextureResources *Textures = nullptr; // アセットやUIと独立した既存画像の所有者。

@@ -33,6 +33,8 @@ public:
 	ID3D12Device* GetDevice() const;
 	// 色の描画先を返す。初期化・Begin成功後にだけ使う。
 	D3D12_CPU_DESCRIPTOR_HANDLE GetColorView() const;
+	// 色の実体を返す（R8G8B8A8_UNORM、記録中の状態は RENDER_TARGET）。Begin成功後にだけ使う。
+	ID3D12Resource* GetColorTexture() const;
 	// 深度を使う描画実装へ資源を貸す。Begin成功後にだけ使う。
 	ID3D12Resource* GetDepthTexture() const;
 	// 深度の記述子を借用する。Begin成功後にだけ使う。

@@ -632,6 +632,7 @@ ID3D12CommandQueue *CDX12Device::GetNativeQueue() { return bInitialized && !bClo
 CDX12DescriptorPool *CDX12Device::GetDescriptorPool() { return bInitialized && !bClosing ? &Descriptors : nullptr; }
 ID3D12GraphicsCommandList *CDX12Device::GetFrameCommands() { return IsRecording() ? Commands.Get() : nullptr; }
 D3D12_CPU_DESCRIPTOR_HANDLE CDX12Device::GetFrameColorView() const { return IsRecording() ? CurrentRtv : D3D12_CPU_DESCRIPTOR_HANDLE{}; }
+ID3D12Resource *CDX12Device::GetFrameColorResource() const { return IsRecording() ? Buffers[BufferIndex].Get() : nullptr; }
 int32 CDX12Device::GetWidth() const { return Width; }
 int32 CDX12Device::GetHeight() const { return Height; }
 

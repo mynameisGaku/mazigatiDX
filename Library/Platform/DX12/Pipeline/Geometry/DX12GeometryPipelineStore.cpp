@@ -32,6 +32,20 @@ bool CDX12GeometryPipelineStore::Initialize( ID3D12Device *InDevice )
 		ResetAfterGPUIdle();
 		return false;
 	}
+	// 標準見た目の 3D の区間: 同じ色を、線形の光へ直して書く版（反転・アルファを掛ける版も）
+	const D3D_SHADER_MACRO Linear[] = { { "LINEAR_OUTPUT", "1" }, { nullptr, nullptr } };
+	const D3D_SHADER_MACRO LinearInvert[] = { { "LINEAR_OUTPUT", "1" }, { "INVERT", "1" }, { nullptr, nullptr } };
+	const D3D_SHADER_MACRO LinearMultiplyAlpha[] = { { "LINEAR_OUTPUT", "1" }, { "MULA", "1" }, { nullptr, nullptr } };
+	if ( FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Geometry", Linear, nullptr, "PS", "ps_5_0", 0, 0, &LinearPixelShader, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Geometry", Linear, nullptr, "TexturePS", "ps_5_0", 0, 0, &LinearTexturedPixelShader, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Geometry", LinearInvert, nullptr, "PS", "ps_5_0", 0, 0, &LinearInvertedPixelShader, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Geometry", LinearInvert, nullptr, "TexturePS", "ps_5_0", 0, 0, &LinearInvertedTexturedPixelShader, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Geometry", LinearMultiplyAlpha, nullptr, "PS", "ps_5_0", 0, 0, &LinearMultiplyAlphaPixelShader, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Geometry", LinearMultiplyAlpha, nullptr, "TexturePS", "ps_5_0", 0, 0, &LinearMultiplyAlphaTexturedPixelShader, nullptr ) ) )
+	{
+		ResetAfterGPUIdle();
+		return false;
+	}
 	D3D12_DESCRIPTOR_RANGE Ranges[3] = {}; // 画像と補間を独立したheapから参照する。3つ目は、マスクの画像（t1）。
 	Ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 	Ranges[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
@@ -71,6 +85,13 @@ ID3D12RootSignature *CDX12GeometryPipelineStore::GetRootSignature() const
 void CDX12GeometryPipelineStore::ResetAfterGPUIdle()
 {
 	Pipelines.Reset();
+	NumSceneLinearPipelines = 0;
+	LinearMultiplyAlphaTexturedPixelShader.Reset();
+	LinearMultiplyAlphaPixelShader.Reset();
+	LinearInvertedTexturedPixelShader.Reset();
+	LinearInvertedPixelShader.Reset();
+	LinearTexturedPixelShader.Reset();
+	LinearPixelShader.Reset();
 	MultiplyAlphaMaskedTexturedPixelShader.Reset();
 	MultiplyAlphaMaskedPixelShader.Reset();
 	MultiplyAlphaTexturedPixelShader.Reset();
@@ -88,7 +109,7 @@ void CDX12GeometryPipelineStore::ResetAfterGPUIdle()
 	Device.Reset();
 }
 
-ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured )
+ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear )
 {
 	if ( !Device || FAILED( Device->GetDeviceRemovedReason() ) || State.Topology > EGeometryTopology::Triangles || State.Compare > EGeometryCompare::Always || State.Culling > EGeometryCulling::FrontFaces || State.AddressU > EGeometryTextureAddress::Border || State.AddressV > EGeometryTextureAddress::Border || State.Blend > EGeometryBlend::Custom || ( State.bAlphaBlend && State.Blend == EGeometryBlend::Custom && !State.CustomBlend.IsValid() ) )
 	{
@@ -97,11 +118,17 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	FGeometryPipelineKey Key; // PSOを決める全要素を含める。補間はsamplerで指定するためPSOに入れない。
 	Key.State = ( static_cast<uint64>( static_cast<uint32>( State.DepthBias ) ) << 32 ) | static_cast<uint64>( State.Topology ) | ( static_cast<uint64>( State.Compare ) << 2 ) | ( static_cast<uint64>( State.Culling ) << 5 ) | ( static_cast<uint64>( State.bTestDepth ) << 7 ) | ( static_cast<uint64>( State.bWriteDepth ) << 8 ) | ( static_cast<uint64>( State.bAlphaBlend ) << 9 ) | ( static_cast<uint64>( bTextured ) << 10 ) | ( static_cast<uint64>( State.bAlphaBlend ? State.Blend : EGeometryBlend::Alpha ) << 11 ) | ( static_cast<uint64>( State.Mask.IsActive() ) << 15 );
 	Key.Custom = State.bAlphaBlend && State.Blend == EGeometryBlend::Custom ? State.CustomBlend.Pack() : 0;
+	Key.bSceneLinear = bSceneLinear;
+	if ( bSceneLinear && State.Mask.IsActive() )
+	{
+		return nullptr; // マスクは 2D だけ（3D の区間では使わない）
+	}
 	if ( const auto *Found = Pipelines.Find( Key ) )
 	{
 		return Found->Resource.Get();
 	}
-	if ( Pipelines.Num() >= 128 )
+	const int32 NumSameKind = bSceneLinear ? NumSceneLinearPipelines : Pipelines.Num() - NumSceneLinearPipelines; // 3D の区間の版が、従来の版の枠を使わないように、種類ごとに数える
+	if ( NumSameKind >= 128 )
 	{
 		return nullptr;
 	}
@@ -115,6 +142,12 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	ID3DBlob *Pixel = bMultiplyAlpha ? ( bMasked ? ( bTextured ? MultiplyAlphaMaskedTexturedPixelShader.Get() : MultiplyAlphaMaskedPixelShader.Get() ) : ( bTextured ? MultiplyAlphaTexturedPixelShader.Get() : MultiplyAlphaPixelShader.Get() ) )
 		: bInverted ? ( bMasked ? ( bTextured ? InvertedMaskedTexturedPixelShader.Get() : InvertedMaskedPixelShader.Get() ) : ( bTextured ? InvertedTexturedPixelShader.Get() : InvertedPixelShader.Get() ) )
 		: ( bMasked ? ( bTextured ? MaskedTexturedPixelShader.Get() : MaskedPixelShader.Get() ) : ( bTextured ? TexturedPixelShader.Get() : PixelShader.Get() ) ); // 画像の有無でPSを固定する。
+	if ( bSceneLinear )
+	{
+		Pixel = bMultiplyAlpha ? ( bTextured ? LinearMultiplyAlphaTexturedPixelShader.Get() : LinearMultiplyAlphaPixelShader.Get() )
+			: bInverted ? ( bTextured ? LinearInvertedTexturedPixelShader.Get() : LinearInvertedPixelShader.Get() )
+			: ( bTextured ? LinearTexturedPixelShader.Get() : LinearPixelShader.Get() );
+	}
 	Desc.PS = { Pixel->GetBufferPointer(), Pixel->GetBufferSize() };
 	Desc.InputLayout = { Elements, 3 };
 	Desc.SampleMask = UINT_MAX;
@@ -135,8 +168,26 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	Desc.DepthStencilState.FrontFace = { D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_COMPARISON_FUNC_ALWAYS };
 	Desc.DepthStencilState.BackFace = Desc.DepthStencilState.FrontFace;
 	NDX12BlendState::Configure( Desc.BlendState.RenderTarget[0], State.bAlphaBlend, State.Blend, State.CustomBlend ); // 混ぜ方は、利用者のシェーダーと同じ表。
+	if ( bSceneLinear )
+	{
+		// 3D の区間: 色は、決めた混ぜ方（線形の光で混ざる）。アルファは「3D が触れた割合」
+		//   アルファ合成（乗算済みも）: 2D と同じ over で積む（a + 今 x (1 - a)）。半透明を重ねるほど増え、最終の色のうち 3D から来た割合になる
+		//   それ以外（上書き・加算・乗算など）: max で残す（加算の光も、触れた分だけトーンマップされる）
+		D3D12_RENDER_TARGET_BLEND_DESC &Blend = Desc.BlendState.RenderTarget[0];
+		if ( !Blend.BlendEnable )
+		{
+			Blend.BlendEnable = TRUE;
+			Blend.SrcBlend = D3D12_BLEND_ONE;
+			Blend.DestBlend = D3D12_BLEND_ZERO;
+			Blend.BlendOp = D3D12_BLEND_OP_ADD;
+		}
+		const bool bOver = State.bAlphaBlend && ( State.Blend == EGeometryBlend::Alpha || State.Blend == EGeometryBlend::PremultipliedAlpha );
+		Blend.SrcBlendAlpha = D3D12_BLEND_ONE;
+		Blend.DestBlendAlpha = bOver ? D3D12_BLEND_INV_SRC_ALPHA : D3D12_BLEND_ONE;
+		Blend.BlendOpAlpha = bOver ? D3D12_BLEND_OP_ADD : D3D12_BLEND_OP_MAX;
+	}
 	Desc.NumRenderTargets = 1;
-	Desc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+	Desc.RTVFormats[0] = bSceneLinear ? SceneLinearFormat : DXGI_FORMAT_R8G8B8A8_UNORM;
 	Desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
 	Desc.SampleDesc.Count = 1;
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> Pipeline; // 失敗時はキャッシュを変更しない。
@@ -146,5 +197,9 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	}
 	ID3D12PipelineState *Result = Pipeline.Get(); // キャッシュへ所有権を渡す前の借用値。
 	Pipelines.Add( Key, FPipelineRecord{ MoveTemp( Pipeline ) } );
+	if ( bSceneLinear )
+	{
+		++NumSceneLinearPipelines;
+	}
 	return Result;
 }
