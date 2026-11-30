@@ -39,6 +39,22 @@ function Add-Node
     return $id
 }
 
+# パラメーターを調整する人への情報（範囲・見出し・説明）を、名前で付ける（その名前の ScalarParameter・VectorParameter のノード全部）。
+#   範囲は数のパラメーターだけ（調整パネル CUIMaterialParameterPanel は、範囲のあるものをスライダーで並べる）。$Min -ge $Max なら、範囲は付けない
+function Set-ParameterInfo([string]$Name, [double]$Min, [double]$Max, [string]$Group, [string]$Description)
+{
+    $found = $false
+    foreach ($node in $script:Nodes) {
+        if (($node['Kind'] -eq 'ScalarParameter' -or $node['Kind'] -eq 'VectorParameter') -and $node['Name'] -eq $Name) {
+            if ($Group -ne '') { $node['Group'] = $Group }
+            if ($Description -ne '') { $node['Description'] = $Description }
+            if ($Max -gt $Min) { $node['Range'] = [object[]]@($Min, $Max) }
+            $found = $true
+        }
+    }
+    if (-not $found) { throw "Set-ParameterInfo: no parameter named $Name" }
+}
+
 function Num([double]$Value) { return Add-Node -Kind 'Constant' -Value @($Value) -Components 1 }
 function Vec3([double]$X, [double]$Y, [double]$Z) { return Add-Node -Kind 'Constant' -Value @($X, $Y, $Z) -Components 3 }
 function Scalar([string]$Name, [double]$Default) { return Add-Node -Kind 'ScalarParameter' -Name $Name -Value @($Default) }
@@ -328,6 +344,37 @@ $baseColor = Lerp3 $waterColor $foamColor $foam
 $surfaceRoughness = Lerp3 (Scalar 'Roughness' 0.06) (Scalar 'FoamRoughness' 0.8) $foam
 $finalOpacity = Op2 'Max' (Op2 'Multiply' $opacity $wet) $foam
 $slab = Add-Node -Kind 'SubstrateSlab' -Inputs @($baseColor, (Vec3 0.02 0.02 0.02), $surfaceRoughness, -1, -1, $finalOpacity, -1, -1, -1, -1, -1, $waves)
+# 調整する人への情報（サンプル Water の調整パネル・マテリアルエディタに出る。長さはメートル、角度は度、時間は秒）
+Set-ParameterInfo 'WaveHeight' 0.0 1.0 'Vertex waves' 'Height of the longest wave (m). 0 keeps the surface flat (use it for shapes that are not planes)'
+Set-ParameterInfo 'WaveLength' 1.0 40.0 'Vertex waves' 'Length of the longest wave (m). The other 5 waves are 0.7, 0.49, ... times as long'
+Set-ParameterInfo 'WaveSteepness' 0.0 1.5 'Vertex waves' 'Sideways motion: 0 = up and down only, 1 = deep-water Gerstner orbits (sharp crests). Limited so that the surface never folds'
+Set-ParameterInfo 'WaveDirection' 0.0 360.0 'Vertex waves' 'Direction the waves travel (degrees; 0 = +X, 90 = +Z)'
+Set-ParameterInfo 'WaveSpread' 0.0 90.0 'Vertex waves' 'How far the 6 waves spread around the direction (degrees)'
+Set-ParameterInfo 'WaveSpeed' 0.0 3.0 'Vertex waves' 'Speed multiplier. 1 = deep-water dispersion (longer waves travel faster)'
+Set-ParameterInfo 'MeshSpacing' 0.0 2.0 'Vertex waves' 'Spacing of the mesh vertices (m). Waves shorter than 4 times the spacing fade out, so a coarse mesh stays smooth. 0 = off'
+Set-ParameterInfo 'WaveScale' 0.2 5.0 'Ripples' 'Size of the small ripples (larger = finer)'
+Set-ParameterInfo 'WaveStrength' 0.0 1.0 'Ripples' 'How much the small ripples tilt the surface'
+Set-ParameterInfo 'DetailOctaves' 1.0 8.0 'Ripples' 'Layers of finer ripples. Layers smaller than a pixel fade out, so more layers add detail up close without flicker far away'
+Set-ParameterInfo 'FlowA' 0.0 0.0 'Ripples' 'Drift of the first ripple layer (m/s)'
+Set-ParameterInfo 'FlowB' 0.0 0.0 'Ripples' 'Drift of the second ripple layer (m/s)'
+Set-ParameterInfo 'ColorDepth' 0.2 20.0 'Color' 'Depth (m) over which the shallow color turns into the deep color (Beer-Lambert)'
+Set-ParameterInfo 'OpacityDepth' 0.1 10.0 'Color' 'Depth (m) over which the water becomes opaque'
+Set-ParameterInfo 'ShoreOpacity' 0.0 1.0 'Color' 'Opacity where the water is very thin'
+Set-ParameterInfo 'DeepOpacity' 0.0 1.0 'Color' 'Opacity of deep water'
+Set-ParameterInfo 'ShallowColor' 0.0 0.0 'Color' 'Color of shallow water'
+Set-ParameterInfo 'DeepColor' 0.0 0.0 'Color' 'Color of deep water'
+Set-ParameterInfo 'Roughness' 0.0 1.0 'Surface' 'Roughness of the water (0 = mirror)'
+Set-ParameterInfo 'SwashRange' 0.0 1.5 'Shore' 'How far (in depth, m) the edge of the water runs back and forth on the shore'
+Set-ParameterInfo 'SwashPeriod' 1.0 20.0 'Shore' 'Seconds for one run up and back'
+Set-ParameterInfo 'SwashSpread' 0.0 2.0 'Shore' 'How much the timing differs along the shore (cycles)'
+Set-ParameterInfo 'EdgeSoft' 0.01 1.0 'Shore' 'Depth (m) over which the water fades in at its edge (no hard line at the land)'
+Set-ParameterInfo 'FoamDepth' 0.1 3.0 'Foam' 'Deepest water (m) that still has foam'
+Set-ParameterInfo 'FoamDecay' 0.05 2.0 'Foam' 'Depth (m) over which the foam fades away from the edge'
+Set-ParameterInfo 'FoamScale' 0.5 10.0 'Foam' 'Size of the foam pattern (larger = finer)'
+Set-ParameterInfo 'FoamRagged' 0.0 1.0 'Foam' 'How lacy the foam is (more holes)'
+Set-ParameterInfo 'FoamRipple' 0.0 2.0 'Foam' 'How much the ripples distort the foam (so it sits on the surface)'
+Set-ParameterInfo 'FoamRoughness' 0.0 1.0 'Foam' 'Roughness of the foam'
+Set-ParameterInfo 'FoamColor' 0.0 0.0 'Foam' 'Color of the foam (it is lit, not glowing)'
 Save-Material 'Surface\Water.gxmaterial' 'Water' 'Surface' 'Substrate' @{ Surface = $slab; WorldPositionOffset = $vertexWaves }
 
 # キャンディ塗装: 金属の層の上に、色のついた透明な層を重ねる（SubstrateLayer。下の金属の光沢が、上の層の色に染まって見え、いちばん上に、色のない鋭い光沢が乗る）

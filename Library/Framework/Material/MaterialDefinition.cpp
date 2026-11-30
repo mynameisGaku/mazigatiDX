@@ -88,6 +88,18 @@ struct FMaterialJson
 			{
 				Json["Color"] = true;
 			}
+			if ( !Node.Group.IsEmpty() )
+			{
+				Json["Group"] = NJson::ToJsonString( Node.Group );
+			}
+			if ( !Node.Description.IsEmpty() )
+			{
+				Json["Description"] = NJson::ToJsonString( Node.Description );
+			}
+			if ( Node.Range.y > Node.Range.x )
+			{
+				Json["Range"] = NlohmannJson::array( { Node.Range.x, Node.Range.y } );
+			}
 			Json["Position"] = NlohmannJson::array( { Node.Position.x, Node.Position.y } );
 			NlohmannJson Inputs = NlohmannJson::array();
 			for ( int32 Pin = 0; Pin < Node.Inputs.Num(); ++Pin )
@@ -168,6 +180,13 @@ struct FMaterialJson
 				Node.ValueComponents = ( Components != Json.end() && Components->is_number_integer() ) ? NMath::Clamp( Components->get<int32>(), 1, 4 ) : ( Node.Kind == EMaterialNodeKind::VectorParameter || Node.Kind == EMaterialNodeKind::ParameterCollectionVector ? 4 : 1 );
 				const auto Color = Json.find( "Color" );
 				Node.bColor = Color != Json.end() && Color->is_boolean() && Color->get<bool>();
+				Node.Group = ReadString( Json, "Group" );
+				Node.Description = ReadString( Json, "Description" );
+				if ( Json.contains( "Range" ) )
+				{
+					const FVector4 Range = ReadVector( Json["Range"], FVector4( 0.0f, 0.0f, 0.0f, 0.0f ) );
+					Node.Range = FVector2( Range.x, Range.y );
+				}
 				const FVector4 Position = ReadVector( Json.contains( "Position" ) ? Json["Position"] : NlohmannJson(), FVector4( 0.0f, 0.0f, 0.0f, 0.0f ) );
 				Node.Position = FVector2( Position.x, Position.y );
 				const int32 NumPins = NMaterialNodes::GetInfo( Node.Kind ).NumPins;

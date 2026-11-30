@@ -55,7 +55,9 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Ripples",
+                      "Description":  "Drift of the first ripple layer (m/s)"
                   },
                   {
                       "Id":  5,
@@ -74,7 +76,9 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Ripples",
+                      "Description":  "Drift of the second ripple layer (m/s)"
                   },
                   {
                       "Id":  6,
@@ -137,7 +141,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Ripples",
+                      "Description":  "Size of the small ripples (larger = finer)",
+                      "Range":  [
+                                    0.2,
+                                    5
+                                ]
                   },
                   {
                       "Id":  11,
@@ -152,7 +162,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Ripples",
+                      "Description":  "How much the small ripples tilt the surface",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  12,
@@ -167,7 +183,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Ripples",
+                      "Description":  "Layers of finer ripples. Layers smaller than a pixel fade out, so more layers add detail up close without flicker far away",
+                      "Range":  [
+                                    1,
+                                    8
+                                ]
                   },
                   {
                       "Id":  13,
@@ -360,7 +382,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "Height of the longest wave (m). 0 keeps the surface flat (use it for shapes that are not planes)",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  28,
@@ -375,7 +403,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "Length of the longest wave (m). The other 5 waves are 0.7, 0.49, ... times as long",
+                      "Range":  [
+                                    1,
+                                    40
+                                ]
                   },
                   {
                       "Id":  29,
@@ -390,7 +424,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "Sideways motion: 0 = up and down only, 1 = deep-water Gerstner orbits (sharp crests). Limited so that the surface never folds",
+                      "Range":  [
+                                    0,
+                                    1.5
+                                ]
                   },
                   {
                       "Id":  30,
@@ -405,7 +445,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "Direction the waves travel (degrees; 0 = +X, 90 = +Z)",
+                      "Range":  [
+                                    0,
+                                    360
+                                ]
                   },
                   {
                       "Id":  31,
@@ -420,7 +466,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "How far the 6 waves spread around the direction (degrees)",
+                      "Range":  [
+                                    0,
+                                    90
+                                ]
                   },
                   {
                       "Id":  32,
@@ -435,7 +487,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "Speed multiplier. 1 = deep-water dispersion (longer waves travel faster)",
+                      "Range":  [
+                                    0,
+                                    3
+                                ]
                   },
                   {
                       "Id":  33,
@@ -450,7 +508,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Vertex waves",
+                      "Description":  "Spacing of the mesh vertices (m). Waves shorter than 4 times the spacing fade out, so a coarse mesh stays smooth. 0 = off",
+                      "Range":  [
+                                    0,
+                                    2
+                                ]
                   },
                   {
                       "Id":  34,
@@ -557,7 +621,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Color",
+                      "Description":  "Depth (m) over which the shallow color turns into the deep color (Beer-Lambert)",
+                      "Range":  [
+                                    0.2,
+                                    20
+                                ]
                   },
                   {
                       "Id":  42,
@@ -612,7 +682,9 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Color",
+                      "Description":  "Color of shallow water"
                   },
                   {
                       "Id":  46,
@@ -644,7 +716,9 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Color",
+                      "Description":  "Color of deep water"
                   },
                   {
                       "Id":  48,
@@ -684,7 +758,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Color",
+                      "Description":  "Depth (m) over which the water becomes opaque",
+                      "Range":  [
+                                    0.1,
+                                    10
+                                ]
                   },
                   {
                       "Id":  51,
@@ -734,7 +814,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Color",
+                      "Description":  "Opacity where the water is very thin",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  55,
@@ -749,7 +835,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Color",
+                      "Description":  "Opacity of deep water",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  56,
@@ -804,7 +896,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Shore",
+                      "Description":  "Seconds for one run up and back",
+                      "Range":  [
+                                    1,
+                                    20
+                                ]
                   },
                   {
                       "Id":  60,
@@ -831,7 +929,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Shore",
+                      "Description":  "How much the timing differs along the shore (cycles)",
+                      "Range":  [
+                                    0,
+                                    2
+                                ]
                   },
                   {
                       "Id":  62,
@@ -942,7 +1046,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Shore",
+                      "Description":  "How far (in depth, m) the edge of the water runs back and forth on the shore",
+                      "Range":  [
+                                    0,
+                                    1.5
+                                ]
                   },
                   {
                       "Id":  71,
@@ -996,7 +1106,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Shore",
+                      "Description":  "Depth (m) over which the water fades in at its edge (no hard line at the land)",
+                      "Range":  [
+                                    0.01,
+                                    1
+                                ]
                   },
                   {
                       "Id":  75,
@@ -1024,7 +1140,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "Deepest water (m) that still has foam",
+                      "Range":  [
+                                    0.1,
+                                    3
+                                ]
                   },
                   {
                       "Id":  77,
@@ -1066,7 +1188,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "Depth (m) over which the foam fades away from the edge",
+                      "Range":  [
+                                    0.05,
+                                    2
+                                ]
                   },
                   {
                       "Id":  80,
@@ -1243,7 +1371,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "How much the ripples distort the foam (so it sits on the surface)",
+                      "Range":  [
+                                    0,
+                                    2
+                                ]
                   },
                   {
                       "Id":  94,
@@ -1282,7 +1416,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "Size of the foam pattern (larger = finer)",
+                      "Range":  [
+                                    0.5,
+                                    10
+                                ]
                   },
                   {
                       "Id":  97,
@@ -1441,7 +1581,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "How lacy the foam is (more holes)",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  109,
@@ -1552,7 +1698,9 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "Color of the foam (it is lit, not glowing)"
                   },
                   {
                       "Id":  117,
@@ -1592,7 +1740,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Surface",
+                      "Description":  "Roughness of the water (0 = mirror)",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  120,
@@ -1607,7 +1761,13 @@
                                    ],
                       "Inputs":  [
 
-                                 ]
+                                 ],
+                      "Group":  "Foam",
+                      "Description":  "Roughness of the foam",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
                   },
                   {
                       "Id":  121,

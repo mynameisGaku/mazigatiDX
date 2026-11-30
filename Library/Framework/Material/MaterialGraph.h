@@ -172,6 +172,10 @@ struct FMaterialNode
 	FVector2 Position = FVector2( 0.0f, 0.0f ); // エディタでの位置
 	TArray<int32> Inputs;                      // ピンごとの、つないだノードの番号（-1 は、つなぎなし）
 	TArray<float32> PinDefaults;               // ピンごとの、つないでいないときの数（空なら、ピンの既定）
+	// パラメーター（ScalarParameter・VectorParameter）を調整する人への情報。調整パネル（CUIMaterialParameterPanel）とエディタが使う
+	FString Group;                             // 見出し（同じ見出しのパラメーターを、まとめて見せる）
+	FString Description;                       // 説明（ツールチップ。単位や目安を書く）
+	FVector2 Range = FVector2( 0.0f, 0.0f );   // スライダーの範囲（最小, 最大）。最大が最小より大きいときだけ使う
 	ETextureMipMode TextureMipMode = ETextureMipMode::Color; // 画像の縮小段を作るときの成分の扱い。
 };
 

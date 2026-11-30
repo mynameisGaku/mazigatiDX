@@ -171,5 +171,5 @@ void CWaterSample::OnEnter()
 
 void CWaterSample::OnSampleDraw( FImmediateDraw& Screen )
 {
-	Screen.Text( 16, 56, "Water: 1 = depth map on/off, 2 = water ball, 3 = time, drag = orbit, wheel = zoom, R = auto orbit.", FColor32::Gray );
+	Screen.Text( 16, 56, "Water: 1 = depth map on/off, 2 = water ball, 3 = time, P = parameter panel, drag = orbit, wheel = zoom, R = auto orbit.", FColor32::Gray );
 }

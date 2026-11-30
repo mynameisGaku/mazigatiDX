@@ -1,6 +1,8 @@
 ﻿#include "WaterView.h"
 
 #include "Library/Core/Interfaces/Input/IInput.h"
+#include "Library/Framework/UI/Core/UIInputBridge.h"
+#include "Library/Framework/UI/Widgets/UIScrollBox.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
@@ -49,6 +51,47 @@ namespace
 
 	constexpr int32 LegendMargin = 16;
 	constexpr int32 LegendLineHeight = 22;
+
+	// 調整パネルの置き場（画面の右。上の 80 は見出し）
+	constexpr float32 PanelWidth = 360.0f;
+	constexpr float32 PanelTop = 90.0f;
+	constexpr float32 PanelHeight = 620.0f;
+	constexpr float32 PanelRight = 1270.0f;
+}
+
+void CWaterView::BuildPanel()
+{
+	bPanelBuilt = true;
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
+	if ( Assets == nullptr || !State.IsValid() || !State->WaterSurface.IsValid() )
+	{
+		return;
+	}
+	FUIDefaultStyle::Load( *Assets, Style );
+	const TSharedPtr<CFont> Body = Assets->GetDefaultFont( 16 );
+	// パネル: 湖の水（インスタンス）のパラメーターのうち、範囲を持つものを、見出しごとに並べる。並べるものと範囲は、Water.gxmaterial が決める
+	Panel = MakeShared<CUIMaterialParameterPanel>();
+	const TArray<FString> GroupOrder = { "Vertex waves", "Ripples", "Color", "Shore", "Foam", "Surface" }; // 頂点の波を先頭に
+	Panel->Build( State->WaterSurface, Style.Slider, Body, PanelWidth - 48.0f, GroupOrder );
+	TSharedPtr<CUIScrollBox> Scroll = MakeShared<CUIScrollBox>();
+	Scroll->AddChild( Panel );
+	FUILayoutProperties ScrollLayout = Scroll->GetLayout();
+	ScrollLayout.Offsets = FUIMargin( PanelRight - PanelWidth, PanelTop, PanelWidth, PanelHeight );
+	ScrollLayout.Padding = FUIMargin( 14.0f, 12.0f );
+	Scroll->SetLayout( ScrollLayout );
+	Scroll->SetBackground( Style.Panel );
+	PanelRoot = MakeShared<CUICanvasPanel>();
+	PanelRoot->AddChild( Scroll );
+	Screens.SetArea( FUIRect( 0.0f, 0.0f, 1280.0f, 720.0f ) );
+	FUITooltipStyle TooltipStyle;
+	TooltipStyle.Background = Style.Tooltip;
+	TooltipStyle.Font = Body;
+	Screens.SetTooltipStyle( TooltipStyle );
+	FUIScreenOptions Options;
+	Options.bModal = false;
+	Options.bBlocksGameInput = false;
+	Options.bPopOnCancel = false;
+	Screens.Push( PanelRoot, Options );
 }
 
 CWaterView::CWaterView( const TSharedPtr<FWaterDemoState>& InState, const TSharedPtr<CFont>& InFont )
@@ -88,8 +131,29 @@ void CWaterView::Tick( float32 DeltaTime )
 		State->Time += DeltaTime;
 	}
 	const IInput* Input = GetAppSubsystem<IInput>();
+	static const bool bShowPanel = NCommandLine::HasFlag( "water-show-panel" ); // 撮影用: 最初から調整パネルを出す
+	if ( Input != nullptr && Input->IsKeyPressed( EKey::P ) )
+	{
+		bPanelVisible = !bPanelVisible;
+	}
+	if ( bShowPanel && !bPanelBuilt )
+	{
+		bPanelVisible = true;
+	}
+	if ( bPanelVisible && !bPanelBuilt )
+	{
+		BuildPanel();
+	}
+	// 調整パネルが、ポインターを使っている間（スライダーを動かしている・パネルの上にある）は、カメラを動かさない
+	bool bUiUsesPointer = false;
+	if ( bPanelVisible && !Screens.IsEmpty() )
+	{
+		FUIInputFrame Frame = NUIInput::MakeFrame( Input, Input, nullptr );
+		Frame.DeltaTime = DeltaTime;
+		bUiUsesPointer = Screens.Update( Frame ).ConsumesPointer();
+	}
 	bool bTouched = false;
-	if ( Input != nullptr )
+	if ( Input != nullptr && !bUiUsesPointer )
 	{
 		const FMouseState& Mouse = Input->GetMouseState();
 		if ( Input->IsMouseButtonDown( EMouseButton::Left ) && ( Mouse.DeltaX != 0 || Mouse.DeltaY != 0 ) )
@@ -262,4 +326,8 @@ void CWaterView::Draw( FDrawContext& CommandList )
 	static const bool bShowDepthMap = NCommandLine::HasFlag( "water-show-depth-map" ); // 測定用: 深度の画像そのものを見せる（赤の濃さ = 深度 / Far）
 	CommandList.Image( static_cast<float32>( FWaterDemoState::ViewLeft ), static_cast<float32>( FWaterDemoState::ViewTop ), bShowDepthMap ? State->SceneDepth->GetTarget() : State->SceneTarget );
 	RecordLegend( CommandList );
+	if ( bPanelVisible && !Screens.IsEmpty() )
+	{
+		Screens.Paint( CommandList );
+	}
 }

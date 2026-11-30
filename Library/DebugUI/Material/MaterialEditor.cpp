@@ -837,9 +837,37 @@ namespace
 		}
 		const FMaterialProgram& Program = State.Material->GetProgram();
 		bool bAny = false;
-		for ( int32 Index = 0; Index < Program.Params.Num(); ++Index )
+		// 見出し（Group）ごとにまとめて並べる（見出しの無いものが先、見出しは最初に現れた順）
+		TArray<FString> Groups;
+		Groups.Add( FString() );
+		for ( const FMaterialParamSlot& Slot : Program.Params )
+		{
+			if ( !Groups.Contains( Slot.Group ) )
+			{
+				Groups.Add( Slot.Group );
+			}
+		}
+		TArray<int32> Order;
+		for ( const FString& Group : Groups )
+		{
+			for ( int32 Index = 0; Index < Program.Params.Num(); ++Index )
+			{
+				if ( Program.Params[Index].Group == Group )
+				{
+					Order.Add( Index );
+				}
+			}
+		}
+		FString CurrentGroup;
+		for ( int32 Index : Order )
 		{
 			const FMaterialParamSlot& Slot = Program.Params[Index];
+			// 見出し（パラメーターの Group）が変わるところに、区切りを出す
+			if ( !Slot.Group.IsEmpty() && Slot.Group != CurrentGroup )
+			{
+				ImGui::SeparatorText( *Slot.Group );
+				CurrentGroup = Slot.Group;
+			}
 			if ( Slot.IsFromParameterCollection() )
 			{
 				ImGui::TextDisabled( "%s.%s (collection)", *Slot.ParameterCollection, *Slot.Name );
@@ -851,7 +879,13 @@ namespace
 			{
 				float32 Value = 0.0f;
 				State.Material->GetScalar( Slot.Name, Value );
-				if ( ImGui::DragFloat( *Slot.Name, &Value, 0.01f ) )
+				// 範囲（パラメーターの Range）があれば、スライダー
+				const bool bEdited = Slot.HasRange() ? ImGui::SliderFloat( *Slot.Name, &Value, Slot.Range.x, Slot.Range.y ) : ImGui::DragFloat( *Slot.Name, &Value, 0.01f );
+				if ( !Slot.Description.IsEmpty() && ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "%s", *Slot.Description );
+				}
+				if ( bEdited )
 				{
 					State.Material->SetScalar( Slot.Name, Value );
 				}
@@ -863,6 +897,10 @@ namespace
 				float Values[4] = { Value.x, Value.y, Value.z, Value.w };
 				const int32 Components = NMaterial::NumComponents( Slot.Type );
 				const bool bEdited = Slot.bColor && Components >= 3 ? ( Components == 3 ? ImGui::ColorEdit3( *Slot.Name, Values ) : ImGui::ColorEdit4( *Slot.Name, Values ) ) : ImGui::DragScalarN( *Slot.Name, ImGuiDataType_Float, Values, Components, 0.01f );
+				if ( !Slot.Description.IsEmpty() && ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "%s", *Slot.Description );
+				}
 				if ( bEdited )
 				{
 					State.Material->SetVector( Slot.Name, FVector4( Values[0], Values[1], Values[2], Values[3] ) );

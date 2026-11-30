@@ -118,7 +118,12 @@ struct FMaterialParamSlot
 	int32 Index = 0;
 	FVector4 Default = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	bool bColor = false;
+	// 調整する人への情報（パラメーターのノードの Group・Description・Range。同じ名前のノードが複数あれば、最初に情報を持つもの）
+	FString Group;
+	FString Description;
+	FVector2 Range = FVector2( 0.0f, 0.0f );
 	bool IsFromParameterCollection() const { return !ParameterCollection.IsEmpty(); }
+	bool HasRange() const { return Range.y > Range.x; }
 };
 
 enum class EMaterialTextureSource : uint8

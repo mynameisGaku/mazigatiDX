@@ -170,6 +170,30 @@ G.SetOutput( "WorldPositionOffset", Offset );   // Float3（ワールドの長�
 
 CPU は `NMaterialEval::TravelingWaves`（ゲームのコードで、波の高さを調べる・浮かぶ物を置くのにも使える。頂点ごとの位置と法線は `NMaterialEval::DisplaceVertex`）。検査: `MathAuditContract`（倍精度の基準と一致・折れ具合 10 でも折り重ならない・抑えを外すと折り重なる・振幅 0 は動かない・`Up` を変えても同じ形）、`AssetSelfTestMaterial.cpp` の `TestTravelingWavesNode`（既定のピン・HLSL の引数の並び・HLSL と C++ の表）、`RunDX12SampleImageTests.ps1`（サンプル `Water` の `--water-debug-waves`。動かした面の高さと法線を、DX12 と DxLib で撮り、同じ式から解析的に求めた値と比べる。最大の差: 高さ 1.2 段・法線 3.6 段（255 段中））。
 
+## パラメーターを調整しやすくする（範囲・見出し・説明と、調整パネル）
+
+パラメーターのノード（`ScalarParameter`・`VectorParameter`）は、調整する人への情報を持てます。
+
+|情報|ノードの欄（.gxmaterial のキー）|使い道|
+|---|---|---|
+|見出し|`Group`（`"Group"`）|同じ見出しのパラメーターを、まとめて見せる|
+|説明|`Description`（`"Description"`）|ツールチップ。単位や目安を書く（例: `Height of the longest wave (m)`）|
+|範囲|`Range`（`"Range": [最小, 最大]`）|スライダーの範囲（数のパラメーター。最大が最小より大きいときだけ）|
+
+コンパイルすると、パラメーターの置き場（`FMaterialProgram::Params` の `FMaterialParamSlot`）へ写ります（同じ名前のノードが複数あれば、最初に情報を持つもの）。エンジン組み込みのマテリアルは、`Tools/GenerateEngineMaterials.ps1` の `Set-ParameterInfo 名前 最小 最大 見出し 説明` で付けます。
+
+- **マテリアルエディタ**: 見出しごとに区切って並べ、範囲があればスライダー、説明はツールチップで出します（エディタの使い勝手の改善は、後のタスク: `ROADMAP.md`）。
+- **調整パネル（`CUIMaterialParameterPanel`）**: どのマテリアル（インスタンスでよい）にも使える UI の部品です。範囲を持つ数のパラメーターを、見出しごとに「名前と値」の行とスライダーで並べ、スライダーを動かすと、そのマテリアルの値を変えます（`SetScalar`）。並べるものと範囲は、マテリアルの側で決まるので、ゲームの設定画面・デバッグ用のパネル・サンプルで、同じ部品を使えます。
+
+```cpp
+TSharedPtr<CUIMaterialParameterPanel> Panel = MakeShared<CUIMaterialParameterPanel>();
+const TArray<FString> GroupOrder = { "Vertex waves", "Ripples" };      // 先に出す見出し（任意。残りは、マテリアルで最初に現れた順）
+Panel->Build( WaterInstance, Style.Slider, Font, 300.0f, GroupOrder );  // 作り直すときも Build。外から値を変えたら Refresh
+ScrollBox->AddChild( Panel );
+```
+
+サンプル `Water` は、P で、湖の水のパラメーター（25 個）を、このパネルで動かせます。検査: `AssetSelfTestMaterial.cpp` の `TestParameterPanel`（ファイルの読み書きで残る・コンパイルで写る・範囲のあるものだけが見出しごとに並ぶ・スライダーが値を変えて範囲で止まる・`Refresh`・見出しの順）。
+
 ## コンパイルと診断
 
 `NMaterialCompiler::Compile` が、型の検査・ドメインの検査・輪の検出・出力の検査・パラメーターと画像の置き場の割り当てをして、中間表現（`FMaterialProgram`）を作ります。問題は、止まらずにすべて `Diagnostics`（重さ: Info・Warning・Error。問題のあるノードの番号つき。エディタが、そのノードへジャンプできる）に入ります。Error が 1 つでもあれば、`bValid` は false です。

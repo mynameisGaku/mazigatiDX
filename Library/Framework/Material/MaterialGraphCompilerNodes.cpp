@@ -27,6 +27,20 @@ namespace NMaterialGraphCompiler
 			}
 			const EMaterialValueType Type = bScalar ? EMaterialValueType::Float : NMaterial::TypeFromComponents( NMath::Clamp( Node.ValueComponents, 1, 4 ) );
 			const int32 Slot = FindOrAddParam( Node.Name, bParameterCollection ? Node.ParameterCollection : FString(), Type, Node.Value, Node.bColor, Id );
+			// 調整する人への情報は、まだ無ければ、このノードのものを使う
+			FMaterialParamSlot& Info = Program.Params[Slot];
+			if ( Info.Group.IsEmpty() )
+			{
+				Info.Group = Node.Group;
+			}
+			if ( Info.Description.IsEmpty() )
+			{
+				Info.Description = Node.Description;
+			}
+			if ( !Info.HasRange() && Node.Range.y > Node.Range.x )
+			{
+				Info.Range = Node.Range;
+			}
 			const int32 Index = Emit( EMaterialOp::Param, Type, Id );
 			Program.Code[Index].Slot = Slot;
 			return ScalarResult( Index );
