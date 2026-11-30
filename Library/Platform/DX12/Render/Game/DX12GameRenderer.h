@@ -45,6 +45,8 @@ class CDX12GameRenderer
 	void RecordClear( FColor32 Color );
 	// 次の BeginFrame の前に呼ぶ: 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）で使う描画先の色の実体（RGBA8、状態は RENDER_TARGET）。nullptr なら使わない
 	void SetSceneLinearTarget( ID3D12Resource *Color );
+	// 標準見た目の 3D の区間を書き戻すときの露出（3D の光に掛ける倍率。既定は 1）。次の書き戻しから効く
+	void SetSceneExposure( float32 Multiplier );
 	// 記録中に、描画先の色を読む・写す・別の命令列へ移る前に呼ぶ: 3D の区間を閉じて、描画先へ書き戻す
 	void EndSceneSegment();
 

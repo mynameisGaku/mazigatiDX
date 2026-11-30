@@ -549,6 +549,7 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 	// 標準見た目では、RGBA8 の描画先 1 枚のパスも、主画面と同じく、3D を線形の光の HDR で描く（MRT・浮動小数点の描画先は、従来どおり）
 	const bool bScenePass = Look == ERenderLook::Standard && ColorBindings.Num() == 1 && ColorFormats[0] == ERenderTargetColorFormat::RGBA8;
 	Renderer->SetSceneLinearTarget( bScenePass ? ColorBindings[0].Resource.Get() : nullptr );
+	Renderer->SetSceneExposure( Exposure );
 	if ( !Renderer->BeginFrame( CurrentCommands.Get(), TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE>( ColorRtvs.GetData(), ColorRtvs.Num() ), ImageHeap, Desc.Scale, bFastDepthClear, ClearDepthValue, TArrayView<const uint64>( ForbiddenBindings.GetData(), ForbiddenBindings.Num() ), TArrayView<const ERenderTargetColorFormat>( ColorFormats.GetData(), ColorFormats.Num() ) ) )
 	{
 		CurrentCommands.Reset();

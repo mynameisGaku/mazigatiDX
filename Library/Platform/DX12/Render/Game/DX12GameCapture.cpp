@@ -35,6 +35,7 @@ bool CDX12GameCapture::Begin( const FOffscreenCaptureDesc &Desc )
 		BoundDepth = Target.GetDepthTexture();
 	}
 	Renderer->SetSceneLinearTarget( Look == ERenderLook::Standard ? Target.GetColorTexture() : nullptr );
+	Renderer->SetSceneExposure( Exposure );
 	if ( !Renderer->BeginFrame( Target.GetCommands(), Target.GetColorView(), Owner.GetImageDescriptorHeap(), Desc.Scale ) )
 	{
 		Renderer->AbortUploadTicket();

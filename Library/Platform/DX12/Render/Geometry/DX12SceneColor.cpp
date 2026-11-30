@@ -3,6 +3,7 @@
 #include "DX12SceneColor.h"
 
 #include "Library/Platform/DX12/Pipeline/Geometry/DX12GeometryPipelineStore.h"
+#include "Library/Math/MathUtils.h"
 
 bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 {
@@ -23,14 +24,18 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	D3D12_DESCRIPTOR_RANGE Range = {};
 	Range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 	Range.NumDescriptors = 2;
-	D3D12_ROOT_PARAMETER Parameter = {};
-	Parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-	Parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-	Parameter.DescriptorTable.NumDescriptorRanges = 1;
-	Parameter.DescriptorTable.pDescriptorRanges = &Range;
+	D3D12_ROOT_PARAMETER Parameters[2] = {};
+	Parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	Parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	Parameters[0].DescriptorTable.NumDescriptorRanges = 1;
+	Parameters[0].DescriptorTable.pDescriptorRanges = &Range;
+	Parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; // b0: 書き戻しの値（露出）
+	Parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	Parameters[1].Constants.ShaderRegister = 0;
+	Parameters[1].Constants.Num32BitValues = 4;
 	D3D12_ROOT_SIGNATURE_DESC RootDesc = {};
-	RootDesc.NumParameters = 1;
-	RootDesc.pParameters = &Parameter;
+	RootDesc.NumParameters = 2;
+	RootDesc.pParameters = Parameters;
 	Microsoft::WRL::ComPtr<ID3DBlob> Serialized;
 	if ( FAILED( D3D12SerializeRootSignature( &RootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( InDevice->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &RootSignature ) ) ) )
 	{
@@ -173,7 +178,7 @@ void CDX12SceneColor::Transition( ID3D12GraphicsCommandList *Commands, ID3D12Res
 	State = Next;
 }
 
-void CDX12SceneColor::DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 FirstDescriptor )
+void CDX12SceneColor::DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 FirstDescriptor, float32 Exposure )
 {
 	const FSized &Set = Sets[Selected];
 	const D3D12_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float32>( Set.Width ), static_cast<float32>( Set.Height ), 0.0f, 1.0f };
@@ -187,6 +192,8 @@ void CDX12SceneColor::DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D1
 	D3D12_GPU_DESCRIPTOR_HANDLE Table = SrvHeap->GetGPUDescriptorHandleForHeapStart();
 	Table.ptr += static_cast<UINT64>( 3 * Selected + FirstDescriptor ) * SrvStride;
 	Commands->SetGraphicsRootDescriptorTable( 0, Table );
+	const float32 Values[4] = { Exposure, 0.0f, 0.0f, 0.0f };
+	Commands->SetGraphicsRoot32BitConstants( 1, 4, Values, 0 );
 	Commands->SetPipelineState( Pipeline );
 	Commands->IASetPrimitiveTopology( D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST );
 	Commands->DrawInstanced( 3, 1, 0, 0 );
@@ -208,11 +215,11 @@ bool CDX12SceneColor::Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resour
 	Transition( Commands, Set.Before.Get(), Set.BeforeState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	// 線形の光へ直して、HDR の画像へ（アルファは 0）
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_RENDER_TARGET );
-	DrawFullScreen( Commands, PromotePipeline.Get(), GetRtv(), 0 );
+	DrawFullScreen( Commands, PromotePipeline.Get(), GetRtv(), 0, 1.0f );
 	return true;
 }
 
-bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv )
+bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, float32 Exposure )
 {
 	if ( !Commands || Selected < 0 || !Sets[Selected].Hdr )
 	{
@@ -220,7 +227,7 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	}
 	FSized &Set = Sets[Selected];
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
-	DrawFullScreen( Commands, ResolvePipeline.Get(), ColorRtv, 1 );
+	DrawFullScreen( Commands, ResolvePipeline.Get(), ColorRtv, 1, NMath::IsFinite( Exposure ) && Exposure > 0.0f ? Exposure : 1.0f );
 	return true;
 }
 

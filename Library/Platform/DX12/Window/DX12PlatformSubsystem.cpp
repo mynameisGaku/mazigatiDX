@@ -86,6 +86,7 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	GAME_THREAD_ONLY();
 	// 終了時は専用スレッドを止めてから、計測先の所有者を解放する。
 	Collection.InitializeDependency<IProfiler>();
+	LookSettings = Collection.InitializeDependency<IRenderLookSettings>(); // 標準見た目の露出など（無ければ既定の値）
 	Settings = GetEngine()->GetStartupSettings();
 	if ( Settings.Width <= 0 || Settings.Height <= 0 || Settings.Width > 16384 || Settings.Height > 16384 || !NMath::IsFinite( Settings.WindowExtendRate ) || Settings.WindowExtendRate <= 0 || Settings.WindowExtendRate > 16 )
 	{
@@ -336,13 +337,21 @@ bool CDX12PlatformSubsystem::BeginFrame()
 	WheelY = PendingWheelY;
 	PendingWheelX = PendingWheelY = 0;
 	const uint32 BackBuffer = Device->GetCurrentBackBufferIndex(); // DXGIへの照会は窓の所有側で行う。
+	// 標準見た目の 3D の露出（このフレームの、主画面・描画先のパス・撮影の書き戻しで使う。設定は、ゲームスレッドで読む）
+	const float32 Exposure = ( LookSettings ? LookSettings->GetSceneExposure() : FSceneExposure() ).GetMultiplier();
 	bool bStarted = false; // CPU側の区切りが戻るまで結果を借用する。
-	auto Start = [this, BackBuffer, &bStarted]()
+	auto Start = [this, BackBuffer, Exposure, &bStarted]()
 	{
 		bStarted = Device->BeginFrameForBuffer( BackBuffer );
 		if ( bStarted )
 		{
 			GameRenderer->SetSceneLinearTarget( RenderLook == ERenderLook::Standard ? Device->GetFrameColorResource() : nullptr ); // 標準見た目は、3D を線形の光の HDR で描く
+			GameRenderer->SetSceneExposure( Exposure );
+			CaptureRenderer->SetSceneExposure( Exposure );
+			if ( TargetPassRenderer )
+			{
+				TargetPassRenderer->SetSceneExposure( Exposure );
+			}
 		}
 		bStarted = bStarted && GameRenderer->BeginFrame( Device->GetFrameCommands(), Device->GetFrameColorView(), Device->GetImageDescriptorHeap() ) && ( !ImGuiFrameRenderer || ImGuiFrameRenderer->BeginFrame() );
 		if ( bStarted && TargetPassRenderer )

@@ -587,7 +587,7 @@ bool CDX12GeometryRenderer::EndSceneSegment()
 		return true;
 	}
 	bSceneSegment = false;
-	return Commands && SceneColor.Resolve( Commands, Rtvs[0] );
+	return Commands && SceneColor.Resolve( Commands, Rtvs[0], SceneExposure );
 }
 
 bool CDX12GeometryRenderer::ClearColor( FColor32 Color )

@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|385|9|1|202|172|0|1|
+|API|387|9|1|202|174|0|1|
 |Draw|106|0|0|62|40|4|0|
 |Sample|36|29|0|5|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -299,6 +299,8 @@
 |[API.IRenderGeometry3D.GetWidth](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L18)|Partial|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|共通2D／基本3Dの実装あり。入力範囲と実機描画の契約確認が残る||
 |[API.IRenderGeometry3D.QueueGraphicsPipeline](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L44)|Implemented|R1|結果を待たない描画の契約（確かめ済みの繰り返しだけを複写して積む・順序・複写・拒否の数え・上限での同期への戻り・書き込み先を読む描画の同期）と、実GPUの全サンプルのDxLibとの画像比較|DrawGraphicsPipelineの、結果を待たない版。既定は同期の呼び出しと同じ。スレッド前面（CThreadedRenderSurface）だけが、同期で一度成功した組み合わせの繰り返しを、複写して積む。trueは「受け付けた」。積んだあとの拒否はログと数で知らせる。--dx12-sync-drawsで全部同期にできる|Docs/THREADING.md; Library/Framework/Render/Thread/AsyncDrawGate.cpp; Source/SelfTest/RenderThreadContractMain.cpp|
 |[API.IRenderGeometry3D.QueueGraphicsPipelineTransient](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L46)|Implemented|R1|結果を待たない描画の契約（確かめ済みの繰り返しだけを複写して積む・順序・複写・拒否の数え・上限での同期への戻り・書き込み先を読む描画の同期）と、実GPUの全サンプルのDxLibとの画像比較|DrawGraphicsPipelineTransientの、結果を待たない版。条件はQueueGraphicsPipelineと同じ。頂点1つの大きさ（VertexStride）が必要|Docs/THREADING.md; Library/Framework/Render/Thread/AsyncDrawGate.cpp; Source/SelfTest/RenderThreadContractMain.cpp|
+|[API.IRenderLookSettings.GetSceneExposure](../Library/Core/Interfaces/Render/IRenderLookSettings.h#L22)|Implemented|R7|既定の段（+0.25）と、置いた値を読めることを、アセットの自己検査（実際のエンジン）で検査|CRenderLookSettingsSubsystem が、どのバックエンドでも値を持つ。効くのは DX12 の標準見た目だけ（フレームの初めに読んで、3D の区間の書き戻しの露出にする）|Docs/R7_COLOR_SPACE.md; Source/SelfTest/AssetSelfTestScreenCapture.cpp; Source/SelfTest/CaptureContractMain.cpp|
+|[API.IRenderLookSettings.SetSceneExposure](../Library/Core/Interfaces/Render/IRenderLookSettings.h#L21)|Implemented|R7|有限でない段を断る・範囲の外を端の値にする（自己検査）。DX12 の標準見た目で、3D の光に倍率を掛けてからトーンマップし、2D と触れていない画素は変わらないことを、GPU と WARP で倍精度の基準と比べる|DX12 の標準見た目は、次のフレームから、主画面・描画先のパス・撮影の 3D の区間の書き戻しに使う。互換見た目・DxLib・Null は、値を持つだけ|Docs/R7_COLOR_SPACE.md; Source/SelfTest/AssetSelfTestScreenCapture.cpp; Source/SelfTest/CaptureContractMain.cpp|
 |[API.IRenderResourceBackend.CompileShader](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L55)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|D3DCompileで、4_0・4_1・5_0のソースを5_0としてコンパイルする||
 |[API.IRenderResourceBackend.CreateMeshBuffers](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L20)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||
 |[API.IRenderResourceBackend.DeleteIndexBuffer](../Library/Core/Interfaces/Asset/RenderResourceBackend.h#L22)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|FGeometryBufferStoreへ接続。CPU保管の作成・更新・範囲検査あり。Windows互換比較前||

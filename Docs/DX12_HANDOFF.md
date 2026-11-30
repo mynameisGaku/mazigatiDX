@@ -1210,3 +1210,11 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **検査**: `CaptureContract` の `CheckSceneMaterial`（材質のシステムが作った HLSL を GPU と WARP で描き、CPU の `NMaterialEval` → `NMaterialSubstrate::Shade` を線形の光で計算した基準と比べる。7 例）。見本 22 個で、互換見た目は 1 画素も変わらない。見本の画像の検査は、Materials・Water を Differ で数え、錆のデータの段の検査は 1 段より違う画素を数える。変異 `scene_material_mutation_run.ps1`（M01〜M14。14 個すべて検出）。
 - **落とし穴**: (1) パイプラインは、使わない定数の枠を断る（パラメーターの無い材質は、b6 を読まない）。検査は、シェーダーの反映（`D3DReflect`）で、読む枠だけを渡す。(2) Bash のヒアドキュメントで書いた Python は、`\\n` が `\n` に半分になり、C++ の文字列に本物の改行が入った（Write で書く）。
 - **push はしていない**。
+
+## 2026-12-01: R7 段階 C1、露出
+- **決めたこと**（利用者）: 露出の既定は固定の +0.25 段（自動露出は API で選べる）、bloom は既定で弱くオン、材質の点光源は標準見た目で物理的な減衰。経緯は `Docs/R7_COLOR_SPACE.md` の「段階 C の決めたこと」。
+- **やったこと**: `FSceneExposure`（Core）・`IRenderLookSettings` と `CRenderLookSettingsSubsystem`（どのバックエンドでも値を持つ）。DX12 のプラットフォームが、フレームの初めに読んで、主画面・描画先のパス・撮影の描画器へ倍率を渡し、書き戻しが、3D の光に掛けてからトーンマップする（ルートの定数 b0）。描画器の既定は 1 倍、アプリの既定は +0.25 段。
+- **検査**: `CheckSceneExposure`（GPU と WARP）、アセットの自己検査の `TestRenderLookSettings`、見本の画像の検査（Lighting を Differ へ、Geometry3D の期待値を約 4300 へ、主画面の白が約 244）、`RenderTargetContract` の露出。変異 `scene_exposure_mutation_run.ps1`（E01〜E09。9 個すべて検出）。
+- **落とし穴**: `move_windows_off_main.ps1` は終わらない。検査のたびに起こすと残り続ける（1 つだけ起こして、終わったら止める）。
+- **次の予定**: 自動露出（選べる）、bloom、材質の点光源の物理的な減衰。
+- **push はしていない**。

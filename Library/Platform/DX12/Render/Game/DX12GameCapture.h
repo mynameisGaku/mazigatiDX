@@ -33,6 +33,8 @@ class CDX12GameCapture : public IRenderSurface
 	bool WaitForGPU() override;
 	// 主画面と同じ見た目で撮る（標準見た目なら、3D を線形の光の HDR で描く。Docs/R7_COLOR_SPACE.md）
 	void SetRenderLook( ERenderLook InLook ) { Look = InLook; }
+	// 主画面と同じ露出で撮る（標準見た目の 3D の光に掛ける倍率。既定は 1）。撮影の外で決める
+	void SetSceneExposure( float32 Multiplier ) { Exposure = Multiplier; }
 
   private:
 	CDX12Device &Owner; // 資源とキューを保持する借用先。
@@ -43,4 +45,5 @@ class CDX12GameCapture : public IRenderSurface
 	bool bActive = false; // その撮影でだけ描画を許可する。
 	bool bHealthy = false; // 失敗後に未完了の資源を再利用しないための印。
 	ERenderLook Look = ERenderLook::Compat; // 主画面と同じ見た目の水準。
+	float32 Exposure = 1.0f; // 主画面と同じ露出。
 };

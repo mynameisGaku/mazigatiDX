@@ -69,6 +69,7 @@
     <ClCompile Include="Library\Framework\Render\Scene\SceneDrawOrder.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Library\Core\Render\SceneExposure.h" />
     <ClInclude Include="Library\Core\Render\Scene\SceneDrawClass.h" />
     <ClInclude Include="Library\Framework\Render\Scene\DrawSceneKeyData.h" />
     <ClInclude Include="Library\Framework\Render\Scene\SceneDrawOrder.h" />
@@ -125,6 +126,7 @@
     <ClCompile Include="Library\Core\Log\LogManager.cpp" />
     <ClCompile Include="Library\Core\Log\LogSink.cpp" />
     <ClCompile Include="Library\Core\Log\LogVerbosity.cpp" />
+    <ClCompile Include="Library\Core\Render\SceneExposure.cpp" />
     <ClCompile Include="Library\Core\Render\BufferResourceHandle.cpp" />
     <ClCompile Include="Library\Core\Render\RenderLook.cpp" />
     <ClCompile Include="Library\Core\Render\RenderResourceSerial.cpp" />
@@ -443,6 +445,7 @@
     <ClCompile Include="Library\Framework\Render\Mesh\MeshGeometryChunk.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\MeshRender.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp" />
+    <ClCompile Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.cpp" />
     <ClCompile Include="Library\Framework\Render\State\ShadowMapView.cpp" />
     <ClCompile Include="Library\Framework\Render\Thread\RenderCommandThread.cpp" />
     <ClCompile Include="Library\Framework\Render\Thread\AsyncDrawGate.cpp" />
@@ -905,6 +908,7 @@
     <ClInclude Include="Library\Core\Interfaces\Platform\IPlatform.h" />
     <ClInclude Include="Library\Core\Interfaces\Platform\IWindowControl.h" />
     <ClInclude Include="Library\Core\Interfaces\Profiler\IProfiler.h" />
+    <ClInclude Include="Library\Core\Interfaces\Render\IRenderLookSettings.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IComputePipelineResources.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IComputeQueue.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IDrawExecutor.h" />
@@ -1332,6 +1336,7 @@
     <ClInclude Include="Library\Framework\Render\Mesh\MeshGeometryChunk.h" />
     <ClInclude Include="Library\Framework\Render\Mesh\MeshRender.h" />
     <ClInclude Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.h" />
+    <ClInclude Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.h" />
     <ClInclude Include="Library\Framework\Render\State\GraphFilter.h" />
     <ClInclude Include="Library\Framework\Render\State\Lighting.h" />
     <ClInclude Include="Library\Framework\Render\State\RenderState3D.h" />

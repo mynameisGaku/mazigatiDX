@@ -19,6 +19,9 @@
     <ClCompile Include="Library\Core\Log\LogVerbosity.cpp">
       <Filter>Library\Core\Log</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Core\Render\SceneExposure.cpp">
+      <Filter>Library\Core\Render</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Core\Render\BufferResourceHandle.cpp">
       <Filter>Library\Core\Render</Filter>
     </ClCompile>
@@ -972,6 +975,9 @@
     </ClCompile>
     <ClCompile Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp">
       <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.cpp">
+      <Filter>Library\Framework\Render\State</Filter>
     </ClCompile>
     <ClCompile Include="Library\Framework\Render\State\ShadowMapView.cpp">
       <Filter>Library\Framework\Render\State</Filter>
@@ -2361,6 +2367,9 @@
     <ClInclude Include="Library\Core\Interfaces\Profiler\IProfiler.h">
       <Filter>Library\Core\Interfaces\Profiler</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Render\IRenderLookSettings.h">
+      <Filter>Library\Core\Interfaces\Render</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Render\IComputePipelineResources.h">
       <Filter>Library\Core\Interfaces\Render</Filter>
     </ClInclude>
@@ -2480,6 +2489,9 @@
     </ClInclude>
     <ClInclude Include="Library\Core\Profiler\ProfilerTypes.h">
       <Filter>Library\Core\Profiler</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Render\SceneExposure.h">
+      <Filter>Library\Core\Render</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Render\BufferResourceHandle.h">
       <Filter>Library\Core\Render</Filter>
@@ -3641,6 +3653,9 @@
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.h">
       <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.h">
+      <Filter>Library\Framework\Render\State</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\State\GraphFilter.h">
       <Filter>Library\Framework\Render\State</Filter>
