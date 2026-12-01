@@ -1,7 +1,9 @@
 ﻿#include "SamplesApplication.h"
 
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Scene/SceneManager.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Source/Browser/BrowserScene.h"
@@ -11,6 +13,16 @@ DEFINE_LOG_CATEGORY_STATIC( LogSamples, Log )
 
 void CSamplesApplication::OnInit()
 {
+	// 撮影の比較では、サンプル全体の bloom を切れるようにする。
+	if ( NCommandLine::HasFlag( "no-scene-bloom" ) )
+	{
+		if ( IRenderLookSettings* Look = GetAppSubsystem<IRenderLookSettings>() )
+		{
+			FSceneBloom Bloom = Look->GetSceneBloom();
+			Bloom.bEnabled = false;
+			Look->SetSceneBloom( Bloom );
+		}
+	}
 	// デバッグ表示のウィンドウに、アセットの画面・エディタ・AI デバッガのボタンを並べる
 	Overlay.OnDrawPanelItems = [this]() { NDebugUI::DrawAssetToolsButtons( AssetTools ); };
 	Overlay.OnDrawWindows = [this]() { NDebugUI::DrawAssetTools( AssetTools ); };

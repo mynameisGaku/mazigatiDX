@@ -349,8 +349,13 @@ FVector3 NMaterialSubstrate::ShadeSlab( const FSubstrateSlab& Slab, const FSubst
 	{
 		const FSubstratePointLight& Light = Lighting.PointLights[Index];
 		const FVector3 Offset = Light.Position - Geometry.Position;
-		const float32 Falloff = Saturate( 1.0f - FVector3::Dot( Offset, Offset ) / NMath::Max( Light.Radius * Light.Radius, 1.0e-6f ) );
-		AddLight( S, SafeNormalize( Offset, S.N ), Light.Color * ( Falloff * Falloff ), Direct, CoatDirect );
+		const float32 DistanceSquared = FVector3::Dot( Offset, Offset );
+		float32 Falloff = Saturate( 1.0f - DistanceSquared / NMath::Max( Light.Radius * Light.Radius, 1.0e-6f ) );
+		if ( Lighting.bInverseSquarePointLights )
+		{
+			Falloff /= NMath::Sqrt( NMath::Max( DistanceSquared, 1.0e-4f ) );
+		}
+		AddLight( S, SafeNormalize( Offset, S.N ), Light.Color * ( Falloff * Falloff * NMath::Max( Light.Intensity, 0.0f ) ), Direct, CoatDirect );
 	}
 
 	// 環境: 拡散は、まわり全体からの光。鏡面は、反射の向きの映り込み（粗いほど、ぼける）

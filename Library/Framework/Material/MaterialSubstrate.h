@@ -76,6 +76,7 @@ struct FSubstratePointLight
 	FVector3 Position = FVector3( 0.0f, 0.0f, 0.0f );
 	FVector3 Color = FVector3( 1.0f, 1.0f, 1.0f );      // 色 x 強さ（光源のすぐそばでの明るさ）
 	float32 Radius = 10.0f;
+	float32 Intensity = 1.0f; // 色に掛ける線形の強さ。1 ワールド単位の距離を基準とする相対値。
 };
 
 //=============================================================================
@@ -119,6 +120,7 @@ struct FSubstrateLighting
 	FVector3 AmbientColor = FVector3( 0.15f, 0.15f, 0.15f );
 	int32 NumPointLights = 0;
 	FSubstratePointLight PointLights[MaxPointLights];
+	bool bInverseSquarePointLights = false; // 点光源に距離の逆二乗を使う。CPU 評価で標準見た目を再現する。
 	// 環境マップ（null・無効なら、上の 3 つの色を使う）と、その明るさの倍率
 	const FSubstrateEnvironment* Environment = nullptr;
 	float32 EnvironmentIntensity = 1.0f;

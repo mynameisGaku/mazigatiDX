@@ -212,7 +212,13 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 		float3 offset = lighting.PointLightPositions[index].xyz - geometry.Position;
 		float radius = lighting.PointLightPositions[index].w;
 		float falloff = saturate( 1.0 - dot( offset, offset ) / max( radius * radius, 1.0e-6 ) );
-		SubstrateAddLight( s, SubstrateSafeNormalize( offset, s.N ), lighting.PointLightColors[index].rgb * ( falloff * falloff ), direct, coatDirect );
+		// 標準見た目では、影響範囲の窓に、距離の逆二乗を掛ける。
+#ifdef SCENE_LINEAR_OUTPUT
+		falloff *= rsqrt( max( dot( offset, offset ), 1.0e-4 ) );
+#endif
+		// w は強さから 1 を引いた値。以前の未使用値 0 は強さ 1 のまま扱う。
+		float intensity = max( 1.0 + lighting.PointLightColors[index].w, 0.0 );
+		SubstrateAddLight( s, SubstrateSafeNormalize( offset, s.N ), lighting.PointLightColors[index].rgb * ( falloff * falloff * intensity ), direct, coatDirect );
 	}
 
 	float3 reflected = s.N * ( 2.0 * dot( s.N, s.V ) ) - s.V;

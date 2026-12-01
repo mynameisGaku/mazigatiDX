@@ -752,7 +752,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	{
 		const bool bUsed = Index < NumPointLights;
 		Constants.PointLightPositions[Index] = bUsed ? FVector4( Scene.PointLights[Index].Position, Scene.PointLights[Index].Radius ) : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
-		Constants.PointLightColors[Index] = bUsed ? FVector4( Scene.PointLights[Index].Color, 0.0f ) : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
+		Constants.PointLightColors[Index] = bUsed ? FVector4( Scene.PointLights[Index].Color, Scene.PointLights[Index].Intensity - 1.0f ) : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	}
 
 	// 場面の画像（環境マップ・影のマップ）: 光を計算するマテリアルだけが読む。読む組み合わせごとの、ピクセルシェーダーを使う

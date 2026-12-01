@@ -6,6 +6,12 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## 標準見た目の点光源（2026-12-02）
+
+R7 の続きとして、Substrate の標準見た目の点光源に、範囲の窓を掛けた距離の逆二乗を追加した。互換見た目は従来の減衰のまま。色と別の線形倍率 `FSubstratePointLight::Intensity` を追加し、CPU 評価も `bInverseSquarePointLights` を指定すれば同じ減衰を使う。光の値は相対値で、SI 単位への校正は未実施。[詳細](R7_COLOR_SPACE.md)。
+
+Debug・Release のサンプルをビルドし、数学検査 69 項目と実 GPU・WARP の撮影契約を両構成で確認した。サンプル画像検査 229 項目も両構成で合格し、`RunAllChecks.ps1 -SkipBuild -Quick` の 79 手順も合格。サンプル集に `--no-scene-bloom` を追加し、bloom の検査は固定の明るさではなく、同じ場面の有効・無効を比較する。
+
 ## 水面近くの視点（2026-12-01）
 
 Water サンプルは低い視点を維持し、近い面を 0.5 から 0.05 に変更した。`--water-view=0.55,0.10,8 --water-fixed-time=2` で視点と時刻を再現できる。値は横向き・俯角（ラジアン）・距離で、俯角と距離は操作範囲に収める。`--water-view` と `--water-fixed-time` は独立している。
