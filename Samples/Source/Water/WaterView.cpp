@@ -26,7 +26,7 @@ namespace
 	constexpr float32 MinPitch = 0.08f;
 	constexpr float32 MaxPitch = 1.45f;
 	constexpr float32 FovY = 0.8f;
-	constexpr float32 NearDistance = 0.5f;
+	constexpr float32 NearDistance = 0.05f; // 水面近くから見た波が近い面で切れにくい距離。
 	constexpr float32 FarDistance = 200.0f;
 
 	// 宙に浮かぶ水の玉（平面でない水）と、その中の石
@@ -129,6 +129,19 @@ void CWaterView::Tick( float32 DeltaTime )
 	else if ( State->bTimeRunning )
 	{
 		State->Time += DeltaTime;
+	}
+	// 撮影用: --water-view=<横の向き>,<俯角>,<距離>（ラジアン・ラジアン・長さ）で、視点を決める（水平に近い視点の再現など）。毎フレーム、この値にする
+	static const TOptional<FString> FixedView = NCommandLine::GetValue( "water-view" );
+	if ( FixedView.IsSet() )
+	{
+		const TArray<FString> Parts = FixedView.GetValue().ParseIntoArray( "," );
+		if ( Parts.Num() == 3 )
+		{
+			Yaw = static_cast<float32>( Parts[0].ToFloat( 0.0 ) );
+			Pitch = NMath::Clamp( static_cast<float32>( Parts[1].ToFloat( 0.0 ) ), MinPitch, MaxPitch );
+			Distance = NMath::Clamp( static_cast<float32>( Parts[2].ToFloat( 0.0 ) ), MinDistance, MaxDistance );
+			bAutoOrbit = false;
+		}
 	}
 	const IInput* Input = GetAppSubsystem<IInput>();
 	static const bool bShowPanel = NCommandLine::HasFlag( "water-show-panel" ); // 撮影用: 最初から調整パネルを出す
