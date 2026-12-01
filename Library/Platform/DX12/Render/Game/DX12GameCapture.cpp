@@ -35,7 +35,8 @@ bool CDX12GameCapture::Begin( const FOffscreenCaptureDesc &Desc )
 		BoundDepth = Target.GetDepthTexture();
 	}
 	Renderer->SetSceneLinearTarget( Look == ERenderLook::Standard ? Target.GetColorTexture() : nullptr );
-	Renderer->SetSceneExposure( Exposure );
+	Renderer->SetSceneExposure( Exposure, ExposureSeconds );
+	ExposureSeconds = 0.0f;
 	if ( !Renderer->BeginFrame( Target.GetCommands(), Target.GetColorView(), Owner.GetImageDescriptorHeap(), Desc.Scale ) )
 	{
 		Renderer->AbortUploadTicket();
@@ -83,3 +84,9 @@ void CDX12GameCapture::RecordClear( FColor32 Color )
 	}
 }
 bool CDX12GameCapture::WaitForGPU() { return Owner.Wait(); }
+
+void CDX12GameCapture::SetSceneExposure( const FSceneExposure &InExposure, float32 DeltaSeconds )
+{
+	Exposure = InExposure;
+	ExposureSeconds = DeltaSeconds;
+}

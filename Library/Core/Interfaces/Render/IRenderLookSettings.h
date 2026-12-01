@@ -17,7 +17,7 @@ class IRenderLookSettings
 public:
 	virtual ~IRenderLookSettings() = default;
 
-	// 3D の露出。段（Ev）が有限でなければ、何もせず false。範囲の外の段は、端の値にして置く
+	// 3D の露出。値が正しくなければ（FSceneExposure::IsValid）、何もせず false。範囲の外の段（Ev）は、端の値にして置く
 	virtual bool SetSceneExposure( const FSceneExposure& Exposure ) = 0;
 	virtual FSceneExposure GetSceneExposure() const = 0;
 };

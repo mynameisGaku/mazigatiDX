@@ -1214,7 +1214,8 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 ## 2026-12-01: R7 段階 C1、露出
 - **決めたこと**（利用者）: 露出の既定は固定の +0.25 段（自動露出は API で選べる）、bloom は既定で弱くオン、材質の点光源は標準見た目で物理的な減衰。経緯は `Docs/R7_COLOR_SPACE.md` の「段階 C の決めたこと」。
 - **やったこと**: `FSceneExposure`（Core）・`IRenderLookSettings` と `CRenderLookSettingsSubsystem`（どのバックエンドでも値を持つ）。DX12 のプラットフォームが、フレームの初めに読んで、主画面・描画先のパス・撮影の描画器へ倍率を渡し、書き戻しが、3D の光に掛けてからトーンマップする（ルートの定数 b0）。描画器の既定は 1 倍、アプリの既定は +0.25 段。
-- **検査**: `CheckSceneExposure`（GPU と WARP）、アセットの自己検査の `TestRenderLookSettings`、見本の画像の検査（Lighting を Differ へ、Geometry3D の期待値を約 4300 へ、主画面の白が約 244）、`RenderTargetContract` の露出。変異 `scene_exposure_mutation_run.ps1`（E01〜E09。9 個すべて検出）。
+- **検査**: `CheckSceneExposure`（GPU と WARP）、アセットの自己検査の `TestRenderLookSettings`、見本の画像の検査（Lighting を Differ へ、Geometry3D の期待値を約 4300 へ、主画面の白が約 244）、`RenderTargetContract` の露出。変異 `scene_exposure_mutation_run.ps1`（E01〜E14。14 個すべて検出）。
 - **落とし穴**: `move_windows_off_main.ps1` は終わらない。検査のたびに起こすと残り続ける（1 つだけ起こして、終わったら止める）。
-- **次の予定**: 自動露出（選べる）、bloom、材質の点光源の物理的な減衰。
+- **自動露出**（選べる。`FSceneExposure::Mode = Auto`）: 書き戻しの前に GPU で 3D の輝度の幾何平均を測り（16 x 16 → 1 画素）、1 x 1 の露出を、対数で時間をかけて `AutoKey / 平均` へ近づける（範囲に収める）。`CheckSceneAutoExposure`。
+- **次の予定**: bloom、材質の点光源の物理的な減衰。
 - **push はしていない**。

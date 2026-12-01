@@ -35,8 +35,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	bool IsActive() const;
 	// 主画面と同じ見た目で描く（標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く。Docs/R7_COLOR_SPACE.md）。パスの外で決める
 	void SetRenderLook( ERenderLook InLook ) { Look = InLook; }
-	// 主画面と同じ露出で描く（標準見た目の 3D の光に掛ける倍率。既定は 1）。パスの外で決める
-	void SetSceneExposure( float32 Multiplier ) { Exposure = Multiplier; }
+	// 主画面と同じ露出で描く（既定は 1 倍）。DeltaSeconds は、自動露出が近づける時間（次のパスで使い、使ったら 0）。パスの外で決める
+	void SetSceneExposure( const FSceneExposure &InExposure, float32 DeltaSeconds );
 	// 記録中の2Dキャンバスを貸す。
 	IRenderCanvas2D *GetCanvas2D() override;
 	// 記録中の3D描画器を貸す。
@@ -141,7 +141,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	bool bActive = false; // 描画先パスの記録中か。
 	bool bHealthy = false; // GPU異常後の再利用を防ぐ印。
 	ERenderLook Look = ERenderLook::Compat; // 標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く（Docs/R7_COLOR_SPACE.md）。
-	float32 Exposure = 1.0f; // 主画面と同じ露出（標準見た目の 3D の光に掛ける倍率）。
+	FSceneExposure Exposure = MakeNeutralSceneExposure(); // 主画面と同じ露出。
+	float32 ExposureSeconds = 0.0f; // 自動露出が、次に近づける時間（秒）。
 	bool bClosing = false; // 終了処理中の印。
 	static constexpr int32 MaxPending = 16; // 同時保持する未完了パス提出の上限。
 	static constexpr int32 MaxFreeRecordings = 16; // 再利用のために持っておく記録領域と命令列の組の上限。

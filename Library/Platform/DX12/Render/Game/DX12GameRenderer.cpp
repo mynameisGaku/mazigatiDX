@@ -113,9 +113,9 @@ void CDX12GameRenderer::SetSceneLinearTarget( ID3D12Resource *Color )
 	}
 }
 
-void CDX12GameRenderer::SetSceneExposure( float32 Multiplier )
+void CDX12GameRenderer::SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds )
 {
-	Geometry.SetSceneExposure( Multiplier );
+	Geometry.SetSceneExposure( Exposure, DeltaSeconds );
 }
 
 void CDX12GameRenderer::EndSceneSegment()

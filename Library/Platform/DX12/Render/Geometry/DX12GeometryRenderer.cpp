@@ -587,7 +587,9 @@ bool CDX12GeometryRenderer::EndSceneSegment()
 		return true;
 	}
 	bSceneSegment = false;
-	return Commands && SceneColor.Resolve( Commands, Rtvs[0], SceneExposure );
+	const float32 Seconds = SceneExposureSeconds;
+	SceneExposureSeconds = 0.0f; // 同じフレームの、次の区間では、近づけない
+	return Commands && SceneColor.Resolve( Commands, Rtvs[0], SceneExposure, Seconds );
 }
 
 bool CDX12GeometryRenderer::ClearColor( FColor32 Color )
@@ -728,4 +730,10 @@ bool CDX12GeometryRenderer::DrawGraphicsPipeline( const FGraphicsPipelineDraw &D
 	EndSceneSegment(); // 区間用の版を持たないシェーダー（ユーザーのシェーダーなど）は、従来の描画先へ
 	MakeGraphicsDrawContext( Target, Ledger );
 	return GraphicsDrawer.Record( Draw, Target, Ledger );
+}
+
+void CDX12GeometryRenderer::SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds )
+{
+	SceneExposure = Exposure;
+	SceneExposureSeconds = DeltaSeconds;
 }

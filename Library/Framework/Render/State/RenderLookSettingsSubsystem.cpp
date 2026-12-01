@@ -8,7 +8,7 @@ REGISTER_SUBSYSTEM( CRenderLookSettingsSubsystem )
 bool CRenderLookSettingsSubsystem::SetSceneExposure( const FSceneExposure& Exposure )
 {
 	GAME_THREAD_ONLY( false );
-	if ( !NMath::IsFinite( Exposure.Ev ) )
+	if ( !Exposure.IsValid() )
 	{
 		return false;
 	}

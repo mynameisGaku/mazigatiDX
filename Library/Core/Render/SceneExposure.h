@@ -2,10 +2,19 @@
 #pragma once
 #include "Library/Core/Types/TypeDefinition.h"
 
+// 露出の決め方
+enum class ESceneExposureMode : uint8
+{
+	Fixed, // Ev の段のまま（既定）
+	Auto,  // 3D の明るさを測って、AutoKey へ寄せる（屋内と屋外の行き来など、明るさが大きく変わるゲーム向け）。Ev は、その上に足す補正
+};
+
 //=============================================================================
 // FSceneExposure
 //   標準見た目の 3D（DX12 の --dx12-look=standard。Docs/R7_COLOR_SPACE.md）の露出。3D の区間を書き戻すとき、3D の光に 2 の Ev 乗を掛けてから、トーンマップする。
 //   2D・UI と、3D が触れていない画素には掛けない。互換見た目・DxLib・Null では、値を持つだけ（何も変わらない）。
+//   自動露出（Mode = Auto）: 3D が触れた画素の輝度の対数の平均（幾何平均）を測り、AutoKey / 平均（AutoMinEv〜AutoMaxEv の段に収める）へ、
+//   時間をかけて近づける（AutoSpeed）。測るのも近づけるのも GPU で行う（CPU へ読み戻さない）。描画先ごとに、別に追う。
 //
 //   IRenderLookSettings* Look = GetAppSubsystem<IRenderLookSettings>();
 //   FSceneExposure Exposure;
@@ -21,8 +30,18 @@ struct FSceneExposure
 	static constexpr float32 MinEv = -16.0f;
 	static constexpr float32 MaxEv = 16.0f;
 
-	float32 Ev = DefaultEv; // 露出の段（0 = 1 倍、1 = 2 倍、-1 = 半分）
+	ESceneExposureMode Mode = ESceneExposureMode::Fixed;
+	float32 Ev = DefaultEv;     // 露出の段（0 = 1 倍、1 = 2 倍、-1 = 半分）。自動露出では、測って決めた露出に足す補正
+	float32 AutoMinEv = -2.0f;  // 自動露出が選ぶ段の範囲（補正を足す前）
+	float32 AutoMaxEv = 2.0f;
+	float32 AutoKey = 0.18f;    // 自動露出: 3D の明るさ（幾何平均）を、この線形の明るさへ寄せる（中間の灰色）
+	float32 AutoSpeed = 2.0f;   // 自動露出: 近づく速さ（1 秒で、残りの差（段）が e の -AutoSpeed 乗になる）
 
 	// 3D の光に掛ける倍率（2 の Ev 乗。段は MinEv〜MaxEv に収める。有限でない段は 0 段 = 1 倍）
 	float32 GetMultiplier() const;
+	// 値がすべて有限で、AutoMinEv <= AutoMaxEv、AutoKey > 0、AutoSpeed >= 0 か
+	bool IsValid() const;
 };
+
+// 0 段（1 倍）の固定の露出（描画器の既定。アプリの既定の段は、IRenderLookSettings から来る）
+FSceneExposure MakeNeutralSceneExposure();

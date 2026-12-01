@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Render/SceneExposure.h"
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Platform/System/WindowsInclude.h"
@@ -33,8 +34,9 @@ class CDX12SceneColor
 	bool Select( int32 InWidth, int32 InHeight );
 	// 選んだ組で、描画先（Color。RGBA8、状態は RENDER_TARGET）を写して、HDR の画像へ持ち上げる。終わると、HDR の画像は描画先の状態（GetRtv へ描ける）
 	bool Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Color );
-	// 選んだ組の HDR の画像を、描画先（ColorRtv。RGBA8）へ書き戻す。Exposure は、トーンマップの前に 3D の光に掛ける倍率（正でない・有限でないなら 1）。終わると、HDR の画像は読む状態
-	bool Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, float32 Exposure );
+	// 選んだ組の HDR の画像を、描画先（ColorRtv。RGBA8）へ書き戻す。トーンマップの前に、3D の光に露出を掛ける。自動露出なら、先に測って、DeltaSeconds（秒）の分だけ近づける。
+	// 終わると、HDR の画像は読む状態
+	bool Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds );
 	// 3D の区間で描く先（選んだ組の HDR の画像の RTV）
 	D3D12_CPU_DESCRIPTOR_HANDLE GetRtv() const;
 	// GPU が止まっているときだけ: 組をすべて外す（次の Select で作り直す）。外した画像は、TakeRetired で受け取る
@@ -58,12 +60,26 @@ class CDX12SceneColor
 	// 組 Index に、この大きさの画像と記述子を作る
 	bool CreateSized( int32 Index, int32 InWidth, int32 InHeight );
 	void Transition( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Resource, D3D12_RESOURCE_STATES &State, D3D12_RESOURCE_STATES Next );
-	void DrawFullScreen( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 FirstDescriptor, float32 Exposure );
+	// 全画面の三角形を描く（Table = t0・t1 の表の始まりの番号。t2 は、いまの露出。Values = b0 の値）
+	void DrawPass( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 Width, int32 Height, int32 Table, const float32 ( &Values )[8] );
+	// 自動露出の画像と記述子（SRV は 3 * MaxSizes から、RTV は MaxSizes から）を作る
+	bool CreateExposureTextures();
+	D3D12_CPU_DESCRIPTOR_HANDLE GetExposureRtv( int32 Index ) const;
+	// 自動露出: 選んだ組の HDR の画像を測り、いまの露出を目標へ近づける
+	void Adapt( ID3D12GraphicsCommandList *Commands, const FSceneExposure &Exposure, float32 DeltaSeconds );
 
 	Microsoft::WRL::ComPtr<ID3D12Device> Device;
 	Microsoft::WRL::ComPtr<ID3D12RootSignature> RootSignature;   // 画素シェーダーの t0・t1（表 1 つ。補間なし: Load で読む）と、b0 の値 4 つ（露出）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> PromotePipeline; // HDR（R16G16B16A16_FLOAT）へ書く
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> ResolvePipeline; // 描画先（R8G8B8A8_UNORM）へ書く
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> MeasurePipeline; // 自動露出: 16 x 16 のブロックへ測る（R32G32_FLOAT）
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> ReducePipeline;  // 自動露出: 1 画素へ足す（R32G32_FLOAT）
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> AdaptPipeline;   // 自動露出: いまの露出を近づける（R32_FLOAT）
+	static constexpr int32 NumExposureTextures = 4;              // 測る画像・足した画像・いまの露出 2 枚（交互に書く）
+	Microsoft::WRL::ComPtr<ID3D12Resource> ExposureTextures[NumExposureTextures];
+	D3D12_RESOURCE_STATES ExposureStates[NumExposureTextures] = {};
+	int32 CurrentExposure = 2;                                   // いまの露出を持つ画像（2 か 3）
+	bool bExposureHistory = false;                               // いまの露出があるか（無ければ、最初の測りで目標へ直接）
 	FSized Sets[MaxSizes];                                       // 大きさごとの組
 	int32 Selected = -1;                                         // いま使う組
 	TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> Retired;     // 外した画像（GPU の完了まで、提出物に持たせる）
