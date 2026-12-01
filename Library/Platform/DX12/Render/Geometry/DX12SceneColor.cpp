@@ -24,12 +24,18 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	Microsoft::WRL::ComPtr<ID3DBlob> MeasurePixel;
 	Microsoft::WRL::ComPtr<ID3DBlob> ReducePixel;
 	Microsoft::WRL::ComPtr<ID3DBlob> AdaptPixel;
+	Microsoft::WRL::ComPtr<ID3DBlob> BloomBrightPixel;
+	Microsoft::WRL::ComPtr<ID3DBlob> BloomDownPixel;
+	Microsoft::WRL::ComPtr<ID3DBlob> BloomUpPixel;
 	if ( FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "VS", "vs_5_0", 0, 0, &Vertex, nullptr ) )
 		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "PromotePS", "ps_5_0", 0, 0, &PromotePixel, nullptr ) )
 		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "ResolvePS", "ps_5_0", 0, 0, &ResolvePixel, nullptr ) )
 		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "MeasurePS", "ps_5_0", 0, 0, &MeasurePixel, nullptr ) )
 		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "ReducePS", "ps_5_0", 0, 0, &ReducePixel, nullptr ) )
-		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "AdaptPS", "ps_5_0", 0, 0, &AdaptPixel, nullptr ) ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "AdaptPS", "ps_5_0", 0, 0, &AdaptPixel, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "BloomBrightPS", "ps_5_0", 0, 0, &BloomBrightPixel, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "BloomDownPS", "ps_5_0", 0, 0, &BloomDownPixel, nullptr ) )
+		|| FAILED( D3DCompile( Source, sizeof( Source ) - 1, "SceneColor", nullptr, nullptr, "BloomUpPS", "ps_5_0", 0, 0, &BloomUpPixel, nullptr ) ) )
 	{
 		return false;
 	}
@@ -40,21 +46,29 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	ExposureRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 	ExposureRange.NumDescriptors = 1;
 	ExposureRange.BaseShaderRegister = 2;
-	D3D12_ROOT_PARAMETER Parameters[3] = {};
+	D3D12_DESCRIPTOR_RANGE BloomRange = {};
+	BloomRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+	BloomRange.NumDescriptors = 1;
+	BloomRange.BaseShaderRegister = 3;
+	D3D12_ROOT_PARAMETER Parameters[4] = {};
 	Parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; // t0・t1
 	Parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 	Parameters[0].DescriptorTable.NumDescriptorRanges = 1;
 	Parameters[0].DescriptorTable.pDescriptorRanges = &Range;
-	Parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; // b0: 露出の値 8 つ
+	Parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; // b0: 露出・自動露出・bloom の値 12 個
 	Parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 	Parameters[1].Constants.ShaderRegister = 0;
-	Parameters[1].Constants.Num32BitValues = 8;
+	Parameters[1].Constants.Num32BitValues = 12;
 	Parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; // t2: 自動露出の、いまの露出
 	Parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 	Parameters[2].DescriptorTable.NumDescriptorRanges = 1;
 	Parameters[2].DescriptorTable.pDescriptorRanges = &ExposureRange;
+	Parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; // t3: bloom の段 0
+	Parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	Parameters[3].DescriptorTable.NumDescriptorRanges = 1;
+	Parameters[3].DescriptorTable.pDescriptorRanges = &BloomRange;
 	D3D12_ROOT_SIGNATURE_DESC RootDesc = {};
-	RootDesc.NumParameters = 3;
+	RootDesc.NumParameters = 4;
 	RootDesc.pParameters = Parameters;
 	Microsoft::WRL::ComPtr<ID3DBlob> Serialized;
 	if ( FAILED( D3D12SerializeRootSignature( &RootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( InDevice->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &RootSignature ) ) ) )
@@ -78,18 +92,32 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 		Desc.RTVFormats[0] = Format;
 		return SUCCEEDED( InDevice->CreateGraphicsPipelineState( &Desc, IID_PPV_ARGS( &Out ) ) );
 	};
+	const auto MakeAdditivePipeline = [&]( ID3DBlob *Pixel, DXGI_FORMAT Format, Microsoft::WRL::ComPtr<ID3D12PipelineState> &Out )
+	{
+		D3D12_RENDER_TARGET_BLEND_DESC &Blend = Desc.BlendState.RenderTarget[0];
+		Blend.BlendEnable = TRUE;
+		Blend.SrcBlend = D3D12_BLEND_ONE;
+		Blend.DestBlend = D3D12_BLEND_ONE;
+		Blend.BlendOp = D3D12_BLEND_OP_ADD;
+		Blend.SrcBlendAlpha = D3D12_BLEND_ONE;
+		Blend.DestBlendAlpha = D3D12_BLEND_ONE;
+		Blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+		return MakePipeline( Pixel, Format, Out );
+	};
 	if ( !MakePipeline( PromotePixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, PromotePipeline ) || !MakePipeline( ResolvePixel.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, ResolvePipeline )
 		|| !MakePipeline( MeasurePixel.Get(), DXGI_FORMAT_R32G32_FLOAT, MeasurePipeline ) || !MakePipeline( ReducePixel.Get(), DXGI_FORMAT_R32G32_FLOAT, ReducePipeline )
-		|| !MakePipeline( AdaptPixel.Get(), DXGI_FORMAT_R32_FLOAT, AdaptPipeline ) )
+		|| !MakePipeline( AdaptPixel.Get(), DXGI_FORMAT_R32_FLOAT, AdaptPipeline )
+		|| !MakePipeline( BloomBrightPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomBrightPipeline ) || !MakePipeline( BloomDownPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomDownPipeline )
+		|| !MakeAdditivePipeline( BloomUpPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomUpPipeline ) )
 	{
 		return false;
 	}
 	D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {};
 	RtvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-	RtvDesc.NumDescriptors = MaxSizes + NumExposureTextures;
+	RtvDesc.NumDescriptors = MaxSizes + NumExposureTextures + MaxSizes * BloomLevels;
 	D3D12_DESCRIPTOR_HEAP_DESC SrvDesc = {};
 	SrvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-	SrvDesc.NumDescriptors = 3 * MaxSizes + NumExposureTextures;
+	SrvDesc.NumDescriptors = 3 * MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + 1; // 最後の 1 つは、表の 2 つ目の記述子が、最後の段の次を指すとき用
 	SrvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if ( FAILED( InDevice->CreateDescriptorHeap( &RtvDesc, IID_PPV_ARGS( &RtvHeap ) ) ) || FAILED( InDevice->CreateDescriptorHeap( &SrvDesc, IID_PPV_ARGS( &SrvHeap ) ) ) )
 	{
@@ -98,6 +126,20 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	RtvStride = InDevice->GetDescriptorHandleIncrementSize( D3D12_DESCRIPTOR_HEAP_TYPE_RTV );
 	SrvStride = InDevice->GetDescriptorHandleIncrementSize( D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV );
 	Device = InDevice;
+	// すべての SRV の置き場を、空の画像で埋める（まだ作っていない画像を指す表も、有効な記述子だけを指す）
+	{
+		D3D12_SHADER_RESOURCE_VIEW_DESC Empty = {};
+		Empty.Format = CDX12GeometryPipelineStore::SceneLinearFormat;
+		Empty.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		Empty.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		Empty.Texture2D.MipLevels = 1;
+		D3D12_CPU_DESCRIPTOR_HANDLE Slot = SrvHeap->GetCPUDescriptorHandleForHeapStart();
+		for ( uint32 Index = 0; Index < SrvDesc.NumDescriptors; ++Index )
+		{
+			InDevice->CreateShaderResourceView( nullptr, &Empty, Slot );
+			Slot.ptr += SrvStride;
+		}
+	}
 	if ( !CreateExposureTextures() )
 	{
 		ResetAfterGPUIdle();
@@ -250,8 +292,103 @@ void CDX12SceneColor::Transition( ID3D12GraphicsCommandList *Commands, ID3D12Res
 	State = Next;
 }
 
-void CDX12SceneColor::DrawPass( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 Width, int32 Height, int32 Table, const float32 ( &Values )[8] )
+int32 CDX12SceneColor::GetBloomSrvIndex( int32 Set, int32 Level )
 {
+	return 3 * MaxSizes + NumExposureTextures + Set * BloomLevels + Level;
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE CDX12SceneColor::GetBloomRtv( int32 Set, int32 Level ) const
+{
+	D3D12_CPU_DESCRIPTOR_HANDLE Rtv = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+	Rtv.ptr += static_cast<SIZE_T>( MaxSizes + NumExposureTextures + Set * BloomLevels + Level ) * RtvStride;
+	return Rtv;
+}
+
+bool CDX12SceneColor::EnsureBloom( int32 Index )
+{
+	FSized &Set = Sets[Index];
+	if ( Set.bBloomReady )
+	{
+		return true;
+	}
+	if ( Set.bBloomFailed || !Set.Hdr )
+	{
+		return false;
+	}
+	D3D12_HEAP_PROPERTIES Heap = {};
+	Heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+	Microsoft::WRL::ComPtr<ID3D12Resource> Made[BloomLevels];
+	int32 Width = Set.Width, Height = Set.Height;
+	for ( int32 Level = 0; Level < BloomLevels; ++Level )
+	{
+		Width = NMath::Max( 1, ( Width + 1 ) / 2 ); // 半分の大きさ（切り上げ）から、さらに半分へ
+		Height = NMath::Max( 1, ( Height + 1 ) / 2 );
+		D3D12_RESOURCE_DESC Desc = {};
+		Desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+		Desc.Width = static_cast<UINT64>( Width );
+		Desc.Height = static_cast<UINT>( Height );
+		Desc.DepthOrArraySize = 1;
+		Desc.MipLevels = 1;
+		Desc.SampleDesc.Count = 1;
+		Desc.Format = CDX12GeometryPipelineStore::SceneLinearFormat;
+		Desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+		D3D12_CLEAR_VALUE Clear = {};
+		Clear.Format = Desc.Format;
+		if ( FAILED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Desc, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &Clear, IID_PPV_ARGS( &Made[Level] ) ) ) )
+		{
+			Set.bBloomFailed = true;
+			return false;
+		}
+		Set.BloomWidth[Level] = Width;
+		Set.BloomHeight[Level] = Height;
+	}
+	for ( int32 Level = 0; Level < BloomLevels; ++Level )
+	{
+		Set.Bloom[Level] = Made[Level];
+		Set.BloomState[Level] = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+		Device->CreateRenderTargetView( Set.Bloom[Level].Get(), nullptr, GetBloomRtv( Index, Level ) );
+		D3D12_SHADER_RESOURCE_VIEW_DESC View = {};
+		View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		View.Texture2D.MipLevels = 1;
+		View.Format = CDX12GeometryPipelineStore::SceneLinearFormat;
+		D3D12_CPU_DESCRIPTOR_HANDLE Slot = SrvHeap->GetCPUDescriptorHandleForHeapStart();
+		Slot.ptr += static_cast<SIZE_T>( GetBloomSrvIndex( Index, Level ) ) * SrvStride;
+		Device->CreateShaderResourceView( Set.Bloom[Level].Get(), &View, Slot );
+	}
+	Set.bBloomReady = true;
+	return true;
+}
+
+void CDX12SceneColor::RunBloom( ID3D12GraphicsCommandList *Commands, const float32 ( &Values )[12] )
+{
+	FSized &Set = Sets[Selected];
+	// 段 0: しきい値を超える光を、半分の大きさへ
+	Transition( Commands, Set.Bloom[0].Get(), Set.BloomState[0], D3D12_RESOURCE_STATE_RENDER_TARGET );
+	DrawPass( Commands, BloomBrightPipeline.Get(), GetBloomRtv( Selected, 0 ), Set.BloomWidth[0], Set.BloomHeight[0], 3 * Selected + 1, Values );
+	Transition( Commands, Set.Bloom[0].Get(), Set.BloomState[0], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	// 縮める
+	for ( int32 Level = 1; Level < BloomLevels; ++Level )
+	{
+		Transition( Commands, Set.Bloom[Level].Get(), Set.BloomState[Level], D3D12_RESOURCE_STATE_RENDER_TARGET );
+		DrawPass( Commands, BloomDownPipeline.Get(), GetBloomRtv( Selected, Level ), Set.BloomWidth[Level], Set.BloomHeight[Level], GetBloomSrvIndex( Selected, Level - 1 ), Values );
+		Transition( Commands, Set.Bloom[Level].Get(), Set.BloomState[Level], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	}
+	// 足し戻して広げる（一番小さい段から、1 つ上の段へ。上の段は、縮めた画像の上に、加算で足す）
+	for ( int32 Level = BloomLevels - 2; Level >= 0; --Level )
+	{
+		Transition( Commands, Set.Bloom[Level].Get(), Set.BloomState[Level], D3D12_RESOURCE_STATE_RENDER_TARGET );
+		DrawPass( Commands, BloomUpPipeline.Get(), GetBloomRtv( Selected, Level ), Set.BloomWidth[Level], Set.BloomHeight[Level], GetBloomSrvIndex( Selected, Level + 1 ), Values );
+		Transition( Commands, Set.Bloom[Level].Get(), Set.BloomState[Level], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	}
+}
+
+void CDX12SceneColor::DrawPass( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 Width, int32 Height, int32 Table, const float32 ( &InValues )[12] )
+{
+	float32 Values[12];
+	FMemory::Memcpy( Values, InValues, sizeof( Values ) );
+	Values[10] = static_cast<float32>( Width ); // この描画先の大きさ
+	Values[11] = static_cast<float32>( Height );
 	const D3D12_VIEWPORT Viewport = { 0.0f, 0.0f, static_cast<float32>( Width ), static_cast<float32>( Height ), 0.0f, 1.0f };
 	const D3D12_RECT Scissor = { 0, 0, static_cast<LONG>( Width ), static_cast<LONG>( Height ) };
 	Commands->OMSetRenderTargets( 1, &Target, FALSE, nullptr );
@@ -266,8 +403,11 @@ void CDX12SceneColor::DrawPass( ID3D12GraphicsCommandList *Commands, ID3D12Pipel
 	D3D12_GPU_DESCRIPTOR_HANDLE ExposureHandle = Start; // t2 = いまの露出（自動露出でないときも、有効な画像を置く）
 	ExposureHandle.ptr += static_cast<UINT64>( 3 * MaxSizes + CurrentExposure ) * SrvStride;
 	Commands->SetGraphicsRootDescriptorTable( 0, TableHandle );
-	Commands->SetGraphicsRoot32BitConstants( 1, 8, Values, 0 );
+	D3D12_GPU_DESCRIPTOR_HANDLE BloomHandle = Start; // t3 = 選んだ組の bloom の段 0（作っていないときは、空の記述子）
+	BloomHandle.ptr += static_cast<UINT64>( GetBloomSrvIndex( Selected >= 0 ? Selected : 0, 0 ) ) * SrvStride;
+	Commands->SetGraphicsRoot32BitConstants( 1, 12, Values, 0 );
 	Commands->SetGraphicsRootDescriptorTable( 2, ExposureHandle );
+	Commands->SetGraphicsRootDescriptorTable( 3, BloomHandle );
 	Commands->SetPipelineState( Pipeline );
 	Commands->IASetPrimitiveTopology( D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST );
 	Commands->DrawInstanced( 3, 1, 0, 0 );
@@ -289,7 +429,7 @@ bool CDX12SceneColor::Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resour
 	Transition( Commands, Set.Before.Get(), Set.BeforeState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	// 線形の光へ直して、HDR の画像へ（アルファは 0）
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_RENDER_TARGET );
-	const float32 Values[8] = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+	const float32 Values[12] = { 1.0f };
 	DrawPass( Commands, PromotePipeline.Get(), GetRtv(), Set.Width, Set.Height, 3 * Selected, Values );
 	return true;
 }
@@ -299,7 +439,7 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	const float32 Seconds = NMath::IsFinite( DeltaSeconds ) ? NMath::Clamp( DeltaSeconds, 0.0f, 1.0f ) : 0.0f;
 	const float32 Rate = 1.0f - NMath::Exp( -Seconds * Exposure.AutoSpeed ); // この時間で、目標へ近づく割合（対数で）
 	// [2] = 1 なら、前の露出が無い（目標へ直接）。[3] = 近づく割合。[4] = 目標の明るさ。[5][6] = 自動の倍率の範囲
-	const float32 Values[8] = { 1.0f, 0.0f, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, NMath::Pow( 2.0f, Exposure.AutoMinEv ), NMath::Pow( 2.0f, Exposure.AutoMaxEv ), 0.0f };
+	const float32 Values[12] = { 1.0f, 0.0f, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, NMath::Pow( 2.0f, Exposure.AutoMinEv ), NMath::Pow( 2.0f, Exposure.AutoMaxEv ), 0.0f };
 	// 測る: HDR の画像を 16 x 16 のブロックに分けて、触れた割合で重み付けした輝度の対数を足す
 	Transition( Commands, ExposureTextures[0].Get(), ExposureStates[0], D3D12_RESOURCE_STATE_RENDER_TARGET );
 	DrawPass( Commands, MeasurePipeline.Get(), GetExposureRtv( 0 ), MeasureSize, MeasureSize, 3 * Selected + 1, Values );
@@ -317,7 +457,7 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	bExposureHistory = true;
 }
 
-bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds )
+bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds, const FSceneBloom &Bloom )
 {
 	if ( !Commands || Selected < 0 || !Sets[Selected].Hdr )
 	{
@@ -330,8 +470,13 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	{
 		Adapt( Commands, Exposure, DeltaSeconds );
 	}
-	// [0] = 固定の倍率（自動露出では、測って決めた露出に掛ける補正）。[1] = 1 なら自動露出（t2 の露出を掛ける）
-	const float32 Values[8] = { Exposure.GetMultiplier(), bAuto ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+	// [0] = 固定の倍率（自動露出では、測って決めた露出に掛ける補正）。[1] = 1 なら自動露出（t2 の露出を掛ける）。[8] = bloom の強さ（0 ならにじませない）。[9] = bloom のしきい値
+	const bool bBloom = Bloom.bEnabled && Bloom.IsValid() && Bloom.Intensity > 0.0f && EnsureBloom( Selected );
+	const float32 Values[12] = { Exposure.GetMultiplier(), bAuto ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, bBloom ? Bloom.Intensity : 0.0f, Bloom.Threshold, 0.0f, 0.0f };
+	if ( bBloom )
+	{
+		RunBloom( Commands, Values );
+	}
 	DrawPass( Commands, ResolvePipeline.Get(), ColorRtv, Set.Width, Set.Height, 3 * Selected + 1, Values );
 	return true;
 }
@@ -359,6 +504,13 @@ void CDX12SceneColor::ReleaseSizedResources()
 		{
 			Retired.Add( MoveTemp( Set.Before ) );
 		}
+		for ( Microsoft::WRL::ComPtr<ID3D12Resource> &Level : Set.Bloom )
+		{
+			if ( Level )
+			{
+				Retired.Add( MoveTemp( Level ) );
+			}
+		}
 		Set = FSized();
 	}
 	Selected = -1;
@@ -384,6 +536,9 @@ void CDX12SceneColor::ResetAfterGPUIdle()
 	bExposureHistory = false;
 	SrvHeap.Reset();
 	RtvHeap.Reset();
+	BloomUpPipeline.Reset();
+	BloomDownPipeline.Reset();
+	BloomBrightPipeline.Reset();
 	AdaptPipeline.Reset();
 	ReducePipeline.Reset();
 	MeasurePipeline.Reset();

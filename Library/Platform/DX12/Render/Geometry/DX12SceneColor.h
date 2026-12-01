@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Render/SceneExposure.h"
+#include "Library/Core/Render/SceneBloom.h"
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Platform/System/WindowsInclude.h"
@@ -35,8 +36,10 @@ class CDX12SceneColor
 	// 選んだ組で、描画先（Color。RGBA8、状態は RENDER_TARGET）を写して、HDR の画像へ持ち上げる。終わると、HDR の画像は描画先の状態（GetRtv へ描ける）
 	bool Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Color );
 	// 選んだ組の HDR の画像を、描画先（ColorRtv。RGBA8）へ書き戻す。トーンマップの前に、3D の光に露出を掛ける。自動露出なら、先に測って、DeltaSeconds（秒）の分だけ近づける。
-	// 終わると、HDR の画像は読む状態
-	bool Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds );
+	// Bloom が有効なら、露出を掛けた光のしきい値を超える分を、にじませて足す（初めて使うときに、にじませる画像を作る。作れなければ、にじませない）。終わると、HDR の画像は読む状態
+	bool Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds, const FSceneBloom &Bloom );
+	// bloom の段の数（半分の大きさから、2 x 2 の平均で縮める）
+	static constexpr int32 BloomLevels = 5;
 	// 3D の区間で描く先（選んだ組の HDR の画像の RTV）
 	D3D12_CPU_DESCRIPTOR_HANDLE GetRtv() const;
 	// GPU が止まっているときだけ: 組をすべて外す（次の Select で作り直す）。外した画像は、TakeRetired で受け取る
@@ -56,12 +59,27 @@ class CDX12SceneColor
 		Microsoft::WRL::ComPtr<ID3D12Resource> Before; // 区間を始めたときの描画先の写し（R8G8B8A8_TYPELESS）
 		D3D12_RESOURCE_STATES HdrState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 		D3D12_RESOURCE_STATES BeforeState = D3D12_RESOURCE_STATE_COPY_DEST;
+		// bloom（初めて使うときに作る）: 段ごとの画像（段 0 が半分の大きさ）と、その大きさ
+		Microsoft::WRL::ComPtr<ID3D12Resource> Bloom[BloomLevels];
+		D3D12_RESOURCE_STATES BloomState[BloomLevels] = {};
+		int32 BloomWidth[BloomLevels] = {};
+		int32 BloomHeight[BloomLevels] = {};
+		bool bBloomReady = false;
+		bool bBloomFailed = false; // 作れなかった（毎フレーム作り直さない）
 	};
 	// 組 Index に、この大きさの画像と記述子を作る
 	bool CreateSized( int32 Index, int32 InWidth, int32 InHeight );
 	void Transition( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Resource, D3D12_RESOURCE_STATES &State, D3D12_RESOURCE_STATES Next );
 	// 全画面の三角形を描く（Table = t0・t1 の表の始まりの番号。t2 は、いまの露出。Values = b0 の値）
-	void DrawPass( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 Width, int32 Height, int32 Table, const float32 ( &Values )[8] );
+	// （t3 は、選んだ組の bloom の段 0。b0 の最後の 2 つは、この描画先の大きさを入れる）
+	void DrawPass( ID3D12GraphicsCommandList *Commands, ID3D12PipelineState *Pipeline, D3D12_CPU_DESCRIPTOR_HANDLE Target, int32 Width, int32 Height, int32 Table, const float32 ( &Values )[12] );
+	// 組 Index の bloom の画像と記述子を作る（作ってあれば true）。作れなければ false
+	bool EnsureBloom( int32 Index );
+	// 選んだ組の HDR の画像から、bloom を作る（取り出す → 縮める → 足し戻して広げる）。終わると、段 0 は読む状態
+	void RunBloom( ID3D12GraphicsCommandList *Commands, const float32 ( &Values )[12] );
+	// 記述子の番号（SRV・RTV とも、組と段で決まる置き場）
+	static int32 GetBloomSrvIndex( int32 Set, int32 Level );
+	D3D12_CPU_DESCRIPTOR_HANDLE GetBloomRtv( int32 Set, int32 Level ) const;
 	// 自動露出の画像と記述子（SRV は 3 * MaxSizes から、RTV は MaxSizes から）を作る
 	bool CreateExposureTextures();
 	D3D12_CPU_DESCRIPTOR_HANDLE GetExposureRtv( int32 Index ) const;
@@ -75,6 +93,9 @@ class CDX12SceneColor
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> MeasurePipeline; // 自動露出: 16 x 16 のブロックへ測る（R32G32_FLOAT）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> ReducePipeline;  // 自動露出: 1 画素へ足す（R32G32_FLOAT）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> AdaptPipeline;   // 自動露出: いまの露出を近づける（R32_FLOAT）
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> BloomBrightPipeline; // bloom: しきい値を超える光を、半分の大きさへ（HDR）
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> BloomDownPipeline;   // bloom: 2 x 2 の平均で縮める（HDR）
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> BloomUpPipeline;     // bloom: 下の段を足し戻す（HDR。加算の合成）
 	static constexpr int32 NumExposureTextures = 4;              // 測る画像・足した画像・いまの露出 2 枚（交互に書く）
 	Microsoft::WRL::ComPtr<ID3D12Resource> ExposureTextures[NumExposureTextures];
 	D3D12_RESOURCE_STATES ExposureStates[NumExposureTextures] = {};

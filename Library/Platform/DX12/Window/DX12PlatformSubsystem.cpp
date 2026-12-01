@@ -339,19 +339,23 @@ bool CDX12PlatformSubsystem::BeginFrame()
 	const uint32 BackBuffer = Device->GetCurrentBackBufferIndex(); // DXGIへの照会は窓の所有側で行う。
 	// 標準見た目の 3D の露出（このフレームの、主画面・描画先のパス・撮影の書き戻しで使う。設定は、ゲームスレッドで読む）
 	const FSceneExposure Exposure = LookSettings ? LookSettings->GetSceneExposure() : FSceneExposure();
+	const FSceneBloom Bloom = LookSettings ? LookSettings->GetSceneBloom() : FSceneBloom();
 	const float32 ExposureSeconds = DeltaTime; // 自動露出が近づける時間（実際の時間。前のフレームから）
 	bool bStarted = false; // CPU側の区切りが戻るまで結果を借用する。
-	auto Start = [this, BackBuffer, Exposure, ExposureSeconds, &bStarted]()
+	auto Start = [this, BackBuffer, Exposure, ExposureSeconds, Bloom, &bStarted]()
 	{
 		bStarted = Device->BeginFrameForBuffer( BackBuffer );
 		if ( bStarted )
 		{
 			GameRenderer->SetSceneLinearTarget( RenderLook == ERenderLook::Standard ? Device->GetFrameColorResource() : nullptr ); // 標準見た目は、3D を線形の光の HDR で描く
 			GameRenderer->SetSceneExposure( Exposure, ExposureSeconds );
+			GameRenderer->SetSceneBloom( Bloom );
 			CaptureRenderer->SetSceneExposure( Exposure, ExposureSeconds );
+			CaptureRenderer->SetSceneBloom( Bloom );
 			if ( TargetPassRenderer )
 			{
 				TargetPassRenderer->SetSceneExposure( Exposure, ExposureSeconds );
+				TargetPassRenderer->SetSceneBloom( Bloom );
 			}
 		}
 		bStarted = bStarted && GameRenderer->BeginFrame( Device->GetFrameCommands(), Device->GetFrameColorView(), Device->GetImageDescriptorHeap() ) && ( !ImGuiFrameRenderer || ImGuiFrameRenderer->BeginFrame() );

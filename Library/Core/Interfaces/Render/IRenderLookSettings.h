@@ -20,4 +20,7 @@ public:
 	// 3D の露出。値が正しくなければ（FSceneExposure::IsValid）、何もせず false。範囲の外の段（Ev）は、端の値にして置く
 	virtual bool SetSceneExposure( const FSceneExposure& Exposure ) = 0;
 	virtual FSceneExposure GetSceneExposure() const = 0;
+	// 3D の bloom（明るい光のにじみ）。値が正しくなければ（FSceneBloom::IsValid）、何もせず false
+	virtual bool SetSceneBloom( const FSceneBloom& Bloom ) = 0;
+	virtual FSceneBloom GetSceneBloom() const = 0;
 };

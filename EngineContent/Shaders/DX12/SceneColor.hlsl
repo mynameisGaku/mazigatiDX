@@ -2,16 +2,20 @@
 // The 3D part of the standard look (Docs/R7_COLOR_SPACE.md). A full-screen triangle (no vertex buffer).
 //   PromotePS: copies the target (read through an sRGB view, so the hardware turns it into linear light) into the HDR target. Alpha 0 = the 3D has not touched the pixel.
 //   ResolvePS: writes the HDR target back: lerp( linear color, tone-mapped color x exposure, touched share ), encoded as sRGB. Untouched pixels come back unchanged.
+//   BloomBrightPS / BloomDownPS / BloomUpPS: the bloom (Docs/R7_COLOR_SPACE.md). The light of the 3D above the threshold (after the exposure) goes into a half size target,
+//              is made smaller 4 times (2 x 2 average), and each level gets the level below it added back (a tent, additive blending). ResolvePS adds level 0 to the light.
 //   MeasurePS / ReducePS / AdaptPS: the automatic exposure. The log luminance of the pixels the 3D touched (weighted by the touched share) is summed into 16 x 16 blocks,
 //              then into one pixel; AdaptPS moves the exposure (a 1 x 1 texture, t2) towards key / geometric mean, in steps of log2.
 //              The alpha of the target is the touched share laid over the alpha before the 3D (touched + before * (1 - touched), as 2D alpha blending does).
 Texture2D source : register(t0);
 Texture2D before : register(t1);
 Texture2D exposureTexture : register(t2); // the automatic exposure (1 x 1)
+Texture2D bloomTexture : register(t3);    // level 0 of the bloom (half size)
 // resolveParams: x = the fixed exposure (with the automatic exposure: the compensation on top of it), y = 1 for the automatic exposure (multiply by t2),
 //                z = 1 when there is no exposure yet (go to the target at once), w = how much of the way to the target this frame goes (in log2)
 // adaptParams:   x = the key (the linear brightness the geometric mean goes to), y = the smallest automatic multiplier, z = the largest
-cbuffer cbResolve : register(b0) { float4 resolveParams; float4 adaptParams; };
+// bloomParams:   x = the bloom intensity (0 = no bloom), y = the threshold, zw = the size of the target of the pass
+cbuffer cbResolve : register(b0) { float4 resolveParams; float4 adaptParams; float4 bloomParams; };
 
 struct FullScreen { float4 position : SV_POSITION; };
 
@@ -54,14 +58,41 @@ float3 LinearToSrgb(float3 c)
 	return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
+// the multiplier on the light of the 3D: the fixed one, or (automatic exposure) the one measured, times the compensation
+float GetExposure()
+{
+	return resolveParams.y > 0.5 ? exposureTexture.Load(int3(0, 0, 0)).r * resolveParams.x : resolveParams.x;
+}
+
+// a bilinear read with Load (the pixel centers are at (p + 0.5) / size; the edges are clamped)
+float4 BilinearLoad(Texture2D image, float2 uv, uint2 size)
+{
+	float2 p = uv * float2(size) - 0.5;
+	int2 base = int2(floor(p));
+	float2 f = p - float2(base);
+	int2 last = int2(size) - 1;
+	int2 a = clamp(base, int2(0, 0), last);
+	int2 b = clamp(base + int2(1, 1), int2(0, 0), last);
+	float4 top = lerp(image.Load(int3(a.x, a.y, 0)), image.Load(int3(b.x, a.y, 0)), f.x);
+	float4 bottom = lerp(image.Load(int3(a.x, b.y, 0)), image.Load(int3(b.x, b.y, 0)), f.x);
+	return lerp(top, bottom, f.y);
+}
+
 float4 ResolvePS(FullScreen i) : SV_Target
 {
 	float4 hdr = source.Load(int3(i.position.xy, 0));
 	float alphaBefore = before.Load(int3(i.position.xy, 0)).a;
 	float3 color = max(hdr.rgb, 0.0);
 	float touched = saturate(hdr.a);
-	float exposure = resolveParams.y > 0.5 ? exposureTexture.Load(int3(0, 0, 0)).r * resolveParams.x : resolveParams.x;
-	float3 mapped = lerp(color, NeutralShoulder(color * exposure), touched);
+	float exposure = GetExposure();
+	float3 glow = float3(0.0, 0.0, 0.0);
+	if (bloomParams.x > 0.0)
+	{
+		uint bloomWidth, bloomHeight;
+		bloomTexture.GetDimensions(bloomWidth, bloomHeight);
+		glow = BilinearLoad(bloomTexture, i.position.xy / bloomParams.zw, uint2(bloomWidth, bloomHeight)).rgb * (bloomParams.x * 0.2); // 0.2 = 1 / the number of levels
+	}
+	float3 mapped = lerp(color + glow, NeutralShoulder(color * exposure + glow), touched);
 	return float4(LinearToSrgb(mapped), touched + alphaBefore * (1.0 - touched));
 }
 
@@ -124,4 +155,54 @@ float4 AdaptPS(FullScreen i) : SV_Target
 	float target = clamp(adaptParams.x / average, adaptParams.y, adaptParams.z);
 	float adapted = bFresh ? target : exp2(lerp(log2(previous), log2(target), resolveParams.w));
 	return float4(adapted, 0.0, 0.0, 0.0);
+}
+
+// level 0 of the bloom: 2 x 2 texels of the HDR target; the light above the threshold (after the exposure) x the touched share
+float4 BloomBrightPS(FullScreen i) : SV_Target
+{
+	uint width, height;
+	source.GetDimensions(width, height);
+	int2 origin = int2(i.position.xy) * 2;
+	int2 last = int2(width, height) - 1;
+	float exposure = GetExposure();
+	float3 sum = float3(0.0, 0.0, 0.0);
+	for (int y = 0; y < 2; ++y)
+	{
+		for (int x = 0; x < 2; ++x)
+		{
+			float4 c = source.Load(int3(min(origin + int2(x, y), last), 0));
+			sum += max(max(c.rgb, 0.0) * exposure - bloomParams.y, 0.0) * saturate(c.a);
+		}
+	}
+	return float4(sum * 0.25, 0.0);
+}
+
+// the next level: the 2 x 2 average
+float4 BloomDownPS(FullScreen i) : SV_Target
+{
+	uint width, height;
+	source.GetDimensions(width, height);
+	int2 origin = int2(i.position.xy) * 2;
+	int2 last = int2(width, height) - 1;
+	float3 sum = float3(0.0, 0.0, 0.0);
+	for (int y = 0; y < 2; ++y)
+	{
+		for (int x = 0; x < 2; ++x)
+		{
+			sum += source.Load(int3(min(origin + int2(x, y), last), 0)).rgb;
+		}
+	}
+	return float4(sum * 0.25, 0.0);
+}
+
+// the level above: the level below it (the source) read with 4 bilinear taps (a tent). The result is added to the target (additive blending)
+float4 BloomUpPS(FullScreen i) : SV_Target
+{
+	uint width, height;
+	source.GetDimensions(width, height);
+	float2 uv = i.position.xy / bloomParams.zw;
+	float2 o = 0.5 / float2(width, height);
+	float4 sum = BilinearLoad(source, uv + float2(-o.x, -o.y), uint2(width, height)) + BilinearLoad(source, uv + float2(o.x, -o.y), uint2(width, height))
+		+ BilinearLoad(source, uv + float2(-o.x, o.y), uint2(width, height)) + BilinearLoad(source, uv + float2(o.x, o.y), uint2(width, height));
+	return float4(sum.rgb * 0.25, 0.0);
 }

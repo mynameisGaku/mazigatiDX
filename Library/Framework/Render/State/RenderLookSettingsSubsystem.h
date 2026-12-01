@@ -13,7 +13,10 @@ class CRenderLookSettingsSubsystem : public CAppSubsystem, public IRenderLookSet
 public:
 	bool SetSceneExposure( const FSceneExposure& Exposure ) override;
 	FSceneExposure GetSceneExposure() const override;
+	bool SetSceneBloom( const FSceneBloom& Bloom ) override;
+	FSceneBloom GetSceneBloom() const override;
 
 private:
 	FSceneExposure SceneExposure; // 既定は FSceneExposure::DefaultEv
+	FSceneBloom SceneBloom;       // 既定は、弱くオン
 };

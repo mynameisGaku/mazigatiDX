@@ -21,3 +21,19 @@ FSceneExposure CRenderLookSettingsSubsystem::GetSceneExposure() const
 {
 	return SceneExposure;
 }
+
+bool CRenderLookSettingsSubsystem::SetSceneBloom( const FSceneBloom& Bloom )
+{
+	GAME_THREAD_ONLY( false );
+	if ( !Bloom.IsValid() )
+	{
+		return false;
+	}
+	SceneBloom = Bloom;
+	return true;
+}
+
+FSceneBloom CRenderLookSettingsSubsystem::GetSceneBloom() const
+{
+	return SceneBloom;
+}

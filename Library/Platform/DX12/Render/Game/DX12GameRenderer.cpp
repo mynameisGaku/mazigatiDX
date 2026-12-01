@@ -118,6 +118,11 @@ void CDX12GameRenderer::SetSceneExposure( const FSceneExposure &Exposure, float3
 	Geometry.SetSceneExposure( Exposure, DeltaSeconds );
 }
 
+void CDX12GameRenderer::SetSceneBloom( const FSceneBloom &Bloom )
+{
+	Geometry.SetSceneBloom( Bloom );
+}
+
 void CDX12GameRenderer::EndSceneSegment()
 {
 	if ( bActive && !Geometry.EndSceneSegment() )

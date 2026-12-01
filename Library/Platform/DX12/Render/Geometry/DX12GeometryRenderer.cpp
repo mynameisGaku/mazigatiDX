@@ -589,7 +589,7 @@ bool CDX12GeometryRenderer::EndSceneSegment()
 	bSceneSegment = false;
 	const float32 Seconds = SceneExposureSeconds;
 	SceneExposureSeconds = 0.0f; // 同じフレームの、次の区間では、近づけない
-	return Commands && SceneColor.Resolve( Commands, Rtvs[0], SceneExposure, Seconds );
+	return Commands && SceneColor.Resolve( Commands, Rtvs[0], SceneExposure, Seconds, SceneBloom );
 }
 
 bool CDX12GeometryRenderer::ClearColor( FColor32 Color )

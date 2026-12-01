@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Types/TypeDefinition.h"
+#include "Library/Core/Render/SceneBloom.h"
 
 // 露出の決め方
 enum class ESceneExposureMode : uint8

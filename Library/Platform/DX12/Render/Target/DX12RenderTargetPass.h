@@ -37,6 +37,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	void SetRenderLook( ERenderLook InLook ) { Look = InLook; }
 	// 主画面と同じ露出で描く（既定は 1 倍）。DeltaSeconds は、自動露出が近づける時間（次のパスで使い、使ったら 0）。パスの外で決める
 	void SetSceneExposure( const FSceneExposure &InExposure, float32 DeltaSeconds );
+	// 主画面と同じ bloom で描く（既定はにじませない）。外で決める
+	void SetSceneBloom( const FSceneBloom &InBloom ) { Bloom = InBloom; }
 	// 記録中の2Dキャンバスを貸す。
 	IRenderCanvas2D *GetCanvas2D() override;
 	// 記録中の3D描画器を貸す。
@@ -143,6 +145,7 @@ class CDX12RenderTargetPass : public IRenderSurface
 	ERenderLook Look = ERenderLook::Compat; // 標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く（Docs/R7_COLOR_SPACE.md）。
 	FSceneExposure Exposure = MakeNeutralSceneExposure(); // 主画面と同じ露出。
 	float32 ExposureSeconds = 0.0f; // 自動露出が、次に近づける時間（秒）。
+	FSceneBloom Bloom = MakeNeutralSceneBloom(); // 主画面と同じ bloom。
 	bool bClosing = false; // 終了処理中の印。
 	static constexpr int32 MaxPending = 16; // 同時保持する未完了パス提出の上限。
 	static constexpr int32 MaxFreeRecordings = 16; // 再利用のために持っておく記録領域と命令列の組の上限。

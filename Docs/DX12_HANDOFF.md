@@ -1217,5 +1217,11 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **検査**: `CheckSceneExposure`（GPU と WARP）、アセットの自己検査の `TestRenderLookSettings`、見本の画像の検査（Lighting を Differ へ、Geometry3D の期待値を約 4300 へ、主画面の白が約 244）、`RenderTargetContract` の露出。変異 `scene_exposure_mutation_run.ps1`（E01〜E14。14 個すべて検出）。
 - **落とし穴**: `move_windows_off_main.ps1` は終わらない。検査のたびに起こすと残り続ける（1 つだけ起こして、終わったら止める）。
 - **自動露出**（選べる。`FSceneExposure::Mode = Auto`）: 書き戻しの前に GPU で 3D の輝度の幾何平均を測り（16 x 16 → 1 画素）、1 x 1 の露出を、対数で時間をかけて `AutoKey / 平均` へ近づける（範囲に収める）。`CheckSceneAutoExposure`。
-- **次の予定**: bloom、材質の点光源の物理的な減衰。
+- **次の予定**: 材質の点光源の物理的な減衰（光の単位）。
+
+## 2026-12-01（続き）: R7 段階 C2、bloom
+- **やったこと**: `FSceneBloom`（Core。既定は弱くオン: 強さ 0.25・しきい値 1）と、`IRenderLookSettings` の `SetSceneBloom` / `GetSceneBloom`。`CDX12SceneColor::Resolve` が、書き戻しの前に、露出を掛けた光のしきい値を超える分を、半分の大きさへ取り出し、5 段まで縮め、足し戻して広げ、書き戻しで光へ足す（`SceneColor.hlsl` の `BloomBrightPS`・`BloomDownPS`・`BloomUpPS`）。描画器（主画面・描画先のパス・撮影）の既定は、にじませない。詳細: `Docs/R7_COLOR_SPACE.md` の「段階 C2」。
+- **検査**: `CheckSceneBloom`（全画素を倍精度の基準と比べる。GPU と WARP）、`RenderTargetContract`、アセットの自己検査、見本の画像の検査（Lighting・Materials の領域の平均の明るさ）。見本 6 個で、互換見た目は 1 画素も変わらない。変異 `scene_exposure_mutation_run.ps1` の L01〜L18（18 個すべて検出）。
+- **落とし穴**: (1) 表の記述子が、まだ作っていない画像を指すと、無効な記述子になる。置き場は、最初に空の画像で埋める。(2) 見本の撮り比べは、`--dx12-look` のような起動オプションを増やさず、一時的に既定の強さを 0 にしたビルドで撮った（撮ったら戻して確認した）。
+- **次の予定**: 材質の点光源の物理的な減衰（光の単位）。
 - **push はしていない**。

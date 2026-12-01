@@ -47,6 +47,8 @@ class CDX12GameRenderer
 	void SetSceneLinearTarget( ID3D12Resource *Color );
 	// 標準見た目の 3D の区間を書き戻すときの露出（既定は 1 倍）。DeltaSeconds は、自動露出が近づける時間。次の書き戻しから効く
 	void SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds );
+	// 標準見た目の 3D の区間を書き戻すときの bloom（既定はにじませない）。次の書き戻しから効く
+	void SetSceneBloom( const FSceneBloom &Bloom );
 	// 記録中に、描画先の色を読む・写す・別の命令列へ移る前に呼ぶ: 3D の区間を閉じて、描画先へ書き戻す
 	void EndSceneSegment();
 

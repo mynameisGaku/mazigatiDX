@@ -19,6 +19,9 @@
     <ClCompile Include="Library\Core\Log\LogVerbosity.cpp">
       <Filter>Library\Core\Log</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Core\Render\SceneBloom.cpp">
+      <Filter>Library\Core\Render</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Core\Render\SceneExposure.cpp">
       <Filter>Library\Core\Render</Filter>
     </ClCompile>
@@ -2489,6 +2492,9 @@
     </ClInclude>
     <ClInclude Include="Library\Core\Profiler\ProfilerTypes.h">
       <Filter>Library\Core\Profiler</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Render\SceneBloom.h">
+      <Filter>Library\Core\Render</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Render\SceneExposure.h">
       <Filter>Library\Core\Render</Filter>

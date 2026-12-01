@@ -35,6 +35,8 @@ class CDX12GameCapture : public IRenderSurface
 	void SetRenderLook( ERenderLook InLook ) { Look = InLook; }
 	// 主画面と同じ露出で描く（既定は 1 倍）。DeltaSeconds は、自動露出が近づける時間（次の撮影で使い、使ったら 0）。撮影の外で決める
 	void SetSceneExposure( const FSceneExposure &InExposure, float32 DeltaSeconds );
+	// 主画面と同じ bloom で描く（既定はにじませない）。外で決める
+	void SetSceneBloom( const FSceneBloom &InBloom ) { Bloom = InBloom; }
 
   private:
 	CDX12Device &Owner; // 資源とキューを保持する借用先。
@@ -47,4 +49,5 @@ class CDX12GameCapture : public IRenderSurface
 	ERenderLook Look = ERenderLook::Compat; // 主画面と同じ見た目の水準。
 	FSceneExposure Exposure = MakeNeutralSceneExposure(); // 主画面と同じ露出。
 	float32 ExposureSeconds = 0.0f; // 自動露出が、次に近づける時間（秒）。
+	FSceneBloom Bloom = MakeNeutralSceneBloom(); // 主画面と同じ bloom。
 };
