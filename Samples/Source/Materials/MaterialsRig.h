@@ -35,4 +35,6 @@ private:
 
 	// 入力があるまで、ひとりで回る
 	bool bAutoOrbit = true;
+	// 前回の更新時に自動露出だったか。切り替えたフレームだけ履歴を無効にする。
+	bool bWasAutoExposure = false;
 };

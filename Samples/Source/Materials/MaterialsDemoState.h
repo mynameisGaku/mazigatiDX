@@ -66,7 +66,9 @@ struct FMaterialsDemoState
 	TSharedPtr<CRenderTarget> SceneTarget;
 	TSharedPtr<CMaterialsHdrDisplay> HdrDisplay; // 明示的な HDR を使うときだけ、表示変換とにじみ用の画像を持つ。
 	FSceneBloom HdrBloom; // 描画の見た目の設定を受け取り、このサンプルのキーでも切り替える。
-	float32 HdrExposureEv = 0.0f; // HDR 表示の露出。1 段で 2 倍。
+	FSceneExposure HdrExposure = MakeNeutralSceneExposure(); // HDR 表示の固定露出または自動露出と補正。
+	float32 HdrDeltaSeconds = 0.0f; // 前フレームからの秒数。ゲームの時刻を固定した撮影でも露出の追従に使う。
+	bool bResetHdrExposure = true; // 今フレームに自動露出を開始したので、以前の倍率を使わない。
 	float32 HdrSaturation = 1.0f; // 線形 RGB の彩度。0 で白黒、1 で元の彩度。
 
 	FCameraViewport GetSceneViewport() const { return FCameraViewport { ViewWidth, ViewHeight }; }

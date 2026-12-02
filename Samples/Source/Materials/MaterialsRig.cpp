@@ -88,11 +88,15 @@ void CMaterialsRig::HandleKeys()
 	if ( State->HdrDisplay )
 	{
 		// 露出は 1/4 段、彩度は 0.1 ずつ変える。
-		if ( Input->IsKeyPressed( EKey::Q ) ) { State->HdrExposureEv = NMath::Max( State->HdrExposureEv - 0.25f, -4.0f ); }
-		if ( Input->IsKeyPressed( EKey::E ) ) { State->HdrExposureEv = NMath::Min( State->HdrExposureEv + 0.25f, 4.0f ); }
+		if ( Input->IsKeyPressed( EKey::Q ) ) { State->HdrExposure.Ev = NMath::Max( State->HdrExposure.Ev - 0.25f, -4.0f ); }
+		if ( Input->IsKeyPressed( EKey::E ) ) { State->HdrExposure.Ev = NMath::Min( State->HdrExposure.Ev + 0.25f, 4.0f ); }
 		if ( Input->IsKeyPressed( EKey::J ) ) { State->HdrSaturation = NMath::Max( State->HdrSaturation - 0.1f, 0.0f ); }
 		if ( Input->IsKeyPressed( EKey::K ) ) { State->HdrSaturation = NMath::Min( State->HdrSaturation + 0.1f, 2.0f ); }
 		if ( Input->IsKeyPressed( EKey::B ) ) { State->HdrBloom.bEnabled = !State->HdrBloom.bEnabled; }
+		if ( Input->IsKeyPressed( EKey::A ) && State->HdrDisplay->CanAdaptExposure() )
+		{
+			State->HdrExposure.Mode = State->HdrExposure.Mode == ESceneExposureMode::Auto ? ESceneExposureMode::Fixed : ESceneExposureMode::Auto;
+		}
 	}
 }
 
@@ -151,5 +155,10 @@ void CMaterialsRig::Tick( float32 DeltaTime )
 	}
 
 	HandleKeys();
+	// 記録側へは値だけを渡し、露出の履歴画像は GPU で更新する。
+	const bool bAutoExposure = State->HdrExposure.Mode == ESceneExposureMode::Auto;
+	State->bResetHdrExposure = bAutoExposure && !bWasAutoExposure;
+	State->HdrDeltaSeconds = DeltaTime;
+	bWasAutoExposure = bAutoExposure;
 	UpdateCamera();
 }

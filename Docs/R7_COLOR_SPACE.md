@@ -230,13 +230,19 @@ Forward のモデル描画も、標準見た目の単一 RGBA16F パスへ直接
 
 ## HDR の表示パスと色調整
 
-Materials の明示的な HDR モードでは、材質を RGBA16F に描き、その画像を別パスで RGBA8 に変換してから、白黒・ビネット・モザイクの各効果と UI を描く。起動指定は `--backend=dx12 --dx12-look=standard --sample=Materials --materials-hdr`。Q / E で露出を 0.25 EV ずつ、J / K で彩度を 0.1 ずつ調整し、B で bloom を切り替える。起動時の bloom は共通の描画設定を引き継ぐので、撮影時は `--no-scene-bloom` でも切れる。撮影では `--materials-fixed-time=1 --materials-hdr-ev=1 --materials-hdr-saturation=0` のように値を固定できる。
+Materials の明示的な HDR モードでは、材質を RGBA16F に描き、その画像を別パスで RGBA8 に変換してから、白黒・ビネット・モザイクの各効果と UI を描く。起動指定は `--backend=dx12 --dx12-look=standard --sample=Materials --materials-hdr`。A で固定と自動の露出を切り替え、Q / E で露出または補正を 0.25 EV ずつ、J / K で彩度を 0.1 ずつ調整する。B で bloom を切り替える。起動時の bloom は共通の描画設定を引き継ぐので、撮影時は `--no-scene-bloom` でも切れる。撮影では `--materials-fixed-time=1 --materials-hdr-ev=1 --materials-hdr-saturation=0` のように値を固定できる。
 
-再利用する場合は、`Engine:/Shaders/DX12/SceneColor.hlsl` の `HdrDisplayPS` をピクセルシェーダーとしてコンパイルし、HDR 入力を `ShaderTexture(0, ...)`、設定をピクセル定数 b4 の float4（x = 露出倍率、y = 彩度）に渡して `ShaderRect` で別の RGBA8 画像へ描く。表示変換は、露出、線形輝度を基準にした彩度、既存の Neutral の肩、sRGB 符号化の順。bloom 付きの `HdrDisplayBloomPS` は t3 ににじみ画像を読み、b4.z の強度を掛け、彩度とトーンマップの前に合成する。[Khronos PBR Neutral の仕様](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral)
+再利用する場合は、`Engine:/Shaders/DX12/SceneColor.hlsl` の `HdrDisplayPS` をピクセルシェーダーとしてコンパイルし、HDR 入力を `ShaderTexture(0, ...)`、設定をピクセル定数 b4 の float4（x = 露出補正倍率、y = 彩度、w = 自動露出を使う場合は 1、固定なら 0）に渡して `ShaderRect` で別の RGBA8 画像へ描く。表示変換は、露出、線形輝度を基準にした彩度、既存の Neutral の肩、sRGB 符号化の順。bloom 付きの `HdrDisplayBloomPS` は t3 ににじみ画像を読み、b4.z の強度を掛け、彩度とトーンマップの前に合成する。[Khronos PBR Neutral の仕様](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral)
 
 `CMaterialsHdrDisplay` は、露出後にしきい値を超える色を半解像度へ抽出し、1/32 解像度まで縮小する。小さい段から4タップのフィルターで拡大して加算し、最後にシーンへ合成する。抽出・縮小・拡大の式を既存の DX12 の 3D 区間と共有する。明示的な HDR 画像のアルファは透明度なので、抽出時に3Dが触れた割合として扱わない。各描画パスは異なる入力と出力を使い、加算は描画先を保持したまま行う。にじみ用の画像やシェーダーが用意できない場合は、表示変換だけを行う。[Unreal Engine の標準 bloom](https://dev.epicgames.com/documentation/unreal-engine/bloom-in-unreal-engine)
 
-この表示パスにはサンプルから露出と彩度を明示的に渡す。自動露出は既存の RGBA8 の 3D 区間で使える。明示的な HDR の画像検査は、露出 +1 EV を固定して bloom のオン・オフを比較し、明部の周囲は明るくなり、後から重ねた UI の画素が一致することを確認する。
+### 自動露出と履歴
+
+`--materials-hdr-auto-exposure` を追加すると起動時から自動露出になる。固定の初期値は 0 EV。自動時は共通の `FSceneExposure` から目標輝度・倍率の範囲・追従速度を受け取り、Q / E の値をその上の補正に使う。
+
+既存の DX12 3D 区間と、対数輝度の測定・合計・時間経過による追従の式を共有する。明示的な HDR では、背景を含むシーン画像全体を 16 × 16 の格子で測る。対数輝度の和とサンプル数を RGBA16F の画像に置き、集計して 1 × 1 の R32Float に露出倍率を書き出す。描画コマンドの発行順に、別の 1 × 1 の画像へ次フレームの履歴を保存する。自動露出へ切り替えたフレームは目標値に直接合わせ、以降は経過秒数に応じて近づく。倍率は CPU に読み戻さず、`HdrDisplayPS` または `HdrDisplayBloomPS` と bloom の抽出が同じ t2 の画像を読む。UI は表示変換の後に合成する。[Unreal Engine の Auto Exposure Basic](https://dev.epicgames.com/documentation/unreal-engine/auto-exposure-in-unreal-engine)
+
+画像検査では、固定露出・自動露出・自動露出に +1 EV を足した結果と、bloom のオン・オフを比較する。履歴の追従検査では、撮影時の作業用シェーダーで初回の倍率だけを 0.125 に設定する。静止した場面を異なるフレームで撮り、暗い初期値から製品の測定値へ近づくか確認する。
 
 ## 検査の考え方
 

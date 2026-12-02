@@ -60,7 +60,7 @@ float3 LinearToSrgb(float3 c)
 
 // 明示的な HDR 描画先を ShaderRect から表示用の色へ変換する。
 SamplerState hdrDisplaySampler : register(s0);
-cbuffer cbHdrDisplay : register(b4) { float4 hdrDisplayParams; }; // x = 露出倍率、y = 彩度、z = bloom 強度。
+cbuffer cbHdrDisplay : register(b4) { float4 hdrDisplayParams; }; // 表示時は x = 露出補正、y = 彩度、z = bloom 強度、w = 自動露出の有無。
 
 struct HdrDisplayInput
 {
@@ -69,10 +69,22 @@ struct HdrDisplayInput
 	float2 uv : TEXCOORD0;
 };
 
+// 自動露出と EV 補正の積。固定露出時は履歴の画像を参照しない。
+float GetHdrExposure()
+{
+	if (hdrDisplayParams.w <= 0.5)
+	{
+		return hdrDisplayParams.x;
+	}
+	// 履歴の計算に失敗しても、固定の補正で表示を続ける。
+	float multiplier = exposureTexture.Load(int3(0, 0, 0)).r;
+	return hdrDisplayParams.x * (multiplier > 0.0 && multiplier < 1.0e30 ? multiplier : 1.0);
+}
+
 float4 HdrDisplayColor(HdrDisplayInput i, float3 glow)
 {
 	float4 hdr = source.Sample(hdrDisplaySampler, i.uv);
-	float3 color = max(hdr.rgb, 0.0) * hdrDisplayParams.x + glow;
+	float3 color = max(hdr.rgb, 0.0) * GetHdrExposure() + glow;
 	float gray = dot(color, float3(0.2126, 0.7152, 0.0722));
 	color = max(lerp(gray, color, hdrDisplayParams.y), 0.0);
 	return float4(LinearToSrgb(NeutralShoulder(color)), saturate(hdr.a));
@@ -136,13 +148,13 @@ float Luminance(float3 c)
 }
 
 // one block of the HDR target (16 x 16 blocks, up to 8 x 8 samples each): x = the sum of log2 luminance x touched, y = the sum of touched
-float4 MeasurePS(FullScreen i) : SV_Target
+float4 MeasureLuminance(float2 position, bool bWeightByAlpha)
 {
 	uint width, height;
 	source.GetDimensions(width, height);
 	uint2 block = uint2((width + 15) / 16, (height + 15) / 16);
 	uint2 stride = max(uint2(1, 1), (block + 7) / 8);
-	uint2 origin = uint2(i.position.xy) * block;
+	uint2 origin = uint2(position) * block;
 	float sum = 0.0;
 	float weight = 0.0;
 	for (uint y = 0; y < 8; ++y)
@@ -154,7 +166,7 @@ float4 MeasurePS(FullScreen i) : SV_Target
 			if (offset.x < block.x && offset.y < block.y && p.x < width && p.y < height)
 			{
 				float4 c = source.Load(int3(p, 0));
-				float touched = saturate(c.a);
+				float touched = bWeightByAlpha ? saturate(c.a) : 1.0;
 				sum += log2(max(Luminance(max(c.rgb, 0.0)), 1.0e-4)) * touched;
 				weight += touched;
 			}
@@ -163,7 +175,7 @@ float4 MeasurePS(FullScreen i) : SV_Target
 	return float4(sum, weight, 0.0, 0.0);
 }
 
-float4 ReducePS(FullScreen i) : SV_Target
+float2 ReduceLuminance()
 {
 	float2 total = float2(0.0, 0.0);
 	for (int y = 0; y < 16; ++y)
@@ -173,22 +185,55 @@ float4 ReducePS(FullScreen i) : SV_Target
 			total += source.Load(int3(x, y, 0)).rg;
 		}
 	}
-	return float4(total, 0.0, 0.0);
+	return total;
 }
 
-float4 AdaptPS(FullScreen i) : SV_Target
+float4 AdaptLuminance(float2 measured, float previous, bool bReset, float rate, float3 settings)
 {
-	float2 measured = source.Load(int3(0, 0, 0)).rg;
-	float previous = exposureTexture.Load(int3(0, 0, 0)).r;
-	bool bFresh = resolveParams.z > 0.5 || !(previous > 0.0) || !(previous < 1.0e30);
+	bool bFresh = bReset || !(previous > 0.0) || !(previous < 1.0e30);
 	if (measured.y < 1.0e-3)
 	{
 		return float4(bFresh ? 1.0 : previous, 0.0, 0.0, 0.0); // the 3D touched nothing: keep the exposure
 	}
 	float average = exp2(measured.x / measured.y);
-	float target = clamp(adaptParams.x / average, adaptParams.y, adaptParams.z);
-	float adapted = bFresh ? target : exp2(lerp(log2(previous), log2(target), resolveParams.w));
+	float target = clamp(settings.x / average, settings.y, settings.z);
+	float adapted = bFresh ? target : exp2(lerp(log2(previous), log2(target), rate));
 	return float4(adapted, 0.0, 0.0, 0.0);
+}
+
+float4 MeasurePS(FullScreen i) : SV_Target
+{
+	return MeasureLuminance(i.position.xy, true);
+}
+
+float4 ReducePS(FullScreen i) : SV_Target
+{
+	return float4(ReduceLuminance(), 0.0, 0.0);
+}
+
+float4 AdaptPS(FullScreen i) : SV_Target
+{
+	return AdaptLuminance(source.Load(int3(0, 0, 0)).rg, exposureTexture.Load(int3(0, 0, 0)).r, resolveParams.z > 0.5, resolveParams.w, adaptParams.xyz);
+}
+
+// HDR の画像全体を測る。A は通常の透明度で、区間の描画範囲ではない。
+float4 HdrExposureMeasurePS(HdrDisplayInput i) : SV_Target
+{
+	return MeasureLuminance(i.position.xy, false);
+}
+
+// b4 は順に目標輝度、最小倍率、最大倍率、近づく割合。負の割合で履歴をリセットする。
+float4 HdrExposureAdaptPS(HdrDisplayInput i) : SV_Target
+{
+	bool bReset = hdrDisplayParams.w < 0.0;
+	float previous = bReset ? 1.0 : exposureTexture.Load(int3(0, 0, 0)).r;
+	return AdaptLuminance(ReduceLuminance(), previous, bReset, max(0.0, hdrDisplayParams.w), hdrDisplayParams.xyz);
+}
+
+// 書き込んだ倍率を、次のフレームが読む 1 画素へ保存する。
+float4 HdrExposureHistoryPS(HdrDisplayInput i) : SV_Target
+{
+	return source.Load(int3(0, 0, 0));
 }
 
 // level 0 of the bloom: 2 x 2 texels of the HDR target; the light above the threshold (after the exposure) x the touched share
@@ -259,7 +304,7 @@ float4 BloomUpPS(FullScreen i) : SV_Target
 float4 HdrBloomBrightPS(HdrDisplayInput i) : SV_Target
 {
 	// 5 段の加算後も半精度の上限（65504）を超えないよう、最初に各成分を抑える。
-	return min(ExtractBloom(i.position.xy, hdrDisplayParams.x, hdrDisplayParams.y, false), 13000.0);
+	return min(ExtractBloom(i.position.xy, GetHdrExposure(), hdrDisplayParams.y, false), 13000.0);
 }
 
 float4 HdrBloomDownPS(HdrDisplayInput i) : SV_Target

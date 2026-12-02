@@ -88,6 +88,7 @@ void CMaterialsSample::OnEnter()
 			if ( const IRenderLookSettings* Settings = GetAppSubsystem<IRenderLookSettings>() )
 			{
 				State->HdrBloom = Settings->GetSceneBloom();
+				State->HdrExposure = Settings->GetSceneExposure();
 			}
 			if ( State->HdrDisplay->Initialize( *Assets, Desc.Width, Desc.Height ) )
 			{
@@ -111,7 +112,11 @@ void CMaterialsSample::OnEnter()
 	{
 		State->SceneTarget = Assets->CreateRenderTarget( "materials-scene", Desc );
 	}
-	State->HdrExposureEv = ReadDisplaySetting( "materials-hdr-ev", 0.0f, -4.0f, 4.0f );
+	State->HdrExposure.Ev = ReadDisplaySetting( "materials-hdr-ev", 0.0f, -4.0f, 4.0f );
+	if ( NCommandLine::HasFlag( "materials-hdr-auto-exposure" ) )
+	{
+		State->HdrExposure.Mode = ESceneExposureMode::Auto;
+	}
 	State->HdrSaturation = ReadDisplaySetting( "materials-hdr-saturation", 1.0f, 0.0f, 2.0f );
 
 	State->Checker = Load( *Materials, "Surface/Checker" );
