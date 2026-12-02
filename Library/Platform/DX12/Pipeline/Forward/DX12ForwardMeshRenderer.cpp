@@ -444,6 +444,15 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 	Desc.Blend = State.Blend;
 	Desc.CustomBlend = State.CustomBlend;
 	Desc.bLinearSampler = State.bLinearFilter;
+	// HDR 描画先へ直接書くときも線形の光を使う。アルファには通常の合成を適用する。
+	const TArray<uint8>& ScenePixel = ScenePixelCode[( bReceive ? 2 : 0 ) + ( bTextured ? 1 : 0 )];
+	const TArray<uint8>& SceneVertex = bSkinned ? GetSceneSkinnedVertexCode( SkinTier ) : SceneVertexCode;
+	const bool bHasLinearShaders = bSceneLinear && !Draw.bDepthOnly && !ScenePixel.IsEmpty() && !SceneVertex.IsEmpty();
+	if ( bHasLinearShaders && TargetFormat == ERenderTargetColorFormat::RGBA16F )
+	{
+		Desc.VertexShaderBytecode = TArrayView<const uint8>( SceneVertex.GetData(), SceneVertex.Num() );
+		Desc.PixelShaderBytecode = TArrayView<const uint8>( ScenePixel.GetData(), ScenePixel.Num() );
+	}
 	const FGraphicsPipelineHandle Handle = Pipelines->CreateGraphicsPipeline( Desc );
 	if ( !Handle.IsValid() )
 	{
@@ -452,9 +461,7 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 	PipelineCache.Add( Key, Handle );
 	// 標準見た目の 3D の区間で使う版（Docs/R7_COLOR_SPACE.md）: 色を描く描画で、描画先が RGBA8 のとき。深度だけの描画には作らない
 	FGraphicsPipelineHandle SceneHandle;
-	const TArray<uint8>& ScenePixel = ScenePixelCode[( bReceive ? 2 : 0 ) + ( bTextured ? 1 : 0 )];
-	const TArray<uint8>& SceneVertex = bSkinned ? GetSceneSkinnedVertexCode( SkinTier ) : SceneVertexCode;
-	if ( Handle.IsValid() && bSceneLinear && !Draw.bDepthOnly && TargetFormat == ERenderTargetColorFormat::RGBA8 && !ScenePixel.IsEmpty() && !SceneVertex.IsEmpty() )
+	if ( Handle.IsValid() && bHasLinearShaders && TargetFormat == ERenderTargetColorFormat::RGBA8 )
 	{
 		FGraphicsPipelineDesc SceneDesc = Desc;
 		SceneDesc.VertexShaderBytecode = TArrayView<const uint8>( SceneVertex.GetData(), SceneVertex.Num() );
