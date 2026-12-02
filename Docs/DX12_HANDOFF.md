@@ -6,6 +6,12 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## 明示的な HDR パスの bloom
+
+Materials の HDR モードに、従来の3D区間と同じ抽出・縮小・拡大の式を使う5段の bloom を接続した。`FSceneBloom` のしきい値と強度を引き継ぎ、露出を掛けたシーンから抽出して、彩度・トーンマップの前で合成する。B キーと `--no-scene-bloom` で切り替えられる。明示的な HDR パスの自動露出は未接続。[詳細と起動手順](R7_COLOR_SPACE.md#hdr-の表示パスと色調整)
+
+Debug・Release の画像検査は各238項目が合格。露出 +1 EV で光源周囲の平均が4.60階調上がり、UI の4,800点は一致した。全体検査79手順が合格。検査コミットは framework-test の `d9a73ce`。
+
 ## HDR の表示パスと色調整
 
 Materials の `--materials-hdr` を追加。材質を線形 RGBA16F に描き、`HdrDisplayPS` で露出、彩度、トーンマップ、sRGB 符号化を行い、既存のポスト処理と UI へ渡す。サンプルのキーと撮影指定、再利用時の入力は [R7 の色空間](R7_COLOR_SPACE.md#hdr-の表示パスと色調整) を参照。

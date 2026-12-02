@@ -92,6 +92,7 @@ void CMaterialsRig::HandleKeys()
 		if ( Input->IsKeyPressed( EKey::E ) ) { State->HdrExposureEv = NMath::Min( State->HdrExposureEv + 0.25f, 4.0f ); }
 		if ( Input->IsKeyPressed( EKey::J ) ) { State->HdrSaturation = NMath::Max( State->HdrSaturation - 0.1f, 0.0f ); }
 		if ( Input->IsKeyPressed( EKey::K ) ) { State->HdrSaturation = NMath::Min( State->HdrSaturation + 0.1f, 2.0f ); }
+		if ( Input->IsKeyPressed( EKey::B ) ) { State->HdrBloom.bEnabled = !State->HdrBloom.bEnabled; }
 	}
 }
 

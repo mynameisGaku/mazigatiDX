@@ -230,11 +230,13 @@ Forward のモデル描画も、標準見た目の単一 RGBA16F パスへ直接
 
 ## HDR の表示パスと色調整
 
-Materials の明示的な HDR モードでは、材質を RGBA16F に描き、その画像を別パスで RGBA8 に変換してから、白黒・ビネット・モザイクの各効果と UI を描く。起動指定は `--backend=dx12 --dx12-look=standard --sample=Materials --materials-hdr`。Q / E で露出を 0.25 EV ずつ、J / K で彩度を 0.1 ずつ調整する。撮影では `--materials-fixed-time=1 --materials-hdr-ev=1 --materials-hdr-saturation=0` のように値を固定できる。
+Materials の明示的な HDR モードでは、材質を RGBA16F に描き、その画像を別パスで RGBA8 に変換してから、白黒・ビネット・モザイクの各効果と UI を描く。起動指定は `--backend=dx12 --dx12-look=standard --sample=Materials --materials-hdr`。Q / E で露出を 0.25 EV ずつ、J / K で彩度を 0.1 ずつ調整し、B で bloom を切り替える。起動時の bloom は共通の描画設定を引き継ぐので、撮影時は `--no-scene-bloom` でも切れる。撮影では `--materials-fixed-time=1 --materials-hdr-ev=1 --materials-hdr-saturation=0` のように値を固定できる。
 
-再利用する場合は、`Engine:/Shaders/DX12/SceneColor.hlsl` の `HdrDisplayPS` をピクセルシェーダーとしてコンパイルし、HDR 入力を `ShaderTexture(0, ...)`、設定をピクセル定数 b4 の float4（x = 露出倍率、y = 彩度）に渡して `ShaderRect` で別の RGBA8 画像へ描く。表示変換は、露出、線形輝度を基準にした彩度、既存の Neutral の肩、sRGB 符号化の順。bloom を組み合わせる場合は、線形 HDR の段階で加えてから渡す。[Khronos PBR Neutral の仕様](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral)
+再利用する場合は、`Engine:/Shaders/DX12/SceneColor.hlsl` の `HdrDisplayPS` をピクセルシェーダーとしてコンパイルし、HDR 入力を `ShaderTexture(0, ...)`、設定をピクセル定数 b4 の float4（x = 露出倍率、y = 彩度）に渡して `ShaderRect` で別の RGBA8 画像へ描く。表示変換は、露出、線形輝度を基準にした彩度、既存の Neutral の肩、sRGB 符号化の順。bloom 付きの `HdrDisplayBloomPS` は t3 ににじみ画像を読み、b4.z の強度を掛け、彩度とトーンマップの前に合成する。[Khronos PBR Neutral の仕様](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral)
 
-この表示パスは、露出と彩度をサンプルから明示的に渡す。標準見た目の自動露出と bloom は既存の RGBA8 の 3D 区間に適用される。HDR 画像を同じ描画先へ読み書きする構成は使わず、グラフへ組む場合も入力と出力を別の画像にする。
+`CMaterialsHdrDisplay` は、露出後にしきい値を超える色を半解像度へ抽出し、1/32 解像度まで縮小する。小さい段から4タップのフィルターで拡大して加算し、最後にシーンへ合成する。抽出・縮小・拡大の式を既存の DX12 の 3D 区間と共有する。明示的な HDR 画像のアルファは透明度なので、抽出時に3Dが触れた割合として扱わない。各描画パスは異なる入力と出力を使い、加算は描画先を保持したまま行う。にじみ用の画像やシェーダーが用意できない場合は、表示変換だけを行う。[Unreal Engine の標準 bloom](https://dev.epicgames.com/documentation/unreal-engine/bloom-in-unreal-engine)
+
+この表示パスにはサンプルから露出と彩度を明示的に渡す。自動露出は既存の RGBA8 の 3D 区間で使える。明示的な HDR の画像検査は、露出 +1 EV を固定して bloom のオン・オフを比較し、明部の周囲は明るくなり、後から重ねた UI の画素が一致することを確認する。
 
 ## 検査の考え方
 

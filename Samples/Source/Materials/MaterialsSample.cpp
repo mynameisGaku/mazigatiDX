@@ -1,5 +1,6 @@
 ﻿#include "MaterialsSample.h"
 
+#include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Render/RenderLook.h"
@@ -82,26 +83,22 @@ void CMaterialsSample::OnEnter()
 		ERenderLook Look = ERenderLook::Compat;
 		if ( NBackendInfo::IsDX12() && LookOption.IsSet() && NRenderLook::TryParse( *LookOption.GetValue(), Look ) && Look == ERenderLook::Standard )
 		{
-			const TOptional<FString> ShaderPath = Assets->ResolvePath( "Engine:/Shaders/DX12/SceneColor.hlsl" );
-			FString ShaderError;
-			if ( ShaderPath.IsSet() )
+			State->HdrDisplay = MakeShared<CMaterialsHdrDisplay>();
+			// スタート時の共通設定を取り込む。B キーはサンプル側のコピーだけを更新する。
+			if ( const IRenderLookSettings* Settings = GetAppSubsystem<IRenderLookSettings>() )
 			{
-				State->HdrDisplay = CShader::CompileFile( EShaderStage::Pixel, ShaderPath.GetValue(), "HdrDisplayPS", &ShaderError, "5_0" );
+				State->HdrBloom = Settings->GetSceneBloom();
 			}
-			if ( State->HdrDisplay )
+			if ( State->HdrDisplay->Initialize( *Assets, Desc.Width, Desc.Height ) )
 			{
+				// シーンは表示前の光を半精度の浮動小数点で保つ。
 				FRenderTargetDesc HdrDesc = Desc;
 				HdrDesc.Format = ERenderTargetFormat::Float16;
 				State->SceneTarget = Assets->CreateRenderTarget( "materials-hdr-scene", HdrDesc );
-				FRenderTargetDesc DisplayDesc = Desc;
-				DisplayDesc.bDepth = false;
-				State->DisplayTarget = Assets->CreateRenderTarget( "materials-hdr-display", DisplayDesc );
 			}
-			if ( !State->SceneTarget || !State->DisplayTarget )
+			if ( !State->SceneTarget )
 			{
-				LOG( LogMaterialsSample, Warning, "HDR display setup failed: %s", *ShaderError );
-				State->SceneTarget.Reset();
-				State->DisplayTarget.Reset();
+				LOG( LogMaterialsSample, Warning, "HDR display setup failed" );
 				State->HdrDisplay.Reset();
 			}
 		}

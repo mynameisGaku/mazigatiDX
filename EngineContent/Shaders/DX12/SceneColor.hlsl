@@ -60,7 +60,7 @@ float3 LinearToSrgb(float3 c)
 
 // 明示的な HDR 描画先を ShaderRect から表示用の色へ変換する。
 SamplerState hdrDisplaySampler : register(s0);
-cbuffer cbHdrDisplay : register(b4) { float4 hdrDisplayParams; }; // x = 露出倍率、y = 彩度。
+cbuffer cbHdrDisplay : register(b4) { float4 hdrDisplayParams; }; // x = 露出倍率、y = 彩度、z = bloom 強度。
 
 struct HdrDisplayInput
 {
@@ -69,13 +69,18 @@ struct HdrDisplayInput
 	float2 uv : TEXCOORD0;
 };
 
-float4 HdrDisplayPS(HdrDisplayInput i) : SV_Target
+float4 HdrDisplayColor(HdrDisplayInput i, float3 glow)
 {
 	float4 hdr = source.Sample(hdrDisplaySampler, i.uv);
-	float3 color = max(hdr.rgb, 0.0) * hdrDisplayParams.x;
+	float3 color = max(hdr.rgb, 0.0) * hdrDisplayParams.x + glow;
 	float gray = dot(color, float3(0.2126, 0.7152, 0.0722));
 	color = max(lerp(gray, color, hdrDisplayParams.y), 0.0);
 	return float4(LinearToSrgb(NeutralShoulder(color)), saturate(hdr.a));
+}
+
+float4 HdrDisplayPS(HdrDisplayInput i) : SV_Target
+{
+	return HdrDisplayColor(i, 0.0);
 }
 
 // the multiplier on the light of the 3D: the fixed one, or (automatic exposure) the one measured, times the compensation
@@ -96,6 +101,15 @@ float4 BilinearLoad(Texture2D image, float2 uv, uint2 size)
 	float4 top = lerp(image.Load(int3(a.x, a.y, 0)), image.Load(int3(b.x, a.y, 0)), f.x);
 	float4 bottom = lerp(image.Load(int3(a.x, b.y, 0)), image.Load(int3(b.x, b.y, 0)), f.x);
 	return lerp(top, bottom, f.y);
+}
+
+// 露出を適用した bloom を、彩度とトーンマップの前に合成する。
+float4 HdrDisplayBloomPS(HdrDisplayInput i) : SV_Target
+{
+	uint width, height;
+	bloomTexture.GetDimensions(width, height);
+	float3 glow = BilinearLoad(bloomTexture, i.uv, uint2(width, height)).rgb * (hdrDisplayParams.z * 0.2);
+	return HdrDisplayColor(i, glow);
 }
 
 float4 ResolvePS(FullScreen i) : SV_Target
@@ -178,31 +192,30 @@ float4 AdaptPS(FullScreen i) : SV_Target
 }
 
 // level 0 of the bloom: 2 x 2 texels of the HDR target; the light above the threshold (after the exposure) x the touched share
-float4 BloomBrightPS(FullScreen i) : SV_Target
+float4 ExtractBloom(float2 position, float exposure, float threshold, bool bWeightByAlpha)
 {
 	uint width, height;
 	source.GetDimensions(width, height);
-	int2 origin = int2(i.position.xy) * 2;
+	int2 origin = int2(position) * 2;
 	int2 last = int2(width, height) - 1;
-	float exposure = GetExposure();
 	float3 sum = float3(0.0, 0.0, 0.0);
 	for (int y = 0; y < 2; ++y)
 	{
 		for (int x = 0; x < 2; ++x)
 		{
 			float4 c = source.Load(int3(min(origin + int2(x, y), last), 0));
-			sum += max(max(c.rgb, 0.0) * exposure - bloomParams.y, 0.0) * saturate(c.a);
+			sum += max(max(c.rgb, 0.0) * exposure - threshold, 0.0) * (bWeightByAlpha ? saturate(c.a) : 1.0);
 		}
 	}
 	return float4(sum * 0.25, 0.0);
 }
 
 // the next level: the 2 x 2 average
-float4 BloomDownPS(FullScreen i) : SV_Target
+float4 DownsampleBloom(float2 position)
 {
 	uint width, height;
 	source.GetDimensions(width, height);
-	int2 origin = int2(i.position.xy) * 2;
+	int2 origin = int2(position) * 2;
 	int2 last = int2(width, height) - 1;
 	float3 sum = float3(0.0, 0.0, 0.0);
 	for (int y = 0; y < 2; ++y)
@@ -216,13 +229,45 @@ float4 BloomDownPS(FullScreen i) : SV_Target
 }
 
 // the level above: the level below it (the source) read with 4 bilinear taps (a tent). The result is added to the target (additive blending)
-float4 BloomUpPS(FullScreen i) : SV_Target
+float4 UpsampleBloom(float2 uv)
 {
 	uint width, height;
 	source.GetDimensions(width, height);
-	float2 uv = i.position.xy / bloomParams.zw;
+
 	float2 o = 0.5 / float2(width, height);
 	float4 sum = BilinearLoad(source, uv + float2(-o.x, -o.y), uint2(width, height)) + BilinearLoad(source, uv + float2(o.x, -o.y), uint2(width, height))
 		+ BilinearLoad(source, uv + float2(-o.x, o.y), uint2(width, height)) + BilinearLoad(source, uv + float2(o.x, o.y), uint2(width, height));
 	return float4(sum.rgb * 0.25, 0.0);
+}
+
+float4 BloomBrightPS(FullScreen i) : SV_Target
+{
+	return ExtractBloom(i.position.xy, GetExposure(), bloomParams.y, true);
+}
+
+float4 BloomDownPS(FullScreen i) : SV_Target
+{
+	return DownsampleBloom(i.position.xy);
+}
+
+float4 BloomUpPS(FullScreen i) : SV_Target
+{
+	return UpsampleBloom(i.position.xy / bloomParams.zw);
+}
+
+// 明示的な HDR 画像の A は透明度で、3D が触れた割合を示すマスクではない。
+float4 HdrBloomBrightPS(HdrDisplayInput i) : SV_Target
+{
+	// 5 段の加算後も半精度の上限（65504）を超えないよう、最初に各成分を抑える。
+	return min(ExtractBloom(i.position.xy, hdrDisplayParams.x, hdrDisplayParams.y, false), 13000.0);
+}
+
+float4 HdrBloomDownPS(HdrDisplayInput i) : SV_Target
+{
+	return DownsampleBloom(i.position.xy);
+}
+
+float4 HdrBloomUpPS(HdrDisplayInput i) : SV_Target
+{
+	return UpsampleBloom(i.uv);
 }

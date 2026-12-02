@@ -200,7 +200,9 @@ void CMaterialsView::RecordLegend( FDrawContext& CommandList ) const
 	Lines[FMaterialsDemoState::NumPostPasses + 3] = "Light: sun with a shadow map, a warm point light, sky environment map";
 	if ( State->HdrDisplay )
 	{
-		Lines[FMaterialsDemoState::NumPostPasses + 3] = FString::Printf( "HDR: Q/E exposure %+.2f EV, J/K saturation %.2f", State->HdrExposureEv, State->HdrSaturation );
+		// 使えない場合は、キーを押してもにじみが出ないことを表示する。
+		const char* BloomStatus = State->HdrDisplay->CanBloom() ? ( State->HdrBloom.bEnabled && State->HdrBloom.Intensity > 0.0f ? "on" : "off" ) : "unavailable";
+		Lines[FMaterialsDemoState::NumPostPasses + 3] = FString::Printf( "HDR: Q/E exposure %+.2f EV, J/K saturation %.2f, B bloom %s", State->HdrExposureEv, State->HdrSaturation, BloomStatus );
 	}
 	for ( int32 Index = 0; Index < FMaterialsDemoState::NumPostPasses + 4; ++Index )
 	{
@@ -244,24 +246,13 @@ void CMaterialsView::Draw( FDrawContext& CommandList )
 	TSharedPtr<CRenderTarget> DisplaySource = State->SceneTarget; // HDR モードでは、変換済みの画像を後続パスへ渡す。
 	if ( State->HdrDisplay )
 	{
-		if ( !CommandList.PushTarget( State->DisplayTarget ) )
+		// 露出倍率を、にじみの抽出と表示変換で共有する。
+		const float32 Exposure = NMath::Pow( 2.0f, State->HdrExposureEv );
+		if ( !State->HdrDisplay->Record( CommandList, State->SceneTarget, Exposure, State->HdrSaturation, State->HdrBloom ) )
 		{
 			return;
 		}
-		CommandList.Culling( EDrawCulling::None );
-		CommandList.Blend( EDrawBlend::Opaque, 255 );
-		CommandList.Filter( EDrawFilter::Nearest );
-		CommandList.TextureAddress( EDrawTextureAddress::Clamp );
-		const FVector4 DisplayParams( NMath::Pow( 2.0f, State->HdrExposureEv ), State->HdrSaturation, 0.0f, 0.0f ); // 露出倍率と彩度。
-		const bool bResolved = CommandList.UsePixelShader( State->HdrDisplay ) && CommandList.ShaderTexture( 0, State->SceneTarget ) && CommandList.ShaderConstants( EShaderStage::Pixel, 4, DisplayParams ) && CommandList.ShaderRect( 0.0f, 0.0f, static_cast<float32>( FMaterialsDemoState::ViewWidth ), static_cast<float32>( FMaterialsDemoState::ViewHeight ) );
-		CommandList.StopUsingShaderTexture( 0 );
-		CommandList.StopUsingPixelShader();
-		CommandList.PopTarget();
-		if ( !bResolved )
-		{
-			return;
-		}
-		DisplaySource = State->DisplayTarget;
+		DisplaySource = State->HdrDisplay->GetOutput();
 	}
 	FMaterialFrameState Frame;
 	Frame.Time = State->Time;

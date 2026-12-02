@@ -7,6 +7,7 @@
 #include "Library/Framework/Material/PostProcessStack.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Math/Math.h"
+#include "Source/Materials/MaterialsHdrDisplay.h"
 
 //=============================================================================
 // FMaterialsDemoState
@@ -63,8 +64,8 @@ struct FMaterialsDemoState
 
 	// 場面を描く描画先（ポストプロセスは、これを画像として読む）
 	TSharedPtr<CRenderTarget> SceneTarget;
-	TSharedPtr<CRenderTarget> DisplayTarget; // HDR を表示用の RGBA8 へ変換した結果。通常モードでは空。
-	TSharedPtr<CShader> HdrDisplay; // HDR 露出と彩度を適用し、表示用の色に変換する。
+	TSharedPtr<CMaterialsHdrDisplay> HdrDisplay; // 明示的な HDR を使うときだけ、表示変換とにじみ用の画像を持つ。
+	FSceneBloom HdrBloom; // 描画の見た目の設定を受け取り、このサンプルのキーでも切り替える。
 	float32 HdrExposureEv = 0.0f; // HDR 表示の露出。1 段で 2 倍。
 	float32 HdrSaturation = 1.0f; // 線形 RGB の彩度。0 で白黒、1 で元の彩度。
 
