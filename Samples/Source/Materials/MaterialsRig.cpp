@@ -52,6 +52,15 @@ void CMaterialsRig::UpdateCamera()
 	{
 		Camera = FCamera::MakePerspective( FVector3( 11.0f, 2.0f, -9.6f ), FVector3( 9.8f, 1.0f, -6.5f ), FovY );
 	}
+	// キャンディ塗装の球を中心に、横の角度だけを変えて反射を撮り比べる。
+	static const TOptional<FString> GlossyView = NCommandLine::GetValue( "materials-glossy-view" );
+	if ( GlossyView.IsSet() )
+	{
+		const float32 Angle = static_cast<float32>( GlossyView.GetValue().ToFloat( 0.0 ) ); // ラジアンで指定する横の角度。
+		const FVector3 Target( 3.3f, 1.0f, -9.6f ); // キャンディ塗装の球の中心。
+		const FVector3 Offset( 5.0f * NMath::Sin( Angle ), 1.2f, -5.0f * NMath::Cos( Angle ) ); // 球を囲む撮影位置。
+		Camera = FCamera::MakePerspective( Target + Offset, Target, FovY );
+	}
 	Camera.Near = NearDistance;
 	Camera.Far = FarDistance;
 	State->Camera = Camera;
