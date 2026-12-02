@@ -50,13 +50,15 @@ namespace
 	}
 
 	// 鏡面の山の高さ（分布 x 遮蔽 x π）。等方（クリアコート用）
-	float32 SpecularLobe( float32 NdotH, float32 NdotL, float32 NdotV, float32 Alpha )
+	float32 SpecularLobe( float32 NdotH, float32 NdotL, float32 NdotV, float32 Alpha, bool bLimitSpecular )
 	{
 		const float32 AlphaSquared = Alpha * Alpha;
-		const float32 Denominator = NdotH * NdotH * ( AlphaSquared - 1.0f ) + 1.0f;
+		const float32 NdotHSquared = NdotH * NdotH; // 半角ベクトルの法線方向の割合。
+		const float32 Denominator = bLimitSpecular ? NdotHSquared * ( AlphaSquared - 1.0f ) + 1.0f : ( 1.0f - NdotHSquared ) + NdotHSquared * AlphaSquared;
 		const float32 Distribution = AlphaSquared / ( Pi * Denominator * Denominator );
 		const float32 Visibility = 0.5f / NMath::Max( Lerp( 2.0f * NdotL * NdotV, NdotL + NdotV, Alpha ), 1.0e-4f );
-		return NMath::Min( Distribution * Visibility * Pi, MaxSpecular );
+		const float32 Lobe = Distribution * Visibility * Pi; // 鏡面反射の強さ。
+		return bLimitSpecular ? NMath::Min( Lobe, MaxSpecular ) : Lobe;
 	}
 
 	// 環境の色（Direction は、長さ 1。Blur は 0〜1）
@@ -88,7 +90,7 @@ namespace
 	};
 
 	// 光 1 つ（向き L・明るさ Radiance）の分を、足す。Direct は、層そのもの（拡散・サブサーフェス・鏡面）、CoatDirect は、クリアコートの鏡面
-	void AddLight( const FSurface& S, const FVector3& L, const FVector3& Radiance, FVector3& Direct, FVector3& CoatDirect )
+	void AddLight( const FSurface& S, const FVector3& L, const FVector3& Radiance, bool bLimitSpecular, FVector3& Direct, FVector3& CoatDirect )
 	{
 		const FVector3 H = SafeNormalize( L + S.V, S.N );
 		const float32 NdotLRaw = FVector3::Dot( S.N, L );
@@ -103,7 +105,8 @@ namespace
 		const float32 Denominator = TdotH * TdotH / ( S.AlphaT * S.AlphaT ) + BdotH * BdotH / ( S.AlphaB * S.AlphaB ) + NdotH * NdotH;
 		const float32 Distribution = 1.0f / ( Pi * S.AlphaT * S.AlphaB * Denominator * Denominator );
 		const float32 Visibility = 0.5f / NMath::Max( Lerp( 2.0f * NdotL * S.NdotV, NdotL + S.NdotV, NMath::Sqrt( S.AlphaT * S.AlphaB ) ), 1.0e-4f );
-		const FVector3 Specular = Fresnel * ( NMath::Min( Distribution * Visibility * Pi, MaxSpecular ) * NdotL );
+		const float32 Lobe = Distribution * Visibility * Pi; // 層の鏡面反射の強さ。
+		const FVector3 Specular = Fresnel * ( ( bLimitSpecular ? NMath::Min( Lobe, MaxSpecular ) : Lobe ) * NdotL );
 
 		// 拡散: 鏡面が反射した残り。サブサーフェス: 光の回り込みと、逆光で透ける分
 		const FVector3 Diffuse = S.DiffuseColor * ( FVector3( 1.0f, 1.0f, 1.0f ) - Fresnel ) * NdotL;
@@ -113,7 +116,7 @@ namespace
 		Direct = Direct + ( Diffuse + Subsurface + Specular ) * Radiance;
 
 		const float32 CoatFresnel = ( 0.04f + 0.96f * Pow5( 1.0f - VdotH ) ) * S.Coat;
-		CoatDirect = CoatDirect + Radiance * ( SpecularLobe( NdotH, NdotL, S.NdotV, S.CoatAlpha ) * NdotL * CoatFresnel );
+		CoatDirect = CoatDirect + Radiance * ( SpecularLobe( NdotH, NdotL, S.NdotV, S.CoatAlpha, bLimitSpecular ) * NdotL * CoatFresnel );
 	}
 
 	FVector3 ToLinear( const FColor32& Color )
@@ -343,7 +346,7 @@ FVector3 NMaterialSubstrate::ShadeSlab( const FSubstrateSlab& Slab, const FSubst
 	// 光: 平行光（影の中では、届かない）と、点光源
 	FVector3 Direct( 0.0f, 0.0f, 0.0f );
 	FVector3 CoatDirect( 0.0f, 0.0f, 0.0f );
-	AddLight( S, SafeNormalize( Geometry.ToLight, S.N ), Lighting.LightColor * Saturate( Lighting.Shadow ), Direct, CoatDirect );
+	AddLight( S, SafeNormalize( Geometry.ToLight, S.N ), Lighting.LightColor * Saturate( Lighting.Shadow ), Lighting.bLimitSpecular, Direct, CoatDirect );
 	const int32 NumPointLights = NMath::Clamp( Lighting.NumPointLights, 0, FSubstrateLighting::MaxPointLights );
 	for ( int32 Index = 0; Index < NumPointLights; ++Index )
 	{
@@ -355,7 +358,7 @@ FVector3 NMaterialSubstrate::ShadeSlab( const FSubstrateSlab& Slab, const FSubst
 		{
 			Falloff /= NMath::Sqrt( NMath::Max( DistanceSquared, 1.0e-4f ) );
 		}
-		AddLight( S, SafeNormalize( Offset, S.N ), Light.Color * ( Falloff * Falloff * NMath::Max( Light.Intensity, 0.0f ) ), Direct, CoatDirect );
+		AddLight( S, SafeNormalize( Offset, S.N ), Light.Color * ( Falloff * Falloff * NMath::Max( Light.Intensity, 0.0f ) ), Lighting.bLimitSpecular, Direct, CoatDirect );
 	}
 
 	// 環境: 拡散は、まわり全体からの光。鏡面は、反射の向きの映り込み（粗いほど、ぼける）

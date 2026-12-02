@@ -99,13 +99,29 @@ float SubstratePow5( float v )
 	return squared * squared * v;
 }
 
+// 標準見た目は GGX のピークを残し、互換見た目は従来の高さに抑える。
+float SubstrateLimitSpecular( float lobe )
+{
+#ifdef SCENE_LINEAR_OUTPUT
+	return lobe;
+#else
+	return min( lobe, 16.0 );
+#endif
+}
+
 float SubstrateSpecularLobe( float ndh, float ndl, float ndv, float alpha )
 {
 	float alphaSquared = alpha * alpha;
-	float denominator = ndh * ndh * ( alphaSquared - 1.0 ) + 1.0;
+	float ndhSquared = ndh * ndh;
+#ifdef SCENE_LINEAR_OUTPUT
+	// 正面付近で粗さの項が丸めで失われない順に足す。
+	precise float denominator = ( 1.0 - ndhSquared ) + ndhSquared * alphaSquared;
+#else
+	float denominator = ndhSquared * ( alphaSquared - 1.0 ) + 1.0;
+#endif
 	float distribution = alphaSquared / ( 3.14159265 * denominator * denominator );
 	float visibility = 0.5 / max( lerp( 2.0 * ndl * ndv, ndl + ndv, alpha ), 1.0e-4 );
-	return min( distribution * visibility * 3.14159265, 16.0 );
+	return SubstrateLimitSpecular( distribution * visibility * 3.14159265 );
 }
 
 #ifdef SUBSTRATE_ENVIRONMENT_MAP
@@ -160,7 +176,7 @@ void SubstrateAddLight( SubstrateSurface s, float3 L, float3 radiance, inout flo
 	float denominator = tdh * tdh / ( s.AlphaT * s.AlphaT ) + bdh * bdh / ( s.AlphaB * s.AlphaB ) + ndh * ndh;
 	float distribution = 1.0 / ( 3.14159265 * s.AlphaT * s.AlphaB * denominator * denominator );
 	float visibility = 0.5 / max( lerp( 2.0 * ndl * s.NdotV, ndl + s.NdotV, sqrt( s.AlphaT * s.AlphaB ) ), 1.0e-4 );
-	float3 specular = fresnel * ( min( distribution * visibility * 3.14159265, 16.0 ) * ndl );
+	float3 specular = fresnel * ( SubstrateLimitSpecular( distribution * visibility * 3.14159265 ) * ndl );
 
 	float3 diffuse = s.DiffuseColor * ( 1.0 - fresnel ) * ndl;
 	float wrap = saturate( ( ndlRaw + 0.5 ) / 1.5 );

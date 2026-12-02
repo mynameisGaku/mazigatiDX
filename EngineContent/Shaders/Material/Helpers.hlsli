@@ -220,5 +220,9 @@ float3 MatSrgbToLinear( float3 c )
 // The color the pixel shader writes: the computed color as it is (the scene-linear version computed it in linear light).
 float4 MatSceneOutput( float4 color )
 {
+#ifdef SCENE_LINEAR_OUTPUT
+	// HDR 描画先の半精度で表せる範囲に収め、極端な発光や反射が無限大になるのを防ぐ。
+	color.rgb = clamp( color.rgb, -65504.0, 65504.0 );
+#endif
 	return color;
 }
