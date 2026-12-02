@@ -379,7 +379,7 @@ bool CDX12GeometryRenderer::PinTexture( const FDX12TextureBinding &Texture )
 
 bool CDX12GeometryRenderer::ValidateDrawState( const FGeometryDrawState &State, const FTextureDrawView *Texture ) const
 {
-	if ( !Commands || ColorViewCount != 1 || ColorFormats[0] != ERenderTargetColorFormat::RGBA8 || State.Topology > EGeometryTopology::Triangles || State.Compare > EGeometryCompare::Always || State.Culling > EGeometryCulling::FrontFaces || State.AddressU > EGeometryTextureAddress::Border || State.AddressV > EGeometryTextureAddress::Border || ( Texture && ( !SrvHeap || Texture->Binding == 0 || Texture->Width <= 0 || Texture->Height <= 0 ) ) )
+	if ( !Commands || ColorViewCount != 1 || ColorFormats[0] == ERenderTargetColorFormat::R32Float || State.Topology > EGeometryTopology::Triangles || State.Compare > EGeometryCompare::Always || State.Culling > EGeometryCulling::FrontFaces || State.AddressU > EGeometryTextureAddress::Border || State.AddressV > EGeometryTextureAddress::Border || ( Texture && ( !SrvHeap || Texture->Binding == 0 || Texture->Width <= 0 || Texture->Height <= 0 ) ) )
 	{
 		return false;
 	}
@@ -441,7 +441,7 @@ bool CDX12GeometryRenderer::DrawInternal( const FGeometryVertex *Vertices, int32
 	{
 		return false;
 	}
-	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr, bSceneSegment ); // 今回だけのGPU状態（3D の区間なら、HDR へ描く版）。
+	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr, bSceneSegment, ColorFormats[0] ); // 描画先の形式に合う状態。
 	if ( !Pipeline )
 	{
 		return false;
@@ -629,7 +629,7 @@ bool CDX12GeometryRenderer::DrawBufferGeometry( const FGeometryBufferDraw &Draw,
 		return false;
 	}
 	const FDX12BufferBinding Candidates[2] = { Vertices, Indices };
-	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr, bSceneSegment ); // すべての検査後に描画状態を用意する（3D の区間なら、HDR へ描く版）。
+	ID3D12PipelineState *Pipeline = Pipelines.GetOrCreatePipeline( State, Texture != nullptr, bSceneSegment, ColorFormats[0] ); // 検査済みの描画先形式を使う。
 	if ( !Pipeline || !Pins.CommitBuffers( TArrayView<const FDX12BufferBinding>( Candidates, bIndexed ? 2 : 1 ) ) )
 	{
 		return false;

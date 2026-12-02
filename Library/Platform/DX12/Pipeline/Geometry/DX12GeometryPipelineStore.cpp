@@ -86,6 +86,7 @@ void CDX12GeometryPipelineStore::ResetAfterGPUIdle()
 {
 	Pipelines.Reset();
 	NumSceneLinearPipelines = 0;
+	NumFloatTargetPipelines = 0;
 	LinearMultiplyAlphaTexturedPixelShader.Reset();
 	LinearMultiplyAlphaPixelShader.Reset();
 	LinearInvertedTexturedPixelShader.Reset();
@@ -109,9 +110,14 @@ void CDX12GeometryPipelineStore::ResetAfterGPUIdle()
 	Device.Reset();
 }
 
-ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear )
+ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear, ERenderTargetColorFormat Format )
 {
 	if ( !Device || FAILED( Device->GetDeviceRemovedReason() ) || State.Topology > EGeometryTopology::Triangles || State.Compare > EGeometryCompare::Always || State.Culling > EGeometryCulling::FrontFaces || State.AddressU > EGeometryTextureAddress::Border || State.AddressV > EGeometryTextureAddress::Border || State.Blend > EGeometryBlend::Custom || ( State.bAlphaBlend && State.Blend == EGeometryBlend::Custom && !State.CustomBlend.IsValid() ) )
+	{
+		return nullptr;
+	}
+	const bool bFloatTarget = Format == ERenderTargetColorFormat::RGBA16F; // 一時 HDR 区間を経由せず、描画先へ直接書く。
+	if ( Format != ERenderTargetColorFormat::RGBA8 && ( !bFloatTarget || bSceneLinear ) )
 	{
 		return nullptr;
 	}
@@ -119,6 +125,7 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	Key.State = ( static_cast<uint64>( static_cast<uint32>( State.DepthBias ) ) << 32 ) | static_cast<uint64>( State.Topology ) | ( static_cast<uint64>( State.Compare ) << 2 ) | ( static_cast<uint64>( State.Culling ) << 5 ) | ( static_cast<uint64>( State.bTestDepth ) << 7 ) | ( static_cast<uint64>( State.bWriteDepth ) << 8 ) | ( static_cast<uint64>( State.bAlphaBlend ) << 9 ) | ( static_cast<uint64>( bTextured ) << 10 ) | ( static_cast<uint64>( State.bAlphaBlend ? State.Blend : EGeometryBlend::Alpha ) << 11 ) | ( static_cast<uint64>( State.Mask.IsActive() ) << 15 );
 	Key.Custom = State.bAlphaBlend && State.Blend == EGeometryBlend::Custom ? State.CustomBlend.Pack() : 0;
 	Key.bSceneLinear = bSceneLinear;
+	Key.Format = Format;
 	if ( bSceneLinear && State.Mask.IsActive() )
 	{
 		return nullptr; // マスクは 2D だけ（3D の区間では使わない）
@@ -127,7 +134,7 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	{
 		return Found->Resource.Get();
 	}
-	const int32 NumSameKind = bSceneLinear ? NumSceneLinearPipelines : Pipelines.Num() - NumSceneLinearPipelines; // 3D の区間の版が、従来の版の枠を使わないように、種類ごとに数える
+	const int32 NumSameKind = bSceneLinear ? NumSceneLinearPipelines : bFloatTarget ? NumFloatTargetPipelines : Pipelines.Num() - NumSceneLinearPipelines - NumFloatTargetPipelines; // 描画先の種類ごとに枠を持つ。
 	if ( NumSameKind >= 128 )
 	{
 		return nullptr;
@@ -174,7 +181,7 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 		NDX12BlendState::ConfigureSceneCoverage( Desc.BlendState.RenderTarget[0], State.bAlphaBlend, State.Blend );
 	}
 	Desc.NumRenderTargets = 1;
-	Desc.RTVFormats[0] = bSceneLinear ? SceneLinearFormat : DXGI_FORMAT_R8G8B8A8_UNORM;
+	Desc.RTVFormats[0] = bSceneLinear || bFloatTarget ? SceneLinearFormat : DXGI_FORMAT_R8G8B8A8_UNORM;
 	Desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
 	Desc.SampleDesc.Count = 1;
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> Pipeline; // 失敗時はキャッシュを変更しない。
@@ -187,6 +194,10 @@ ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeo
 	if ( bSceneLinear )
 	{
 		++NumSceneLinearPipelines;
+	}
+	else if ( bFloatTarget )
+	{
+		++NumFloatTargetPipelines;
 	}
 	return Result;
 }

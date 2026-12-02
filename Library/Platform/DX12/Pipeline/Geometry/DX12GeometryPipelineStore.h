@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Render/GeometryDrawState.h"
+#include "Library/Core/Render/RenderTargetFormat.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Platform/System/WindowsInclude.h"
 #include <d3d12.h>
@@ -13,9 +14,10 @@ struct FGeometryPipelineKey
 	uint64 State = 0;
 	uint32 Custom = 0;
 	bool bSceneLinear = false; // 標準見た目の 3D の区間（線形の光の HDR の描画先）へ描く版
-	bool operator==( const FGeometryPipelineKey &Other ) const { return State == Other.State && Custom == Other.Custom ; }
+	ERenderTargetColorFormat Format = ERenderTargetColorFormat::RGBA8; // 区間の外で直接書き込む色の形式。
+	bool operator==( const FGeometryPipelineKey &Other ) const { return State == Other.State && Custom == Other.Custom && bSceneLinear == Other.bSceneLinear && Format == Other.Format; }
 };
-FORCEINLINE uint32 GetTypeHash( const FGeometryPipelineKey &Key ) { return HashCombine( HashCombine( GetTypeHash( Key.State ), GetTypeHash( Key.Custom ) ), Key.bSceneLinear ? 1u : 0u ); }
+FORCEINLINE uint32 GetTypeHash( const FGeometryPipelineKey &Key ) { return HashCombine( HashCombine( GetTypeHash( Key.State ), GetTypeHash( Key.Custom ) ), static_cast<uint32>( Key.Format ) * 2u + ( Key.bSceneLinear ? 1u : 0u ) ); }
 
 // 固定の同次頂点用シェーダー・資源配置・描画状態を作成し、GPU完了まで所有する。
 class CDX12GeometryPipelineStore
@@ -32,7 +34,8 @@ class CDX12GeometryPipelineStore
 	// 状態に合うPSOを取得または作成する。未初期化・不正値・種類ごとに128個超過（従来の描画先の版と、3D の区間の版で、別に数える）・GPU失敗はnullptr。
 	// bSceneLinear: 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）。描画先は線形の光の HDR（SceneLinearFormat）で、色は線形の光へ直して書き、
 	// アルファは「3D が触れた割合」として残す（アルファ合成は over で積み、ほかは max）。2D のマスクとは組み合わせない（nullptr）
-	ID3D12PipelineState *GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear = false );
+	// Format は直接書き込む描画先の形式。RGBA16F へ直接描くときは元の色とアルファ合成を使う。
+	ID3D12PipelineState *GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear = false, ERenderTargetColorFormat Format = ERenderTargetColorFormat::RGBA8 );
 	// 3D の区間の描画先の形式
 	static constexpr DXGI_FORMAT SceneLinearFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	// 描画時に資源配置を借りる。未初期化ではnullptr、参照はResetまで有効。
@@ -55,4 +58,5 @@ class CDX12GeometryPipelineStore
 	Microsoft::WRL::ComPtr<ID3DBlob> LinearPixelShader, LinearTexturedPixelShader, LinearInvertedPixelShader, LinearInvertedTexturedPixelShader, LinearMultiplyAlphaPixelShader, LinearMultiplyAlphaTexturedPixelShader; // 3D の区間で、線形の光へ直して書く六つ。
 	TMap<FGeometryPipelineKey, FPipelineRecord> Pipelines; // 深度・表裏・合成・画像・つなぎ方ごとのキャッシュ。
 	int32 NumSceneLinearPipelines = 0; // Pipelines のうち、3D の区間の版の数（上限は、種類ごとに数える）。
+	int32 NumFloatTargetPipelines = 0; // RGBA16F に直接書き込む描画状態の数。
 };
