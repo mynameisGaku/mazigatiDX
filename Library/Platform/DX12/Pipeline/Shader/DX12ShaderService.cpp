@@ -558,6 +558,13 @@ FGraphicsPipelineHandle CDX12ShaderService::GetPipeline( const FShaderDrawReques
 	FPipelineEntry Entry;
 	Entry.VertexShader = Request.Builtin == EBuiltInVertexShader::None ? Request.VertexShader : -1;
 	Entry.PixelShader = Request.BuiltinPixel == EBuiltInPixelShader::None ? Request.PixelShader : -1;
+	// 単一の HDR 描画先では、明示的に線形版を持つ 3D 材質の色を直接書く。
+	// ここでは通常の合成を使い、区間の書き戻し用のアルファに切り替えない。
+	const bool bDirectLinear = bSceneLinear && Request.NumTargets == 1 && Request.TargetFormats[0] == ERenderTargetColorFormat::RGBA16F && Request.Builtin != EBuiltInVertexShader::Rect && Request.BuiltinPixel == EBuiltInPixelShader::None && !Pixel.SceneLinearCode.IsEmpty();
+	if ( bDirectLinear )
+	{
+		Desc.PixelShaderBytecode = TArrayView<const uint8>( Pixel.SceneLinearCode.GetData(), Pixel.SceneLinearCode.Num() );
+	}
 	Entry.Handle = Pipelines->CreateGraphicsPipeline( Desc );
 	// 標準見た目の 3D の区間で使う版: 区間用のピクセルシェーダーがあり、画面の矩形（2D）でなく、描画先が RGBA8 の 1 枚のとき（Docs/R7_COLOR_SPACE.md）。
 	// 鍵は、シェーダー・頂点の種類・描画先の形式を含むので、作るかどうかも、鍵で決まる
