@@ -228,6 +228,14 @@ RGBA8 の標準見た目では、3D の区間を閉じるときに露出・bloom
 
 Forward のモデル描画も、標準見た目の単一 RGBA16F パスへ直接出力できる。線形版の頂点・ピクセルシェーダーを組み合わせるので、頂点色と明るさを線形へ変換してから計算できる。GPU スキニング付きのモデルは対応する線形頂点シェーダーを選ぶ。本出力には通常の合成を使い、露出・bloom・トーンマップは後段のパスへ委ねる。互換見た目と R32Float の影用深度は従来のシェーダーを使う。
 
+## HDR の表示パスと色調整
+
+Materials の明示的な HDR モードでは、材質を RGBA16F に描き、その画像を別パスで RGBA8 に変換してから、白黒・ビネット・モザイクの各効果と UI を描く。起動指定は `--backend=dx12 --dx12-look=standard --sample=Materials --materials-hdr`。Q / E で露出を 0.25 EV ずつ、J / K で彩度を 0.1 ずつ調整する。撮影では `--materials-fixed-time=1 --materials-hdr-ev=1 --materials-hdr-saturation=0` のように値を固定できる。
+
+再利用する場合は、`Engine:/Shaders/DX12/SceneColor.hlsl` の `HdrDisplayPS` をピクセルシェーダーとしてコンパイルし、HDR 入力を `ShaderTexture(0, ...)`、設定をピクセル定数 b4 の float4（x = 露出倍率、y = 彩度）に渡して `ShaderRect` で別の RGBA8 画像へ描く。表示変換は、露出、線形輝度を基準にした彩度、既存の Neutral の肩、sRGB 符号化の順。bloom を組み合わせる場合は、線形 HDR の段階で加えてから渡す。[Khronos PBR Neutral の仕様](https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral)
+
+この表示パスは、露出と彩度をサンプルから明示的に渡す。標準見た目の自動露出と bloom は既存の RGBA8 の 3D 区間に適用される。HDR 画像を同じ描画先へ読み書きする構成は使わず、グラフへ組む場合も入力と出力を別の画像にする。
+
 ## 検査の考え方
 
 - 2D だけの絵は、標準見た目と互換見た目で、画素が完全に一致する。

@@ -85,6 +85,14 @@ void CMaterialsRig::HandleKeys()
 	{
 		State->bTimeRunning = !State->bTimeRunning;
 	}
+	if ( State->HdrDisplay )
+	{
+		// 露出は 1/4 段、彩度は 0.1 ずつ変える。
+		if ( Input->IsKeyPressed( EKey::Q ) ) { State->HdrExposureEv = NMath::Max( State->HdrExposureEv - 0.25f, -4.0f ); }
+		if ( Input->IsKeyPressed( EKey::E ) ) { State->HdrExposureEv = NMath::Min( State->HdrExposureEv + 0.25f, 4.0f ); }
+		if ( Input->IsKeyPressed( EKey::J ) ) { State->HdrSaturation = NMath::Max( State->HdrSaturation - 0.1f, 0.0f ); }
+		if ( Input->IsKeyPressed( EKey::K ) ) { State->HdrSaturation = NMath::Min( State->HdrSaturation + 0.1f, 2.0f ); }
+	}
 }
 
 void CMaterialsRig::Tick( float32 DeltaTime )

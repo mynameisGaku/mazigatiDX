@@ -1,6 +1,9 @@
 ﻿#include "MaterialsSample.h"
 
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Core/Log/Log.h"
+#include "Library/Core/Render/RenderLook.h"
+#include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/MaterialSubsystem.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
@@ -10,6 +13,8 @@
 #include "Source/Materials/MaterialsView.h"
 #include "Source/Materials/MaterialSnapshotScene.h"
 #include "Library/Platform/System/CommandLine.h"
+
+DEFINE_LOG_CATEGORY_STATIC( LogMaterialsSample, Log )
 
 namespace
 {
@@ -23,6 +28,14 @@ namespace
 
 	// 影のマップの大きさ（画素）
 	constexpr int32 ShadowMapSize = 2048;
+
+	// 撮影時の値を読み、範囲外は端に収める。有限でなければ既定に戻す。
+	float32 ReadDisplaySetting( const char* Name, float32 Default, float32 Minimum, float32 Maximum )
+	{
+		const TOptional<FString> Option = NCommandLine::GetValue( Name );
+		const float32 Value = Option.IsSet() ? static_cast<float32>( Option.GetValue().ToFloat( Default ) ) : Default;
+		return NMath::IsFinite( Value ) ? NMath::Clamp( Value, Minimum, Maximum ) : Default;
+	}
 
 	// 組み込みのマテリアルを読む。無い・作れないときは null。
 	// 環境マップと影を読む版のシェーダーも、ここ（メインスレッド）で作っておく（描く命令は、ほかのスレッドで記録されることがある）
@@ -63,7 +76,46 @@ void CMaterialsSample::OnEnter()
 	Desc.Height = FMaterialsDemoState::ViewHeight;
 	Desc.bAlpha = false;
 	Desc.bDepth = true;
-	State->SceneTarget = Assets->CreateRenderTarget( "materials-scene", Desc );
+	if ( NCommandLine::HasFlag( "materials-hdr" ) )
+	{
+		const TOptional<FString> LookOption = NCommandLine::GetValue( "dx12-look" );
+		ERenderLook Look = ERenderLook::Compat;
+		if ( NBackendInfo::IsDX12() && LookOption.IsSet() && NRenderLook::TryParse( *LookOption.GetValue(), Look ) && Look == ERenderLook::Standard )
+		{
+			const TOptional<FString> ShaderPath = Assets->ResolvePath( "Engine:/Shaders/DX12/SceneColor.hlsl" );
+			FString ShaderError;
+			if ( ShaderPath.IsSet() )
+			{
+				State->HdrDisplay = CShader::CompileFile( EShaderStage::Pixel, ShaderPath.GetValue(), "HdrDisplayPS", &ShaderError, "5_0" );
+			}
+			if ( State->HdrDisplay )
+			{
+				FRenderTargetDesc HdrDesc = Desc;
+				HdrDesc.Format = ERenderTargetFormat::Float16;
+				State->SceneTarget = Assets->CreateRenderTarget( "materials-hdr-scene", HdrDesc );
+				FRenderTargetDesc DisplayDesc = Desc;
+				DisplayDesc.bDepth = false;
+				State->DisplayTarget = Assets->CreateRenderTarget( "materials-hdr-display", DisplayDesc );
+			}
+			if ( !State->SceneTarget || !State->DisplayTarget )
+			{
+				LOG( LogMaterialsSample, Warning, "HDR display setup failed: %s", *ShaderError );
+				State->SceneTarget.Reset();
+				State->DisplayTarget.Reset();
+				State->HdrDisplay.Reset();
+			}
+		}
+		else
+		{
+			LOG( LogMaterialsSample, Warning, "The Materials HDR view requires --backend=dx12 --dx12-look=standard" );
+		}
+	}
+	if ( !State->SceneTarget )
+	{
+		State->SceneTarget = Assets->CreateRenderTarget( "materials-scene", Desc );
+	}
+	State->HdrExposureEv = ReadDisplaySetting( "materials-hdr-ev", 0.0f, -4.0f, 4.0f );
+	State->HdrSaturation = ReadDisplaySetting( "materials-hdr-saturation", 1.0f, 0.0f, 2.0f );
 
 	State->Checker = Load( *Materials, "Surface/Checker" );
 	State->Marble = Load( *Materials, "Surface/Marble" );

@@ -11,6 +11,7 @@ namespace
 {
 	// 場面の空の色（晴れた昼。環境マップの空 Engine:/Environments/Sky.png の、地平線の近くの色）
 	const FColor32 SkyColor( 150, 182, 228, 255 );
+	const FColor32 LinearSkyClear( 78, 119, 198, 255 ); // 空の色を線形に直して、消去命令の 8 ビットに丸めた値。
 
 	// 太陽（平行光）の色と、空の映り込みの明るさ。点光源（手前の球を、横から照らす、暖かい色の明かり）
 	const FVector3 SunColor( 0.95f, 0.92f, 0.86f );
@@ -197,6 +198,10 @@ void CMaterialsView::RecordLegend( FDrawContext& CommandList ) const
 	Lines[FMaterialsDemoState::NumPostPasses + 1] = "Marble, CarPaint, RimGlow, Checker: node-graph materials (EngineContent/Materials)";
 	Lines[FMaterialsDemoState::NumPostPasses + 2] = "Front rows (Substrate): BrushedMetal, Pearl, Wax, RustedMetal / CandyPaint, HammeredMetal";
 	Lines[FMaterialsDemoState::NumPostPasses + 3] = "Light: sun with a shadow map, a warm point light, sky environment map";
+	if ( State->HdrDisplay )
+	{
+		Lines[FMaterialsDemoState::NumPostPasses + 3] = FString::Printf( "HDR: Q/E exposure %+.2f EV, J/K saturation %.2f", State->HdrExposureEv, State->HdrSaturation );
+	}
 	for ( int32 Index = 0; Index < FMaterialsDemoState::NumPostPasses + 4; ++Index )
 	{
 		const FColor32 Color = Index >= FMaterialsDemoState::NumPostPasses + 1 ? FColor32( 170, 176, 192 ) : FColor32( 226, 232, 246 );
@@ -226,7 +231,7 @@ void CMaterialsView::Draw( FDrawContext& CommandList )
 	{
 		return;
 	}
-	CommandList.Clear( SkyColor );
+	CommandList.Clear( State->HdrDisplay ? LinearSkyClear : SkyColor );
 	CommandList.ClearDepth();
 	RecordScene( CommandList );
 	CommandList.PopTarget();
@@ -236,15 +241,36 @@ void CMaterialsView::Draw( FDrawContext& CommandList )
 	NoDepth.bTestDepth = false;
 	NoDepth.bWriteDepth = false;
 	CommandList.Depth( NoDepth );
+	TSharedPtr<CRenderTarget> DisplaySource = State->SceneTarget; // HDR モードでは、変換済みの画像を後続パスへ渡す。
+	if ( State->HdrDisplay )
+	{
+		if ( !CommandList.PushTarget( State->DisplayTarget ) )
+		{
+			return;
+		}
+		CommandList.Culling( EDrawCulling::None );
+		CommandList.Blend( EDrawBlend::Opaque, 255 );
+		CommandList.Filter( EDrawFilter::Nearest );
+		CommandList.TextureAddress( EDrawTextureAddress::Clamp );
+		const FVector4 DisplayParams( NMath::Pow( 2.0f, State->HdrExposureEv ), State->HdrSaturation, 0.0f, 0.0f ); // 露出倍率と彩度。
+		const bool bResolved = CommandList.UsePixelShader( State->HdrDisplay ) && CommandList.ShaderTexture( 0, State->SceneTarget ) && CommandList.ShaderConstants( EShaderStage::Pixel, 4, DisplayParams ) && CommandList.ShaderRect( 0.0f, 0.0f, static_cast<float32>( FMaterialsDemoState::ViewWidth ), static_cast<float32>( FMaterialsDemoState::ViewHeight ) );
+		CommandList.StopUsingShaderTexture( 0 );
+		CommandList.StopUsingPixelShader();
+		CommandList.PopTarget();
+		if ( !bResolved )
+		{
+			return;
+		}
+		DisplaySource = State->DisplayTarget;
+	}
 	FMaterialFrameState Frame;
 	Frame.Time = State->Time;
 	Frame.NearPlane = State->Camera.Near;
 	Frame.FarPlane = State->Camera.Far;
-	const bool bPosted = State->PostStack.Record( CommandList, *Assets, State->SceneTarget, TSharedPtr<IImage>(), FMaterialsDemoState::ViewWidth, FMaterialsDemoState::ViewHeight, static_cast<float32>( FMaterialsDemoState::ViewLeft ),
-												  static_cast<float32>( FMaterialsDemoState::ViewTop ), static_cast<float32>( FMaterialsDemoState::ViewWidth ), static_cast<float32>( FMaterialsDemoState::ViewHeight ), Frame );
+	const bool bPosted = State->PostStack.Record( CommandList, *Assets, DisplaySource, TSharedPtr<IImage>(), FMaterialsDemoState::ViewWidth, FMaterialsDemoState::ViewHeight, static_cast<float32>( FMaterialsDemoState::ViewLeft ), static_cast<float32>( FMaterialsDemoState::ViewTop ), static_cast<float32>( FMaterialsDemoState::ViewWidth ), static_cast<float32>( FMaterialsDemoState::ViewHeight ), Frame );
 	if ( !bPosted )
 	{
-		CommandList.Image( static_cast<float32>( FMaterialsDemoState::ViewLeft ), static_cast<float32>( FMaterialsDemoState::ViewTop ), State->SceneTarget );
+		CommandList.Image( static_cast<float32>( FMaterialsDemoState::ViewLeft ), static_cast<float32>( FMaterialsDemoState::ViewTop ), DisplaySource );
 	}
 
 	// ③ UI のマテリアルと説明

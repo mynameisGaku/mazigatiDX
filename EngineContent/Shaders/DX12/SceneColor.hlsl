@@ -58,6 +58,26 @@ float3 LinearToSrgb(float3 c)
 	return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
+// 明示的な HDR 描画先を ShaderRect から表示用の色へ変換する。
+SamplerState hdrDisplaySampler : register(s0);
+cbuffer cbHdrDisplay : register(b4) { float4 hdrDisplayParams; }; // x = 露出倍率、y = 彩度。
+
+struct HdrDisplayInput
+{
+	float4 position : SV_POSITION;
+	float4 color : COLOR0;
+	float2 uv : TEXCOORD0;
+};
+
+float4 HdrDisplayPS(HdrDisplayInput i) : SV_Target
+{
+	float4 hdr = source.Sample(hdrDisplaySampler, i.uv);
+	float3 color = max(hdr.rgb, 0.0) * hdrDisplayParams.x;
+	float gray = dot(color, float3(0.2126, 0.7152, 0.0722));
+	color = max(lerp(gray, color, hdrDisplayParams.y), 0.0);
+	return float4(LinearToSrgb(NeutralShoulder(color)), saturate(hdr.a));
+}
+
 // the multiplier on the light of the 3D: the fixed one, or (automatic exposure) the one measured, times the compensation
 float GetExposure()
 {
