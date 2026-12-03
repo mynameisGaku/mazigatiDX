@@ -551,6 +551,7 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 	Renderer->SetSceneLinearTarget( bScenePass ? ColorBindings[0].Resource.Get() : nullptr );
 	Renderer->SetSceneBloom( Bloom );
 	Renderer->SetSceneFxaaEnabled( bSceneFxaaEnabled );
+	Renderer->SetGpuSegmentTimer( SegmentTimer );
 	Renderer->SetSceneExposure( Exposure, ExposureSeconds );
 	ExposureSeconds = 0.0f;
 	if ( !Renderer->BeginFrame( CurrentCommands.Get(), TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE>( ColorRtvs.GetData(), ColorRtvs.Num() ), ImageHeap, Desc.Scale, bFastDepthClear, ClearDepthValue, TArrayView<const uint64>( ForbiddenBindings.GetData(), ForbiddenBindings.Num() ), TArrayView<const ERenderTargetColorFormat>( ColorFormats.GetData(), ColorFormats.Num() ) ) )
@@ -612,12 +613,13 @@ bool CDX12RenderTargetPass::End()
 	{
 		return false;
 	}
+	const bool bRendererEnded = Renderer->EndFrame(); // 最後の 3D の書き戻しも親区間に含める。
 	if ( SegmentTimer )
 	{
 		SegmentTimer->CloseSegment( CDX12GpuSegmentTimer::ESegment::Pass, CurrentCommands.Get(), ActiveTimestampBatchId );
 	}
 	const bool bHasUnclosedTimestamps = Timestamps && ActiveTimestampBatchId != 0 && Timestamps->HasActiveRecording( ActiveTimestampBatchId );
-	const bool bRendered = Renderer->EndFrame() && !bRecordClearFailed && !bHasUnclosedTimestamps; // 文字失敗・任意クリア失敗・自己参照競合・未閉鎖タイムスタンプがあれば提出しない。
+	const bool bRendered = bRendererEnded && !bRecordClearFailed && !bHasUnclosedTimestamps; // 文字失敗・任意クリア失敗・自己参照競合・未閉鎖タイムスタンプがあれば提出しない。
 	const uint64 UploadTicket = Renderer->TakeUploadTicket(); // 提出成否に応じて完了または破棄するアップロード予約。
 	Textures->EndRenderTargetPass();
 	bActive = false;

@@ -20,6 +20,9 @@ public:
 		Main = 0,
 		// 描画先パス（BeginRenderTargetPass から EndRenderTargetPass まで）。
 		Pass = 1,
+		// 主画面または描画先パス内の FXAA。親区間の時間に含まれる。
+		Fxaa = 2,
+		Count,	// 開いている区間の置き場の数。
 	};
 
 	// 区間の見出し（ログに出す）。
@@ -44,6 +47,10 @@ public:
 	void CloseSegment( ESegment Segment, ID3D12GraphicsCommandList *Commands, uint64 BatchId );
 	// 開いている区間を、計測せずに捨てる（記録の失敗・バッチの破棄のとき）。
 	void DiscardSegment( ESegment Segment );
+	// 同じ命令列を記録する親区間があるとき、FXAA 本体の計測を始める。記録できなければ false。
+	bool OpenFxaa( ID3D12GraphicsCommandList *Commands );
+	// 同じ命令列に FXAA の終点を記録する。
+	void CloseFxaa( ID3D12GraphicsCommandList *Commands );
 	// フレームの境目。完了した区間を回収して、終わったフレームの合計を集計し、一定フレームごとにログへ出す。
 	void NotifyFrame();
 	// GPUの完了後に、タイムスタンプの所有者の状態が初期化されたとき、回収待ちを捨てる（問い合わせの解放は、所有者が済ませている）。
@@ -52,6 +59,7 @@ public:
 private:
 	// 区間の行の数。行0が主画面、行1以降が、1フレーム内の描画先パスの順番（あふれたら最後の行へ足す）。
 	static constexpr int32 MaxRows = 16;
+	static constexpr int32 FxaaRow = MaxRows; // 親区間とは別に記録する FXAA の行。
 	// 集計中のフレームを持つ輪の大きさ（GPUの完了待ちで、結果が数フレーム遅れて届く）。
 	static constexpr int32 FrameRing = 16;
 	// 何フレームごとにログへ出すか（--dx12-frame-timings と同じ）。
@@ -62,6 +70,8 @@ private:
 	// 開いている区間。
 	struct FOpenSegment
 	{
+		ID3D12GraphicsCommandList *Commands = nullptr; // 同一の命令列で子区間を開くための照合先。
+		uint64 BatchId = 0; // 子区間も提出と破棄を同じバッチに従わせる。
 		FGpuTimestampHandle Query;
 		int32 Row = 0;
 		FLabel Label;
@@ -105,12 +115,12 @@ private:
 
 	CDX12TimestampStore *Store = nullptr;
 	bool bEnabled = false;
-	FOpenSegment Opened[2];
+	FOpenSegment Opened[static_cast<int32>( ESegment::Count )];
 	TArray<FPendingSegment> Pending;
 	FFrameSlot Frames[FrameRing];
 	uint32 CurrentFrameId = 0;
 	int32 PassOrdinal = 0;
-	FRowStats Rows[MaxRows];
+	FRowStats Rows[MaxRows + 1];
 	int32 WindowFrames = 0;
 	float64 WindowTotalMs = 0;
 	float64 WindowMaxTotalMs = 0;

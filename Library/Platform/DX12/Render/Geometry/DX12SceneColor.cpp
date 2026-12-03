@@ -4,6 +4,7 @@
 
 #include "Library/Core/Log/Log.h"
 #include "Library/Platform/DX12/Pipeline/Geometry/DX12GeometryPipelineStore.h"
+#include "Library/Platform/DX12/Resource/Timestamp/DX12GpuSegmentTimer.h"
 #include "Library/Math/MathUtils.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogDX12SceneColor, Log )
@@ -578,7 +579,12 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	if ( bFxaa )
 	{
 		Transition( Commands, Set.FxaaInput.Get(), Set.FxaaInputState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+		const bool bTimed = SegmentTimer && SegmentTimer->OpenFxaa( Commands ); // 補正本体を測り、画像の状態変更は含めない。
 		DrawPass( Commands, FxaaPipeline.Get(), ColorRtv, Set.Width, Set.Height, GetFxaaSrvIndex( Selected ), Values );
+		if ( bTimed )
+		{
+			SegmentTimer->CloseFxaa( Commands );
+		}
 	}
 	return true;
 }

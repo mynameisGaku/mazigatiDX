@@ -9,6 +9,8 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+class CDX12GpuSegmentTimer;
+
 //=============================================================================
 // CDX12SceneColor
 //   標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）の描画先。線形の光の HDR の画像（R16G16B16A16_FLOAT）と、区間を始めたときの描画先の写しを持ち、
@@ -44,6 +46,8 @@ class CDX12SceneColor
 	D3D12_CPU_DESCRIPTOR_HANDLE GetRtv() const;
 	// GPU が止まっているときだけ: 組をすべて外す（次の Select で作り直す）。外した画像は、TakeRetired で受け取る
 	void ReleaseSizedResources();
+	// 主画面または描画先パスの計測を借りる。nullptr なら計測しない。
+	void SetGpuSegmentTimer( CDX12GpuSegmentTimer *Timer ) { SegmentTimer = Timer; }
 	// 外した画像を受け取る（提出物へ入れて、GPU の完了まで持つため）
 	void TakeRetired( TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> &Out );
 	// GPU が止まっているときだけ: すべてを外す（以後は Initialize から）
@@ -99,6 +103,7 @@ class CDX12SceneColor
 	// 自動露出: 選んだ組の HDR の画像を測り、いまの露出を目標へ近づける
 	void Adapt( ID3D12GraphicsCommandList *Commands, const FSceneExposure &Exposure, float32 DeltaSeconds );
 
+	CDX12GpuSegmentTimer *SegmentTimer = nullptr; // 描画器より長く生きる所有者から借りる。
 	Microsoft::WRL::ComPtr<ID3D12Device> Device;
 	Microsoft::WRL::ComPtr<ID3D12RootSignature> RootSignature;   // 画素シェーダーの t0・t1（表 1 つ。補間なし: Load で読む）と、b0 の値 4 つ（露出）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> PromotePipeline; // HDR（R16G16B16A16_FLOAT）へ書く

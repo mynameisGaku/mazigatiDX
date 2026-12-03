@@ -51,6 +51,8 @@ class CDX12GameRenderer
 	void SetSceneBloom( const FSceneBloom &Bloom );
 	// 次の描画区間に適用する FXAA 設定を渡す。
 	void SetSceneFxaaEnabled( bool bEnabled );
+	// 描画器より長く生存する GPU 計測先を借りる。
+	void SetGpuSegmentTimer( CDX12GpuSegmentTimer *Timer ) { Geometry.SetGpuSegmentTimer( Timer ); }
 	// 記録中に、描画先の色を読む・写す・別の命令列へ移る前に呼ぶ: 3D の区間を閉じて、描画先へ書き戻す
 	void EndSceneSegment();
 

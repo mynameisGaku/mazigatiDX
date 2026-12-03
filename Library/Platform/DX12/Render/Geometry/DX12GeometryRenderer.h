@@ -81,6 +81,8 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	void SetSceneBloom( const FSceneBloom &Bloom ) { SceneBloom = Bloom; }
 	// このフレームの 3D 区間で使う FXAA の値を受け取る。
 	void SetSceneFxaaEnabled( bool bEnabled ) { bSceneFxaaEnabled = bEnabled; }
+	// 3D の書き戻しで使う GPU 計測先を渡す。
+	void SetGpuSegmentTimer( CDX12GpuSegmentTimer *Timer ) { SceneColor.SetGpuSegmentTimer( Timer ); }
 	// 3D の描画の前に呼ぶ: 区間でなければ始める（描画先を HDR の画像へ持ち上げる）。区間を使わないフレームでは、何もしない
 	bool BeginSceneSegment();
 	// 2D・色の消去・区間用の版を持たないシェーダーの前と、フレームの終わりに呼ぶ: 区間なら閉じる（HDR の画像を、トーンマップして書き戻す）

@@ -159,6 +159,7 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 		Deinitialize();
 		return;
 	}
+	GameRenderer->SetGpuSegmentTimer( Device->GetSegmentTimer() );
 	if ( Settings.bEnableImGui )
 	{
 		IMGUI_CHECKVERSION();

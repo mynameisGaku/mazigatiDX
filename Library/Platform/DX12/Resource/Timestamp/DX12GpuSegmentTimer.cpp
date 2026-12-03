@@ -38,10 +38,12 @@ bool CDX12GpuSegmentTimer::OpenSegment( ESegment Segment, ID3D12GraphicsCommandL
 		return false;
 	}
 	FOpenSegment &Open = Opened[static_cast<int32>( Segment )];
+	Open.Commands = Commands;
+	Open.BatchId = BatchId;
 	Open.Query = Query;
 	Open.Label = Label;
 	Open.bOpen = true;
-	Open.Row = 0;
+	Open.Row = Segment == ESegment::Fxaa ? FxaaRow : 0;
 	if ( Segment == ESegment::Pass )
 	{
 		Open.Row = 1 + NMath::Min( PassOrdinal, MaxRows - 2 );
@@ -85,6 +87,29 @@ void CDX12GpuSegmentTimer::DiscardSegment( ESegment Segment )
 	{
 		Store->ReleaseGpuTimestampQuery( Open.Query );
 	}
+}
+
+bool CDX12GpuSegmentTimer::OpenFxaa( ID3D12GraphicsCommandList *Commands )
+{
+	if ( !bEnabled )
+	{
+		return false;
+	}
+	for ( const ESegment Kind : { ESegment::Pass, ESegment::Main } )
+	{
+		const FOpenSegment &Parent = Opened[static_cast<int32>( Kind )]; // 同じ命令列の親区間を探す。
+		if ( Parent.bOpen && Parent.Commands == Commands )
+		{
+			return OpenSegment( ESegment::Fxaa, Commands, Parent.BatchId, FLabel() );
+		}
+	}
+	return false;
+}
+
+void CDX12GpuSegmentTimer::CloseFxaa( ID3D12GraphicsCommandList *Commands )
+{
+	const FOpenSegment &Fxaa = Opened[static_cast<int32>( ESegment::Fxaa )]; // 開始時と同じ命令列へ終点を記録する。
+	CloseSegment( ESegment::Fxaa, Commands, Fxaa.BatchId );
 }
 
 void CDX12GpuSegmentTimer::NotifyFrame()
@@ -182,7 +207,7 @@ void CDX12GpuSegmentTimer::RetireSegment( int32 Index, bool bMeasured, float64 E
 		Row.SumMs += ElapsedMs;
 		Row.MaxMs = NMath::Max( Row.MaxMs, ElapsedMs );
 		++Row.Count;
-		if ( bSlotValid )
+		if ( bSlotValid && Segment.Row != FxaaRow )
 		{
 			( Segment.Row == 0 ? Slot.MainMs : Slot.PassMs ) += ElapsedMs;
 		}
@@ -233,6 +258,11 @@ void CDX12GpuSegmentTimer::LogWindow()
 		{
 			LOG( LogDX12, Log, "  gpu pass %d (%dx%d, %d color%s%s): %.2f average, %.2f longest", Index - 1, Row.Label.Width, Row.Label.Height, Row.Label.NumColors, Row.Label.NumColors == 1 ? "" : "s", Row.Label.bDepth ? " + depth" : "", Row.SumMs / NumFrames, Row.MaxMs );
 		}
+	}
+	const FRowStats &Fxaa = Rows[FxaaRow]; // フレーム合計に含まれる FXAA の内訳。
+	if ( Fxaa.Count > 0 )
+	{
+		LOG( LogDX12, Log, "  gpu fxaa: %d draws, %.4f ms/frame average, %.4f ms longest draw", Fxaa.Count, Fxaa.SumMs / NumFrames, Fxaa.MaxMs );
 	}
 	for ( FRowStats &Row : Rows )
 	{
