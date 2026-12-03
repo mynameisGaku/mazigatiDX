@@ -4,7 +4,9 @@
 #include "Library/Core/Collection/Map.h"
 #include "DX12ComputePipelineBinding.h"
 
-// DXBC computeプログラムとその配置を検査し、GPUの実行状態を所有する。
+struct ID3D12ShaderReflection;
+
+// DXBC と DXIL の compute プログラムを検査し、GPU の実行状態を所有する。
 class CDX12ComputePipelineStore : public IComputePipelineResources
 {
   public:
@@ -34,6 +36,9 @@ class CDX12ComputePipelineStore : public IComputePipelineResources
   private:
 	// 宣言とバイナリの検査が終わってからGPUへ渡す。失敗時はOutを保つ。
 	bool Build( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, FDX12ComputePipelineBinding &Out );
+	// DXBC は従来の反射、DXIL は DXC を使って、バイナリの要求資源を読み取る。失敗時は false。
+	bool ReflectShader( TArrayView<const uint8> Bytecode, bool bDxil, Microsoft::WRL::ComPtr<ID3D12ShaderReflection> &Out );
+	HMODULE DxCompiler = nullptr; // DXIL を使うときだけ読み込み、反射オブジェクトより長く保持する。
 	Microsoft::WRL::ComPtr<ID3D12Device> Device; // 実行状態を作るデバイス。
 	TMap<uint64, FDX12ComputePipelineBinding> Pipelines; // 有効な番号ごとのGPU実体。
 	TArray<FDX12ComputePipelineBinding> Retired; // GPU完了後まで残す登録解除済みの実体。

@@ -22,7 +22,7 @@ RAW／構造体配列のReadはt、ReadWriteはu、定数はbの別の名前空�
 
 構造体の幅はreflectionのNumSamplesと一致させます。これは構造体配列の場合に要素の幅を返すfieldです（[Microsoftの定義](https://learn.microsoft.com/en-us/windows/win32/api/d3d12shader/ns-d3d12shader-d3d12_shader_input_bind_desc)）。StructuredBufferとRWStructuredBufferだけを受け付け、Append／Consume、隠れたcounterを使う種類、型付きBuffer・画像は拒否します。fieldごとの型・順序まで自動変換はせず、同じ幅でも内容の配置は呼出側が保証します。
 
-定数はreflectionの宣言サイズをslot順の内部値へ保持します。最適化で実際に使われない資源を追加した宣言、サイズ0や64KiB超過、非対応の種類、幅やレジスターの不一致ではプログラムを公開しません。既存のDXBC全長・段・profile・space 0・資源数・スレッド数・バイナリ容量等の検査も保ちます。
+定数はreflectionの宣言サイズをslot順の内部値へ保持します。最適化で実際に使われない資源を追加した宣言、サイズ0や64KiB超過、非対応の種類、幅やレジスターの不一致ではプログラムを公開しません。DXBC と DXIL の全長・段・profile・space 0・資源数・スレッド数・バイナリ容量等の検査も保ちます。
 
 ## 提出と寿命
 
@@ -53,4 +53,4 @@ Debug／Releaseは各4 projectが警告・エラー0でビルドでき、既定G
 
 ## 残る範囲
 
-今回はcomputeのバッファ配置です。graphics shaderの定数・材質の共通API、画像のcompute利用、部分範囲のview、型付きBuffer、counter、DXC／SM6、複数キュー、能力照会、一般のGPU変換メッシュやPBR、障害回復全体は残ります。行列をcomputeで適用する検査を、R2のシーン描画の完成とは扱いません。
+今回はcomputeのバッファ配置です。graphics shaderの定数・材質の共通API、画像のcompute利用、部分範囲のview、型付きBuffer、counter、複数キュー、能力照会、一般のGPU変換メッシュやPBR、障害回復全体は残ります。行列をcomputeで適用する検査を、R2のシーン描画の完成とは扱いません。

@@ -1,6 +1,6 @@
 # 共通バッファからのcompute提出
 
-2026-11-10（日本時間）。R1の一部として、共通窓口による「buffer作成→compute書込→状態遷移→copy→完了確認→readback」をWindowsで接続しました。後続で [GPUバッファ描画](R1_BUFFER_GEOMETRY.md) を接続しました。交互の提出管理、DXC／SM6、R1全体の完了は引き続き残っています。
+2026-11-10（日本時間）。R1の一部として、共通窓口による「buffer作成→compute書込→状態遷移→copy→完了確認→readback」をWindowsで接続しました。後続で [GPUバッファ描画](R1_BUFFER_GEOMETRY.md) を接続しました。後続で DXIL の登録も追加しました。交互の提出管理と R1 全体の完了は残っています。
 
 ## 契約と所有者
 
@@ -20,7 +20,14 @@
 
 ## 受け入れる入力
 
-- DX12はDXBCのCS5.0／5.1で、RAWに加え [定数と構造体配列](R1_COMPUTE_BUFFER_LAYOUTS.md) を受け付けます。reflection情報が必要で、段・形式・コンテナ全長・実際の資源宣言を検査します。Pixel、reflectionを取り除いたデータ、切断・末尾余剰、不一致の配置は拒否します。画像は後続の[compute画像](R1_COMPUTE_TEXTURE_RESOURCES.md)でRGBA8／RGBA16Fの読み書きとR32Floatの読み取りに対応しています。DXIL／SM6、型付きバッファ、sampler、counter付きの構造体配列は未対応です。
+- DX12はDXBCのCS5.0／5.1とDXILの対応するCS6.xで、RAWに加え [定数と構造体配列](R1_COMPUTE_BUFFER_LAYOUTS.md) を受け付けます。reflection情報が必要で、段・形式・コンテナ全長・実際の資源宣言を検査します。Pixel、reflectionを取り除いたデータ、切断・末尾余剰、不一致の配置は拒否します。画像は後続の[compute画像](R1_COMPUTE_TEXTURE_RESOURCES.md)でRGBA8／RGBA16Fの読み書きとR32Floatの読み取りに対応しています。型付きバッファ、sampler、counter付きの構造体配列は未対応です。
+
+### DXIL を使うとき
+
+- [Microsoft の DXC 配布物](https://github.com/microsoft/DirectXShaderCompiler/releases)などから対象に合う x64 の `dxc.exe` を用意し、`dxc -T cs_6_7 -E Run -Fo kernel.dxil kernel.hlsl` のように事前コンパイルします。資源情報を残したバイト列を `CreateComputePipeline` または `CreateComputePipelineWithTextures` に渡します。
+- ゲームの実行ファイルと同じフォルダーに、同じ DXC 配布物の `dxcompiler.dll` と `dxil.dll` を置きます。再配布時は配布物のライセンス文書と告知を同梱してください。`PackageGame.ps1` は実行ファイルの隣にある DLL を配布フォルダーにコピーします。
+- `dxcompiler.dll` は最初の DXIL 登録で読み込みます。探索先は実行ファイルのフォルダーとシステムフォルダーです。DXBC は従来の DLL で処理します。DXC が使えない場合や GPU が要求された Shader Model を提供しない場合、DXIL の登録は無効なハンドルを返します。
+- `Source/SelfTest` の `RunComputeDxilTests.ps1 -FrameworkRoot <作業コピー> -WorkDirectory <検査出力先> -DxcPath <x64のdxc.exe> -Configuration Release` で検査できます。対応する構成の `mazigatiDX.lib` を先にビルドします。ウィンドウを開かず、実機と WARP でバッファと画像を混ぜた `cs_6_7` の出力を CPU 参照と照合します。Windows SDK 10.0.28000.0 の DXC 1.9.2602.17 で検証しました。
 - Raw／StructuredのReadはt、ReadWriteはu、ConstantのReadはb0〜13のspace 0へ対応します。読み取りの場所は0〜127、読み書きは0〜63。種類と番号が重なる配置は拒否し、shaderで実際に使う資源と一致させます。同じ数のtとuは別の場所です。
 - シェーダー用途のバッファ長は4の倍数です。ReadWriteだけにGPU書き込みを許可し、ReadWriteをReadの入力にも使えます。NoneからのSRV／UAV利用、ReadからのUAV利用は拒否します。
 - 命令列全体のプログラム、用途、バッファ番号、グループ数を検査してから記録・提出します。後ろに不正な命令があっても前の命令だけを実行しません。同じdispatchで同じバッファを複数箇所に置くことは、読み取り同士を含めて拒否します。
@@ -69,7 +76,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunComputeTe
 
 ## 残る範囲
 
-同じバッファを頂点・indexとして使う契約は [GPUバッファ描画](R1_BUFFER_GEOMETRY.md) で接続しました。交互の提出管理、画像の用途、能力照会、DXC／SM6、非同期copy、複数キュー、フレーム別の領域再利用、timestamp、終了・resize・GPU失敗の包括的検査は残っています。今回の非同期待機はCPUを止めずに提出する意味で、専用のasync computeキューを追加した意味ではありません。通常フレーム開始時の全GPU待機も既存のままです。
+同じバッファを頂点・indexとして使う契約は [GPUバッファ描画](R1_BUFFER_GEOMETRY.md) で接続しました。交互の提出管理、画像の用途、能力照会、非同期copy、複数キュー、フレーム別の領域再利用、timestamp、終了・resize・GPU失敗の包括的検査は残っています。今回の非同期待機はCPUを止めずに提出する意味で、専用のasync computeキューを追加した意味ではありません。通常フレーム開始時の全GPU待機も既存のままです。
 
 ## 定数と構造体配列の後続対応
 

@@ -5,8 +5,47 @@
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureFormat.h"
 #include <d3dcompiler.h>
 #include <d3d12shader.h>
+#include <dxcapi.h>
 
 #pragma comment( lib, "d3dcompiler.lib" )
+
+namespace
+{
+	// バイト列から値を読む。呼び出し側が読み取り範囲を先に確認する。
+	uint32 ReadUInt32( const uint8 *Bytes )
+	{
+		uint32 Value = 0; // バイナリのリトルエンディアンの値。
+		FMemory::Memcpy( &Value, Bytes, sizeof( Value ) );
+		return Value;
+	}
+
+	// DXBC という共通ヘッダーの内側を調べ、DXIL 部品の有無を判定する。範囲外の表や部品は失敗。
+	bool InspectContainer( TArrayView<const uint8> Bytecode, bool &bOutDxil )
+	{
+		constexpr uint32 HeaderSize = 32; // サイズと部品数の後ろに、32 ビットの位置一覧が続く。
+		constexpr uint32 OffsetSize = sizeof( uint32 ); // 位置一覧の1項目の大きさ。
+		constexpr uint32 PartHeaderSize = 8; // 部品名の4文字と、後続データの大きさ。
+		const uint8 *Bytes = Bytecode.GetData(); // Build が先に検査した読み取り範囲。
+		const uint32 Size = static_cast<uint32>( Bytecode.Num() ); // 呼び出し側が渡した全体の大きさ。
+		const uint32 PartCount = ReadUInt32( Bytes + 28 ); // ヘッダーが宣言する部品数。
+		if ( ReadUInt32( Bytes + 24 ) != Size || PartCount == 0 || PartCount > ( Size - HeaderSize ) / OffsetSize )
+		{
+			return false;
+		}
+		const uint32 TableEnd = HeaderSize + PartCount * OffsetSize; // 部品が置ける最初の位置。
+		bOutDxil = false;
+		for ( uint32 Index = 0; Index < PartCount; ++Index )
+		{
+			const uint32 Offset = ReadUInt32( Bytes + HeaderSize + Index * OffsetSize ); // 部品ヘッダーの位置。
+			if ( Offset < TableEnd || Offset > Size - PartHeaderSize || ReadUInt32( Bytes + Offset + 4 ) > Size - Offset - PartHeaderSize )
+			{
+				return false;
+			}
+			bOutDxil |= FMemory::Memcmp( Bytes + Offset, "DXIL", 4 ) == 0;
+		}
+		return true;
+	}
+}
 
 CDX12ComputePipelineStore::~CDX12ComputePipelineStore()
 {
@@ -33,6 +72,36 @@ void CDX12ComputePipelineStore::ResetAfterGPUIdle()
 	Retired.Reset();
 	Pipelines.Reset();
 	Device.Reset();
+	if ( DxCompiler )
+	{
+		FreeLibrary( DxCompiler );
+		DxCompiler = nullptr;
+	}
+}
+
+bool CDX12ComputePipelineStore::ReflectShader( TArrayView<const uint8> Bytecode, bool bDxil, Microsoft::WRL::ComPtr<ID3D12ShaderReflection> &Out )
+{
+	if ( !bDxil )
+	{
+		return SUCCEEDED( D3DReflect( Bytecode.GetData(), static_cast<SIZE_T>( Bytecode.Num() ), IID_PPV_ARGS( &Out ) ) );
+	}
+	if ( !DxCompiler )
+	{
+		// 実行ファイルの隣とシステムの置き場だけを探す。作業フォルダーや PATH は参照しない。
+		DxCompiler = LoadLibraryExW( L"dxcompiler.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32 );
+	}
+	if ( !DxCompiler )
+	{
+		return false;
+	}
+	const auto Create = reinterpret_cast<DxcCreateInstanceProc>( GetProcAddress( DxCompiler, "DxcCreateInstance" ) ); // DXC が公開する COM オブジェクトの生成入口。
+	Microsoft::WRL::ComPtr<IDxcUtils> Utils; // コンテナの反射を作る間だけ保持する。
+	if ( !Create || FAILED( Create( CLSID_DxcUtils, IID_PPV_ARGS( &Utils ) ) ) )
+	{
+		return false;
+	}
+	const DxcBuffer Source = { Bytecode.GetData(), static_cast<SIZE_T>( Bytecode.Num() ), 0 }; // コンパイル済みのコンテナ全体。
+	return SUCCEEDED( Utils->CreateReflection( &Source, IID_PPV_ARGS( &Out ) ) );
 }
 
 bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, FDX12ComputePipelineBinding &Out )
@@ -41,9 +110,8 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 	{
 		return false;
 	}
-	uint32 ContainerBytes = 0; // DXBCのヘッダーが宣言する全体の大きさ。
-	FMemory::Memcpy( &ContainerBytes, Bytecode.GetData() + 24, sizeof( ContainerBytes ) );
-	if ( ContainerBytes != static_cast<uint32>( Bytecode.Num() ) )
+	bool bDxil = false; // 共通コンテナ内のシェーダー形式。
+	if ( !InspectContainer( Bytecode, bDxil ) )
 	{
 		return false;
 	}
@@ -102,7 +170,22 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 	}
 	Microsoft::WRL::ComPtr<ID3D12ShaderReflection> Reflection; // バイナリに残っている段と使用資源の情報。
 	D3D12_SHADER_DESC Shader = {}; // バイナリが要求するcomputeの段と資源数。
-	if ( FAILED( D3DReflect( Bytecode.GetData(), static_cast<SIZE_T>( Bytecode.Num() ), IID_PPV_ARGS( &Reflection ) ) ) || FAILED( Reflection->GetDesc( &Shader ) ) || D3D12_SHVER_GET_TYPE( Shader.Version ) != D3D12_SHVER_COMPUTE_SHADER || D3D12_SHVER_GET_MAJOR( Shader.Version ) != 5 || D3D12_SHVER_GET_MINOR( Shader.Version ) > 1 || Shader.BoundResources != static_cast<UINT>( Slots.Num() + TextureSlots.Num() ) )
+	if ( !ReflectShader( Bytecode, bDxil, Reflection ) || FAILED( Reflection->GetDesc( &Shader ) ) || D3D12_SHVER_GET_TYPE( Shader.Version ) != D3D12_SHVER_COMPUTE_SHADER || Shader.BoundResources != static_cast<UINT>( Slots.Num() + TextureSlots.Num() ) )
+	{
+		return false;
+	}
+	const UINT Major = D3D12_SHVER_GET_MAJOR( Shader.Version ); // バイナリが使用したシェーダーモデル。
+	const UINT Minor = D3D12_SHVER_GET_MINOR( Shader.Version ); // シェーダーモデルの小版。
+	if ( bDxil )
+	{
+		D3D12_FEATURE_DATA_SHADER_MODEL Model = { static_cast<D3D_SHADER_MODEL>( ( Major << 4 ) | Minor ) }; // 実際にバイナリが要求する版を照会する。
+		const D3D_SHADER_MODEL Requested = Model.HighestShaderModel; // 照会による書き替え前の要求値。
+		if ( Major != 6 || FAILED( Device->CheckFeatureSupport( D3D12_FEATURE_SHADER_MODEL, &Model, sizeof( Model ) ) ) || Model.HighestShaderModel < Requested )
+		{
+			return false;
+		}
+	}
+	else if ( Major != 5 || Minor > 1 )
 	{
 		return false;
 	}
@@ -117,7 +200,8 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 	for ( UINT Index = 0; Index < Shader.BoundResources; ++Index )
 	{
 		D3D12_SHADER_INPUT_BIND_DESC Binding = {}; // バイナリが実際に使う種類と場所。
-		if ( FAILED( Reflection->GetResourceBindingDesc( Index, &Binding ) ) || Binding.Space != 0 || Binding.BindCount != 1 )
+		// DXC は資源情報を削ったバイト列でも型や場所を返す。名前が欠けると定数の宣言を正しく特定できない。
+		if ( FAILED( Reflection->GetResourceBindingDesc( Index, &Binding ) ) || Binding.Space != 0 || Binding.BindCount != 1 || ( bDxil && ( !Binding.Name || Binding.Name[0] == '\0' ) ) )
 		{
 			return false;
 		}

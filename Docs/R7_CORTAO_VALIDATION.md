@@ -31,4 +31,5 @@ Visual Studio の v145、Windows SDK 10.0.26100.0、および Shader Model 6.7 �
 
 - Shader Model 6.7 に加え、`D3D12_OPTIONS14.AdvancedTextureOpsSupported` を照会する。整数テクスチャの point サンプリングおよび gather に必要となる。今回のフィルターはネイティブ16ビット演算を使い、`R32_UINT` のミップ別 UAV、`R16_UINT` の3D LUT、`R8_UNORM` の出力を使った。[Microsoft の整数画像サンプリング仕様](https://microsoft.github.io/DirectX-Specs/d3d/HLSL_SM_6_7_Advanced_Texture_Ops.html)
 - フレームワークの `FMatrix4x4::Perspective` は左手系でカメラ前方が +Z。公式 CORTAO は右手系でカメラ前方が −Z。アダプターで視点空間法線の Z を反転し、射影と逆射影も同じ規約へ揃える。初期検査で左手系を渡した場合は段差の可視率まで255になった。通常の D32 を使う経路では、深度の線形化を公式 prepass に任せる。`CGBuffer` の正規化した線形深度から接続する場合は二重に線形化しない。[公式の投影条件](https://github.com/theagentd/CORTAO/blob/420b168d88dd6f9276077ba62f3711cac9d7b46c/README.md#projection-matrix)
-- 次の接続は `CDX12ComputePipelineStore` の既存 CS 5.x 経路を保持しながら DXIL と reflection を扱えるようにし、整数画像・3D LUT・ミップ別の読み書きを公開契約にする。その上で Deferred の名前付き描画パスとして接続し、可視率を間接光へ適用する。
+- `CDX12ComputePipelineStore` は既存 CS 5.x と [DXIL の資源情報](R1_COMPUTE.md#dxil-を使うとき)を共通の検証処理で照合する。次は整数画像・3D LUT・ミップ別の読み書きとサンプラーを描画パスから使える契約にし、Deferred の名前付きパスで可視率を間接光へ適用する。
+- 次の実装では、画像の形式と、シェーダーへ渡すミップ範囲を分けて扱う。prepass は同じ `R32_UINT` 画像の各ミップへ別の UAV で書き、main はその範囲をひとつの SRV で読む。現在の計算キューは同じ画像を一回の dispatch に複数指定すると拒否するため、ミップ範囲で重複を検証し、状態遷移も対象ミップに限る必要がある。最初の検査では、奇数の幅・高さを持つ画像の各段から値を読み返す。

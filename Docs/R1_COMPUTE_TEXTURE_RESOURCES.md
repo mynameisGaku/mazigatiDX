@@ -65,4 +65,4 @@ Debug／Releaseの4プロジェクトは警告・エラー0件でビルドでき
 
 ## 残る範囲
 
-初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。複数mip、配列・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、DXC／SM6、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。
+初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。[DXIL の登録手順](R1_COMPUTE.md#dxil-を使うとき)は DXBC と同じ画像スロット契約に従います。複数mip、配列・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。
