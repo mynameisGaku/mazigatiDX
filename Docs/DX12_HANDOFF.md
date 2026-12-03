@@ -1,10 +1,16 @@
 # DX12開発の引き継ぎ
 
-最終更新: 2026-12-03（日本時間）。この文書は作業中も更新します。実装済み、未接続、検証済みを分け、予定を完了扱いにしません。
+最終更新: 2026-12-04（日本時間）。この文書は作業中も更新します。実装済み、未接続、検証済みを分け、予定を完了扱いにしません。
 
 **未対応・未確認の事項の一覧は [DX12_KNOWN_GAPS.md](DX12_KNOWN_GAPS.md)。push は ChatGPT（Codex）の `framework-dx12` の作業が行います（Claude は push しません）。**
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
+
+## Deferred の HLSL を EngineContent に移動
+
+Deferred サンプルの8つの HLSL と2つの HLSLI を `EngineContent/SampleShaders/Deferred` にまとめた。Visual Studio のソリューションにすべてを登録し、サンプル開始時に `Engine:/SampleShaders/Deferred/` から読んで既存の G-buffer とライトカリングの部品を組み合わせる。[シェーダーの管理](SHADERS.md)
+
+Debug・Release の Samples をビルドした。DX12 と DxLib の Forward・Deferred・法線表示の計6条件で、移動前後の PNG が一致した。Release 配布物からも同じ6条件を撮影し、配布物に含まれる HLSL・HLSLI の10ファイルと描画結果が一致することを確認した。 全体検査79手順、Debug・Release 各254項目の DX12 画像検査、各48項目の Deferred 画像検査は別デスクトップで合格した。
 
 ## PostEffects と Shaders の HLSL を分離
 
@@ -704,7 +710,7 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 
 ## R3: G-buffer と Deferred 照明（2026-11-21）
 
-- **何を作ったか**: `Library/Framework/Render/Deferred`（`CGBuffer`・`FGBufferView`・`NDeferredShaders`）、`EngineContent/Shaders/Deferred`（`GBufferWrite.hlsli`・`GBufferRead.hlsli`。製品の部品だけ）、サンプル `Deferred`（シェーダーはサンプルの素材 `Samples/Assets/Deferred`。製品に含まれないので、EngineContent へは置かない）。公開のシェーダー窓口（複数出力・浮動小数点の描画先・`ShaderTexture`）だけで作ったので、DxLib・DX12 で同じコード・同じ HLSL が動く。詳細は [R3 G-buffer と Deferred 照明](R3_DEFERRED.md)。
+- **何を作ったか**: `Library/Framework/Render/Deferred`（`CGBuffer`・`FGBufferView`・`NDeferredShaders`）、`EngineContent/Shaders/Deferred`（`GBufferWrite.hlsli`・`GBufferRead.hlsli`。製品の部品だけ）、サンプル `Deferred`（現在の実行時シェーダーは `EngineContent/SampleShaders/Deferred`）。公開のシェーダー窓口（複数出力・浮動小数点の描画先・`ShaderTexture`）だけで作ったので、DxLib・DX12 で同じコード・同じ HLSL が動く。詳細は [R3 G-buffer と Deferred 照明](R3_DEFERRED.md)。
 - **深度の取り決め**: 「カメラからの距離 / Far」ではなく「カメラの前向きの奥行き / Far」を、32 ビット浮動小数点の 1 チャンネルへ書く。距離だと Far の面の隅で 1 を超え（広角で Far の 4 倍）、何も描かれていない印（1）と区別できない。奥行きなら、再構成も `CameraPosition + (Far の面の点までのベクトル) * 深度` の正規化なしの一次式。頂点シェーダーがクリップ座標の w（= 奥行き）を渡して補間すれば、画素ごとの値になる。
 - **位置の基準 `FGBufferView::Make` は、`FCamera::ScreenToWorld`（逆行列）を使わない**: Far が大きい広角（Near 0.2・Far 1000）で、奥行き 0.999 付近の点が 0.2 ずれた（float の逆行列の精度）。射影行列と同じ規則（縦横比 ÷ 横の拡大、レンズのずらし）から、Far の面の画面の端を直接求める。検査の基準も、逆行列を使わない `WorldToScreen` で点を画面へ進めて戻す形にした（距離に対する割合の誤差が 5e-8〜4e-7）。
 - **検査**: `RunDeferredTests.ps1`（契約 63 項目 + `-Platform` で Forward と Deferred の画像比べ。半透明のガラスを含む）、`RunDeferredMutationTests.ps1`（C++ 側 14 件）。HLSL の計算は、WARP の D3D11 コンピュートシェーダーで実際に走らせて、C++ の再構成と `PackGBuffer` の 4 つの出力と比べる（`FGBufferView` のメモリをそのまま定数にするので、構造体の並びの取り違えも見つかる）。画像比べは、DX12・WARP・DxLib の 3 つで、見せるもの 6 種類ずつ、差が 3 を超える画素が 0（実測の最大差は 1）。手元の変異検査は、契約 37 件と、画像でだけ見える HLSL の 12 件（DX12 のみ。半透明 5 件を含む）のすべてを検出。`RunAllChecks.ps1` に 2 つの手順（変異と契約）を足した。

@@ -1,6 +1,6 @@
 # シェーダーの管理
 
-製品が使う固定のシェーダーと共通の生成テンプレートは `EngineContent/Shaders` に置きます。PostEffects と Shaders の実行時専用シェーダーは `EngineContent/SampleShaders/<サンプル名>/` に置きます。既存の Deferred サンプルは `Samples/Assets/Deferred` からソースを読み、製品の部品と連ねてコンパイルします。検査専用の HLSL は検査リポジトリ（`Source/SelfTest`）に置きます。材質グラフから命令や値ごとの式を組み立てる部分は、マテリアルコンパイラが担当します。
+製品が使う固定のシェーダーと共通の生成テンプレートは `EngineContent/Shaders` に置きます。PostEffects・Shaders・Deferred の実行時専用シェーダーは `EngineContent/SampleShaders/<サンプル名>/` に置きます。検査専用の HLSL は検査リポジトリ（`Source/SelfTest`）に置きます。材質グラフから命令や値ごとの式を組み立てる部分は、マテリアルコンパイラが担当します。
 
 |場所|担当|
 |---|---|
@@ -20,7 +20,7 @@
 
 `EngineContent/Shaders` の HLSL は、生成ヘッダーを通じてライブラリが保持し、初期化または初回使用時にコンパイルします。このフォルダーの HLSL を編集したらライブラリと利用側をビルドし直します。
 
-`EngineContent/SampleShaders` はビルド時の組み込み対象の外にあり、PostEffects と Shaders がサンプル開始時に `Engine:/SampleShaders/...` から読み込みます。各サンプルの `Scene.hlsl` は頂点と場面の描画用、`Screen.hlsl` は画面への効果用です。シェーダー段と入口を指定して `CShader::CompileFile` で作るため、ファイルを編集したらサンプルを開き直して確認できます。両フォルダーとも配布時は `PackageGame.ps1` が `EngineContent` の一部としてコピーします。[D3DCompile のファイル名と入口の指定](https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
+`EngineContent/SampleShaders` はビルド時の組み込み対象の外にあり、各サンプルが開始時に `Engine:/SampleShaders/...` から読み込みます。PostEffects と Shaders の `Scene.hlsl` は頂点と場面の描画用、`Screen.hlsl` は画面への効果用です。シェーダー段と入口を指定して `CShader::CompileFile` で作るため、ファイルを編集したらサンプルを開き直して確認できます。Deferred はステージごとの HLSL と共通の HLSLI をファイルから読み、製品の G-buffer とライトカリングの部品を連ねて `CShader::Compile` で作ります。両フォルダーとも配布時は `PackageGame.ps1` が `EngineContent` の一部としてコピーします。[D3DCompile のファイル名と入口の指定](https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
 
 `mazigatiDX.vcxproj` の `MazigatiSourceRoots` は `EngineContent` を含みます。`GenerateProjectFiles.bat` は HLSL・HLSLI・FX・GLSL・各段の拡張子・Metal・WGSL・USF/USH を `None` 項目として一覧に載せ、フォルダーをフィルターへ反映します。複数のエントリーや断片を持つため、Visual Studio の `FxCompile` による自動コンパイルにはしません。通常の利用側はライブラリのプロジェクト参照を通じて生成が実行されます。DX12 の実装 cpp を直接コンパイルする検査プロジェクトは、同じ `EngineShaders.targets` を取り込みます。
 

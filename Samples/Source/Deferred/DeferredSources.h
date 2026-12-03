@@ -41,7 +41,7 @@ namespace NDeferredSources
 		FVector4 Parameters; // x: 露出、y: トーンマップを掛けるか（仕上がりのときだけ 1。そのほかの見せ方は、値をそのまま見せる）
 	};
 
-	// サンプルの HLSL（Samples/Assets/Deferred のファイル。実行時に読む）を、製品の G-buffer の部品と連ねて、すべてコンパイルして、State のシェーダーへ入れる。
+	// サンプルの HLSL（EngineContent/SampleShaders/Deferred から実行時に読む）を、製品の G-buffer の部品と連ねて、すべてコンパイルして、State のシェーダーへ入れる。
 	// 1 つでも失敗したら（理由はログに出す）false
 	bool CompileAll( FDeferredDemoState& State, CAssetSubsystem& Assets );
 }

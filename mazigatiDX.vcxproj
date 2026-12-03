@@ -2095,6 +2095,16 @@
   <ItemGroup Label="EngineShaderSources">
     <None Include="EngineContent\Shaders\DX12\BuiltIn.hlsl" />
     <None Include="EngineContent\Shaders\DX12\CaptureClear.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleCommon.hlsli" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleComposite.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleForwardGround.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleForwardObject.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleGeometry.hlsli" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleGeometryGround.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleGeometryObject.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleLighting.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleTransparent.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleVertex.hlsl" />
     <None Include="EngineContent\SampleShaders\PostEffects\Scene.hlsl" />
     <None Include="EngineContent\SampleShaders\PostEffects\Screen.hlsl" />
     <None Include="EngineContent\SampleShaders\Shaders\Scene.hlsl" />

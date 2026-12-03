@@ -11,7 +11,7 @@
 |`Library/Framework/Render/LightCulling/TileLightBuilder.*`|`CTileLightBuilder`: GPU で一覧を作る（ピクセルシェーダーの描画。`CTileLightGrid` と同じ判定）。`FTileLightBuildData`: シェーダーの定数（HLSL の cbuffer と同じ並び）|
 |`EngineContent/Shaders/LightCulling/TileLightBuild.hlsli`|GPU で一覧を作る部品（`BuildTileLightTexel`）|
 |`EngineContent/Shaders/LightCulling/TileLightList.hlsli`|一覧を読む部品（`TileOfPixel`・`SliceOfDepth`・`ClusterOfPixel`・`IsClusterOverflowed`・`LoadClusterTexel`）|
-|`Samples/Source/Deferred`・`Samples/Assets/Deferred`|サンプル `Deferred`: 動く光 64 個（点の光 46 個・スポットライト 18 個）。キー 4 で、一覧を使う / 全部の光を評価する|
+|`Samples/Source/Deferred`・`EngineContent/SampleShaders/Deferred`|サンプル `Deferred`: 動く光 64 個（点の光 46 個・スポットライト 18 個）。キー 4 で、一覧を使う / 全部の光を評価する|
 
 ## 一覧の作り方
 

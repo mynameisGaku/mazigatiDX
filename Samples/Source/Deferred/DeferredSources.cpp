@@ -11,18 +11,21 @@ DEFINE_LOG_CATEGORY_STATIC( LogDeferredSample, Log )
 
 namespace
 {
-	// サンプルの HLSL は、サンプルの素材（Samples/Assets/Deferred）のファイルで、実行時に読む（製品のライブラリへは埋め込まない）。
+	// Deferred サンプルが実行時に読む HLSL の仮想フォルダー。
 	// G-buffer の書き出し・読み出しの部品だけが、製品の EngineContent/Shaders/Deferred にあり、NDeferredShaders が渡す。
-	constexpr const char* SourceFolder = "Deferred/";
+	constexpr const char* SourceFolder = "Engine:/SampleShaders/Deferred/";
 
 	// 素材のファイル 1 つを、文字列として読む（先頭の BOM は外す）。読めなければ、理由をログに出して false
 	bool ReadSource( CAssetSubsystem& Assets, const char* Name, FString& OutText )
 	{
-		const TOptional<FString> Path = Assets.ResolvePath( FString( SourceFolder ) + Name );
+		// エンジン素材の仮想パスを組み立て、実ファイルを探す。
+		const FString VirtualPath = FString( SourceFolder ) + Name;
+		const TOptional<FString> Path = Assets.ResolvePath( VirtualPath );
+		// シェーダーの UTF-8 の内容を読み込む。
 		TArray<uint8> Bytes;
-		if ( !Path.IsSet() || !NFile::ReadAllBytes( Path.Get( FString() ), Bytes ) || Bytes.IsEmpty() )
+		if ( !Path.IsSet() || !NFile::ReadAllBytes( Path.GetValue(), Bytes ) || Bytes.IsEmpty() )
 		{
-			LOG( LogDeferredSample, Error, "Cannot read the shader file Assets/%s%s", SourceFolder, Name );
+			LOG( LogDeferredSample, Error, "Cannot read the shader file %s", VirtualPath.GetData() );
 			return false;
 		}
 		int32 Offset = 0;
