@@ -1,4 +1,5 @@
 ﻿#include "PostEffectsView.h"
+#include "Source/Common/FxaaPass.h"
 
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
@@ -167,19 +168,20 @@ void CPostEffectsView::RecordBloom( FDrawContext& CommandList ) const
 	}
 }
 
-void CPostEffectsView::RecordComposite( FDrawContext& CommandList ) const
+bool CPostEffectsView::RecordComposite( FDrawContext& CommandList, float32 X, float32 Y ) const
 {
 	NPostEffectsSources::FPostConstants Post;
 	Post.Parameters = FVector4( State->Exposure, BloomThreshold, BloomIntensity, FogDensity );
 	Post.Sampling = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	Post.Modes = FVector4( static_cast<float32>( State->ViewMode ), static_cast<float32>( State->ToneMap ), State->bBloom ? 1.0f : 0.0f, State->bFog ? 1.0f : 0.0f );
 	Post.FogColor = FVector4( FogColor, State->Camera.Far );
-	CommandList.ShaderConstants( EShaderStage::Pixel, 4, Post );
-	CommandList.UsePixelShader( State->CompositePixel );
-	CommandList.ShaderTexture( 0, State->SceneColor );
-	CommandList.ShaderTexture( 1, State->BloomA );
-	CommandList.ShaderTexture( 2, State->SceneDepth );
-	CommandList.ShaderRect( static_cast<float32>( FPostEffectsDemoState::ViewLeft ), static_cast<float32>( FPostEffectsDemoState::ViewTop ), static_cast<float32>( FPostEffectsDemoState::ViewWidth ), static_cast<float32>( FPostEffectsDemoState::ViewHeight ) );
+	// ぼかし・深度・シーン色を束縛し、記録できた場合だけ後続パスから結果を読む。
+	const bool bRecorded = CommandList.ShaderConstants( EShaderStage::Pixel, 4, Post ) && CommandList.UsePixelShader( State->CompositePixel ) && CommandList.ShaderTexture( 0, State->SceneColor ) && CommandList.ShaderTexture( 1, State->BloomA ) && CommandList.ShaderTexture( 2, State->SceneDepth ) && CommandList.ShaderRect( X, Y, static_cast<float32>( FPostEffectsDemoState::ViewWidth ), static_cast<float32>( FPostEffectsDemoState::ViewHeight ) );
+	CommandList.StopUsingShaderTexture( 2 );
+	CommandList.StopUsingShaderTexture( 1 );
+	CommandList.StopUsingShaderTexture( 0 );
+	CommandList.StopUsingPixelShader();
+	return bRecorded;
 }
 
 void CPostEffectsView::Draw( FDrawContext& CommandList )
@@ -215,5 +217,18 @@ void CPostEffectsView::Draw( FDrawContext& CommandList )
 	CommandList.Filter( EDrawFilter::Bilinear );
 	CommandList.TextureAddress( EDrawTextureAddress::Clamp );
 	RecordBloom( CommandList );
-	RecordComposite( CommandList );
+	// シーンの出力を画面に貼る位置。FXAA 中間画像では左上の 0、0 から描く。
+	const float32 ViewX = static_cast<float32>( FPostEffectsDemoState::ViewLeft );
+	const float32 ViewY = static_cast<float32>( FPostEffectsDemoState::ViewTop );
+	// 仕上がりの表示だけを補正する。深度などの確認表示では元の値を見せる。
+	if ( State->bFxaa && State->ViewMode == 0 && State->DisplayColor && CommandList.PushTarget( State->DisplayColor ) )
+	{
+		const bool bComposite = RecordComposite( CommandList, 0.0f, 0.0f );
+		CommandList.PopTarget();
+		if ( bComposite && NFxaaPass::Record( CommandList, State->FxaaPixel, State->DisplayColor, ViewX, ViewY ) )
+		{
+			return;
+		}
+	}
+	RecordComposite( CommandList, ViewX, ViewY );
 }

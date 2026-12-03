@@ -29,8 +29,8 @@ private:
 	// ②〜③ ブルームを作る
 	void RecordBloom( FDrawContext& CommandList ) const;
 
-	// ④ 合成して、見せる範囲に貼る
-	void RecordComposite( FDrawContext& CommandList ) const;
+	// ④ 合成し、現在の描画先の X、Y からシーンの寸法で描く。記録に失敗したら false。
+	bool RecordComposite( FDrawContext& CommandList, float32 X, float32 Y ) const;
 
 	TSharedPtr<FPostEffectsDemoState> State;
 };

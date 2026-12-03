@@ -7,6 +7,7 @@
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Math/Math.h"
+#include "Source/Common/FxaaPass.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogMaterialsHdr, Log )
 
@@ -26,7 +27,7 @@ namespace
 	}
 
 	// 入力を別の画像へ全面描画する。失敗時もシェーダーと描画先を閉じる。
-	bool RecordPass( FDrawContext& Draw, const TSharedPtr<CShader>& Shader, const TSharedPtr<CRenderTarget>& Source, const TSharedPtr<CRenderTarget>& Target, const FVector4& Params, EDrawBlend Blend, const TSharedPtr<CRenderTarget>& AutoExposure = {}, const TSharedPtr<CRenderTarget>& Bloom = {}, EDrawFilter Filter = EDrawFilter::Nearest )
+	bool RecordPass( FDrawContext& Draw, const TSharedPtr<CShader>& Shader, const TSharedPtr<CRenderTarget>& Source, const TSharedPtr<CRenderTarget>& Target, const FVector4& Params, EDrawBlend Blend, const TSharedPtr<CRenderTarget>& AutoExposure = {}, const TSharedPtr<CRenderTarget>& Bloom = {} )
 	{
 		if ( !Draw.PushTarget( Target ) )
 		{
@@ -34,7 +35,7 @@ namespace
 		}
 		Draw.Culling( EDrawCulling::None );
 		Draw.Blend( Blend, 255 );
-		Draw.Filter( Filter );
+		Draw.Filter( EDrawFilter::Nearest );
 		Draw.TextureAddress( EDrawTextureAddress::Clamp );
 		// 現在の描画先を覆う寸法。縮小段ごとに変わる。
 		const FRenderTargetDesc& Desc = Target->GetDesc();
@@ -81,14 +82,10 @@ bool CMaterialsHdrDisplay::Initialize( CAssetSubsystem& Assets, int32 Width, int
 	}
 
 	// 表示変換と同じ寸法で、輪郭を滑らかにした結果を保持する。
-	const TOptional<FString> AntialiasPath = Assets.ResolvePath( "Engine:/Shaders/DX12/Fxaa.hlsl" );
-	if ( AntialiasPath.IsSet() )
+	AntialiasShader = NFxaaPass::LoadShader( Assets );
+	if ( AntialiasShader )
 	{
-		AntialiasShader = CompileShader( AntialiasPath.GetValue(), "FxaaPS" );
-		if ( AntialiasShader )
-		{
-			AntialiasTarget = Assets.CreateRenderTarget( "materials-hdr-fxaa", Desc );
-		}
+		AntialiasTarget = Assets.CreateRenderTarget( "materials-hdr-fxaa", Desc );
 	}
 
 	InitializeExposure( Assets, Path.GetValue() );
@@ -214,11 +211,11 @@ bool CMaterialsHdrDisplay::Record( FDrawContext& Draw, const TSharedPtr<CRenderT
 
 const TSharedPtr<CRenderTarget>& CMaterialsHdrDisplay::RecordAntialiasing( FDrawContext& Draw, bool bEnabled ) const
 {
-	if ( !bEnabled || !CanAntialias() )
+	if ( !bEnabled || !CanAntialias() || !Draw.PushTarget( AntialiasTarget ) )
 	{
 		return Output;
 	}
-	// FXAA のテクセル間の読み取りには、線形補間を使う。
-	const FVector4 UnusedParams( 0.0f, 0.0f, 0.0f, 0.0f );
-	return RecordPass( Draw, AntialiasShader, Output, AntialiasTarget, UnusedParams, EDrawBlend::Opaque, {}, {}, EDrawFilter::Bilinear ) ? AntialiasTarget : Output;
+	const bool bRecorded = NFxaaPass::Record( Draw, AntialiasShader, Output, 0.0f, 0.0f );
+	Draw.PopTarget();
+	return bRecorded ? AntialiasTarget : Output;
 }

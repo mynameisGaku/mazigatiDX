@@ -98,6 +98,7 @@
     <ClCompile Include="Source\Catalog\SampleScene.cpp" />
     <ClCompile Include="Source\Character\CharacterSample.cpp" />
     <ClCompile Include="Source\Character\CharacterStage.cpp" />
+    <ClCompile Include="Source\Common\FxaaPass.cpp" />
     <ClCompile Include="Source\Common\PhysicsView.cpp" />
     <ClCompile Include="Source\Common\PlatformerHud.cpp" />
     <ClCompile Include="Source\Common\PlatformerOptions.cpp" />
@@ -287,6 +288,7 @@
     <ClInclude Include="Source\Catalog\SampleScene.h" />
     <ClInclude Include="Source\Character\CharacterSample.h" />
     <ClInclude Include="Source\Character\CharacterStage.h" />
+    <ClInclude Include="Source\Common\FxaaPass.h" />
     <ClInclude Include="Source\Common\PhysicsView.h" />
     <ClInclude Include="Source\Common\PlatformerBody.h" />
     <ClInclude Include="Source\Common\PlatformerHud.h" />

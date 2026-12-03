@@ -118,6 +118,9 @@
     <ClCompile Include="Source\Character\CharacterStage.cpp">
       <Filter>Source\Character</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Common\FxaaPass.cpp">
+      <Filter>Source\Common</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Common\PhysicsView.cpp">
       <Filter>Source\Common</Filter>
     </ClCompile>
@@ -677,6 +680,9 @@
     </ClInclude>
     <ClInclude Include="Source\Character\CharacterStage.h">
       <Filter>Source\Character</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\FxaaPass.h">
+      <Filter>Source\Common</Filter>
     </ClInclude>
     <ClInclude Include="Source\Common\PhysicsView.h">
       <Filter>Source\Common</Filter>

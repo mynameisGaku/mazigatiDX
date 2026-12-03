@@ -6,6 +6,12 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## PostEffects への FXAA の接続
+
+Materials のパスと PostEffects がシェーダーと描画命令を共有する。PostEffects の DX12 では、仕上がり表示で F キーまたは `--post-effects-fxaa` を使う。合成先の RGBA8 を読んで画面へ描き、その後に設定パネルを重ねる。[操作と検査](R7_COLOR_SPACE.md#fxaa-による輪郭補正)
+
+Debug・Release の画像検査は各254項目が合格。PostEffects の隣接画素の赤成分差の二乗和は 1,076,594 から 644,331 に減り、測った空と見出しの画素は一致した。全79手順は Windows の別デスクトップで合格。検査コミットは framework-test の `70649e7`。
+
 ## 明示的な HDR パスの FXAA
 
 Materials の HDR モードで、F キーまたは起動引数 `--materials-fxaa` から FXAA を有効にできる。トーンマップ後のシーンを補正し、ポスト処理と UI はその後に描く。シェーダーの入出力は [R7 の色空間](R7_COLOR_SPACE.md#fxaa-による輪郭補正) を参照。

@@ -12,7 +12,7 @@
 |---|---:|---:|---:|---:|---:|---:|---:|
 |API|389|9|1|202|176|0|1|
 |Draw|106|0|0|62|40|4|0|
-|Sample|36|29|0|5|2|0|0|
+|Sample|36|28|0|6|2|0|0|
 |Editor|11|11|0|0|0|0|0|
 
 ## API
@@ -547,7 +547,7 @@
 |[Sample.Pixels](../Samples/Source/Pixels/PixelsSample.cpp#L14)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Platformer2D](../Samples/Source/Platformer2D/Platformer2DSample.cpp#L19)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Platformer3D](../Samples/Source/Platformer3D/Platformer3DSample.cpp#L19)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
-|[Sample.PostEffects](../Samples/Source/PostEffects/PostEffectsSample.cpp#L16)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
+|[Sample.PostEffects](../Samples/Source/PostEffects/PostEffectsSample.cpp#L19)|Partial|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|DX12の仕上がり表示でFXAAの輪郭と見出しを画像検証。全操作とDxLibの互換は未確認|Source/SelfTest/RunDX12SampleImageTests.ps1; Docs/R7_COLOR_SPACE.md|
 |[Sample.RenderState](../Samples/Source/RenderState/RenderStateSample.cpp#L15)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.RenderTarget](../Samples/Source/RenderTarget/RenderTargetSample.cpp#L13)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Shaders](../Samples/Source/Shaders/ShadersSample.cpp#L16)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||

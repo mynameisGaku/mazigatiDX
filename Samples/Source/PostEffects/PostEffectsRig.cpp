@@ -73,6 +73,10 @@ void CPostEffectsRig::HandleKeys()
 	{
 		State->bTimeRunning = !State->bTimeRunning;
 	}
+	if ( Input->IsKeyPressed( EKey::F ) && State->DisplayColor )
+	{
+		State->bFxaa = !State->bFxaa;
+	}
 	if ( Input->IsKeyPressed( EKey::Q ) )
 	{
 		State->Exposure = NMath::Max( State->Exposure / FPostEffectsDemoState::ExposureStep, FPostEffectsDemoState::MinExposure );

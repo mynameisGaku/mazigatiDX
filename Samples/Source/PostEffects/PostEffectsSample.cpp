@@ -3,8 +3,11 @@
 #include "Library/Framework/Render/Types/RenderTargetTypes.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
+#include "Library/Platform/System/CommandLine.h"
 #include "Source/Catalog/SampleCatalog.h"
+#include "Source/Common/FxaaPass.h"
 #include "Source/PostEffects/PostEffectsPanel.h"
 #include "Source/PostEffects/PostEffectsRig.h"
 #include "Source/PostEffects/PostEffectsSources.h"
@@ -54,6 +57,16 @@ void CPostEffectsSample::OnEnter()
 	{
 		return;
 	}
+	// FXAA を使うときだけ、表示へ渡す前に RGBA8 の中間画像を使う。
+	if ( NBackendInfo::IsDX12() )
+	{
+		State->FxaaPixel = NFxaaPass::LoadShader( *Assets );
+		if ( State->FxaaPixel )
+		{
+			State->DisplayColor = MakeTarget( *Assets, "post-effects-display", FPostEffectsDemoState::ViewWidth, FPostEffectsDemoState::ViewHeight, ERenderTargetFormat::Color8, 4, false );
+			State->bFxaa = State->DisplayColor && NCommandLine::HasFlag( "post-effects-fxaa" );
+		}
+	}
 	const TSharedPtr<CFont> Font = Assets->GetDefaultFont( LabelFontSize );
 
 	SpawnObject<CPostEffectsRig>( State );
@@ -63,5 +76,14 @@ void CPostEffectsSample::OnEnter()
 
 void CPostEffectsSample::OnSampleDraw( FImmediateDraw& Screen )
 {
-	Screen.Text( 16, 56, "PostEffects: keys 1-5 and Q / E switch the settings, drag = orbit, wheel = zoom, R = auto orbit.", FColor32::Gray );
+	// FXAA を使える場合だけ、上の操作案内にキーと状態を表示する。
+	const char* Help = "PostEffects: 1-5 and Q/E switch settings, drag = orbit, wheel = zoom, R = auto orbit.";
+	if ( State && State->DisplayColor )
+	{
+		const char* FxaaStatus = State->ViewMode != 0 ? "preview bypass" : ( State->bFxaa ? "on" : "off" );
+		const FString HelpWithFxaa = FString::Printf( "%s F: FXAA %s.", Help, FxaaStatus );
+		Screen.Text( 16, 56, *HelpWithFxaa, FColor32::Gray );
+		return;
+	}
+	Screen.Text( 16, 56, Help, FColor32::Gray );
 }

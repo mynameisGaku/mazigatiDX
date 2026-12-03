@@ -43,6 +43,7 @@ struct FPostEffectsDemoState
 	int32 ToneMap = 0;
 	bool bBloom = true;
 	bool bFog = true;
+	bool bFxaa = false; // 仕上がりを表示するとき、シーンの輪郭を補正する。
 	bool bTimeRunning = true;
 	float32 Exposure = 1.0f;
 
@@ -60,6 +61,7 @@ struct FPostEffectsDemoState
 	TSharedPtr<CShader> BrightPixel;
 	TSharedPtr<CShader> BlurPixel;
 	TSharedPtr<CShader> CompositePixel;
+	TSharedPtr<CShader> FxaaPixel; // シーンを表示する直前に輪郭を補正する。
 
 	// 描画先
 	//   SceneColor: 場面の色（16 ビットの浮動小数点。1 を超える明るさが残る。3D を描くので、奥行きバッファを持つ）
@@ -69,6 +71,7 @@ struct FPostEffectsDemoState
 	TSharedPtr<CRenderTarget> SceneDepth;
 	TSharedPtr<CRenderTarget> BloomA;
 	TSharedPtr<CRenderTarget> BloomB;
+	TSharedPtr<CRenderTarget> DisplayColor; // FXAA を使うときに、表示用のシーンを一度ここへ描く。
 
 	// カメラが映す画面（場面の描画先）の大きさ
 	FCameraViewport GetSceneViewport() const { return FCameraViewport { ViewWidth, ViewHeight }; }

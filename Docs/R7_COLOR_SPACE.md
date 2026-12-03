@@ -250,6 +250,8 @@ Materials の HDR モードで F を押すか、起動時に `--materials-fxaa` 
 
 別の描画パスに組む場合は `Engine:/Shaders/DX12/Fxaa.hlsl` の `FxaaPS` をピクセルシェーダーとして使う。表示用 RGB の入力を t0 に束縛し、線形補間と端の固定を設定する。ピクセルの間隔は入力画像から計算する。入力と出力は同じ大きさ、別の画像にし、1:1 の全画面矩形を描く。
 
+PostEffects の DX12 では、仕上がり表示で F を押すか、`--post-effects-fxaa` を指定する。色・霧・bloom を合成した RGBA8 のシーンを FXAA で直接画面へ描き、設定パネルはその後に重ねる。深度・bloom 単体などの確認表示は元の画素を表示する。Materials と PostEffects は `NFxaaPass` でシェーダーの読み込みと描画命令を共有し、各サンプルが入力と出力の画像を管理する。画像検査は Materials の柱とボタン、PostEffects の広場と見出しをそれぞれ比較する。
+
 ## 検査の考え方
 
 - 2D だけの絵は、標準見た目と互換見た目で、画素が完全に一致する。
