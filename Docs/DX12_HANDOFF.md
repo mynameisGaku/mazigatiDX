@@ -6,6 +6,14 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## DX12 の標準描画に FXAA を接続
+
+`--dx12-look=standard --scene-fxaa` で 3D 区間の書き戻しに輪郭補正を追加した。サンプルと同じ補正式を共有し、トーンマップ済みの表示色と HDR に記録した 3D の範囲を使用する。サンプル側で設定や描画コードを加えなくても、既存の DX12 標準描画経路で使用できる。[起動引数と描画順](R7_COLOR_SPACE.md#fxaa-による輪郭補正)
+
+Release の固定フレームで、輪郭近くの隣接する赤成分差の二乗和は Geometry3D で約36%、Materials で約36%減った。比較した見出しと空は画素単位で一致し、Hello の 2D と Lighting の互換見た目は画面全体で一致した。Debug・Release のビルドと Release 配布物での撮影も確認した。 全体検査79手順と Debug・Release 各262項目の DX12 画像検査は別デスクトップで合格した。検査コミットは framework-test の `628e4ed`。
+
+RTX 4070 SUPER・1280 × 720 の Release 配布物で、各サンプルをオフ・オン・オン・オフの順に実行した。起動直後の120フレームを除いた区間で、フレームあたりの GPU 合計時間は、ログの表示精度（0.01 ms）では両設定とも Geometry3D が 0.09 ms、Materials が 0.27 ms だった。補正パス単独の時間は未計測。追加の RGBA8 画像はこの寸法で約 3.52 MiB。
+
 ## Deferred の HLSL を EngineContent に移動
 
 Deferred サンプルの8つの HLSL と2つの HLSLI を `EngineContent/SampleShaders/Deferred` にまとめた。Visual Studio のソリューションにすべてを登録し、サンプル開始時に `Engine:/SampleShaders/Deferred/` から読んで既存の G-buffer とライトカリングの部品を組み合わせる。[シェーダーの管理](SHADERS.md)

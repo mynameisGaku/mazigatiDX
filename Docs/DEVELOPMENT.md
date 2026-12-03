@@ -713,7 +713,7 @@ Worldの`Components.Effect`には、任意の`Target`（追従先オブジェク
 |アセット|`LogAsset`（読み込み・保存・モデル・アニメーション・スプライトシート・音・テクスチャ・描画先を含む）`LogModelAnimator` `LogMovie` `LogAudio` `LogSaveGame` `LogJson` `LogFileSystem`|
 |描画|`LogRender`（モデルの材質エフェクトなど。フレームワーク側）`LogDxLibDraw`（描画コマンドをDxLibの呼び出しにする所）`LogCapture`（撮影）|
 |物理・AI・ワールド|`LogPhysics` `LogAI` `LogWorld`|
-|入力・OS|`LogInput` `LogGamepad` `LogPlatform`（DxLibの実装。アセット・音・ムービーのバックエンドを含む）`LogNull`（Nullバックエンド）`LogDX12`（DX12バックエンド）`LogBackendSupport`|
+|入力・OS|`LogInput` `LogGamepad` `LogPlatform`（DxLibの実装。アセット・音・ムービーのバックエンドを含む）`LogNull`（Nullバックエンド）`LogDX12`（DX12バックエンド）`LogDX12SceneColor`（3D の表示変換と FXAA）`LogBackendSupport`|
 |エディタ・デバッグ|`LogEditor`（Editor.exeのアプリ）`LogEditorUI`（各エディタの画面）`LogDebugOverlay` `LogProfiler`（記録・書き出し）`LogCrashReporter` `LogAssert`（CHECK / ENSURE）`LogImGuiAssert`|
 |ゲーム・サンプル・検査|`LogGame` `LogGameScene` `LogTitleScene` `LogPhysicsObjects`（ゲームのコード）、`LogSamples` `LogSampleShaders` `LogDeferredSample` `LogDeferredView`、`LogAssetSelfTest` `LogEcsSelfTest` `LogWorldSelfTest`（セルフテスト）、`LogTemp`（とりあえず出したいとき）|
 
@@ -988,6 +988,8 @@ Windowsの通常ビルド後、同じCanvas2Dサンプルを各実装で起動�
 ```
 
 `--dx12-look=compat|standard`は、DX12の見た目の水準を選びます（既定はcompat。従来の見た目。standardは、DxLibでは出せない綺麗な描画で、いまは画像のミップマップ。[R7 ミップマップ](R7_MIPMAPS.md)）。公開APIの動きは、どちらでも同じです。
+
+DX12 の標準見た目では、`--scene-fxaa` で 3D の輪郭補正を有効にできます。[設定と描画順](R7_COLOR_SPACE.md#fxaa-による輪郭補正)
 
 描画の内容が失敗したフレーム（`DX12 frame dropped`の警告。画像を作れない・描画の入力が不正など）は、アプリを終了させません。記録した命令は提出して、そのフレームだけ表示せず（前の絵が残る）、続きを描きます。デバイスの失敗（提出・表示の失敗）は、これまでどおり、すぐ終了します。内容の失敗が120フレーム続けて起きたときだけ、`DX12 frames keep failing`のエラーを出して終了します。後始末の確認用に、故障を注入するオプションがあります: `--dx12-drop-frame=<番号>`（そのフレームだけ）、`--dx12-drop-frames-from=<番号>`（そのフレームから先をすべて）、`--dx12-drop-frame-every=<N>`（Nフレームに1回）。フレームの番号は、`--capture-frame`と同じです。
 

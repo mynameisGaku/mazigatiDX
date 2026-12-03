@@ -29,8 +29,8 @@ class CDX12SceneColor
 	CDX12SceneColor &operator=( const CDX12SceneColor & ) = delete;
 	~CDX12SceneColor() = default;
 
-	// シェーダー・資源の配置・PSO・記述子の置き場を作る。二重の初期化・失敗は false
-	bool Initialize( ID3D12Device *InDevice );
+	// HDR 描画に必要な資源を作る。FXAA は要求時に用意する。二重の初期化や HDR の初期化失敗は false。
+	bool Initialize( ID3D12Device *InDevice, bool bEnableFxaa );
 	// この大きさの組を選ぶ（無ければ作る）。組が埋まっている・作れないときは false
 	bool Select( int32 InWidth, int32 InHeight );
 	// 選んだ組で、描画先（Color。RGBA8、状態は RENDER_TARGET）を写して、HDR の画像へ持ち上げる。終わると、HDR の画像は描画先の状態（GetRtv へ描ける）
@@ -66,6 +66,9 @@ class CDX12SceneColor
 		int32 BloomHeight[BloomLevels] = {};
 		bool bBloomReady = false;
 		bool bBloomFailed = false; // 作れなかった（毎フレーム作り直さない）
+		Microsoft::WRL::ComPtr<ID3D12Resource> FxaaInput; // トーンマップ後の色を保存する RGBA8 の画像。
+		D3D12_RESOURCE_STATES FxaaInputState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE; // FXAA 用画像の現在の状態。
+		bool bFxaaInputFailed = false; // 確保に失敗した組では、次の描画区間も通常の書き戻しを使う。
 	};
 	// 組 Index に、この大きさの画像と記述子を作る
 	bool CreateSized( int32 Index, int32 InWidth, int32 InHeight );
@@ -77,6 +80,12 @@ class CDX12SceneColor
 	bool EnsureBloom( int32 Index );
 	// 選んだ組の HDR の画像から、bloom を作る（取り出す → 縮める → 足し戻して広げる）。終わると、段 0 は読む状態
 	void RunBloom( ID3D12GraphicsCommandList *Commands, const float32 ( &Values )[12] );
+	// 組の FXAA 用画像と記述子を初回だけ作る。確保できない場合は false。
+	bool EnsureFxaaInput( int32 Index );
+	// FXAA の t0（表示色）と t1（3D の範囲）が並ぶ記述子表の位置を返す。
+	static int32 GetFxaaSrvIndex( int32 Index );
+	// 指定した組の FXAA 用画像を描画先として渡す。
+	D3D12_CPU_DESCRIPTOR_HANDLE GetFxaaRtv( int32 Index ) const;
 	// 記述子の番号（SRV・RTV とも、組と段で決まる置き場）
 	static int32 GetBloomSrvIndex( int32 Set, int32 Level );
 	D3D12_CPU_DESCRIPTOR_HANDLE GetBloomRtv( int32 Set, int32 Level ) const;
@@ -90,6 +99,7 @@ class CDX12SceneColor
 	Microsoft::WRL::ComPtr<ID3D12RootSignature> RootSignature;   // 画素シェーダーの t0・t1（表 1 つ。補間なし: Load で読む）と、b0 の値 4 つ（露出）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> PromotePipeline; // HDR（R16G16B16A16_FLOAT）へ書く
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> ResolvePipeline; // 描画先（R8G8B8A8_UNORM）へ書く
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> FxaaPipeline; // 3D が触れた画素の表示色を補正する。
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> MeasurePipeline; // 自動露出: 16 x 16 のブロックへ測る（R32G32_FLOAT）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> ReducePipeline;  // 自動露出: 1 画素へ足す（R32G32_FLOAT）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> AdaptPipeline;   // 自動露出: いまの露出を近づける（R32_FLOAT）

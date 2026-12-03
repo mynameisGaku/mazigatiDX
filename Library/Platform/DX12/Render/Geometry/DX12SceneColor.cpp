@@ -2,8 +2,11 @@
 #include "MazigatiEngineShaderSources.generated.h"
 #include "DX12SceneColor.h"
 
+#include "Library/Core/Log/Log.h"
 #include "Library/Platform/DX12/Pipeline/Geometry/DX12GeometryPipelineStore.h"
 #include "Library/Math/MathUtils.h"
+
+DEFINE_LOG_CATEGORY_STATIC( LogDX12SceneColor, Log )
 
 namespace
 {
@@ -11,7 +14,7 @@ namespace
 	constexpr int32 MeasureSize = 16;
 }
 
-bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
+bool CDX12SceneColor::Initialize( ID3D12Device *InDevice, bool bEnableFxaa )
 {
 	if ( Device || !InDevice )
 	{
@@ -67,9 +70,19 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	Parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 	Parameters[3].DescriptorTable.NumDescriptorRanges = 1;
 	Parameters[3].DescriptorTable.pDescriptorRanges = &BloomRange;
+	// FXAA が表示色を双一次補間で読み、画面の反対側を参照しないための固定サンプラー。
+	D3D12_STATIC_SAMPLER_DESC LinearClamp = {};
+	LinearClamp.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+	LinearClamp.AddressU = LinearClamp.AddressV = LinearClamp.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+	LinearClamp.MaxAnisotropy = 1;
+	LinearClamp.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+	LinearClamp.MaxLOD = D3D12_FLOAT32_MAX;
+	LinearClamp.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 	D3D12_ROOT_SIGNATURE_DESC RootDesc = {};
 	RootDesc.NumParameters = 4;
 	RootDesc.pParameters = Parameters;
+	RootDesc.NumStaticSamplers = bEnableFxaa ? 1 : 0;
+	RootDesc.pStaticSamplers = bEnableFxaa ? &LinearClamp : nullptr;
 	Microsoft::WRL::ComPtr<ID3DBlob> Serialized;
 	if ( FAILED( D3D12SerializeRootSignature( &RootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( InDevice->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &RootSignature ) ) ) )
 	{
@@ -102,7 +115,9 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 		Blend.SrcBlendAlpha = D3D12_BLEND_ONE;
 		Blend.DestBlendAlpha = D3D12_BLEND_ONE;
 		Blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-		return MakePipeline( Pixel, Format, Out );
+		const bool bMade = MakePipeline( Pixel, Format, Out );
+		Blend.BlendEnable = FALSE;
+		return bMade;
 	};
 	if ( !MakePipeline( PromotePixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, PromotePipeline ) || !MakePipeline( ResolvePixel.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, ResolvePipeline )
 		|| !MakePipeline( MeasurePixel.Get(), DXGI_FORMAT_R32G32_FLOAT, MeasurePipeline ) || !MakePipeline( ReducePixel.Get(), DXGI_FORMAT_R32G32_FLOAT, ReducePipeline )
@@ -112,12 +127,25 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	{
 		return false;
 	}
+	if ( bEnableFxaa )
+	{
+		// サンプルと輪郭補正の式を共有し、3D 区間専用の入口をコンパイルする。
+		const auto &FxaaSource = NEngineShaderSources::DX12_Fxaa;
+		const D3D_SHADER_MACRO FxaaDefines[] = { { "FXAA_SCENE_SEGMENT", "1" }, { nullptr, nullptr } };
+		Microsoft::WRL::ComPtr<ID3DBlob> FxaaPixel;
+		Microsoft::WRL::ComPtr<ID3DBlob> Diagnostics;
+		if ( FAILED( D3DCompile( FxaaSource, sizeof( FxaaSource ) - 1, "Fxaa.hlsl", FxaaDefines, nullptr, "SceneFxaaPS", "ps_5_0", 0, 0, &FxaaPixel, &Diagnostics ) ) || !MakePipeline( FxaaPixel.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, FxaaPipeline ) )
+		{
+			LOG( LogDX12SceneColor, Warning, "Scene FXAA unavailable: %s", Diagnostics ? static_cast<const char*>( Diagnostics->GetBufferPointer() ) : "pipeline creation failed" );
+		}
+	}
 	D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {};
 	RtvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-	RtvDesc.NumDescriptors = MaxSizes + NumExposureTextures + MaxSizes * BloomLevels;
+	RtvDesc.NumDescriptors = MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + ( FxaaPipeline ? MaxSizes : 0 );
 	D3D12_DESCRIPTOR_HEAP_DESC SrvDesc = {};
 	SrvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-	SrvDesc.NumDescriptors = 3 * MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + 1; // 最後の 1 つは、表の 2 つ目の記述子が、最後の段の次を指すとき用
+	// bloom の最後の段と FXAA の表の間に、bloom 用の空の記述子を1つ置く。
+	SrvDesc.NumDescriptors = GetFxaaSrvIndex( 0 ) + ( FxaaPipeline ? 2 * MaxSizes : 0 );
 	SrvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if ( FAILED( InDevice->CreateDescriptorHeap( &RtvDesc, IID_PPV_ARGS( &RtvHeap ) ) ) || FAILED( InDevice->CreateDescriptorHeap( &SrvDesc, IID_PPV_ARGS( &SrvHeap ) ) ) )
 	{
@@ -360,6 +388,54 @@ bool CDX12SceneColor::EnsureBloom( int32 Index )
 	return true;
 }
 
+int32 CDX12SceneColor::GetFxaaSrvIndex( int32 Index )
+{
+	return 3 * MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + 1 + 2 * Index;
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE CDX12SceneColor::GetFxaaRtv( int32 Index ) const
+{
+	D3D12_CPU_DESCRIPTOR_HANDLE Rtv = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+	Rtv.ptr += static_cast<SIZE_T>( MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + Index ) * RtvStride;
+	return Rtv;
+}
+
+bool CDX12SceneColor::EnsureFxaaInput( int32 Index )
+{
+	FSized &Set = Sets[Index]; // この寸法の FXAA 用画像を、後続のフレームでも再利用する。
+	if ( Set.FxaaInput )
+	{
+		return true;
+	}
+	if ( Set.bFxaaInputFailed )
+	{
+		return false;
+	}
+	D3D12_HEAP_PROPERTIES Heap = {}; // GPU が表示色を書き込み、直後にシェーダーから読む。
+	Heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+	D3D12_RESOURCE_DESC Desc = Set.Hdr->GetDesc(); // HDR と同じ寸法で、表示済みの値を RGBA8 に保存する。
+	Desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	if ( FAILED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Desc, Set.FxaaInputState, nullptr, IID_PPV_ARGS( &Set.FxaaInput ) ) ) )
+	{
+		Set.bFxaaInputFailed = true;
+		LOG( LogDX12SceneColor, Warning, "Scene FXAA: cannot allocate the %dx%d input image", Set.Width, Set.Height );
+		return false;
+	}
+	Device->CreateRenderTargetView( Set.FxaaInput.Get(), nullptr, GetFxaaRtv( Index ) );
+	D3D12_SHADER_RESOURCE_VIEW_DESC View = {}; // 表示色を sRGB から変換せずに読み取る。
+	View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	View.Texture2D.MipLevels = 1;
+	View.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	D3D12_CPU_DESCRIPTOR_HANDLE Slot = SrvHeap->GetCPUDescriptorHandleForHeapStart(); // t0 の表示色と t1 の HDR の範囲。
+	Slot.ptr += static_cast<SIZE_T>( GetFxaaSrvIndex( Index ) ) * SrvStride;
+	Device->CreateShaderResourceView( Set.FxaaInput.Get(), &View, Slot );
+	Slot.ptr += SrvStride;
+	View.Format = CDX12GeometryPipelineStore::SceneLinearFormat;
+	Device->CreateShaderResourceView( Set.Hdr.Get(), &View, Slot );
+	return true;
+}
+
 void CDX12SceneColor::RunBloom( ID3D12GraphicsCommandList *Commands, const float32 ( &Values )[12] )
 {
 	FSized &Set = Sets[Selected];
@@ -477,7 +553,17 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	{
 		RunBloom( Commands, Values );
 	}
-	DrawPass( Commands, ResolvePipeline.Get(), ColorRtv, Set.Width, Set.Height, 3 * Selected + 1, Values );
+	const bool bFxaa = FxaaPipeline && EnsureFxaaInput( Selected ); // 画像を確保できない場合は通常どおり書き戻す。
+	if ( bFxaa )
+	{
+		Transition( Commands, Set.FxaaInput.Get(), Set.FxaaInputState, D3D12_RESOURCE_STATE_RENDER_TARGET );
+	}
+	DrawPass( Commands, ResolvePipeline.Get(), bFxaa ? GetFxaaRtv( Selected ) : ColorRtv, Set.Width, Set.Height, 3 * Selected + 1, Values );
+	if ( bFxaa )
+	{
+		Transition( Commands, Set.FxaaInput.Get(), Set.FxaaInputState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+		DrawPass( Commands, FxaaPipeline.Get(), ColorRtv, Set.Width, Set.Height, GetFxaaSrvIndex( Selected ), Values );
+	}
 	return true;
 }
 
@@ -511,6 +597,10 @@ void CDX12SceneColor::ReleaseSizedResources()
 				Retired.Add( MoveTemp( Level ) );
 			}
 		}
+		if ( Set.FxaaInput )
+		{
+			Retired.Add( MoveTemp( Set.FxaaInput ) );
+		}
 		Set = FSized();
 	}
 	Selected = -1;
@@ -542,6 +632,7 @@ void CDX12SceneColor::ResetAfterGPUIdle()
 	AdaptPipeline.Reset();
 	ReducePipeline.Reset();
 	MeasurePipeline.Reset();
+	FxaaPipeline.Reset();
 	ResolvePipeline.Reset();
 	PromotePipeline.Reset();
 	RootSignature.Reset();

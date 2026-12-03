@@ -6,6 +6,7 @@
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureStore.h"
 #include "Library/Platform/DX12/Pipeline/Graphics/DX12GraphicsPipelineStore.h"
 #include "Library/Platform/DX12/Resource/Upload/DX12UploadArena.h"
+#include "Library/Platform/System/CommandLine.h"
 #include <cstddef>
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Types/Numeric.h"
@@ -87,7 +88,7 @@ bool CDX12GeometryRenderer::Initialize( ID3D12Device *InDevice, int32 InWidth, i
 	{
 		return false;
 	}
-	bSceneColorReady = SceneColor.Initialize( InDevice ); // できなければ、標準見た目でも 3D の区間を使わない（従来どおり描く）
+	bSceneColorReady = SceneColor.Initialize( InDevice, NCommandLine::HasFlag( "scene-fxaa" ) ); // できなければ、標準見た目でも 3D の区間を使わない（従来どおり描く）
 	D3D12_DESCRIPTOR_HEAP_DESC SamplerDesc = {}; // 各設定を一度だけ作る。
 	SamplerDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
 	SamplerDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
