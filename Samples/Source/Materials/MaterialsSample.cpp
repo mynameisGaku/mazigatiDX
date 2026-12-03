@@ -112,6 +112,7 @@ void CMaterialsSample::OnEnter()
 	{
 		State->SceneTarget = Assets->CreateRenderTarget( "materials-scene", Desc );
 	}
+	State->bHdrFxaa = NCommandLine::HasFlag( "materials-fxaa" );
 	State->HdrExposure.Ev = ReadDisplaySetting( "materials-hdr-ev", 0.0f, -4.0f, 4.0f );
 	if ( NCommandLine::HasFlag( "materials-hdr-auto-exposure" ) )
 	{

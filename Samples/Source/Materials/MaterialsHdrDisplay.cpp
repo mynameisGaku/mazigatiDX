@@ -26,7 +26,7 @@ namespace
 	}
 
 	// 入力を別の画像へ全面描画する。失敗時もシェーダーと描画先を閉じる。
-	bool RecordPass( FDrawContext& Draw, const TSharedPtr<CShader>& Shader, const TSharedPtr<CRenderTarget>& Source, const TSharedPtr<CRenderTarget>& Target, const FVector4& Params, EDrawBlend Blend, const TSharedPtr<CRenderTarget>& AutoExposure = {}, const TSharedPtr<CRenderTarget>& Bloom = {} )
+	bool RecordPass( FDrawContext& Draw, const TSharedPtr<CShader>& Shader, const TSharedPtr<CRenderTarget>& Source, const TSharedPtr<CRenderTarget>& Target, const FVector4& Params, EDrawBlend Blend, const TSharedPtr<CRenderTarget>& AutoExposure = {}, const TSharedPtr<CRenderTarget>& Bloom = {}, EDrawFilter Filter = EDrawFilter::Nearest )
 	{
 		if ( !Draw.PushTarget( Target ) )
 		{
@@ -34,7 +34,7 @@ namespace
 		}
 		Draw.Culling( EDrawCulling::None );
 		Draw.Blend( Blend, 255 );
-		Draw.Filter( EDrawFilter::Nearest );
+		Draw.Filter( Filter );
 		Draw.TextureAddress( EDrawTextureAddress::Clamp );
 		// 現在の描画先を覆う寸法。縮小段ごとに変わる。
 		const FRenderTargetDesc& Desc = Target->GetDesc();
@@ -78,6 +78,17 @@ bool CMaterialsHdrDisplay::Initialize( CAssetSubsystem& Assets, int32 Width, int
 	if ( !Output )
 	{
 		return false;
+	}
+
+	// 表示変換と同じ寸法で、輪郭を滑らかにした結果を保持する。
+	const TOptional<FString> AntialiasPath = Assets.ResolvePath( "Engine:/Shaders/DX12/Fxaa.hlsl" );
+	if ( AntialiasPath.IsSet() )
+	{
+		AntialiasShader = CompileShader( AntialiasPath.GetValue(), "FxaaPS" );
+		if ( AntialiasShader )
+		{
+			AntialiasTarget = Assets.CreateRenderTarget( "materials-hdr-fxaa", Desc );
+		}
 	}
 
 	InitializeExposure( Assets, Path.GetValue() );
@@ -199,4 +210,15 @@ bool CMaterialsHdrDisplay::Record( FDrawContext& Draw, const TSharedPtr<CRenderT
 	const bool bBloom = Bloom.bEnabled && Bloom.Intensity > 0.0f && CanBloom() && RecordBloom( Draw, Scene, Compensation, Bloom.Threshold, AutoExposure );
 	const FVector4 Params( Compensation, Saturation, Bloom.Intensity, bAuto ? 1.0f : 0.0f );
 	return bBloom ? RecordPass( Draw, DisplayBloom, Scene, Output, Params, EDrawBlend::Opaque, AutoExposure, BloomTargets[0] ) : RecordPass( Draw, Display, Scene, Output, Params, EDrawBlend::Opaque, AutoExposure );
+}
+
+const TSharedPtr<CRenderTarget>& CMaterialsHdrDisplay::RecordAntialiasing( FDrawContext& Draw, bool bEnabled ) const
+{
+	if ( !bEnabled || !CanAntialias() )
+	{
+		return Output;
+	}
+	// FXAA のテクセル間の読み取りには、線形補間を使う。
+	const FVector4 UnusedParams( 0.0f, 0.0f, 0.0f, 0.0f );
+	return RecordPass( Draw, AntialiasShader, Output, AntialiasTarget, UnusedParams, EDrawBlend::Opaque, {}, {}, EDrawFilter::Bilinear ) ? AntialiasTarget : Output;
 }

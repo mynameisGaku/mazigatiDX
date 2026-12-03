@@ -20,8 +20,11 @@ public:
 	// HDR 画像の露出・彩度・にじみを記録する。固定へ切り替えた後に再度自動を使うときは履歴をリセットする。
 	bool Record( FDrawContext& Draw, const TSharedPtr<CRenderTarget>& Scene, const FSceneExposure& Exposure, float32 DeltaSeconds, bool bResetExposure, float32 Saturation, const FSceneBloom& Bloom ) const;
 
-	// 表示変換の出力。Initialize の成功後に取得する。
-	const TSharedPtr<CRenderTarget>& GetOutput() const { return Output; }
+	// 表示変換の後で FXAA を記録する。有効でなければ元の表示画像を返す。
+	const TSharedPtr<CRenderTarget>& RecordAntialiasing( FDrawContext& Draw, bool bEnabled ) const;
+
+	// シェーダーと FXAA の描画先が使えるかを返す。
+	bool CanAntialias() const { return AntialiasTarget.IsValid(); }
 
 	// にじみ用の画像をすべて用意できたかを返す。
 	bool CanBloom() const { return BloomTargets[0].IsValid(); }
@@ -46,6 +49,10 @@ private:
 
 	// 表示向けの 8 ビット画像。線形 HDR をこの画像に書いてから画面へ貼る。
 	TSharedPtr<CRenderTarget> Output;
+	// FXAA は表示用の画像を読み、別の画像に結果を描く。
+	TSharedPtr<CRenderTarget> AntialiasTarget;
+	// 画面上の輪郭を滑らかにするシェーダー。
+	TSharedPtr<CShader> AntialiasShader;
 	// HDR の縮小画像。小さい段の色を一つ上の段に加算する。
 	TSharedPtr<CRenderTarget> BloomTargets[NumBloomLevels];
 	// にじみを使わない場合の表示変換。

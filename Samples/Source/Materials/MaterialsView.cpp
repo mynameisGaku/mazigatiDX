@@ -204,7 +204,9 @@ void CMaterialsView::RecordLegend( FDrawContext& CommandList ) const
 		const char* BloomStatus = State->HdrDisplay->CanBloom() ? ( State->HdrBloom.bEnabled && State->HdrBloom.Intensity > 0.0f ? "on" : "off" ) : "unavailable";
 		// 自動露出の設定と、計測の可否を表示する。
 		const char* ExposureStatus = State->HdrDisplay->CanAdaptExposure() ? ( State->HdrExposure.Mode == ESceneExposureMode::Auto ? "auto" : "fixed" ) : "fixed only";
-		Lines[FMaterialsDemoState::NumPostPasses + 3] = FString::Printf( "HDR: A %s, Q/E %+.2f EV, J/K saturation %.2f, B bloom %s", ExposureStatus, State->HdrExposure.Ev, State->HdrSaturation, BloomStatus );
+		// F キーで切り替えられる輪郭補正の状態。
+		const char* FxaaStatus = State->HdrDisplay->CanAntialias() ? ( State->bHdrFxaa ? "on" : "off" ) : "unavailable";
+		Lines[FMaterialsDemoState::NumPostPasses + 3] = FString::Printf( "HDR: A %s, Q/E %+.2f EV, J/K saturation %.2f, B bloom %s, F FXAA %s", ExposureStatus, State->HdrExposure.Ev, State->HdrSaturation, BloomStatus, FxaaStatus );
 	}
 	for ( int32 Index = 0; Index < FMaterialsDemoState::NumPostPasses + 4; ++Index )
 	{
@@ -252,7 +254,7 @@ void CMaterialsView::Draw( FDrawContext& CommandList )
 		{
 			return;
 		}
-		DisplaySource = State->HdrDisplay->GetOutput();
+		DisplaySource = State->HdrDisplay->RecordAntialiasing( CommandList, State->bHdrFxaa );
 	}
 	FMaterialFrameState Frame;
 	Frame.Time = State->Time;

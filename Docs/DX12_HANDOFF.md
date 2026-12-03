@@ -6,6 +6,12 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## 明示的な HDR パスの FXAA
+
+Materials の HDR モードで、F キーまたは起動引数 `--materials-fxaa` から FXAA を有効にできる。トーンマップ後のシーンを補正し、ポスト処理と UI はその後に描く。シェーダーの入出力は [R7 の色空間](R7_COLOR_SPACE.md#fxaa-による輪郭補正) を参照。
+
+Debug・Release の画像検査は各251項目が合格。市松模様の柱で隣接画素の赤成分差の二乗和が 25,334,686 から 14,008,734 へ減り、測った空と UI は一致した。全体検査79手順は Windows の別デスクトップで合格。検査コミットは framework-test の `eab2149`。
+
 ## 明示的な HDR パスの自動露出
 
 Materials で `--materials-hdr --materials-hdr-auto-exposure` を指定するか、HDR モード中に A を押す。HDR のシーン全体を GPU で測り、1 画素の露出を次フレームへ引き継ぐ。自動露出の倍率と EV 補正を bloom と表示変換で共有する。[操作と検査](R7_COLOR_SPACE.md#自動露出と履歴)

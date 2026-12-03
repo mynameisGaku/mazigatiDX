@@ -93,6 +93,7 @@ void CMaterialsRig::HandleKeys()
 		if ( Input->IsKeyPressed( EKey::J ) ) { State->HdrSaturation = NMath::Max( State->HdrSaturation - 0.1f, 0.0f ); }
 		if ( Input->IsKeyPressed( EKey::K ) ) { State->HdrSaturation = NMath::Min( State->HdrSaturation + 0.1f, 2.0f ); }
 		if ( Input->IsKeyPressed( EKey::B ) ) { State->HdrBloom.bEnabled = !State->HdrBloom.bEnabled; }
+		if ( Input->IsKeyPressed( EKey::F ) && State->HdrDisplay->CanAntialias() ) { State->bHdrFxaa = !State->bHdrFxaa; }
 		if ( Input->IsKeyPressed( EKey::A ) && State->HdrDisplay->CanAdaptExposure() )
 		{
 			State->HdrExposure.Mode = State->HdrExposure.Mode == ESceneExposureMode::Auto ? ESceneExposureMode::Fixed : ESceneExposureMode::Auto;

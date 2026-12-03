@@ -2100,6 +2100,7 @@
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl" />
     <None Include="EngineContent\Shaders\DX12\Geometry.hlsl" />
     <None Include="EngineContent\Shaders\DX12\LightModel.hlsli" />
+    <None Include="EngineContent\Shaders\DX12\Fxaa.hlsl" />
     <None Include="EngineContent\Shaders\DX12\SceneColor.hlsl" />
     <None Include="EngineContent\Shaders\Deferred\GBufferRead.hlsli" />
     <None Include="EngineContent\Shaders\Deferred\GBufferWrite.hlsli" />

@@ -65,6 +65,7 @@ struct FMaterialsDemoState
 	// 場面を描く描画先（ポストプロセスは、これを画像として読む）
 	TSharedPtr<CRenderTarget> SceneTarget;
 	TSharedPtr<CMaterialsHdrDisplay> HdrDisplay; // 明示的な HDR を使うときだけ、表示変換とにじみ用の画像を持つ。
+	bool bHdrFxaa = false; // 表示変換後に輪郭を滑らかにする。
 	FSceneBloom HdrBloom; // 描画の見た目の設定を受け取り、このサンプルのキーでも切り替える。
 	FSceneExposure HdrExposure = MakeNeutralSceneExposure(); // HDR 表示の固定露出または自動露出と補正。
 	float32 HdrDeltaSeconds = 0.0f; // 前フレームからの秒数。ゲームの時刻を固定した撮影でも露出の追従に使う。

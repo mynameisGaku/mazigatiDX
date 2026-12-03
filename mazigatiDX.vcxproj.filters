@@ -6563,6 +6563,7 @@
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\Geometry.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\LightModel.hlsli"><Filter>EngineContent\Shaders\DX12</Filter></None>
+    <None Include="EngineContent\Shaders\DX12\Fxaa.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\SceneColor.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\Deferred\GBufferRead.hlsli"><Filter>EngineContent\Shaders\Deferred</Filter></None>
     <None Include="EngineContent\Shaders\Deferred\GBufferWrite.hlsli"><Filter>EngineContent\Shaders\Deferred</Filter></None>
