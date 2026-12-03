@@ -6,6 +6,14 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## PostEffects と Shaders の HLSL を分離
+
+両サンプルが使うシェーダーを `EngineContent/SampleShaders` の各 `Scene.hlsl` と `Screen.hlsl` へ移した。Visual Studio のライブラリプロジェクトから編集できる。サンプルを開くと同じ Shader Model 4.0 の経路でファイルからコンパイルし、エラーにはファイルと入口の名前を出す。[シェーダーの管理](SHADERS.md)
+
+Release で同じフレームを撮影し、PostEffects の DX12（FXAA オン／オフ）と DxLib、Shaders の DX12 と DxLib の全5条件で分離前後の PNG が一致した。作業用の HLSL を編集する検査では、両サンプルが C++ の再ビルドなしに新しい色を描いた。
+
+Debug・Release の Samples をビルドした。Release の配布物にも HLSL 4ファイルが入り、配布物で両サンプルを DX12 で起動してビルド直後と同じ PNG を確認した。 別デスクトップで実行した全体検査は79手順が合格し、DX12 の画像検査は Debug・Release ともに254項目が合格した。
+
 ## PostEffects への FXAA の接続
 
 Materials のパスと PostEffects がシェーダーと描画命令を共有する。PostEffects の DX12 では、仕上がり表示で F キーまたは `--post-effects-fxaa` を使う。合成先の RGBA8 を読んで画面へ描き、その後に設定パネルを重ねる。[操作と検査](R7_COLOR_SPACE.md#fxaa-による輪郭補正)

@@ -4,10 +4,12 @@
 #include "Library/Math/Math.h"
 #include "Source/PostEffects/PostEffectsDemoState.h"
 
+class CAssetSubsystem;
+
 //=============================================================================
 // NPostEffectsSources
-//   サンプル PostEffects で使うシェーダーの HLSL のソースと、シェーダーに渡す定数の構造体。
-//   ソースは、実行のときに CShader::Compile でコンパイルする。
+//   サンプル PostEffects で使うシェーダーの読み込みと、シェーダーに渡す定数の構造体。
+//   EngineContent/SampleShaders の HLSL を、実行のときに CShader::CompileFile でコンパイルする。
 //
 //   場面のピクセルシェーダーは、出力を 2 つ持つ（SV_Target0: 色、SV_Target1: 深度）。
 //   SV_Target0 は、いまの描画先（PushTarget で決めた SceneColor）に、SV_Target1 は、ShaderOutputTarget( 1, SceneDepth ) で決めた描画先に書かれる。
@@ -56,5 +58,5 @@ namespace NPostEffectsSources
 	};
 
 	// すべてのシェーダーをコンパイルして、State に入れる。1 つでも失敗したら false（理由は、ログに出す）
-	bool CompileAll( FPostEffectsDemoState& State );
+	bool CompileAll( CAssetSubsystem& Assets, FPostEffectsDemoState& State );
 }

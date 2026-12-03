@@ -104,6 +104,7 @@
     <ClCompile Include="Source\Common\PlatformerOptions.cpp" />
     <ClCompile Include="Source\Common\PlatformerParts.cpp" />
     <ClCompile Include="Source\Common\PlatformerStatus.cpp" />
+    <ClCompile Include="Source\Common\SampleShaderSource.cpp" />
     <ClCompile Include="Source\Common\ShaderMeshes.cpp" />
     <ClCompile Include="Source\Common\TestPattern.cpp" />
     <ClCompile Include="Source\DrawState\BlendShowcase.cpp" />
@@ -295,6 +296,7 @@
     <ClInclude Include="Source\Common\PlatformerOptions.h" />
     <ClInclude Include="Source\Common\PlatformerParts.h" />
     <ClInclude Include="Source\Common\PlatformerStatus.h" />
+    <ClInclude Include="Source\Common\SampleShaderSource.h" />
     <ClInclude Include="Source\Common\ShaderMeshes.h" />
     <ClInclude Include="Source\Common\SoftLighting.h" />
     <ClInclude Include="Source\Common\TestPattern.h" />

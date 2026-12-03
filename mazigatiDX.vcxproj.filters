@@ -6548,6 +6548,9 @@
   </ItemGroup>
   <ItemGroup>
     <Filter Include="EngineContent"><UniqueIdentifier>{47C625D3-E2A3-894B-8318-F046C88E9B2D}</UniqueIdentifier></Filter>
+    <Filter Include="EngineContent\SampleShaders"><UniqueIdentifier>{9B7CB8C2-B5D1-C6A4-BF5E-218A315C92E3}</UniqueIdentifier></Filter>
+    <Filter Include="EngineContent\SampleShaders\PostEffects"><UniqueIdentifier>{6C569AB2-C7B8-F007-5129-F76F3D1DE012}</UniqueIdentifier></Filter>
+    <Filter Include="EngineContent\SampleShaders\Shaders"><UniqueIdentifier>{4D0BC94A-C2C2-D03C-0A1E-E2E1C1A98EC5}</UniqueIdentifier></Filter>
     <Filter Include="EngineContent\Shaders"><UniqueIdentifier>{DAFFAF9C-F7FD-8BF6-818D-D953411687FC}</UniqueIdentifier></Filter>
     <Filter Include="EngineContent\Shaders\DX12"><UniqueIdentifier>{A6169E75-D063-DEA8-29B2-797544F8BE35}</UniqueIdentifier></Filter>
     <Filter Include="EngineContent\Shaders\Deferred"><UniqueIdentifier>{B94A80D7-0C4D-481F-BD8E-9628688DAE27}</UniqueIdentifier></Filter>
@@ -6558,6 +6561,10 @@
   <ItemGroup>
     <None Include="EngineContent\Shaders\DX12\BuiltIn.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\CaptureClear.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
+    <None Include="EngineContent\SampleShaders\PostEffects\Scene.hlsl"><Filter>EngineContent\SampleShaders\PostEffects</Filter></None>
+    <None Include="EngineContent\SampleShaders\PostEffects\Screen.hlsl"><Filter>EngineContent\SampleShaders\PostEffects</Filter></None>
+    <None Include="EngineContent\SampleShaders\Shaders\Scene.hlsl"><Filter>EngineContent\SampleShaders\Shaders</Filter></None>
+    <None Include="EngineContent\SampleShaders\Shaders\Screen.hlsl"><Filter>EngineContent\SampleShaders\Shaders</Filter></None>
     <None Include="EngineContent\Shaders\DX12\ColorClear.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\DepthClear.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>

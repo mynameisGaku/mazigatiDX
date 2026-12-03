@@ -53,7 +53,7 @@ void CPostEffectsSample::OnEnter()
 	State->SceneDepth = MakeTarget( *Assets, "post-effects-depth", FPostEffectsDemoState::ViewWidth, FPostEffectsDemoState::ViewHeight, ERenderTargetFormat::Float32, 1, false );
 	State->BloomA = MakeTarget( *Assets, "post-effects-bloom-a", FPostEffectsDemoState::BloomWidth, FPostEffectsDemoState::BloomHeight, ERenderTargetFormat::Float16, 4, false );
 	State->BloomB = MakeTarget( *Assets, "post-effects-bloom-b", FPostEffectsDemoState::BloomWidth, FPostEffectsDemoState::BloomHeight, ERenderTargetFormat::Float16, 4, false );
-	if ( !State->SceneColor.IsValid() || !State->SceneDepth.IsValid() || !State->BloomA.IsValid() || !State->BloomB.IsValid() || !NPostEffectsSources::CompileAll( *State ) )
+	if ( !State->SceneColor.IsValid() || !State->SceneDepth.IsValid() || !State->BloomA.IsValid() || !State->BloomB.IsValid() || !NPostEffectsSources::CompileAll( *Assets, *State ) )
 	{
 		return;
 	}

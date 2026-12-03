@@ -39,7 +39,7 @@ void CShadersSample::OnEnter()
 	Desc.bAlpha = false;
 	Desc.bDepth = true;
 	State->SceneTarget = Assets->CreateRenderTarget( "shaders-scene", Desc );
-	if ( !State->SceneTarget.IsValid() || !NShadersSources::CompileAll( *State ) )
+	if ( !State->SceneTarget.IsValid() || !NShadersSources::CompileAll( *Assets, *State ) )
 	{
 		return;
 	}

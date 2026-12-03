@@ -1,6 +1,6 @@
 # シェーダーの管理
 
-固定のシェーダーと共通の生成テンプレートは `EngineContent/Shaders` が正本です。C++ に HLSL の本文を埋め込んで編集しません。新しい HLSL は、最初から `EngineContent/Shaders` のファイルとして作ります（C++ の文字列には書きません）。ただし、`EngineContent` は製品に同梱され、ライブラリへ埋め込まれるので、**製品が使う部品だけ**を置きます。サンプルだけが使うシェーダーは、サンプルの素材（`Samples/Assets/<サンプル名>/`、例: `Samples/Assets/Deferred`）へファイルとして置き、サンプルが実行時に読んで、製品の部品（`NDeferredShaders` など）と連ねてコンパイルします。検査だけが使う HLSL は、検査のリポジトリ（`Source/SelfTest`）へファイルとして置きます。材質グラフから命令や値ごとの式を組み立てる部分は、引き続きマテリアルコンパイラが担当します。
+製品が使う固定のシェーダーと共通の生成テンプレートは `EngineContent/Shaders` に置きます。PostEffects と Shaders の実行時専用シェーダーは `EngineContent/SampleShaders/<サンプル名>/` に置きます。既存の Deferred サンプルは `Samples/Assets/Deferred` からソースを読み、製品の部品と連ねてコンパイルします。検査専用の HLSL は検査リポジトリ（`Source/SelfTest`）に置きます。材質グラフから命令や値ごとの式を組み立てる部分は、マテリアルコンパイラが担当します。
 
 |場所|担当|
 |---|---|
@@ -18,7 +18,9 @@
 
 `Build/EngineShaders.targets` は C++ のコンパイル前に `Tools/GenerateEmbeddedShaders.ps1` を呼びます。Native C++ の `CustomBuildStep` に全シェーダーと生成器の入力、生成ヘッダーの出力を登録するため、Visual Studio の変更検出にも反映されます。生成器は構成ごとの `IntDir/EngineShaders/MazigatiEngineShaderSources.generated.h` へ文字列を出力します。同じ内容なら時刻を更新せず、無関係な再コンパイルを避けます。識別子の衝突、NUL、文字列の区切りとして扱えない入力はエラーにし、有効だった出力を途中の内容で置き換えません。
 
-HLSL のコンパイルは従来の初期化・初回使用時の仕組みを保ちます。今回の生成はシェーダー言語を C++ 文字列へ取り込む処理で、バイトコードの事前コンパイルではありません。描画命令の再生中に新たなファイル検索を行わず、実行時に `EngineContent` の場所へ依存する処理も増やしません。HLSL を編集したらライブラリと利用側をビルドし直します。`PackageGame.ps1` は既存の `EngineContent` のコピーにより、言語ファイルも同梱します。
+`EngineContent/Shaders` の HLSL は、生成ヘッダーを通じてライブラリが保持し、初期化または初回使用時にコンパイルします。このフォルダーの HLSL を編集したらライブラリと利用側をビルドし直します。
+
+`EngineContent/SampleShaders` はビルド時の組み込み対象の外にあり、PostEffects と Shaders がサンプル開始時に `Engine:/SampleShaders/...` から読み込みます。各サンプルの `Scene.hlsl` は頂点と場面の描画用、`Screen.hlsl` は画面への効果用です。シェーダー段と入口を指定して `CShader::CompileFile` で作るため、ファイルを編集したらサンプルを開き直して確認できます。両フォルダーとも配布時は `PackageGame.ps1` が `EngineContent` の一部としてコピーします。[D3DCompile のファイル名と入口の指定](https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
 
 `mazigatiDX.vcxproj` の `MazigatiSourceRoots` は `EngineContent` を含みます。`GenerateProjectFiles.bat` は HLSL・HLSLI・FX・GLSL・各段の拡張子・Metal・WGSL・USF/USH を `None` 項目として一覧に載せ、フォルダーをフィルターへ反映します。複数のエントリーや断片を持つため、Visual Studio の `FxCompile` による自動コンパイルにはしません。通常の利用側はライブラリのプロジェクト参照を通じて生成が実行されます。DX12 の実装 cpp を直接コンパイルする検査プロジェクトは、同じ `EngineShaders.targets` を取り込みます。
 

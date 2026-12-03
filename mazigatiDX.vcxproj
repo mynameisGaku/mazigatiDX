@@ -2095,6 +2095,10 @@
   <ItemGroup Label="EngineShaderSources">
     <None Include="EngineContent\Shaders\DX12\BuiltIn.hlsl" />
     <None Include="EngineContent\Shaders\DX12\CaptureClear.hlsl" />
+    <None Include="EngineContent\SampleShaders\PostEffects\Scene.hlsl" />
+    <None Include="EngineContent\SampleShaders\PostEffects\Screen.hlsl" />
+    <None Include="EngineContent\SampleShaders\Shaders\Scene.hlsl" />
+    <None Include="EngineContent\SampleShaders\Shaders\Screen.hlsl" />
     <None Include="EngineContent\Shaders\DX12\ColorClear.hlsl" />
     <None Include="EngineContent\Shaders\DX12\DepthClear.hlsl" />
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl" />
