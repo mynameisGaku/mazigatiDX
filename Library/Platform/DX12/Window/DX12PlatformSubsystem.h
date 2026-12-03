@@ -223,6 +223,7 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	bool bWin32 = false; // ImGuiのOS接続済み印。
 	bool bInitialized = false; // 全初期化の成功印。
 	ERenderLook RenderLook = ERenderLook::Compat; // 見た目の水準（--dx12-look）。
+	bool bSceneFxaaFallback = false; // 設定を受理できないときに使う起動時の FXAA 指定。
 	IRenderLookSettings *LookSettings = nullptr; // 見た目の設定（露出など。標準見た目のとき、フレームの初めに読む）。
 	bool bWindowRenderPhase = false; // Presentと外部窓の間だけ、窓側がGPU接続を排他的に借りる。
 	bool bInFrame = false; // 描画記録中の印。

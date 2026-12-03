@@ -248,7 +248,7 @@ Materials の明示的な HDR モードでは、材質を RGBA16F に描き、�
 
 DX12 の標準見た目は、起動時に `--dx12-look=standard --scene-fxaa` を指定すると、3D 区間の輪郭を補正する。主画面・撮影・RGBA8 描画先は同じ DX12 の書き戻し経路を使う。露出・bloom・トーンマップを済ませた RGBA8 の色を一時画像に書き出し、線形補間で読みながら輪郭の色を混ぜる。HDR のアルファで 3D が触れた場所を判定し、範囲外の画素と表示用アルファを保つ。区間の後に描かれる UI や文字は通常の順序で重なる。[NVIDIA の FXAA 技術資料](https://developer.download.nvidia.com/assets/gamedev/files/sdk/11/FXAA_WhitePaper.pdf)
 
-`--scene-fxaa` の既定はオフ。互換見た目では 3D 区間を使わないため、指定しても描画に影響しない。初めて使う大きさごとに追加で RGBA8 画像を1枚確保し、区間ごとに全画面の描画を1回追加する。シェーダーの準備や画像の確保に失敗した場合はログに記録し、従来の書き戻しを続ける。
+FXAA の既定はオフ。`--scene-fxaa` は起動時の初期値をオンにする。ゲームスレッドから `GetAppSubsystem<IRenderLookSettings>()` で設定を取得し、`SetSceneFxaaEnabled(bool)` で次フレームの値を変更できる。`IsSceneFxaaEnabled()` は保存した設定を返す。DX12 はフレーム開始時に値を一度読み、描画スレッドの主画面・撮影・RGBA8 描画先へ同じ値を渡す。互換見た目では 3D 区間を使わないため、設定しても描画に影響しない。初めて使う大きさごとに追加で RGBA8 画像を1枚確保し、区間ごとに全画面の描画を1回追加する。シェーダーの準備や画像の確保に失敗した場合はログに記録し、従来の書き戻しを続ける。
 
 Materials の HDR モードで F を押すか、起動時に `--materials-fxaa` を指定する。FXAA はトーンマップと sRGB 符号化を済ませたシーン画像を読み、その色から輪郭の向きを推定してギザつきを抑える。輝度差の小さい画素の色を保ち、輪郭付近だけを線形補間で混ぜる。結果を別の RGBA8 描画先へ書き、既存のポスト処理と UI はその後に描く。既定はオフ。[NVIDIA の FXAA 技術資料](https://developer.download.nvidia.com/assets/gamedev/files/sdk/11/FXAA_WhitePaper.pdf)
 

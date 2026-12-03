@@ -14,7 +14,7 @@ namespace
 	constexpr int32 MeasureSize = 16;
 }
 
-bool CDX12SceneColor::Initialize( ID3D12Device *InDevice, bool bEnableFxaa )
+bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 {
 	if ( Device || !InDevice )
 	{
@@ -81,71 +81,32 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice, bool bEnableFxaa )
 	D3D12_ROOT_SIGNATURE_DESC RootDesc = {};
 	RootDesc.NumParameters = 4;
 	RootDesc.pParameters = Parameters;
-	RootDesc.NumStaticSamplers = bEnableFxaa ? 1 : 0;
-	RootDesc.pStaticSamplers = bEnableFxaa ? &LinearClamp : nullptr;
+	RootDesc.NumStaticSamplers = 1;
+	RootDesc.pStaticSamplers = &LinearClamp;
 	Microsoft::WRL::ComPtr<ID3DBlob> Serialized;
 	if ( FAILED( D3D12SerializeRootSignature( &RootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( InDevice->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &RootSignature ) ) ) )
 	{
 		return false;
 	}
-	D3D12_GRAPHICS_PIPELINE_STATE_DESC Desc = {};
-	Desc.pRootSignature = RootSignature.Get();
-	Desc.VS = { Vertex->GetBufferPointer(), Vertex->GetBufferSize() };
-	Desc.SampleMask = UINT_MAX;
-	Desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-	Desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-	Desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
-	Desc.RasterizerState.DepthClipEnable = TRUE;
-	Desc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-	Desc.NumRenderTargets = 1;
-	Desc.SampleDesc.Count = 1;
-	const auto MakePipeline = [&]( ID3DBlob *Pixel, DXGI_FORMAT Format, Microsoft::WRL::ComPtr<ID3D12PipelineState> &Out )
+	const auto MakePipeline = [&]( ID3DBlob *Pixel, DXGI_FORMAT Format, Microsoft::WRL::ComPtr<ID3D12PipelineState> &Out, bool bAdditive = false )
 	{
-		Desc.PS = { Pixel->GetBufferPointer(), Pixel->GetBufferSize() };
-		Desc.RTVFormats[0] = Format;
-		return SUCCEEDED( InDevice->CreateGraphicsPipelineState( &Desc, IID_PPV_ARGS( &Out ) ) );
-	};
-	const auto MakeAdditivePipeline = [&]( ID3DBlob *Pixel, DXGI_FORMAT Format, Microsoft::WRL::ComPtr<ID3D12PipelineState> &Out )
-	{
-		D3D12_RENDER_TARGET_BLEND_DESC &Blend = Desc.BlendState.RenderTarget[0];
-		Blend.BlendEnable = TRUE;
-		Blend.SrcBlend = D3D12_BLEND_ONE;
-		Blend.DestBlend = D3D12_BLEND_ONE;
-		Blend.BlendOp = D3D12_BLEND_OP_ADD;
-		Blend.SrcBlendAlpha = D3D12_BLEND_ONE;
-		Blend.DestBlendAlpha = D3D12_BLEND_ONE;
-		Blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-		const bool bMade = MakePipeline( Pixel, Format, Out );
-		Blend.BlendEnable = FALSE;
-		return bMade;
+		return CreatePipeline( InDevice, Vertex.Get(), Pixel, Format, Out, bAdditive );
 	};
 	if ( !MakePipeline( PromotePixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, PromotePipeline ) || !MakePipeline( ResolvePixel.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, ResolvePipeline )
 		|| !MakePipeline( MeasurePixel.Get(), DXGI_FORMAT_R32G32_FLOAT, MeasurePipeline ) || !MakePipeline( ReducePixel.Get(), DXGI_FORMAT_R32G32_FLOAT, ReducePipeline )
 		|| !MakePipeline( AdaptPixel.Get(), DXGI_FORMAT_R32_FLOAT, AdaptPipeline )
 		|| !MakePipeline( BloomBrightPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomBrightPipeline ) || !MakePipeline( BloomDownPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomDownPipeline )
-		|| !MakeAdditivePipeline( BloomUpPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomUpPipeline ) )
+		|| !MakePipeline( BloomUpPixel.Get(), CDX12GeometryPipelineStore::SceneLinearFormat, BloomUpPipeline, true ) )
 	{
 		return false;
 	}
-	if ( bEnableFxaa )
-	{
-		// サンプルと輪郭補正の式を共有し、3D 区間専用の入口をコンパイルする。
-		const auto &FxaaSource = NEngineShaderSources::DX12_Fxaa;
-		const D3D_SHADER_MACRO FxaaDefines[] = { { "FXAA_SCENE_SEGMENT", "1" }, { nullptr, nullptr } };
-		Microsoft::WRL::ComPtr<ID3DBlob> FxaaPixel;
-		Microsoft::WRL::ComPtr<ID3DBlob> Diagnostics;
-		if ( FAILED( D3DCompile( FxaaSource, sizeof( FxaaSource ) - 1, "Fxaa.hlsl", FxaaDefines, nullptr, "SceneFxaaPS", "ps_5_0", 0, 0, &FxaaPixel, &Diagnostics ) ) || !MakePipeline( FxaaPixel.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, FxaaPipeline ) )
-		{
-			LOG( LogDX12SceneColor, Warning, "Scene FXAA unavailable: %s", Diagnostics ? static_cast<const char*>( Diagnostics->GetBufferPointer() ) : "pipeline creation failed" );
-		}
-	}
 	D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {};
 	RtvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-	RtvDesc.NumDescriptors = MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + ( FxaaPipeline ? MaxSizes : 0 );
+	RtvDesc.NumDescriptors = MaxSizes + NumExposureTextures + MaxSizes * BloomLevels + MaxSizes;
 	D3D12_DESCRIPTOR_HEAP_DESC SrvDesc = {};
 	SrvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 	// bloom の最後の段と FXAA の表の間に、bloom 用の空の記述子を1つ置く。
-	SrvDesc.NumDescriptors = GetFxaaSrvIndex( 0 ) + ( FxaaPipeline ? 2 * MaxSizes : 0 );
+	SrvDesc.NumDescriptors = GetFxaaSrvIndex( 0 ) + 2 * MaxSizes;
 	SrvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if ( FAILED( InDevice->CreateDescriptorHeap( &RtvDesc, IID_PPV_ARGS( &RtvHeap ) ) ) || FAILED( InDevice->CreateDescriptorHeap( &SrvDesc, IID_PPV_ARGS( &SrvHeap ) ) ) )
 	{
@@ -171,6 +132,61 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice, bool bEnableFxaa )
 	if ( !CreateExposureTextures() )
 	{
 		ResetAfterGPUIdle();
+		return false;
+	}
+	PendingFxaaVertex = MoveTemp( Vertex ); // 初回に有効になったときだけ追加のパイプラインを作る。
+	return true;
+}
+
+bool CDX12SceneColor::CreatePipeline( ID3D12Device *PipelineDevice, ID3DBlob *Vertex, ID3DBlob *Pixel, DXGI_FORMAT Format, Microsoft::WRL::ComPtr<ID3D12PipelineState> &Out, bool bAdditive ) const
+{
+	D3D12_GRAPHICS_PIPELINE_STATE_DESC Desc = {}; // 全画面の三角形を色の描画先1枚に描く。
+	Desc.pRootSignature = RootSignature.Get();
+	Desc.VS = { Vertex->GetBufferPointer(), Vertex->GetBufferSize() };
+	Desc.PS = { Pixel->GetBufferPointer(), Pixel->GetBufferSize() };
+	Desc.SampleMask = UINT_MAX;
+	Desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+	Desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+	Desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	Desc.RasterizerState.DepthClipEnable = TRUE;
+	Desc.RTVFormats[0] = Format;
+	Desc.NumRenderTargets = 1;
+	Desc.SampleDesc.Count = 1;
+
+	D3D12_RENDER_TARGET_BLEND_DESC &Blend = Desc.BlendState.RenderTarget[0]; // bloom の拡大だけを加算する。
+	Blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+	if ( bAdditive )
+	{
+		Blend.BlendEnable = TRUE;
+		Blend.SrcBlend = D3D12_BLEND_ONE;
+		Blend.DestBlend = D3D12_BLEND_ONE;
+		Blend.BlendOp = D3D12_BLEND_OP_ADD;
+		Blend.SrcBlendAlpha = D3D12_BLEND_ONE;
+		Blend.DestBlendAlpha = D3D12_BLEND_ONE;
+		Blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+	}
+	return SUCCEEDED( PipelineDevice->CreateGraphicsPipelineState( &Desc, IID_PPV_ARGS( &Out ) ) );
+}
+
+bool CDX12SceneColor::EnsureFxaaPipeline()
+{
+	if ( FxaaPipeline )
+	{
+		return true;
+	}
+	if ( !PendingFxaaVertex )
+	{
+		return false;
+	}
+	// 頂点のバイトコードを受け取って準備を試す。失敗した場合は再作成まで試行しない。
+	const Microsoft::WRL::ComPtr<ID3DBlob> Vertex = MoveTemp( PendingFxaaVertex );
+	const auto &Source = NEngineShaderSources::DX12_Fxaa; // サンプルと同じ輪郭補正のソース。
+	const D3D_SHADER_MACRO Defines[] = { { "FXAA_SCENE_SEGMENT", "1" }, { nullptr, nullptr } }; // 3D 区間用の入口を選ぶ。
+	Microsoft::WRL::ComPtr<ID3DBlob> Pixel; // 3D 区間用の画素シェーダー。
+	Microsoft::WRL::ComPtr<ID3DBlob> Diagnostics; // 失敗時にコンパイラが返した理由。
+	if ( FAILED( D3DCompile( Source, sizeof( Source ) - 1, "Fxaa.hlsl", Defines, nullptr, "SceneFxaaPS", "ps_5_0", 0, 0, &Pixel, &Diagnostics ) ) || !CreatePipeline( Device.Get(), Vertex.Get(), Pixel.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, FxaaPipeline ) )
+	{
+		LOG( LogDX12SceneColor, Warning, "Scene FXAA unavailable: %s", Diagnostics ? static_cast<const char*>( Diagnostics->GetBufferPointer() ) : "pipeline creation failed" );
 		return false;
 	}
 	return true;
@@ -533,7 +549,7 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	bExposureHistory = true;
 }
 
-bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds, const FSceneBloom &Bloom )
+bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds, const FSceneBloom &Bloom, bool bEnableFxaa )
 {
 	if ( !Commands || Selected < 0 || !Sets[Selected].Hdr )
 	{
@@ -553,7 +569,7 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	{
 		RunBloom( Commands, Values );
 	}
-	const bool bFxaa = FxaaPipeline && EnsureFxaaInput( Selected ); // 画像を確保できない場合は通常どおり書き戻す。
+	const bool bFxaa = bEnableFxaa && EnsureFxaaPipeline() && EnsureFxaaInput( Selected ); // 画像を確保できない場合は通常どおり書き戻す。
 	if ( bFxaa )
 	{
 		Transition( Commands, Set.FxaaInput.Get(), Set.FxaaInputState, D3D12_RESOURCE_STATE_RENDER_TARGET );
@@ -632,6 +648,7 @@ void CDX12SceneColor::ResetAfterGPUIdle()
 	AdaptPipeline.Reset();
 	ReducePipeline.Reset();
 	MeasurePipeline.Reset();
+	PendingFxaaVertex.Reset();
 	FxaaPipeline.Reset();
 	ResolvePipeline.Reset();
 	PromotePipeline.Reset();

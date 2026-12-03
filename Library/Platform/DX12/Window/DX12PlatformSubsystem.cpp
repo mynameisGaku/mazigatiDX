@@ -87,6 +87,8 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	// 終了時は専用スレッドを止めてから、計測先の所有者を解放する。
 	Collection.InitializeDependency<IProfiler>();
 	LookSettings = Collection.InitializeDependency<IRenderLookSettings>(); // 標準見た目の露出など（無ければ既定の値）
+	// 起動引数は最初の設定値として適用し、起動後はゲームから変更できる。
+	bSceneFxaaFallback = NCommandLine::HasFlag( "scene-fxaa" ) && ( !LookSettings || !LookSettings->SetSceneFxaaEnabled( true ) );
 	Settings = GetEngine()->GetStartupSettings();
 	if ( Settings.Width <= 0 || Settings.Height <= 0 || Settings.Width > 16384 || Settings.Height > 16384 || !NMath::IsFinite( Settings.WindowExtendRate ) || Settings.WindowExtendRate <= 0 || Settings.WindowExtendRate > 16 )
 	{
@@ -340,9 +342,10 @@ bool CDX12PlatformSubsystem::BeginFrame()
 	// 標準見た目の 3D の露出（このフレームの、主画面・描画先のパス・撮影の書き戻しで使う。設定は、ゲームスレッドで読む）
 	const FSceneExposure Exposure = LookSettings ? LookSettings->GetSceneExposure() : FSceneExposure();
 	const FSceneBloom Bloom = LookSettings ? LookSettings->GetSceneBloom() : FSceneBloom();
+	const bool bFxaa = bSceneFxaaFallback || ( LookSettings && LookSettings->IsSceneFxaaEnabled() ); // このフレームの描画で共有する設定の写し。
 	const float32 ExposureSeconds = DeltaTime; // 自動露出が近づける時間（実際の時間。前のフレームから）
 	bool bStarted = false; // CPU側の区切りが戻るまで結果を借用する。
-	auto Start = [this, BackBuffer, Exposure, ExposureSeconds, Bloom, &bStarted]()
+	auto Start = [this, BackBuffer, Exposure, ExposureSeconds, Bloom, bFxaa, &bStarted]()
 	{
 		bStarted = Device->BeginFrameForBuffer( BackBuffer );
 		if ( bStarted )
@@ -350,12 +353,15 @@ bool CDX12PlatformSubsystem::BeginFrame()
 			GameRenderer->SetSceneLinearTarget( RenderLook == ERenderLook::Standard ? Device->GetFrameColorResource() : nullptr ); // 標準見た目は、3D を線形の光の HDR で描く
 			GameRenderer->SetSceneExposure( Exposure, ExposureSeconds );
 			GameRenderer->SetSceneBloom( Bloom );
+			GameRenderer->SetSceneFxaaEnabled( bFxaa );
 			CaptureRenderer->SetSceneExposure( Exposure, ExposureSeconds );
 			CaptureRenderer->SetSceneBloom( Bloom );
+			CaptureRenderer->SetSceneFxaaEnabled( bFxaa );
 			if ( TargetPassRenderer )
 			{
 				TargetPassRenderer->SetSceneExposure( Exposure, ExposureSeconds );
 				TargetPassRenderer->SetSceneBloom( Bloom );
+				TargetPassRenderer->SetSceneFxaaEnabled( bFxaa );
 			}
 		}
 		bStarted = bStarted && GameRenderer->BeginFrame( Device->GetFrameCommands(), Device->GetFrameColorView(), Device->GetImageDescriptorHeap() ) && ( !ImGuiFrameRenderer || ImGuiFrameRenderer->BeginFrame() );

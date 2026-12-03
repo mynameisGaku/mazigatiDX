@@ -37,6 +37,8 @@ class CDX12GameCapture : public IRenderSurface
 	void SetSceneExposure( const FSceneExposure &InExposure, float32 DeltaSeconds );
 	// 主画面と同じ bloom で描く（既定はにじませない）。外で決める
 	void SetSceneBloom( const FSceneBloom &InBloom ) { Bloom = InBloom; }
+	// フレーム開始時に受け取った FXAA 設定を保存する。
+	void SetSceneFxaaEnabled( bool bEnabled ) { bSceneFxaaEnabled = bEnabled; }
 
   private:
 	CDX12Device &Owner; // 資源とキューを保持する借用先。
@@ -49,5 +51,6 @@ class CDX12GameCapture : public IRenderSurface
 	ERenderLook Look = ERenderLook::Compat; // 主画面と同じ見た目の水準。
 	FSceneExposure Exposure = MakeNeutralSceneExposure(); // 主画面と同じ露出。
 	float32 ExposureSeconds = 0.0f; // 自動露出が、次に近づける時間（秒）。
+	bool bSceneFxaaEnabled = false; // 主画面と同じ 3D の輪郭補正設定。
 	FSceneBloom Bloom = MakeNeutralSceneBloom(); // 主画面と同じ bloom。
 };

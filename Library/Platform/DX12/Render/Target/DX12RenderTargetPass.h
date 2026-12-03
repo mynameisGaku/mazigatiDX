@@ -39,6 +39,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	void SetSceneExposure( const FSceneExposure &InExposure, float32 DeltaSeconds );
 	// 主画面と同じ bloom で描く（既定はにじませない）。外で決める
 	void SetSceneBloom( const FSceneBloom &InBloom ) { Bloom = InBloom; }
+	// フレーム開始時に受け取った FXAA 設定を保存する。
+	void SetSceneFxaaEnabled( bool bEnabled ) { bSceneFxaaEnabled = bEnabled; }
 	// 記録中の2Dキャンバスを貸す。
 	IRenderCanvas2D *GetCanvas2D() override;
 	// 記録中の3D描画器を貸す。
@@ -145,6 +147,7 @@ class CDX12RenderTargetPass : public IRenderSurface
 	ERenderLook Look = ERenderLook::Compat; // 標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く（Docs/R7_COLOR_SPACE.md）。
 	FSceneExposure Exposure = MakeNeutralSceneExposure(); // 主画面と同じ露出。
 	float32 ExposureSeconds = 0.0f; // 自動露出が、次に近づける時間（秒）。
+	bool bSceneFxaaEnabled = false; // 主画面と同じ 3D の輪郭補正設定。
 	FSceneBloom Bloom = MakeNeutralSceneBloom(); // 主画面と同じ bloom。
 	bool bClosing = false; // 終了処理中の印。
 	static constexpr int32 MaxPending = 16; // 同時保持する未完了パス提出の上限。

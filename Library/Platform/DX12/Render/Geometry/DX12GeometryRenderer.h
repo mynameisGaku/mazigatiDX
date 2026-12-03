@@ -79,6 +79,8 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	void SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds );
 	// 3D の区間を書き戻すときの bloom（既定はにじませない）。次の書き戻しから効く
 	void SetSceneBloom( const FSceneBloom &Bloom ) { SceneBloom = Bloom; }
+	// このフレームの 3D 区間で使う FXAA の値を受け取る。
+	void SetSceneFxaaEnabled( bool bEnabled ) { bSceneFxaaEnabled = bEnabled; }
 	// 3D の描画の前に呼ぶ: 区間でなければ始める（描画先を HDR の画像へ持ち上げる）。区間を使わないフレームでは、何もしない
 	bool BeginSceneSegment();
 	// 2D・色の消去・区間用の版を持たないシェーダーの前と、フレームの終わりに呼ぶ: 区間なら閉じる（HDR の画像を、トーンマップして書き戻す）
@@ -143,6 +145,7 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	CDX12SceneColor SceneColor; // 標準見た目の 3D の区間の HDR の画像と、持ち上げ・書き戻し。
 	FSceneExposure SceneExposure = MakeNeutralSceneExposure(); // 書き戻すときの露出。
 	float32 SceneExposureSeconds = 0.0f;                       // 自動露出が、次の書き戻しで近づける時間（秒）。
+	bool bSceneFxaaEnabled = false; // 書き戻すときの 3D の輪郭補正。
 	FSceneBloom SceneBloom = MakeNeutralSceneBloom();          // 書き戻すときの bloom。
 	bool bSceneColorReady = false; // SceneColor を初期化できたか（できなければ、区間を使わない）。
 	ID3D12Resource *SceneLinearTarget = nullptr; // このフレームの描画先（区間を使うときだけ）。

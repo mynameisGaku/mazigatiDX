@@ -23,4 +23,8 @@ public:
 	// 3D の bloom（明るい光のにじみ）。値が正しくなければ（FSceneBloom::IsValid）、何もせず false
 	virtual bool SetSceneBloom( const FSceneBloom& Bloom ) = 0;
 	virtual FSceneBloom GetSceneBloom() const = 0;
+	// 次フレームから使う 3D の FXAA を設定する。ゲームスレッドで設定を受理できたら true。
+	virtual bool SetSceneFxaaEnabled( bool ) { return false; }
+	// ゲームスレッドで、保存した 3D の FXAA 設定を読む。既定は false。
+	virtual bool IsSceneFxaaEnabled() const { return false; }
 };

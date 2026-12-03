@@ -37,3 +37,16 @@ FSceneBloom CRenderLookSettingsSubsystem::GetSceneBloom() const
 {
 	return SceneBloom;
 }
+
+bool CRenderLookSettingsSubsystem::SetSceneFxaaEnabled( bool bEnabled )
+{
+	GAME_THREAD_ONLY( false );
+	bSceneFxaaEnabled = bEnabled;
+	return true;
+}
+
+bool CRenderLookSettingsSubsystem::IsSceneFxaaEnabled() const
+{
+	GAME_THREAD_ONLY( false );
+	return bSceneFxaaEnabled;
+}

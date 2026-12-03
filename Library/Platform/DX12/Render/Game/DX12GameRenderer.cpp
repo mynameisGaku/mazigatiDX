@@ -123,6 +123,11 @@ void CDX12GameRenderer::SetSceneBloom( const FSceneBloom &Bloom )
 	Geometry.SetSceneBloom( Bloom );
 }
 
+void CDX12GameRenderer::SetSceneFxaaEnabled( bool bEnabled )
+{
+	Geometry.SetSceneFxaaEnabled( bEnabled );
+}
+
 void CDX12GameRenderer::EndSceneSegment()
 {
 	if ( bActive && !Geometry.EndSceneSegment() )

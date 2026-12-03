@@ -989,7 +989,7 @@ Windowsの通常ビルド後、同じCanvas2Dサンプルを各実装で起動�
 
 `--dx12-look=compat|standard`は、DX12の見た目の水準を選びます（既定はcompat。従来の見た目。standardは、DxLibでは出せない綺麗な描画で、いまは画像のミップマップ。[R7 ミップマップ](R7_MIPMAPS.md)）。公開APIの動きは、どちらでも同じです。
 
-DX12 の標準見た目では、`--scene-fxaa` で 3D の輪郭補正を有効にできます。[設定と描画順](R7_COLOR_SPACE.md#fxaa-による輪郭補正)
+DX12 の標準見た目では、`--scene-fxaa` で 3D の輪郭補正をオンにして起動できます。実行中はゲームスレッドから `IRenderLookSettings::SetSceneFxaaEnabled` で、次フレームに使う値を切り替えます。[設定と描画順](R7_COLOR_SPACE.md#fxaa-による輪郭補正)
 
 描画の内容が失敗したフレーム（`DX12 frame dropped`の警告。画像を作れない・描画の入力が不正など）は、アプリを終了させません。記録した命令は提出して、そのフレームだけ表示せず（前の絵が残る）、続きを描きます。デバイスの失敗（提出・表示の失敗）は、これまでどおり、すぐ終了します。内容の失敗が120フレーム続けて起きたときだけ、`DX12 frames keep failing`のエラーを出して終了します。後始末の確認用に、故障を注入するオプションがあります: `--dx12-drop-frame=<番号>`（そのフレームだけ）、`--dx12-drop-frames-from=<番号>`（そのフレームから先をすべて）、`--dx12-drop-frame-every=<N>`（Nフレームに1回）。フレームの番号は、`--capture-frame`と同じです。
 
