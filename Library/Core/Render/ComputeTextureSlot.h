@@ -12,4 +12,6 @@ struct FComputeTextureSlot
 	EComputeTextureAccess Access = EComputeTextureAccess::Read;
 	// シェーダーの画像成分型と照合する形式。従来の二項目指定はRGBA8として維持する。
 	EComputeTextureFormat Format = EComputeTextureFormat::RGBA8;
+	// シェーダーの画像配列の要素数。1は配列でない画像。2以上は書き込み画像だけで、dispatchはTextureViewsに要素の数だけ並べる（使わない要素はTextureが無効値のview。何も書かない）。
+	uint32 ArrayCount = 1;
 };

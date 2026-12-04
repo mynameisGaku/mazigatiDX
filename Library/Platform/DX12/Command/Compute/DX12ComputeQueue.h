@@ -37,7 +37,8 @@ class CDX12ComputeQueue : public IComputeQueue
 	{
 		FDX12ComputePipelineBinding Pipeline; // 実行状態と配置の参照。
 		TArray<FDX12BufferBinding> Buffers; // 登録解除後も保持する実体。
-		TArray<FDX12TextureBinding> Textures; // 更新・登録解除後も保持する画像の版。
+		TArray<FDX12TextureBinding> Textures; // 更新・登録解除後も保持する画像の版。配列の要素を含め、記述子の並びと同じ。資源が空の要素は書き込まない配列の要素。
+		TArray<int32> TextureSlotOfView; // Texturesの各要素が属する画像slotの番号。
 		uint32 GroupsX = 0, GroupsY = 0, GroupsZ = 0; // 検査済みのグループ数。
 	};
 	// コマンド領域・記述子・借用参照を一つの提出に固定する。

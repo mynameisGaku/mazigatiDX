@@ -45,4 +45,5 @@ class CDX12ComputePipelineStore : public IComputePipelineResources
 	static constexpr int32 MaxPipelines = 64; // 登録解除済みを含む保持数の上限。
 	static constexpr int32 MaxBytecodeBytes = 4 * 1024 * 1024; // 一つのバイナリの上限。
 	static constexpr int32 MaxSlots = 16; // 一つのプログラムに渡すバッファと画像の合計数の上限。
+	static constexpr uint32 MaxTextureArray = 8; // 書き込み画像の配列の要素数の上限。
 };

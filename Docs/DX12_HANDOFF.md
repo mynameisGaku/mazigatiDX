@@ -1343,3 +1343,11 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **落とし穴**: (1) 表の記述子が、まだ作っていない画像を指すと、無効な記述子になる。置き場は、最初に空の画像で埋める。(2) 見本の撮り比べは、`--dx12-look` のような起動オプションを増やさず、一時的に既定の強さを 0 にしたビルドで撮った（撮ったら戻して確認した）。
 - **次の予定**: 材質の点光源の物理的な減衰（光の単位）。
 - **push はしていない**。
+
+## R7: CORTAO の prepass を公開計算 API で動かす（2026-12-04）
+
+- **何を作ったか**: `FComputeTextureSlot::ArrayCount`（既定1、2〜8は書き込み画像だけ）で、`RWTexture2D<uint> x[8] : register(u0)` のような UAV 配列を宣言できる。dispatch の `FComputeDispatch::TextureViews` には要素ごとに一つずつ並べ、`Texture` が無効値の要素は何も書かない空の UAV になる。`Texture2D<float3>`（3成分）の読み取りは、RGBA8／RGBA16F の読み取りスロットで受け付ける。[契約](R1_COMPUTE_TEXTURE_RESOURCES.md#書き込み画像の配列と3成分の読み取り)
+- **実装の要点**: パイプライン登録で reflection の `BindCount` とスロットの `ArrayCount` を照合し（バッファは1のまま、無制限は拒否）、ルートシグネチャの範囲の数を `ArrayCount` にする。キューは要素ごとに連続した記述子を作って一つのテーブルへ渡し、空の要素は書式だけを持つ null UAV で埋める。遷移は空でない要素だけ。同じ画像の同じ段を複数の要素に割り当てること、従来の `Textures`（ハンドルだけ）で配列を使うことは拒否する。
+- **検査**: `RunComputeDxilTests.ps1` に3成分と配列の項目を追加した（末尾・途中の空の要素、隣のスロット、上限と範囲外、バッファ配列と読み取り配列の拒否、不正な提出の拒否）。`RunCortaoPrepassTests.ps1` は公式 prepass の DXIL を公開 API と Direct3D 12 の直接実行で動かし、8種類の寸法（奇数・1画素を含む）の全段・全画素を比べる（実機と WARP で77項目、Debug／Release とも失敗0）。変異検査は14件で、初回の生存1件（読み取り配列の拒否）は検査を足して検出した。
+- **落とし穴**: 契約の実行ファイルは `x64/<構成>/mazigatiDX.lib` にリンクするので、`FComputeTextureSlot` の大きさが変わったあとはライブラリを作り直さないと、既存のミップ検査まで失敗する。変異ごとにも作り直す。公開 API には任意の値の R32Float 画像を計算で読めるように渡す経路がなく、prepass の検査は深度を定数の描画先で与える（法線は画素ごとに変える）。
+- **次**: 主処理とフィルターの接続。整数画像の point サンプラー、R16UInt の3D LUT、R8Unorm の出力、フレームワーク（+Z）と CORTAO（−Z）の前方の規約の合わせ込み、Deferred の名前付きパスでの間接光への適用。Chickxel との統合は将来の課題で、まだ始めない。

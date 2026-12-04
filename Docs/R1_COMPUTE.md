@@ -28,6 +28,7 @@
 - ゲームの実行ファイルと同じフォルダーに、同じ DXC 配布物の `dxcompiler.dll` と `dxil.dll` を置きます。再配布時は配布物のライセンス文書と告知を同梱してください。`PackageGame.ps1` は実行ファイルの隣にある DLL を配布フォルダーにコピーします。
 - `dxcompiler.dll` は最初の DXIL 登録で読み込みます。探索先は実行ファイルのフォルダーとシステムフォルダーです。DXBC は従来の DLL で処理します。DXC が使えない場合や GPU が要求された Shader Model を提供しない場合、DXIL の登録は無効なハンドルを返します。
 - `Source/SelfTest` の `RunComputeDxilTests.ps1 -FrameworkRoot <作業コピー> -WorkDirectory <検査出力先> -DxcPath <x64のdxc.exe> -Configuration Release` で検査できます。対応する構成の `mazigatiDX.lib` を先にビルドします。ウィンドウを開かず、実機と WARP でバッファと画像を混ぜた `cs_6_7` の出力を CPU 参照と照合します。Windows SDK 10.0.28000.0 の DXC 1.9.2602.17 で検証しました。
+- 書き込み画像の配列（`RWTexture2D<uint> x[8]`）と3成分の読み取り（`Texture2D<float3>`）は、画像スロットで宣言します。[契約と検査](R1_COMPUTE_TEXTURE_RESOURCES.md#書き込み画像の配列と3成分の読み取り)
 - Raw／StructuredのReadはt、ReadWriteはu、ConstantのReadはb0〜13のspace 0へ対応します。読み取りの場所は0〜127、読み書きは0〜63。種類と番号が重なる配置は拒否し、shaderで実際に使う資源と一致させます。同じ数のtとuは別の場所です。
 - シェーダー用途のバッファ長は4の倍数です。ReadWriteだけにGPU書き込みを許可し、ReadWriteをReadの入力にも使えます。NoneからのSRV／UAV利用、ReadからのUAV利用は拒否します。
 - 命令列全体のプログラム、用途、バッファ番号、グループ数を検査してから記録・提出します。後ろに不正な命令があっても前の命令だけを実行しません。同じdispatchで同じバッファを複数箇所に置くことは、読み取り同士を含めて拒否します。

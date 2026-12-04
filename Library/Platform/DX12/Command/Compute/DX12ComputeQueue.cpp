@@ -20,6 +20,17 @@ namespace
 		Barrier.Transition.StateAfter = After;
 		Commands->ResourceBarrier( 1, &Barrier );
 	}
+
+	// プログラムの画像slotが必要とする、配列の要素を含めたviewの総数。
+	int32 CountTextureViews( const FDX12ComputePipelineBinding &Pipeline )
+	{
+		int32 Count = 0; // 配列でない画像は1つ。
+		for ( const FComputeTextureSlot &Slot : Pipeline.TextureSlots )
+		{
+			Count += static_cast<int32>( Slot.ArrayCount );
+		}
+		return Count;
+	}
 }
 
 CDX12ComputeQueue::~CDX12ComputeQueue()
@@ -115,7 +126,7 @@ bool CDX12ComputeQueue::Record( TArrayView<const FComputeDispatch> Dispatches, F
 		FDispatchRecord Copy; // 呼出側の配列と独立させる実体の参照。
 		const bool bExplicitViews = Dispatch.TextureViews.Num() != 0; // 真なら指定ミップ範囲を使い、従来の番号配列は空であることを求める。
 		const int32 TextureCount = bExplicitViews ? Dispatch.TextureViews.Num() : Dispatch.Textures.Num(); // 画像スロットに対応する参照数。
-		if ( Dispatch.GroupsX == 0 || Dispatch.GroupsX > 65535 || Dispatch.GroupsY == 0 || Dispatch.GroupsY > 65535 || Dispatch.GroupsZ == 0 || Dispatch.GroupsZ > 65535 || !Pipelines->AcquirePipeline( Dispatch.Pipeline, Copy.Pipeline ) || ( Dispatch.Buffers.Num() != 0 && !Dispatch.Buffers.GetData() ) || Dispatch.Buffers.Num() != Copy.Pipeline.Slots.Num() || TextureCount != Copy.Pipeline.TextureSlots.Num() || ( bExplicitViews && ( Dispatch.Textures.Num() != 0 || !Dispatch.TextureViews.GetData() ) ) || ( TextureCount != 0 && ( !Textures || ( !bExplicitViews && !Dispatch.Textures.GetData() ) ) ) )
+		if ( Dispatch.GroupsX == 0 || Dispatch.GroupsX > 65535 || Dispatch.GroupsY == 0 || Dispatch.GroupsY > 65535 || Dispatch.GroupsZ == 0 || Dispatch.GroupsZ > 65535 || !Pipelines->AcquirePipeline( Dispatch.Pipeline, Copy.Pipeline ) || ( Dispatch.Buffers.Num() != 0 && !Dispatch.Buffers.GetData() ) || Dispatch.Buffers.Num() != Copy.Pipeline.Slots.Num() || TextureCount != CountTextureViews( Copy.Pipeline ) || ( !bExplicitViews && TextureCount != Copy.Pipeline.TextureSlots.Num() ) || ( bExplicitViews && ( Dispatch.Textures.Num() != 0 || !Dispatch.TextureViews.GetData() ) ) || ( TextureCount != 0 && ( !Textures || ( !bExplicitViews && !Dispatch.Textures.GetData() ) ) ) )
 		{
 			return false;
 		}
@@ -143,23 +154,37 @@ bool CDX12ComputeQueue::Record( TArrayView<const FComputeDispatch> Dispatches, F
 			}
 			Copy.Buffers.Add( MoveTemp( Buffer ) );
 		}
-		for ( int32 Index = 0; Index < TextureCount; ++Index )
+		int32 ViewIndex = 0; // 画像slotの並びに沿った、配列の要素を含むviewの番号。
+		for ( int32 SlotIndex = 0; SlotIndex < Copy.Pipeline.TextureSlots.Num(); ++SlotIndex )
 		{
-			const FComputeTextureView View = bExplicitViews ? Dispatch.TextureViews[Index] : FComputeTextureView{ Dispatch.Textures[Index] }; // 番号だけの指定は先頭ミップ1段。
-			const FComputeTextureSlot &Slot = Copy.Pipeline.TextureSlots[Index]; // シェーダーが宣言した用途と画素形式。
-			FDX12TextureBinding Texture; // 用途・形式・ミップ範囲と版を確定する。
-			if ( !Textures->AcquireComputeTexture( View, Slot.Access, Texture, Slot.Format ) )
+			const FComputeTextureSlot &Slot = Copy.Pipeline.TextureSlots[SlotIndex]; // シェーダーが宣言した用途と画素形式。
+			for ( uint32 Element = 0; Element < Slot.ArrayCount; ++Element, ++ViewIndex )
 			{
-				return false;
-			}
-			for ( const FDX12TextureBinding &Earlier : Copy.Textures )
-			{
-				if ( Earlier.Resource.Get() == Texture.Resource.Get() && Earlier.FirstMip < Texture.FirstMip + Texture.MipCount && Texture.FirstMip < Earlier.FirstMip + Earlier.MipCount )
+				const FComputeTextureView View = bExplicitViews ? Dispatch.TextureViews[ViewIndex] : FComputeTextureView{ Dispatch.Textures[ViewIndex] }; // 番号だけの指定は先頭ミップ1段。
+				FDX12TextureBinding Texture; // 用途・形式・ミップ範囲と版を確定する。
+				Copy.TextureSlotOfView.Add( SlotIndex );
+				if ( !View.Texture.IsValid() )
+				{
+					if ( Slot.ArrayCount == 1 )
+					{
+						return false; // 省けるのは配列の要素だけ。
+					}
+					Copy.Textures.Add( MoveTemp( Texture ) ); // 資源が空の要素は、何も書かない記述子になる。
+					continue;
+				}
+				if ( !Textures->AcquireComputeTexture( View, Slot.Access, Texture, Slot.Format ) )
 				{
 					return false;
 				}
+				for ( const FDX12TextureBinding &Earlier : Copy.Textures )
+				{
+					if ( Earlier.Resource.Get() == Texture.Resource.Get() && Earlier.FirstMip < Texture.FirstMip + Texture.MipCount && Texture.FirstMip < Earlier.FirstMip + Earlier.MipCount )
+					{
+						return false;
+					}
+				}
+				Copy.Textures.Add( MoveTemp( Texture ) );
 			}
-			Copy.Textures.Add( MoveTemp( Texture ) );
 		}
 		DescriptorCount += Copy.Buffers.Num() + Copy.Textures.Num();
 		Created.Dispatches.Add( MoveTemp( Copy ) );
@@ -232,32 +257,41 @@ bool CDX12ComputeQueue::Record( TArrayView<const FComputeDispatch> Dispatches, F
 			Cpu.ptr += Stride;
 			Gpu.ptr += Stride;
 		}
-		for ( int32 Index = 0; Index < Dispatch.Textures.Num(); ++Index )
+		int32 ViewIndex = 0; // 画像slotの並びに沿った、配列の要素を含むviewの番号。
+		for ( int32 SlotIndex = 0; SlotIndex < Dispatch.Pipeline.TextureSlots.Num(); ++SlotIndex )
 		{
-			const FDX12TextureBinding &Texture = Dispatch.Textures[Index]; // 提出が保持する画像の版。
-			const bool bWrite = Dispatch.Pipeline.TextureSlots[Index].Access == EComputeTextureAccess::ReadWrite; // 書き込みだけUAV状態へ移す。
-			if ( bWrite )
+			const FComputeTextureSlot &Slot = Dispatch.Pipeline.TextureSlots[SlotIndex]; // 用途・形式・配列の要素数。
+			const bool bWrite = Slot.Access == EComputeTextureAccess::ReadWrite; // 書き込みだけUAV状態へ移す。
+			const D3D12_GPU_DESCRIPTOR_HANDLE TableStart = Gpu; // 配列は先頭の記述子から連続して参照させる。
+			for ( uint32 Element = 0; Element < Slot.ArrayCount; ++Element, ++ViewIndex )
 			{
-				D3D12_UNORDERED_ACCESS_VIEW_DESC View = {}; // 書き込み先のミップ1段を参照する。
-				View.Format = NDX12TextureFormat::GetComputeViewFormat( Texture.Format );
-				View.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-				View.Texture2D.MipSlice = Texture.FirstMip;
-				Device->CreateUnorderedAccessView( Texture.Resource.Get(), nullptr, &View, Cpu );
-				RecordTextureWriteTransition( Created.Commands.Get(), Texture, TextureReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS );
+				const FDX12TextureBinding &Texture = Dispatch.Textures[ViewIndex]; // 提出が保持する画像の版。資源が空なら、使わない配列の要素。
+				if ( bWrite )
+				{
+					D3D12_UNORDERED_ACCESS_VIEW_DESC View = {}; // 書き込み先のミップ1段を参照する。空の要素は何も参照しない記述子にする。
+					View.Format = NDX12TextureFormat::GetComputeViewFormat( Slot.Format );
+					View.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+					View.Texture2D.MipSlice = Texture.Resource.Get() ? Texture.FirstMip : 0;
+					Device->CreateUnorderedAccessView( Texture.Resource.Get(), nullptr, &View, Cpu );
+					if ( Texture.Resource.Get() )
+					{
+						RecordTextureWriteTransition( Created.Commands.Get(), Texture, TextureReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS );
+					}
+				}
+				else
+				{
+					D3D12_SHADER_RESOURCE_VIEW_DESC View = {}; // 通常描画用とは独立した、この提出専用のSRV。
+					View.Format = NDX12TextureFormat::GetComputeViewFormat( Texture.Format );
+					View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+					View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+					View.Texture2D.MostDetailedMip = Texture.FirstMip;
+					View.Texture2D.MipLevels = Texture.MipCount;
+					Device->CreateShaderResourceView( Texture.Resource.Get(), &View, Cpu );
+				}
+				Cpu.ptr += Stride;
+				Gpu.ptr += Stride;
 			}
-			else
-			{
-				D3D12_SHADER_RESOURCE_VIEW_DESC View = {}; // 通常描画用とは独立した、この提出専用のSRV。
-				View.Format = NDX12TextureFormat::GetComputeViewFormat( Texture.Format );
-				View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-				View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-				View.Texture2D.MostDetailedMip = Texture.FirstMip;
-				View.Texture2D.MipLevels = Texture.MipCount;
-				Device->CreateShaderResourceView( Texture.Resource.Get(), &View, Cpu );
-			}
-			Created.Commands->SetComputeRootDescriptorTable( static_cast<UINT>( Dispatch.Buffers.Num() + Index ), Gpu );
-			Cpu.ptr += Stride;
-			Gpu.ptr += Stride;
+			Created.Commands->SetComputeRootDescriptorTable( static_cast<UINT>( Dispatch.Buffers.Num() + SlotIndex ), TableStart );
 		}
 		Created.Commands->Dispatch( Dispatch.GroupsX, Dispatch.GroupsY, Dispatch.GroupsZ );
 		for ( int32 Index = 0; Index < Dispatch.Buffers.Num(); ++Index )
@@ -281,7 +315,7 @@ bool CDX12ComputeQueue::Record( TArrayView<const FComputeDispatch> Dispatches, F
 		}
 		for ( int32 Index = 0; Index < Dispatch.Textures.Num(); ++Index )
 		{
-			if ( Dispatch.Pipeline.TextureSlots[Index].Access != EComputeTextureAccess::ReadWrite )
+			if ( !Dispatch.Textures[Index].Resource.Get() || Dispatch.Pipeline.TextureSlots[Dispatch.TextureSlotOfView[Index]].Access != EComputeTextureAccess::ReadWrite )
 			{
 				continue;
 			}

@@ -70,6 +70,13 @@ Debug／Releaseの4プロジェクトは警告・エラー0件でビルドでき
 - 一度の dispatch で同じ画像の異なる段を指定できます。重複した範囲、範囲外、読み取りと書き込みで指定した段数の不正、二つの配列の併用は提出前に拒否します。書き込みの前後で、指定された段だけを遷移します。[Direct3D 12 の資源遷移](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)
 - `RunComputeDxilTests.ps1` で、7×5・3×2・1×1の各段を一つの画像で読み書きし、全画素をCPU参照と比較します。
 
+## 書き込み画像の配列と3成分の読み取り
+
+- `RWTexture2D<uint> Mips[8] : register(u0)` のような書き込み画像の配列は、`FComputeTextureSlot::ArrayCount` に要素数（2〜8）を指定して宣言します。要素数と場所はシェーダーと同じにし、`u63` までに収め、ほかのスロットと重ねません。読み取り画像とバッファは配列にできません。
+- `FComputeDispatch::TextureViews` には、画像スロットの順に配列の要素の数だけ並べます。使わない要素は `Texture` が無効値のビューにすると、何も書かない空の UAV になります。配列でない画像は省けません。同じ画像の同じ段を二つの要素へ割り当てることは拒否し、従来の `Textures` は配列に使えません。
+- `Texture2D<float3>` のような3成分の読み取りは、RGBA8 または RGBA16F の読み取りスロットで受け付けます。3成分の書き込み画像は受け付けません。
+- `RunComputeDxilTests.ps1` が、3成分の法線を読んで4要素の配列（末尾や途中の要素が空の場合を含む）へ書き、全画素を CPU 参照と比べます。要素数と `u` の範囲の上限、隣り合うスロット、バッファの配列の拒否も確かめます。
+
 ## 残る範囲
 
-初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。[DXIL の登録手順](R1_COMPUTE.md#dxil-を使うとき)は DXBC と同じ画像スロット契約に従います。配列・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。
+初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。[DXIL の登録手順](R1_COMPUTE.md#dxil-を使うとき)は DXBC と同じ画像スロット契約に従います。テクスチャ配列（`Texture2DArray`）・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。

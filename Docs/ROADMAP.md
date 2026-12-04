@@ -288,7 +288,7 @@ Deferredの残りは、描画先パスの切り替えと、書き込み中の画
 
 ## 2026-12-04 R7 の CORTAO 参照実装を検証
 
-Shader Model 6.7 の参照実装を実機と WARP で実行し、深度段差の可視率、LUT の有無、空間フィルターの出力を検査した。共通の計算 API で DXIL を登録できる。共通の計算 API で `R32_UINT` 画像のミップごとの読み書きもできる。Deferred への接続には prepass の UAV 配列と法線入力、サンプラー、R16UInt の3D LUT、R8Unorm の出力、既存カメラと CORTAO の座標変換が必要。[再現方法と接続条件](R7_CORTAO_VALIDATION.md)
+Shader Model 6.7 の参照実装を実機と WARP で実行し、深度段差の可視率、LUT の有無、空間フィルターの出力を検査した。共通の計算 API で DXIL を登録できる。共通の計算 API で `R32_UINT` 画像のミップごとの読み書きもできる。公式 prepass も、共通の計算 API（UAV 配列・3成分の法線の読み取り）で動き、参照実装と全画素が一致する。Deferred への接続には、残るサンプラー、R16UInt の3D LUT、R8Unorm の出力、既存カメラと CORTAO の座標変換が必要。[再現方法と接続条件](R7_CORTAO_VALIDATION.md)
 
 ## 2026-12-04 R7 の標準描画に FXAA を接続
 

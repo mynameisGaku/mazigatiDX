@@ -152,13 +152,19 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		case EComputeTextureFormat::R32UInt: bFormatSupported = bReadAccess ? Capabilities.bR32UIntRead : Capabilities.bR32UIntReadWrite; break;
 		default: break;
 		}
-		if ( ( Slot.Access != EComputeTextureAccess::Read && Slot.Access != EComputeTextureAccess::ReadWrite ) || Slot.Binding >= ( Slot.Access == EComputeTextureAccess::Read ? 128u : 64u ) || !bFormatSupported )
+		const uint32 SlotLimit = Slot.Access == EComputeTextureAccess::Read ? 128u : 64u; // 場所の上限。配列は末尾の要素まで収める。
+		if ( ( Slot.Access != EComputeTextureAccess::Read && Slot.Access != EComputeTextureAccess::ReadWrite ) || Slot.Binding >= SlotLimit || !bFormatSupported )
+		{
+			return false;
+		}
+		if ( Slot.ArrayCount == 0 || Slot.ArrayCount > MaxTextureArray || ( Slot.ArrayCount > 1 && bReadAccess ) || Slot.ArrayCount > SlotLimit - Slot.Binding )
 		{
 			return false;
 		}
 		for ( int32 Earlier = 0; Earlier < Index; ++Earlier )
 		{
-			if ( TextureSlots[Earlier].Access == Slot.Access && TextureSlots[Earlier].Binding == Slot.Binding )
+			const FComputeTextureSlot &Previous = TextureSlots[Earlier]; // 配列が占める連続した場所も重ねない。
+			if ( Previous.Access == Slot.Access && Previous.Binding < Slot.Binding + Slot.ArrayCount && Slot.Binding < Previous.Binding + Previous.ArrayCount )
 			{
 				return false;
 			}
@@ -166,7 +172,7 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		for ( const FComputeBufferSlot &Buffer : Slots )
 		{
 			const bool bRead = Buffer.Access == ERenderBufferShaderAccess::Read; // 定数のbは画像と競合しない。
-			if ( Buffer.Layout != EComputeBufferLayout::Constant && bRead == ( Slot.Access == EComputeTextureAccess::Read ) && Buffer.Binding == Slot.Binding )
+			if ( Buffer.Layout != EComputeBufferLayout::Constant && bRead == ( Slot.Access == EComputeTextureAccess::Read ) && Buffer.Binding >= Slot.Binding && Buffer.Binding < Slot.Binding + Slot.ArrayCount )
 			{
 				return false;
 			}
@@ -205,7 +211,7 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 	{
 		D3D12_SHADER_INPUT_BIND_DESC Binding = {}; // バイナリが実際に使う種類と場所。
 		// DXC は資源情報を削ったバイト列でも型や場所を返す。名前が欠けると定数の宣言を正しく特定できない。
-		if ( FAILED( Reflection->GetResourceBindingDesc( Index, &Binding ) ) || Binding.Space != 0 || Binding.BindCount != 1 || ( bDxil && ( !Binding.Name || Binding.Name[0] == '\0' ) ) )
+		if ( FAILED( Reflection->GetResourceBindingDesc( Index, &Binding ) ) || Binding.Space != 0 || Binding.BindCount == 0 || ( bDxil && ( !Binding.Name || Binding.Name[0] == '\0' ) ) )
 		{
 			return false;
 		}
@@ -215,10 +221,11 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		{
 			const UINT Components = Binding.uFlags & D3D_SIF_TEXTURE_COMPONENTS; // 0なら1成分(float)、D3D_SIF_TEXTURE_COMPONENTSなら4成分(float4)。
 			const bool bFourComponents = Components == D3D_SIF_TEXTURE_COMPONENTS; // RGBA8に対応する4成分。
+			const bool bThreeComponents = Components == D3D_SIF_TEXTURE_COMPONENT_1; // 法線のように3成分で読む宣言。読み取りだけ、4成分の画像から読む。
 			const bool bOneComponent = Components == 0; // 1画素に1つの値を持つ。
 			const bool bScalarUInt = bOneComponent && Binding.ReturnType == D3D_RETURN_TYPE_UINT; // R32UIntの読み取り・読み書き。
 			const bool bScalarFloat = bOneComponent && !bTextureWrite && Binding.ReturnType == D3D_RETURN_TYPE_FLOAT; // R32Floatの読み取り。
-			const bool bColor = bFourComponents && ( Binding.ReturnType == D3D_RETURN_TYPE_FLOAT || Binding.ReturnType == D3D_RETURN_TYPE_UNORM ); // 色画像の読み取り・読み書き。
+			const bool bColor = ( bFourComponents || ( bThreeComponents && !bTextureWrite ) ) && ( Binding.ReturnType == D3D_RETURN_TYPE_FLOAT || Binding.ReturnType == D3D_RETURN_TYPE_UNORM ); // 色画像の読み取り・読み書き。
 			if ( Binding.Dimension != D3D_SRV_DIMENSION_TEXTURE2D || ( !bScalarUInt && !bScalarFloat && !bColor ) )
 			{
 				return false;
@@ -228,13 +235,17 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			for ( const FComputeTextureSlot &Slot : TextureSlots )
 			{
 				const bool bFormatMatches = ( bScalarUInt && Slot.Format == EComputeTextureFormat::R32UInt ) || ( bScalarFloat && Slot.Format == EComputeTextureFormat::R32Float ) || ( bColor && ( Slot.Format == EComputeTextureFormat::RGBA8 || Slot.Format == EComputeTextureFormat::RGBA16F ) ); // 宣言した画像とシェーダーの画素型の一致。
-				bMatched |= Slot.Access == Access && bFormatMatches && Slot.Binding == Binding.BindPoint;
+				bMatched |= Slot.Access == Access && bFormatMatches && Slot.Binding == Binding.BindPoint && Slot.ArrayCount == Binding.BindCount; // 配列は要素数まで一致させる。
 			}
 			if ( !bMatched )
 			{
 				return false;
 			}
 			continue;
+		}
+		if ( Binding.BindCount != 1 )
+		{
+			return false; // 配列はまだ画像だけ。
 		}
 		const bool bConstant = Binding.Type == D3D_SIT_CBUFFER; // counter付きの配列は今回の契約に含めない。
 		const bool bStructured = Binding.Type == D3D_SIT_STRUCTURED || Binding.Type == D3D_SIT_UAV_RWSTRUCTURED; // 型付き配列とは区別する。
@@ -293,7 +304,7 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			Ranges[Index].RangeType = Slot.Access == EComputeTextureAccess::Read ? D3D12_DESCRIPTOR_RANGE_TYPE_SRV : D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
 			Ranges[Index].BaseShaderRegister = Slot.Binding;
 		}
-		Ranges[Index].NumDescriptors = 1;
+		Ranges[Index].NumDescriptors = Index < Slots.Num() ? 1u : TextureSlots[Index - Slots.Num()].ArrayCount; // 配列は一つの表に要素の数だけ並べる。
 		Parameters[Index].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
 		Parameters[Index].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 		Parameters[Index].DescriptorTable.NumDescriptorRanges = 1;
