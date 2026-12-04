@@ -178,6 +178,64 @@ bool CDX12TextureCreator::CreateRGBA8( int32 Width, int32 Height, const FColor32
 	return true;
 }
 
+bool CDX12TextureCreator::CreateEmptyR8UNorm( int32 Width, int32 Height, FDX12TextureRecord &Out )
+{
+	if ( !Device )
+	{
+		return false;
+	}
+	const D3D12_RESOURCE_DESC Desc = MakeTexture2DDesc( Width, Height, 1, DXGI_FORMAT_R8_UNORM, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS ); // 計算が書き込む単一成分の二次元画像。
+	FDX12TextureRecord Created; // 確保に成功した場合だけ呼び出し側へ渡す。
+	if ( !CreateDefaultHeapResource( Device, Desc, ShaderResourceState, nullptr, Created.Resource ) )
+	{
+		return false;
+	}
+	Created.Width = Width;
+	Created.Height = Height;
+	Created.MipLevels = 1;
+	Created.Kind = EDX12TextureKind::ComputeR8UNorm;
+	Out = MoveTemp( Created );
+	return true;
+}
+
+bool CDX12TextureCreator::CreateR16UInt3D( int32 Width, int32 Height, int32 Depth, const uint16 *Values, FDX12TextureRecord &Out )
+{
+	if ( !Device || !Submitter || !Values )
+	{
+		return false;
+	}
+	D3D12_RESOURCE_DESC Desc = {}; // 読み取り専用の三次元画像（ミップなし）。
+	Desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+	Desc.Width = Width;
+	Desc.Height = Height;
+	Desc.DepthOrArraySize = static_cast<UINT16>( Depth );
+	Desc.MipLevels = 1;
+	Desc.Format = DXGI_FORMAT_R16_UINT;
+	Desc.SampleDesc.Count = 1;
+	FDX12TextureRecord Created; // 転送完了まで外へ公開しない画像。
+	auto Fill = [&]( uint8 *Mapped, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT *Layouts )
+	{
+		const usize RowPitch = Layouts[0].Footprint.RowPitch; // 行の境界を含む1行の大きさ。
+		for ( int32 Slice = 0; Slice < Depth; ++Slice )
+		{
+			for ( int32 Row = 0; Row < Height; ++Row )
+			{
+				FMemory::Memcpy( Mapped + Layouts[0].Offset + ( static_cast<usize>( Slice ) * Height + Row ) * RowPitch, Values + ( static_cast<usize>( Slice ) * Height + Row ) * Width, static_cast<usize>( Width ) * sizeof( uint16 ) );
+			}
+		}
+	};
+	if ( !UploadTexture( Desc, 1, Fill, Created ) )
+	{
+		return false;
+	}
+	Created.Width = Width;
+	Created.Height = Height;
+	Created.MipLevels = 1;
+	Created.Kind = EDX12TextureKind::ComputeR16UInt3D;
+	Out = MoveTemp( Created );
+	return true;
+}
+
 bool CDX12TextureCreator::CreateEmptyRGBA8( int32 Width, int32 Height, FDX12TextureRecord &Out )
 {
 	if ( !Device || !Pool )

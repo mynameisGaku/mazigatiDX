@@ -26,6 +26,8 @@ class CDX12ComputePipelineStore : public IComputePipelineResources
 	FComputePipelineHandle CreateComputePipeline( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots ) override;
 	// バッファとRGBA8画像の宣言を照合する。合計1〜16個、用途違い・未対応は無効値。
 	FComputePipelineHandle CreateComputePipelineWithTextures( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots ) override;
+	// 画像に加えて、プログラムに固定するsamplerの宣言も照合する。合計の上限は画像と同じで、samplerは最大8個。
+	FComputePipelineHandle CreateComputePipelineWithSamplers( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> BufferSlots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots ) override;
 	// 番号だけを無効にし、実体は提出完了後へ解放を延期する。
 	void ReleaseComputePipeline( FComputePipelineHandle Pipeline ) override;
 	// 命令の記録先と同じデバイスを使っているか確認する。
@@ -35,7 +37,7 @@ class CDX12ComputePipelineStore : public IComputePipelineResources
 
   private:
 	// 宣言とバイナリの検査が終わってからGPUへ渡す。失敗時はOutを保つ。
-	bool Build( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, FDX12ComputePipelineBinding &Out );
+	bool Build( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots, FDX12ComputePipelineBinding &Out );
 	// DXBC は従来の反射、DXIL は DXC を使って、バイナリの要求資源を読み取る。失敗時は false。
 	bool ReflectShader( TArrayView<const uint8> Bytecode, bool bDxil, Microsoft::WRL::ComPtr<ID3D12ShaderReflection> &Out );
 	HMODULE DxCompiler = nullptr; // DXIL を使うときだけ読み込み、反射オブジェクトより長く保持する。
@@ -46,4 +48,6 @@ class CDX12ComputePipelineStore : public IComputePipelineResources
 	static constexpr int32 MaxBytecodeBytes = 4 * 1024 * 1024; // 一つのバイナリの上限。
 	static constexpr int32 MaxSlots = 16; // 一つのプログラムに渡すバッファと画像の合計数の上限。
 	static constexpr uint32 MaxTextureArray = 8; // 書き込み画像の配列の要素数の上限。
+	static constexpr int32 MaxSamplers = 8; // 一つのプログラムに固定するsamplerの数の上限。
+	static constexpr uint32 MaxSamplerBinding = 16; // sレジスタの番号の上限（この値未満）。
 };

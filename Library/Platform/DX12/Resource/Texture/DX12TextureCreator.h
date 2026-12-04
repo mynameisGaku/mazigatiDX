@@ -21,6 +21,10 @@ class CDX12TextureCreator
 	bool CreateRGBA16F( int32 Width, int32 Height, const FColor *Pixels, FDX12TextureRecord &Out );
 	// 指定段数のR32UIntを読み取り状態で用意する。各段の内容は呼び出し側がGPUで書き込む。
 	bool CreateEmptyR32UInt( int32 Width, int32 Height, uint32 MipLevels, FDX12TextureRecord &Out );
+	// 単一成分のR8UNormを読み取り状態で用意する。各画素の内容は呼び出し側がGPUで書き込む。
+	bool CreateEmptyR8UNorm( int32 Width, int32 Height, FDX12TextureRecord &Out );
+	// CPUの値（X・Y・Zの順）から、読み取り専用の三次元R16UInt画像を作る。
+	bool CreateR16UInt3D( int32 Width, int32 Height, int32 Depth, const uint16 *Values, FDX12TextureRecord &Out );
 	// 指定の色で消去した、色の描画先（RGBA8・RGBA16F・R32Float）を作る。作成時の消去値の記録（InitialClearColor 系）は、呼び出し側が行う。
 	bool CreateColorRenderTarget( int32 Width, int32 Height, DXGI_FORMAT Format, const float32 ClearValues[4], EDX12TextureKind Kind, FDX12TextureRecord &Out );
 	// 指定の深度で消去した、読み取れる D32 深度を作る（DSV と、R32_FLOAT の SRV を持つ）。

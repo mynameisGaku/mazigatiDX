@@ -104,9 +104,13 @@ bool CDX12ComputePipelineStore::ReflectShader( TArrayView<const uint8> Bytecode,
 	return SUCCEEDED( Utils->CreateReflection( &Source, IID_PPV_ARGS( &Out ) ) );
 }
 
-bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, FDX12ComputePipelineBinding &Out )
+bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots, FDX12ComputePipelineBinding &Out )
 {
 	if ( !Device || !Bytecode.GetData() || Bytecode.Num() < 32 || Bytecode.Num() > MaxBytecodeBytes || FMemory::Memcmp( Bytecode.GetData(), "DXBC", 4 ) != 0 || Slots.Num() < 0 || TextureSlots.Num() < 0 || Slots.Num() > MaxSlots || TextureSlots.Num() > MaxSlots || Slots.Num() + TextureSlots.Num() <= 0 || Slots.Num() + TextureSlots.Num() > MaxSlots || ( Slots.Num() != 0 && !Slots.GetData() ) || ( TextureSlots.Num() != 0 && !TextureSlots.GetData() ) )
+	{
+		return false;
+	}
+	if ( SamplerSlots.Num() < 0 || SamplerSlots.Num() > MaxSamplers || ( SamplerSlots.Num() != 0 && !SamplerSlots.GetData() ) )
 	{
 		return false;
 	}
@@ -150,6 +154,8 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		case EComputeTextureFormat::RGBA16F: bFormatSupported = bReadAccess ? Capabilities.bRGBA16FRead : Capabilities.bRGBA16FReadWrite; break;
 		case EComputeTextureFormat::R32Float: bFormatSupported = bReadAccess && Capabilities.bR32FloatRead; break;
 		case EComputeTextureFormat::R32UInt: bFormatSupported = bReadAccess ? Capabilities.bR32UIntRead : Capabilities.bR32UIntReadWrite; break;
+			case EComputeTextureFormat::R16UInt: bFormatSupported = bReadAccess && Capabilities.bR16UIntRead3D; break;
+			case EComputeTextureFormat::R8UNorm: bFormatSupported = bReadAccess ? Capabilities.bR8UNormRead : Capabilities.bR8UNormReadWrite; break;
 		default: break;
 		}
 		const uint32 SlotLimit = Slot.Access == EComputeTextureAccess::Read ? 128u : 64u; // 場所の上限。配列は末尾の要素まで収める。
@@ -157,7 +163,7 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		{
 			return false;
 		}
-		if ( Slot.ArrayCount == 0 || Slot.ArrayCount > MaxTextureArray || ( Slot.ArrayCount > 1 && bReadAccess ) || Slot.ArrayCount > SlotLimit - Slot.Binding )
+		if ( Slot.ArrayCount == 0 || Slot.ArrayCount > MaxTextureArray || ( Slot.ArrayCount > 1 && bReadAccess ) || Slot.ArrayCount > SlotLimit - Slot.Binding || Slot.Dimension > EComputeTextureDimension::Texture3D || ( Slot.Dimension == EComputeTextureDimension::Texture3D ) != ( Slot.Format == EComputeTextureFormat::R16UInt ) || ( Slot.Dimension == EComputeTextureDimension::Texture3D && !bReadAccess ) )
 		{
 			return false;
 		}
@@ -178,9 +184,34 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			}
 		}
 	}
+	for ( int32 Index = 0; Index < SamplerSlots.Num(); ++Index )
+	{
+		const FComputeSamplerSlot &Sampler = SamplerSlots[Index]; // プログラムに固定する補間と範囲外の扱い。
+		if ( Sampler.Binding >= MaxSamplerBinding || Sampler.Filter > EComputeSamplerFilter::Linear || Sampler.Address > EComputeSamplerAddress::ZeroBorder )
+		{
+			return false;
+		}
+		for ( int32 Earlier = 0; Earlier < Index; ++Earlier )
+		{
+			if ( SamplerSlots[Earlier].Binding == Sampler.Binding )
+			{
+				return false;
+			}
+		}
+	}
+	if ( SamplerSlots.Num() != 0 && !Capabilities.bIntegerSampling )
+	{
+		for ( const FComputeTextureSlot &Slot : TextureSlots )
+		{
+			if ( Slot.Format == EComputeTextureFormat::R32UInt || Slot.Format == EComputeTextureFormat::R16UInt )
+			{
+				return false; // 整数画像をsamplerで読むには、拡張画像操作が要る。
+			}
+		}
+	}
 	Microsoft::WRL::ComPtr<ID3D12ShaderReflection> Reflection; // バイナリに残っている段と使用資源の情報。
 	D3D12_SHADER_DESC Shader = {}; // バイナリが要求するcomputeの段と資源数。
-	if ( !ReflectShader( Bytecode, bDxil, Reflection ) || FAILED( Reflection->GetDesc( &Shader ) ) || D3D12_SHVER_GET_TYPE( Shader.Version ) != D3D12_SHVER_COMPUTE_SHADER || Shader.BoundResources != static_cast<UINT>( Slots.Num() + TextureSlots.Num() ) )
+	if ( !ReflectShader( Bytecode, bDxil, Reflection ) || FAILED( Reflection->GetDesc( &Shader ) ) || D3D12_SHVER_GET_TYPE( Shader.Version ) != D3D12_SHVER_COMPUTE_SHADER || Shader.BoundResources != static_cast<UINT>( Slots.Num() + TextureSlots.Num() + SamplerSlots.Num() ) )
 	{
 		return false;
 	}
@@ -215,7 +246,20 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		{
 			return false;
 		}
-		const bool bTextureRead = Binding.Type == D3D_SIT_TEXTURE; // samplerを使わないTexture2D.Loadだけを受け付ける。
+		if ( Binding.Type == D3D_SIT_SAMPLER )
+		{
+			bool bSamplerMatched = false; // 宣言した場所と、一つだけのsamplerの一致。
+			for ( const FComputeSamplerSlot &Sampler : SamplerSlots )
+			{
+				bSamplerMatched |= Sampler.Binding == Binding.BindPoint && Binding.BindCount == 1;
+			}
+			if ( !bSamplerMatched )
+			{
+				return false;
+			}
+			continue;
+		}
+		const bool bTextureRead = Binding.Type == D3D_SIT_TEXTURE; // Load・標本化で読むTexture2D／Texture3D。
 		const bool bTextureWrite = Binding.Type == D3D_SIT_UAV_RWTYPED; // 形式付き画像の読み書き。
 		if ( bTextureRead || bTextureWrite )
 		{
@@ -224,9 +268,10 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			const bool bThreeComponents = Components == D3D_SIF_TEXTURE_COMPONENT_1; // 法線のように3成分で読む宣言。読み取りだけ、4成分の画像から読む。
 			const bool bOneComponent = Components == 0; // 1画素に1つの値を持つ。
 			const bool bScalarUInt = bOneComponent && Binding.ReturnType == D3D_RETURN_TYPE_UINT; // R32UIntの読み取り・読み書き。
-			const bool bScalarFloat = bOneComponent && !bTextureWrite && Binding.ReturnType == D3D_RETURN_TYPE_FLOAT; // R32Floatの読み取り。
+			const bool bScalarFloat = bOneComponent && ( Binding.ReturnType == D3D_RETURN_TYPE_FLOAT || Binding.ReturnType == D3D_RETURN_TYPE_UNORM ); // R32Floatの読み取り、R8UNormの読み書き。
 			const bool bColor = ( bFourComponents || ( bThreeComponents && !bTextureWrite ) ) && ( Binding.ReturnType == D3D_RETURN_TYPE_FLOAT || Binding.ReturnType == D3D_RETURN_TYPE_UNORM ); // 色画像の読み取り・読み書き。
-			if ( Binding.Dimension != D3D_SRV_DIMENSION_TEXTURE2D || ( !bScalarUInt && !bScalarFloat && !bColor ) )
+			const bool bVolume = Binding.Dimension == D3D_SRV_DIMENSION_TEXTURE3D; // 三次元は読み取りの整数画像だけ。
+			if ( ( Binding.Dimension != D3D_SRV_DIMENSION_TEXTURE2D && !( bVolume && bScalarUInt && bTextureRead ) ) || ( !bScalarUInt && !bScalarFloat && !bColor ) )
 			{
 				return false;
 			}
@@ -234,8 +279,8 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			bool bMatched = false; // 列挙順でなく、種類と場所・成分数適合で照合する。
 			for ( const FComputeTextureSlot &Slot : TextureSlots )
 			{
-				const bool bFormatMatches = ( bScalarUInt && Slot.Format == EComputeTextureFormat::R32UInt ) || ( bScalarFloat && Slot.Format == EComputeTextureFormat::R32Float ) || ( bColor && ( Slot.Format == EComputeTextureFormat::RGBA8 || Slot.Format == EComputeTextureFormat::RGBA16F ) ); // 宣言した画像とシェーダーの画素型の一致。
-				bMatched |= Slot.Access == Access && bFormatMatches && Slot.Binding == Binding.BindPoint && Slot.ArrayCount == Binding.BindCount; // 配列は要素数まで一致させる。
+				const bool bFormatMatches = ( bScalarUInt && Slot.Format == ( bVolume ? EComputeTextureFormat::R16UInt : EComputeTextureFormat::R32UInt ) ) || ( bScalarFloat && ( ( Slot.Format == EComputeTextureFormat::R32Float && !bTextureWrite ) || Slot.Format == EComputeTextureFormat::R8UNorm ) ) || ( bColor && ( Slot.Format == EComputeTextureFormat::RGBA8 || Slot.Format == EComputeTextureFormat::RGBA16F ) ); // 宣言した画像とシェーダーの画素型の一致。
+				bMatched |= Slot.Access == Access && bFormatMatches && ( Slot.Dimension == EComputeTextureDimension::Texture3D ) == bVolume && Slot.Binding == Binding.BindPoint && Slot.ArrayCount == Binding.BindCount; // 配列は要素数まで一致させる。
 			}
 			if ( !bMatched )
 			{
@@ -310,7 +355,35 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 		Parameters[Index].DescriptorTable.NumDescriptorRanges = 1;
 		Parameters[Index].DescriptorTable.pDescriptorRanges = &Ranges[Index];
 	}
+	TArray<D3D12_STATIC_SAMPLER_DESC> StaticSamplers; // 宣言したsamplerを、ルートシグネチャへ固定する。
+	for ( const FComputeSamplerSlot &Sampler : SamplerSlots )
+	{
+		D3D12_TEXTURE_ADDRESS_MODE Address = D3D12_TEXTURE_ADDRESS_MODE_BORDER; // 範囲外の座標の扱い。
+		if ( Sampler.Address == EComputeSamplerAddress::Clamp )
+		{
+			Address = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+		}
+		else if ( Sampler.Address == EComputeSamplerAddress::Wrap )
+		{
+			Address = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+		}
+		D3D12_STATIC_SAMPLER_DESC Desc = {}; // 三軸に同じ扱いを与える。
+		Desc.Filter = Sampler.Filter == EComputeSamplerFilter::Point ? D3D12_FILTER_MIN_MAG_MIP_POINT : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+		Desc.AddressU = Address;
+		Desc.AddressV = Address;
+		Desc.AddressW = Address;
+		Desc.MaxAnisotropy = 1;
+		Desc.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+		Desc.BorderColor = D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+		Desc.MinLOD = 0.0f;
+		Desc.MaxLOD = D3D12_FLOAT32_MAX;
+		Desc.ShaderRegister = Sampler.Binding;
+		Desc.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+		StaticSamplers.Add( Desc );
+	}
 	D3D12_ROOT_SIGNATURE_DESC Root = {}; // プログラム専用の配置。UIの配置を使い回さない。
+	Root.NumStaticSamplers = static_cast<UINT>( StaticSamplers.Num() );
+	Root.pStaticSamplers = StaticSamplers.GetData();
 	Root.NumParameters = static_cast<UINT>( Parameters.Num() );
 	Root.pParameters = Parameters.GetData();
 	Microsoft::WRL::ComPtr<ID3DBlob> Serialized; // 作成中だけ保持する配置のバイナリ。
@@ -340,12 +413,17 @@ FComputePipelineHandle CDX12ComputePipelineStore::CreateComputePipeline( TArrayV
 
 FComputePipelineHandle CDX12ComputePipelineStore::CreateComputePipelineWithTextures( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots )
 {
+	return CreateComputePipelineWithSamplers( Bytecode, Slots, TextureSlots, {} );
+}
+
+FComputePipelineHandle CDX12ComputePipelineStore::CreateComputePipelineWithSamplers( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots )
+{
 	if ( Pipelines.Num() + Retired.Num() >= MaxPipelines )
 	{
 		return FComputePipelineHandle();
 	}
 	FDX12ComputePipelineBinding Created; // バイナリの検査後に完成した実体。
-	if ( !Build( Bytecode, Slots, TextureSlots, Created ) )
+	if ( !Build( Bytecode, Slots, TextureSlots, SamplerSlots, Created ) )
 	{
 		return FComputePipelineHandle();
 	}

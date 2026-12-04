@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Render/TextureResourceHandle.h"
 #include "Library/Core/Render/ComputeTextureCapabilities.h"
 #include "Library/Core/Render/RenderTargetCapabilities.h"
@@ -57,4 +58,8 @@ public:
 	virtual FTextureResourceHandle CreateTextureRGBA8DataMipped( int32 Width, int32 Height, const FColor32* Pixels ) { return CreateTextureRGBA8( Width, Height, Pixels ); }
 	// R32UIntの計算用画像を指定のミップ段数で確保する。各段は読み出す前に書き込む。寸法・段数が不正、または未対応なら無効値。
 	virtual FTextureResourceHandle CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels ) { return {}; }
+	// R8UNormの単一成分画像を確保する。computeが書き込み、読み取りにも使う。各画素は読む前に書き込む。寸法が不正、または未対応なら無効値。
+	virtual FTextureResourceHandle CreateComputeTextureR8UNorm( int32 Width, int32 Height ) { return {}; }
+	// 三次元のR16UIntの読み取り専用画像を作る。値はX・Y・Zの順（Xが最も速い）に Width*Height*Depth 個。寸法・個数が不正、または未対応なら無効値。
+	virtual FTextureResourceHandle CreateComputeTexture3DR16UInt( int32 Width, int32 Height, int32 Depth, TArrayView<const uint16> Values ) { return {}; }
 };

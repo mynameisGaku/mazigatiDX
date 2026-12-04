@@ -172,7 +172,7 @@ bool CDX12ComputeQueue::Record( TArrayView<const FComputeDispatch> Dispatches, F
 					Copy.Textures.Add( MoveTemp( Texture ) ); // 資源が空の要素は、何も書かない記述子になる。
 					continue;
 				}
-				if ( !Textures->AcquireComputeTexture( View, Slot.Access, Texture, Slot.Format ) )
+				if ( !Textures->AcquireComputeTexture( View, Slot.Access, Texture, Slot.Format, Slot.Dimension ) )
 				{
 					return false;
 				}
@@ -282,10 +282,19 @@ bool CDX12ComputeQueue::Record( TArrayView<const FComputeDispatch> Dispatches, F
 				{
 					D3D12_SHADER_RESOURCE_VIEW_DESC View = {}; // 通常描画用とは独立した、この提出専用のSRV。
 					View.Format = NDX12TextureFormat::GetComputeViewFormat( Texture.Format );
-					View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
 					View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-					View.Texture2D.MostDetailedMip = Texture.FirstMip;
-					View.Texture2D.MipLevels = Texture.MipCount;
+					if ( Slot.Dimension == EComputeTextureDimension::Texture3D )
+					{
+						View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+						View.Texture3D.MostDetailedMip = Texture.FirstMip;
+						View.Texture3D.MipLevels = Texture.MipCount;
+					}
+					else
+					{
+						View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+						View.Texture2D.MostDetailedMip = Texture.FirstMip;
+						View.Texture2D.MipLevels = Texture.MipCount;
+					}
 					Device->CreateShaderResourceView( Texture.Resource.Get(), &View, Cpu );
 				}
 				Cpu.ptr += Stride;

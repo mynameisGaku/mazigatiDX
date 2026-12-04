@@ -197,6 +197,36 @@ FTextureResourceHandle CDX12TextureStore::CreateComputeTextureR32UInt( int32 Wid
 	return Register( Created );
 }
 
+FTextureResourceHandle CDX12TextureStore::CreateComputeTextureR8UNorm( int32 Width, int32 Height )
+{
+	if ( !CanCreate( Width, Height ) || !bCapabilitiesAvailable || !Capabilities.bR8UNormReadWrite )
+	{
+		return {};
+	}
+	FDX12TextureRecord Created; // 確保に成功した時だけ登録する。
+	if ( !Creator.CreateEmptyR8UNorm( Width, Height, Created ) )
+	{
+		return {};
+	}
+	return Register( Created );
+}
+
+FTextureResourceHandle CDX12TextureStore::CreateComputeTexture3DR16UInt( int32 Width, int32 Height, int32 Depth, TArrayView<const uint16> Values )
+{
+	constexpr int32 MaxDepth = 256; // 一つのルックアップテーブルが持てる奥行きの上限。
+	constexpr int64 MaxValues = 32 * 1024 * 1024; // 64MiBまで。
+	if ( !CanCreate( Width, Height ) || Depth <= 0 || Depth > MaxDepth || !bCapabilitiesAvailable || !Capabilities.bR16UIntRead3D || !Values.GetData() || static_cast<int64>( Values.Num() ) != static_cast<int64>( Width ) * Height * Depth || static_cast<int64>( Values.Num() ) > MaxValues )
+	{
+		return {};
+	}
+	FDX12TextureRecord Created; // 転送まで終えた時だけ登録する。
+	if ( !Creator.CreateR16UInt3D( Width, Height, Depth, Values.GetData(), Created ) )
+	{
+		return {};
+	}
+	return Register( Created );
+}
+
 bool CDX12TextureStore::GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const
 {
 	if ( !Submitter.IsHealthy() || !Device || !bRenderTargetCapabilitiesAvailable || FAILED( Device->GetDeviceRemovedReason() ) )
@@ -297,7 +327,7 @@ bool CDX12TextureStore::IsActiveTarget( uint64 TextureValue ) const
 	return false;
 }
 
-bool CDX12TextureStore::AcquireComputeTexture( const FComputeTextureView &View, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format ) const
+bool CDX12TextureStore::AcquireComputeTexture( const FComputeTextureView &View, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format, EComputeTextureDimension Dimension ) const
 {
 	const FDX12TextureRecord *Found = Textures.Find( View.Texture.Value ); // 現在の版だけを新しい提出へ渡す。
 	if ( !Submitter.IsHealthy() || !Device || FAILED( Device->GetDeviceRemovedReason() ) || !Found || !bCapabilitiesAvailable || IsActiveTarget( View.Texture.Value ) || ( Access != EComputeTextureAccess::Read && Access != EComputeTextureAccess::ReadWrite ) )
@@ -306,6 +336,11 @@ bool CDX12TextureStore::AcquireComputeTexture( const FComputeTextureView &View, 
 	}
 	const uint32 MipLevels = static_cast<uint32>( Found->MipLevels ); // この画像が持つミップの実数。
 	if ( View.FirstMip >= MipLevels || View.MipCount == 0 || View.MipCount > MipLevels - View.FirstMip || ( Access == EComputeTextureAccess::ReadWrite && View.MipCount != 1 ) )
+	{
+		return false;
+	}
+	const bool bVolume = Found->Kind == EDX12TextureKind::ComputeR16UInt3D; // 三次元の画像は、三次元として宣言したslotにだけ渡せる。
+	if ( bVolume != ( Dimension == EComputeTextureDimension::Texture3D ) || ( bVolume && Access != EComputeTextureAccess::Read ) )
 	{
 		return false;
 	}
@@ -326,6 +361,20 @@ bool CDX12TextureStore::AcquireComputeTexture( const FComputeTextureView &View, 
 	else if ( Format == EComputeTextureFormat::R32Float )
 	{
 		if ( !NDX12TextureKind::IsR32Float( Found->Kind ) || Access != EComputeTextureAccess::Read || !Capabilities.bR32FloatRead )
+		{
+			return false;
+		}
+	}
+	else if ( Format == EComputeTextureFormat::R16UInt )
+	{
+		if ( Found->Kind != EDX12TextureKind::ComputeR16UInt3D || !Capabilities.bR16UIntRead3D || Access != EComputeTextureAccess::Read )
+		{
+			return false;
+		}
+	}
+	else if ( Format == EComputeTextureFormat::R8UNorm )
+	{
+		if ( Found->Kind != EDX12TextureKind::ComputeR8UNorm || !Capabilities.bR8UNormRead || ( Access == EComputeTextureAccess::ReadWrite && !Capabilities.bR8UNormReadWrite ) )
 		{
 			return false;
 		}

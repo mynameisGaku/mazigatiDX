@@ -121,6 +121,10 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	FTextureResourceHandle CreateComputeTextureRGBA16F( int32 Width, int32 Height, const FColor *Pixels ) override;
 	// ゲームスレッドから依頼し、描画所有側でミップ付き整数画像を確保する。
 	FTextureResourceHandle CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels ) override;
+	// ゲームスレッドから依頼し、描画所有側で単一成分のR8UNorm画像を確保する。
+	FTextureResourceHandle CreateComputeTextureR8UNorm( int32 Width, int32 Height ) override;
+	// ゲームスレッドから依頼し、描画所有側で三次元のR16UInt画像を作る。値は呼び出しの間だけ借りる。
+	FTextureResourceHandle CreateComputeTexture3DR16UInt( int32 Width, int32 Height, int32 Depth, TArrayView<const uint16> Values ) override;
 	// ゲームスレッドから描画先画像と読み取れる深度の能力を照会する。
 	bool GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const override;
 	// ゲームスレッドからRGBA8の色描画先画像を描画所有側へ作成する。
@@ -157,6 +161,8 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	FComputePipelineHandle CreateComputePipeline( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots ) override;
 	// ゲームスレッドから画像を含む配置を渡す。作成・検査は描画所有側で完了させる。
 	FComputePipelineHandle CreateComputePipelineWithTextures( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots, TArrayView<const FComputeTextureSlot> TextureSlots ) override;
+	// ゲームスレッドから画像とsamplerを含む配置を渡す。作成・検査は描画所有側で完了させる。
+	FComputePipelineHandle CreateComputePipelineWithSamplers( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> BufferSlots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots ) override;
 	// 番号を直ちに無効にし、提出済み処理が終わってから実体を解放する。
 	void ReleaseComputePipeline( FComputePipelineHandle Pipeline ) override;
 	// VS／PS DXBCと入力・スロット・描画先数・状態を照合してカスタムパイプラインを登録する。

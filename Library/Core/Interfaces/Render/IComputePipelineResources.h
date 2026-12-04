@@ -2,6 +2,7 @@
 #pragma once
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Render/ComputeBufferSlot.h"
+#include "Library/Core/Render/ComputeSamplerSlot.h"
 #include "Library/Core/Render/ComputeTextureSlot.h"
 #include "Library/Core/Render/ComputePipelineHandle.h"
 
@@ -17,6 +18,8 @@ public:
 	virtual FComputePipelineHandle CreateComputePipeline( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots ) = 0;
 	// bufferと画像を別のslot順で宣言する。画像だけでもよい。未対応・不一致・場所の重複は無効値。
 	virtual FComputePipelineHandle CreateComputePipelineWithTextures( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> BufferSlots, TArrayView<const FComputeTextureSlot> TextureSlots ) { return {}; }
+	// 画像に加えて、プログラムに固定するsamplerを宣言する。samplerはdispatchでは渡さず、場所の重複・未使用・未対応の設定は無効値。
+	virtual FComputePipelineHandle CreateComputePipelineWithSamplers( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> BufferSlots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots ) { return {}; }
 	// 番号を直ちに無効にし、提出済み処理の実体は完了まで保持する。無効・別の所有先・二重解放は無視する。
 	virtual void ReleaseComputePipeline( FComputePipelineHandle Pipeline ) = 0;
 };

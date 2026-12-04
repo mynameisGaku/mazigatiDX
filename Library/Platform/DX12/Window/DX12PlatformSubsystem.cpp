@@ -943,6 +943,42 @@ FTextureResourceHandle CDX12PlatformSubsystem::CreateComputeTextureR32UInt( int3
 	return ExecuteRender( MoveTemp( Work ) ) ? Result : FTextureResourceHandle();
 }
 
+FTextureResourceHandle CDX12PlatformSubsystem::CreateComputeTextureR8UNorm( int32 Width, int32 Height )
+{
+	GAME_THREAD_ONLY( FTextureResourceHandle() );
+	if ( !bInitialized || !Device )
+	{
+		return {};
+	}
+	FTextureResourceHandle Result; // 描画所有側で画像を確保してから受け取る番号。
+	auto Work = [&]()
+	{
+		if ( auto *Resources = Device->GetTextureResources() )
+		{
+			Result = Resources->CreateComputeTextureR8UNorm( Width, Height );
+		}
+	};
+	return ExecuteRender( MoveTemp( Work ) ) ? Result : FTextureResourceHandle();
+}
+
+FTextureResourceHandle CDX12PlatformSubsystem::CreateComputeTexture3DR16UInt( int32 Width, int32 Height, int32 Depth, TArrayView<const uint16> Values )
+{
+	GAME_THREAD_ONLY( FTextureResourceHandle() );
+	if ( !bInitialized || !Device )
+	{
+		return {};
+	}
+	FTextureResourceHandle Result; // 値の借用は同期実行から戻るまでに終える。
+	auto Work = [&]()
+	{
+		if ( auto *Resources = Device->GetTextureResources() )
+		{
+			Result = Resources->CreateComputeTexture3DR16UInt( Width, Height, Depth, Values );
+		}
+	};
+	return ExecuteRender( MoveTemp( Work ) ) ? Result : FTextureResourceHandle();
+}
+
 bool CDX12PlatformSubsystem::GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const
 {
 	GAME_THREAD_ONLY( false );
@@ -1242,6 +1278,19 @@ FComputePipelineHandle CDX12PlatformSubsystem::CreateComputePipelineWithTextures
 	FComputePipelineHandle Result; // 宣言とバイナリの借用は同期実行から戻るまでに終える。
 	auto Work = [&]()
 	{ Result = Device->GetComputePipelineResources()->CreateComputePipelineWithTextures( Bytecode, Slots, TextureSlots ); };
+	return ExecuteRender( MoveTemp( Work ) ) ? Result : FComputePipelineHandle();
+}
+
+FComputePipelineHandle CDX12PlatformSubsystem::CreateComputePipelineWithSamplers( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> BufferSlots, TArrayView<const FComputeTextureSlot> TextureSlots, TArrayView<const FComputeSamplerSlot> SamplerSlots )
+{
+	GAME_THREAD_ONLY( FComputePipelineHandle() );
+	if ( !bInitialized || !Device )
+	{
+		return {};
+	}
+	FComputePipelineHandle Result; // 宣言とバイナリの借用は同期実行から戻るまでに終える。
+	auto Work = [&]()
+	{ Result = Device->GetComputePipelineResources()->CreateComputePipelineWithSamplers( Bytecode, BufferSlots, TextureSlots, SamplerSlots ); };
 	return ExecuteRender( MoveTemp( Work ) ) ? Result : FComputePipelineHandle();
 }
 

@@ -77,6 +77,14 @@ Debug／Releaseの4プロジェクトは警告・エラー0件でビルドでき
 - `Texture2D<float3>` のような3成分の読み取りは、RGBA8 または RGBA16F の読み取りスロットで受け付けます。3成分の書き込み画像は受け付けません。
 - `RunComputeDxilTests.ps1` が、3成分の法線を読んで4要素の配列（末尾や途中の要素が空の場合を含む）へ書き、全画素を CPU 参照と比べます。要素数と `u` の範囲の上限、隣り合うスロット、バッファの配列の拒否も確かめます。
 
+## 固定 sampler、三次元の整数画像、R8UNorm
+
+- `CreateComputePipelineWithSamplers` は、DXIL が使う `SamplerState`（`s0`〜`s15`、最大8個）の設定をプログラムに固定して登録します。`FComputeSamplerSlot` は番号、拡大縮小（`Point` / `Linear`）、範囲外の扱い（`Clamp` / `Wrap` / `ZeroBorder`）を持ちます。シェーダーが使う sampler と宣言の過不足・重複・上限超過・不正な列挙値は登録時に拒否します。
+- `CreateComputeTexture3DR16UInt` は、読み取り専用の三次元 R16_UINT 画像（奥行き256まで）を値の配列から作ります。スロットは `Format = R16UInt`、`Dimension = Texture3D`、`Access = Read`、`ArrayCount = 1` で宣言し、`Texture3D<uint>` の `Load` と固定 sampler の `SampleLevel` で読めます。二次元と三次元の取り違えは登録時と提出時の両方で拒否します。
+- `CreateComputeTextureR8UNorm` は R8_UNORM の二次元画像を作ります。`Texture2D<float>` の読み取りと `RWTexture2D<float>` の書き込みの両方に使えます。
+- 整数画像の標本化は実機の対応（`D3D12_OPTIONS14.AdvancedTextureOpsSupported`）が前提で、`FComputeTextureCapabilities::bIntegerSampling` で確認します。対応がなければ sampler と整数画像の組み合わせは登録を拒否します。
+- `RunComputeDxilTests.ps1` が、標本化4通りの期待値、5×3×2の全値の読み取り、7×5の R8_UNORM の全画素、各種の拒否を確かめます。公式 CORTAO の主処理とフィルターでの確認は [R7_CORTAO_VALIDATION.md](R7_CORTAO_VALIDATION.md) を参照してください。
+
 ## 残る範囲
 
 初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。[DXIL の登録手順](R1_COMPUTE.md#dxil-を使うとき)は DXBC と同じ画像スロット契約に従います。テクスチャ配列（`Texture2DArray`）・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。
