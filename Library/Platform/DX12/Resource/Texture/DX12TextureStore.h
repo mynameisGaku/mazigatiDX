@@ -5,6 +5,7 @@
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Render/ComputeTextureAccess.h"
+#include "Library/Core/Render/ComputeTextureView.h"
 #include "Library/Core/Render/RenderLook.h"
 #include "Library/Core/Render/RenderTargetPassDesc.h"
 #include "DX12SyncSubmitter.h"
@@ -46,6 +47,8 @@ class CDX12TextureStore : public IRenderTextureResources
 	FTextureResourceHandle CreateComputeTextureRGBA8( int32 Width, int32 Height, const FColor32 *Pixels ) override;
 	// computeから読み書きできるRGBA16F画像を作る。未対応・不正・非有限入力は無効値。
 	FTextureResourceHandle CreateComputeTextureRGBA16F( int32 Width, int32 Height, const FColor *Pixels ) override;
+	// 各ミップをGPUで書き込めるR32UInt画像を作る。不正な寸法・段数や未対応では無効値。
+	FTextureResourceHandle CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels ) override;
 	// 描画先画像と読み取れる深度の対応能力を返す。未初期化・照会失敗時はOutを保ってfalse。
 	bool GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const override;
 	// 初期色で消去したRGBA8描画先画像を作る。通常描画やcomputeのRead入力にも使える。
@@ -69,7 +72,7 @@ class CDX12TextureStore : public IRenderTextureResources
 	// 同じGPU・提出先への接続が有効か確認する。
 	bool UsesDeviceAndQueue( ID3D12Device *InDevice, ID3D12CommandQueue *InQueue ) const;
 	// 提出が保持する画像実体を返す。用途・形式違い・パス記録中の競合・無効な番号はOutを保ってfalse。
-	bool AcquireComputeTexture( FTextureResourceHandle Texture, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format = EComputeTextureFormat::RGBA8 ) const;
+	bool AcquireComputeTexture( const FComputeTextureView &View, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format ) const;
 	// グラフィックス描画から読む画像実体を返す。深度・形式違い・パス書き込み中のターゲット競合はOutを保ってfalse。
 	bool AcquireGraphicsTexture( FTextureResourceHandle Texture, EComputeTextureFormat Format, FDX12TextureBinding &Out ) const;
 	// 複数または単一のオフスクリーン描画パス先を検証して固定する。重複・競合・寸法不一致・用途違いはfalse。

@@ -142,13 +142,17 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 	for ( int32 Index = 0; Index < TextureSlots.Num(); ++Index )
 	{
 		const FComputeTextureSlot &Slot = TextureSlots[Index]; // バッファと共有するt／uの場所。
-		const bool bValidFormat = Slot.Format == EComputeTextureFormat::RGBA8 || Slot.Format == EComputeTextureFormat::R32Float || Slot.Format == EComputeTextureFormat::RGBA16F; // 定義済みの画像形式だけを受け付ける。
-		const bool bFormatSupported = Slot.Format == EComputeTextureFormat::R32Float
-			? ( Slot.Access == EComputeTextureAccess::Read && Capabilities.bR32FloatRead )
-			: ( Slot.Format == EComputeTextureFormat::RGBA16F
-				? ( Slot.Access == EComputeTextureAccess::Read ? Capabilities.bRGBA16FRead : Capabilities.bRGBA16FReadWrite )
-				: ( Slot.Access == EComputeTextureAccess::Read ? Capabilities.bRGBA8Read : Capabilities.bRGBA8ReadWrite ) ); // 形式と用途に応じた能力照合。
-		if ( !bValidFormat || ( Slot.Access != EComputeTextureAccess::Read && Slot.Access != EComputeTextureAccess::ReadWrite ) || Slot.Binding >= ( Slot.Access == EComputeTextureAccess::Read ? 128u : 64u ) || !bFormatSupported )
+		const bool bReadAccess = Slot.Access == EComputeTextureAccess::Read; // 書き込み用には読み書き両方の能力が要る。
+		bool bFormatSupported = false; // 形式または用途をデバイスが提供しなければ登録しない。
+		switch ( Slot.Format )
+		{
+		case EComputeTextureFormat::RGBA8: bFormatSupported = bReadAccess ? Capabilities.bRGBA8Read : Capabilities.bRGBA8ReadWrite; break;
+		case EComputeTextureFormat::RGBA16F: bFormatSupported = bReadAccess ? Capabilities.bRGBA16FRead : Capabilities.bRGBA16FReadWrite; break;
+		case EComputeTextureFormat::R32Float: bFormatSupported = bReadAccess && Capabilities.bR32FloatRead; break;
+		case EComputeTextureFormat::R32UInt: bFormatSupported = bReadAccess ? Capabilities.bR32UIntRead : Capabilities.bR32UIntReadWrite; break;
+		default: break;
+		}
+		if ( ( Slot.Access != EComputeTextureAccess::Read && Slot.Access != EComputeTextureAccess::ReadWrite ) || Slot.Binding >= ( Slot.Access == EComputeTextureAccess::Read ? 128u : 64u ) || !bFormatSupported )
 		{
 			return false;
 		}
@@ -206,17 +210,16 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			return false;
 		}
 		const bool bTextureRead = Binding.Type == D3D_SIT_TEXTURE; // samplerを使わないTexture2D.Loadだけを受け付ける。
-		const bool bTextureWrite = Binding.Type == D3D_SIT_UAV_RWTYPED; // RGBA8の型付き読み書き。
+		const bool bTextureWrite = Binding.Type == D3D_SIT_UAV_RWTYPED; // 形式付き画像の読み書き。
 		if ( bTextureRead || bTextureWrite )
 		{
 			const UINT Components = Binding.uFlags & D3D_SIF_TEXTURE_COMPONENTS; // 0なら1成分(float)、D3D_SIF_TEXTURE_COMPONENTSなら4成分(float4)。
 			const bool bFourComponents = Components == D3D_SIF_TEXTURE_COMPONENTS; // RGBA8に対応する4成分。
-			const bool bOneComponent = Components == 0; // R32Floatに対応する1成分。
-			if ( Binding.Dimension != D3D_SRV_DIMENSION_TEXTURE2D || ( Binding.ReturnType != D3D_RETURN_TYPE_FLOAT && Binding.ReturnType != D3D_RETURN_TYPE_UNORM ) || ( !bFourComponents && !bOneComponent ) )
-			{
-				return false;
-			}
-			if ( bOneComponent && ( bTextureWrite || Binding.ReturnType != D3D_RETURN_TYPE_FLOAT ) )
+			const bool bOneComponent = Components == 0; // 1画素に1つの値を持つ。
+			const bool bScalarUInt = bOneComponent && Binding.ReturnType == D3D_RETURN_TYPE_UINT; // R32UIntの読み取り・読み書き。
+			const bool bScalarFloat = bOneComponent && !bTextureWrite && Binding.ReturnType == D3D_RETURN_TYPE_FLOAT; // R32Floatの読み取り。
+			const bool bColor = bFourComponents && ( Binding.ReturnType == D3D_RETURN_TYPE_FLOAT || Binding.ReturnType == D3D_RETURN_TYPE_UNORM ); // 色画像の読み取り・読み書き。
+			if ( Binding.Dimension != D3D_SRV_DIMENSION_TEXTURE2D || ( !bScalarUInt && !bScalarFloat && !bColor ) )
 			{
 				return false;
 			}
@@ -224,7 +227,7 @@ bool CDX12ComputePipelineStore::Build( TArrayView<const uint8> Bytecode, TArrayV
 			bool bMatched = false; // 列挙順でなく、種類と場所・成分数適合で照合する。
 			for ( const FComputeTextureSlot &Slot : TextureSlots )
 			{
-				const bool bFormatMatches = bOneComponent ? ( Slot.Format == EComputeTextureFormat::R32Float ) : ( Slot.Format == EComputeTextureFormat::RGBA8 || Slot.Format == EComputeTextureFormat::RGBA16F );
+				const bool bFormatMatches = ( bScalarUInt && Slot.Format == EComputeTextureFormat::R32UInt ) || ( bScalarFloat && Slot.Format == EComputeTextureFormat::R32Float ) || ( bColor && ( Slot.Format == EComputeTextureFormat::RGBA8 || Slot.Format == EComputeTextureFormat::RGBA16F ) ); // 宣言した画像とシェーダーの画素型の一致。
 				bMatched |= Slot.Access == Access && bFormatMatches && Slot.Binding == Binding.BindPoint;
 			}
 			if ( !bMatched )

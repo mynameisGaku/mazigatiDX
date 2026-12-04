@@ -44,6 +44,22 @@ namespace
 	}
 } // namespace
 
+bool CDX12TextureCreator::CreateEmptyR32UInt( int32 Width, int32 Height, uint32 MipLevels, FDX12TextureRecord &Out )
+{
+	const D3D12_RESOURCE_DESC Desc = MakeTexture2DDesc( Width, Height, MipLevels, DXGI_FORMAT_R32_UINT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS ); // 計算用の読み書き可能な二次元画像。
+	FDX12TextureRecord Created; // 確保に成功した場合だけ呼び出し側へ渡す。
+	if ( !CreateDefaultHeapResource( Device, Desc, ShaderResourceState, nullptr, Created.Resource ) )
+	{
+		return false;
+	}
+	Created.Width = Width;
+	Created.Height = Height;
+	Created.MipLevels = static_cast<int32>( MipLevels );
+	Created.Kind = EDX12TextureKind::ComputeR32UInt;
+	Out = MoveTemp( Created );
+	return true;
+}
+
 void CDX12TextureCreator::Connect( ID3D12Device *InDevice, CDX12SyncSubmitter *InSubmitter, CDX12DescriptorPool *InPool )
 {
 	Device = InDevice;

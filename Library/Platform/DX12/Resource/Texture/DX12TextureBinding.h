@@ -26,4 +26,6 @@ struct FDX12TextureBinding
 	float32 InitialClearDepth = 1.0f;
 	// computeシェーダーと照合する画像の形式。
 	EComputeTextureFormat Format = EComputeTextureFormat::RGBA8;
+	uint32 FirstMip = 0; // computeの画像参照に含む先頭ミップ。
+	uint32 MipCount = 1; // computeの画像参照に含むミップ段数。書き込み時は1。
 };

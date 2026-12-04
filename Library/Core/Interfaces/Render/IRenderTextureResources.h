@@ -55,4 +55,6 @@ public:
 	virtual bool GetTextureResourceView( FTextureResourceHandle Texture, FTextureDrawView& Out ) const = 0;
 	// 線形データ画像の各成分を独立して平均したミップを作る。未対応の実装は段なしで作る。
 	virtual FTextureResourceHandle CreateTextureRGBA8DataMipped( int32 Width, int32 Height, const FColor32* Pixels ) { return CreateTextureRGBA8( Width, Height, Pixels ); }
+	// R32UIntの計算用画像を指定のミップ段数で確保する。各段は読み出す前に書き込む。寸法・段数が不正、または未対応なら無効値。
+	virtual FTextureResourceHandle CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels ) { return {}; }
 };

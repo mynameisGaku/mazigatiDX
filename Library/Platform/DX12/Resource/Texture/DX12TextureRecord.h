@@ -20,6 +20,7 @@ enum class EDX12TextureKind : uint8
 	RenderTargetRGBA16F, // オフスクリーン描画先として使えるRGBA16F HDR画像。
 	RenderTargetR32Float, // オフスクリーン描画先として使えるR32Float単一成分カラー画像。
 	DepthD32, // 描画パスとcompute R32Float読み取りで使える深度画像。
+	ComputeR32UInt, // 計算用のR32UInt画像。描画向けの記述子を持たない。
 };
 
 // 用途の分類（同じ判定を、複数の所有者が同じ意味で使う）。

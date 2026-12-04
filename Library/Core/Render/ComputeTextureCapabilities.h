@@ -14,4 +14,8 @@ struct FComputeTextureCapabilities
 	bool bRGBA16FRead = false;
 	// 2DのRGBA16FをRWTexture2D<float4>から読み書きできるか。
 	bool bRGBA16FReadWrite = false;
+	// 2DのR32UIntをTexture2D<uint>から読めるか。
+	bool bR32UIntRead = false;
+	// 2DのR32UIntをRWTexture2D<uint>から読み書きできるか。
+	bool bR32UIntReadWrite = false;
 };

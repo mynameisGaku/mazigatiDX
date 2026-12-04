@@ -63,6 +63,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunComputeTe
 
 Debug／Releaseの4プロジェクトは警告・エラー0件でビルドでき、`RunComputeTextureTests.ps1 -Platform`（Debug／Release）および `Tools/RunAllChecks.ps1 -SkipBuild -Quick` の全32項目が成功しました（検査ログは検証用コピーの `Saved/ComputeTextureContract/<構成>` および `Saved/ArgonCoordination/run_all_checks.log`）。検査側の公開コミットは [`45c2635ce7fd854eec7de99e44f68ad0f69b1451`](https://github.com/mynameisGaku/framework-test/commit/45c2635ce7fd854eec7de99e44f68ad0f69b1451)（tree `e1df9788f48c9abcf37eb79024f9f5a79daf5a43`、検証済みローカル `5a609de7307934626f9eb37e66eabd0016ca4e4b` と同一treeでGitHub連携により公開）です。
 
+## 整数画像とミップ範囲
+
+- `CreateComputeTextureR32UInt( Width, Height, MipLevels )` は `Texture2D<uint>` と `RWTexture2D<uint>` から使える画像を確保します。段数は1から、長辺が1になるまでの範囲です。各段は最初にGPUで書き込みます。
+- `FComputeDispatch::TextureViews` はスロット順に画像、先頭ミップ、段数を指定します。読み取りでは連続する複数段、書き込みでは1段を指定します。シェーダーから見たミップ番号はビューの先頭を0とします。従来の `FComputeDispatch::Textures` はミップ0の1段を使います。
+- 一度の dispatch で同じ画像の異なる段を指定できます。重複した範囲、範囲外、読み取りと書き込みで指定した段数の不正、二つの配列の併用は提出前に拒否します。書き込みの前後で、指定された段だけを遷移します。[Direct3D 12 の資源遷移](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)
+- `RunComputeDxilTests.ps1` で、7×5・3×2・1×1の各段を一つの画像で読み書きし、全画素をCPU参照と比較します。
+
 ## 残る範囲
 
-初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。[DXIL の登録手順](R1_COMPUTE.md#dxil-を使うとき)は DXBC と同じ画像スロット契約に従います。複数mip、配列・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。
+初期実装はRGBA8 2D画像の1 mipを対象とし、その後RGBA16FとR32Float Readを追加しました。[DXIL の登録手順](R1_COMPUTE.md#dxil-を使うとき)は DXBC と同じ画像スロット契約に従います。配列・3D・キューブ画像、R32Floatのcompute書き込み、compute内のsampler、複数キュー、GPU障害回復全体、R2の永続GPUメッシュ・材質・Forward描画は残ります。

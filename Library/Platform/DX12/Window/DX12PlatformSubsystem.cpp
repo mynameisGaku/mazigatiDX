@@ -925,6 +925,24 @@ FTextureResourceHandle CDX12PlatformSubsystem::CreateComputeTextureRGBA16F( int3
 	return ExecuteRender( MoveTemp( Work ) ) ? Result : FTextureResourceHandle();
 }
 
+FTextureResourceHandle CDX12PlatformSubsystem::CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels )
+{
+	GAME_THREAD_ONLY( FTextureResourceHandle() );
+	if ( !bInitialized || !Device )
+	{
+		return {};
+	}
+	FTextureResourceHandle Result; // 描画所有側で画像を確保してから受け取る番号。
+	auto Work = [&]()
+	{
+		if ( auto *Resources = Device->GetTextureResources() )
+		{
+			Result = Resources->CreateComputeTextureR32UInt( Width, Height, MipLevels );
+		}
+	};
+	return ExecuteRender( MoveTemp( Work ) ) ? Result : FTextureResourceHandle();
+}
+
 bool CDX12PlatformSubsystem::GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const
 {
 	GAME_THREAD_ONLY( false );

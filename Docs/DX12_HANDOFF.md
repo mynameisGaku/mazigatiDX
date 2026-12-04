@@ -6,11 +6,15 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## DX12 の整数画像をミップごとに読み書き
+
+`CreateComputeTextureR32UInt` で `R32_UINT` 画像を確保し、`FComputeDispatch::TextureViews` で計算シェーダーに見せる先頭ミップと段数を設定できる。同じ画像の重ならない範囲は同じ dispatch で使え、書き込み前後の遷移は対象の1段に限る。実機と WARP で 7×5・3×2・1×1 の全画素をCPU参照と照合した。CORTAO の次の作業は、サンプラー、R16UInt の3D LUT、R8Unorm 出力の接続。[API と検査](R1_COMPUTE_TEXTURE_RESOURCES.md#整数画像とミップ範囲)
+
 ## DX12 の計算パイプラインで DXIL を登録
 
 既存の計算 API に `cs_6_x` のバイト列を渡せるようにした。DXC の資源情報を使い、DXBC と同じスロット照合でレジスター、画像、構造体幅と定数の範囲を検証する。DXC は DXIL 登録時だけ読み込む。Debug／Release ともに実機・WARP で `cs_6_7` の出力を CPU 参照と照合し、実行ファイルの隣に DXC がない構成で登録を拒否することと、配布フォルダーでの実行も確認した。[利用方法と検査](R1_COMPUTE.md#dxil-を使うとき)
 
-CORTAO の描画接続には整数画像、3D LUT、ミップ別の読み書き、サンプラーが残る。これらを使う Deferred パスで、可視率を間接光に適用する。
+CORTAO は、必要な画像資源を使う Deferred パスで可視率を間接光に適用する。
 
 ## CORTAO の参照実装を実機と WARP で検証
 

@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12TextureStore.h"
+#include "Library/Core/Render/TextureMips.h"
 #include "DX12HalfFloat.h"
 #include "DX12TextureCopy.h"
 #include "DX12TextureFormat.h"
@@ -182,6 +183,20 @@ FTextureResourceHandle CDX12TextureStore::CreateComputeTextureRGBA16F( int32 Wid
 	return Register( Created );
 }
 
+FTextureResourceHandle CDX12TextureStore::CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels )
+{
+	if ( !CanCreate( Width, Height ) || !bCapabilitiesAvailable || !Capabilities.bR32UIntReadWrite || MipLevels == 0 || MipLevels > static_cast<uint32>( NTextureMips::GetNumLevels( Width, Height ) ) )
+	{
+		return {};
+	}
+	FDX12TextureRecord Created; // 指定の段数を確保できた時だけ登録する。
+	if ( !Creator.CreateEmptyR32UInt( Width, Height, MipLevels, Created ) )
+	{
+		return {};
+	}
+	return Register( Created );
+}
+
 bool CDX12TextureStore::GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const
 {
 	if ( !Submitter.IsHealthy() || !Device || !bRenderTargetCapabilitiesAvailable || FAILED( Device->GetDeviceRemovedReason() ) )
@@ -282,10 +297,15 @@ bool CDX12TextureStore::IsActiveTarget( uint64 TextureValue ) const
 	return false;
 }
 
-bool CDX12TextureStore::AcquireComputeTexture( FTextureResourceHandle Texture, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format ) const
+bool CDX12TextureStore::AcquireComputeTexture( const FComputeTextureView &View, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format ) const
 {
-	const FDX12TextureRecord *Found = Textures.Find( Texture.Value ); // 現在の版だけを新しい提出へ渡す。
-	if ( !Submitter.IsHealthy() || !Device || FAILED( Device->GetDeviceRemovedReason() ) || !Found || !bCapabilitiesAvailable || IsActiveTarget( Texture.Value ) || ( Access != EComputeTextureAccess::Read && Access != EComputeTextureAccess::ReadWrite ) )
+	const FDX12TextureRecord *Found = Textures.Find( View.Texture.Value ); // 現在の版だけを新しい提出へ渡す。
+	if ( !Submitter.IsHealthy() || !Device || FAILED( Device->GetDeviceRemovedReason() ) || !Found || !bCapabilitiesAvailable || IsActiveTarget( View.Texture.Value ) || ( Access != EComputeTextureAccess::Read && Access != EComputeTextureAccess::ReadWrite ) )
+	{
+		return false;
+	}
+	const uint32 MipLevels = static_cast<uint32>( Found->MipLevels ); // この画像が持つミップの実数。
+	if ( View.FirstMip >= MipLevels || View.MipCount == 0 || View.MipCount > MipLevels - View.FirstMip || ( Access == EComputeTextureAccess::ReadWrite && View.MipCount != 1 ) )
 	{
 		return false;
 	}
@@ -310,11 +330,20 @@ bool CDX12TextureStore::AcquireComputeTexture( FTextureResourceHandle Texture, E
 			return false;
 		}
 	}
+	else if ( Format == EComputeTextureFormat::R32UInt )
+	{
+		if ( Found->Kind != EDX12TextureKind::ComputeR32UInt || !Capabilities.bR32UIntRead || ( Access == EComputeTextureAccess::ReadWrite && !Capabilities.bR32UIntReadWrite ) )
+		{
+			return false;
+		}
+	}
 	else
 	{
 		return false;
 	}
 	Out = Found->MakeBinding( Format ); // 呼び出し元へ渡した後は登録解除・更新から独立して保持する。
+	Out.FirstMip = View.FirstMip;
+	Out.MipCount = View.MipCount;
 	return true;
 }
 
@@ -518,7 +547,7 @@ bool CDX12TextureStore::FindTextureCopyPair( FTextureResourceHandle Source, FTex
 	}
 	const FDX12TextureRecord *Src = Textures.Find( Source.Value ); // コピー元の定常状態の画像。
 	const FDX12TextureRecord *Dst = Textures.Find( Destination.Value ); // 同じ寸法と色形式の書き込み先。
-	if ( !Src || !Dst || !Src->Resource || !Dst->Resource || Src->Kind == EDX12TextureKind::DepthD32 || Dst->Kind == EDX12TextureKind::DepthD32 || Src->Width != Dst->Width || Src->Height != Dst->Height || Src->Resource->GetDesc().Format != Dst->Resource->GetDesc().Format )
+	if ( !Src || !Dst || !Src->Resource || !Dst->Resource || Src->Kind == EDX12TextureKind::DepthD32 || Dst->Kind == EDX12TextureKind::DepthD32 || Src->Kind == EDX12TextureKind::ComputeR32UInt || Dst->Kind == EDX12TextureKind::ComputeR32UInt || Src->Width != Dst->Width || Src->Height != Dst->Height || Src->Resource->GetDesc().Format != Dst->Resource->GetDesc().Format )
 	{
 		return false;
 	}

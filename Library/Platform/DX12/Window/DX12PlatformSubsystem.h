@@ -119,6 +119,8 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	FTextureResourceHandle CreateComputeTextureRGBA8( int32 Width, int32 Height, const FColor32 *Pixels ) override;
 	// ゲームスレッドから、computeで読み書き可能なRGBA16F画像を描画所有側へ作成する。
 	FTextureResourceHandle CreateComputeTextureRGBA16F( int32 Width, int32 Height, const FColor *Pixels ) override;
+	// ゲームスレッドから依頼し、描画所有側でミップ付き整数画像を確保する。
+	FTextureResourceHandle CreateComputeTextureR32UInt( int32 Width, int32 Height, uint32 MipLevels ) override;
 	// ゲームスレッドから描画先画像と読み取れる深度の能力を照会する。
 	bool GetRenderTargetCapabilities( FRenderTargetCapabilities &Out ) const override;
 	// ゲームスレッドからRGBA8の色描画先画像を描画所有側へ作成する。
