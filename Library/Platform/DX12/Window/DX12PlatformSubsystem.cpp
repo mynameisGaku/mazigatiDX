@@ -637,6 +637,12 @@ bool CDX12PlatformSubsystem::RecordTextureCopy( FTextureResourceHandle Source, F
 	return bInFrame && ThreadedSurface && ThreadedSurface->RecordTextureCopy( Source, Destination );
 }
 
+bool CDX12PlatformSubsystem::RecordCompute( TArrayView<const FComputeDispatch> Dispatches )
+{
+	GAME_THREAD_ONLY( false );
+	return bInFrame && ThreadedSurface && ThreadedSurface->RecordCompute( Dispatches );
+}
+
 bool CDX12PlatformSubsystem::BeginGpuTimestamp( FGpuTimestampHandle Query )
 {
 	GAME_THREAD_ONLY( false );

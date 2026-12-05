@@ -9,7 +9,7 @@ cbuffer cbScene : register( b4 )
 	row_major float4x4 g_ViewProjection;
 	float4 g_CameraPosition;        // xyz: カメラの位置、w: Far
 	float4 g_Parameters;            // x: 時間、y: 見せるもの（0〜5）、zw: 場面の描画先の大きさ（ピクセル）
-	float4 g_TileInfo;              // x: タイル 1 枚の大きさ（ピクセル）、y: クラスタ 1 つの横の画素の数、z: タイルの一覧を使うか（0 なら、全部の光を評価する）
+	float4 g_TileInfo;              // x: タイル 1 枚の大きさ（ピクセル）、y: クラスタ 1 つの横の画素の数、z: タイルの一覧を使うか（0 なら、全部の光を評価する）、w: 環境遮蔽の画像（t5）を読むか（ライティングのパスだけ）
 	float4 g_ClusterInfo;           // x: 奥行きの層の数、y: タイルの行の数、z: Near、w: Far
 	float4 g_LightPositions[NUM_LIGHTS];    // xyz: 位置、w: 光の届く半径
 	float4 g_LightColors[NUM_LIGHTS];       // rgb: 色 x 明るさ、w: スポットライトの内側の角（半角）の cos
@@ -39,13 +39,15 @@ float3 EvaluateLight( int k, float3 normal, float3 world )
 }
 
 // 夜の光: 空の明るさ + 月の光（裏側も真っ黒にしないよう回り込ませる）+ 動く光（点の光とスポットライト）。
+// 環境遮蔽の可視率 ambientVisibility（1 = 遮られない）は、環境光（空の明るさと月の光）にだけ掛ける。動く光（直接光）・自分で光る色には掛けない。
 // 動く光は、一覧を使うとき（Forward+ / Deferred+）は、画素が属するクラスタ（タイル x 奥行きの層）に届く光だけを（光の番号の昇順に）足す。使わないときは、全部の光を足す。
 // 一覧に入らない光は、その画素には届かない（光が 0）ので、どちらも同じ結果になる。クラスタが溢れていたら、全部の光を足す（欠落させない）。
 // pixel は、描画先の画素の座標（SV_Position の xy）、normalizedDepth は、画素の奥行き / Far（カメラの前向きの距離。奥行きの層を決める）
-float3 Lighting( float3 normal, float3 world, float2 pixel, float normalizedDepth )
+float3 Lighting( float3 normal, float3 world, float2 pixel, float normalizedDepth, float ambientVisibility )
 {
-	float3 light = float3( 0.10, 0.11, 0.17 );
-	light += float3( 0.24, 0.27, 0.40 ) * saturate( ( dot( normal, float3( 0.4969, 0.7951, 0.3478 ) ) + 0.5 ) / 1.5 );
+	float3 ambient = float3( 0.10, 0.11, 0.17 );
+	ambient += float3( 0.24, 0.27, 0.40 ) * saturate( ( dot( normal, float3( 0.4969, 0.7951, 0.3478 ) ) + 0.5 ) / 1.5 );
+	float3 light = ambient * ambientVisibility;
 	int texelsPerTile = (int)g_TileInfo.y;
 	int2 cluster = ClusterOfPixel( pixel, (int)g_TileInfo.x, normalizedDepth * g_CameraPosition.w, (int)g_ClusterInfo.y, (int)g_ClusterInfo.x, g_ClusterInfo.z, g_ClusterInfo.w );
 	if ( g_TileInfo.z > 0.5 && !IsClusterOverflowed( cluster, texelsPerTile ) )
@@ -81,8 +83,9 @@ float3 Lighting( float3 normal, float3 world, float2 pixel, float normalizedDept
 }
 
 // 見せるもの（g_Parameters.y）に合わせた色。Forward でも Deferred でも、同じ式で決める
+//   6: 環境遮蔽の可視率（ライティングのパスだけ。Forward は 1）
 //   0: 仕上がり  1: 地の色  2: 法線  3: 位置（世界の位置を模様にしたもの。深度から求めた位置のずれが、模様のずれになる）  4: 深度（奥行き / Far）  5: 自分で光る色
-float3 ShadeView( float3 albedo, float3 normal, float3 emission, float3 world, float normalizedDepth, float2 pixel )
+float3 ShadeView( float3 albedo, float3 normal, float3 emission, float3 world, float normalizedDepth, float2 pixel, float ambientVisibility )
 {
 	int mode = (int)g_Parameters.y;
 	if ( mode == 1 )
@@ -105,5 +108,9 @@ float3 ShadeView( float3 albedo, float3 normal, float3 emission, float3 world, f
 	{
 		return emission;
 	}
-	return albedo * Lighting( normal, world, pixel, normalizedDepth ) + emission;
+	if ( mode == 6 )
+	{
+		return float3( ambientVisibility, ambientVisibility, ambientVisibility );
+	}
+	return albedo * Lighting( normal, world, pixel, normalizedDepth, ambientVisibility ) + emission;
 }

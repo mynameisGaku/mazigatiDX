@@ -60,7 +60,17 @@ CommandList.PopTarget();
 
 仕上がりは、16 ビット浮動小数点の場面の色へ描いたあと、露出と ACES のトーンマップで画面へ貼る。
 
-コマンドラインで設定を固定できる（絵を比べる検査に使う）: `--deferred-view=<0〜5>`、`--deferred-forward`、`--deferred-time=<秒>`（時間を止め、ひとりで回るのもやめる）。
+コマンドラインで設定を固定できる（絵を比べる検査に使う）: `--deferred-view=<0〜6>`、`--deferred-ao`（環境遮蔽を入にする）、`--deferred-forward`、`--deferred-time=<秒>`（時間を止め、ひとりで回るのもやめる）。
+
+## 環境遮蔽（CORTAO の組み込み）
+
+G-buffer の深度と法線から、画面の空間の環境遮蔽（周りの物に遮られて、環境光が届きにくい所）を求め、**環境光だけ**に掛ける。点光源・スポットライト・自分で光る色・UI には掛けない。実装は `CAmbientOcclusion`（`Library/Framework/Render/AmbientOcclusion`）。公式の CORTAO（MIT、固定したコミット）の計算シェーダーを、そのまま公開の計算 API（`FDrawContext::Dispatch`）で動かす。
+
+- **流れ（1 フレームの描画命令の中）**: G-buffer を作ったあと、(1) アダプターのピクセルシェーダー（`EngineContent/Shaders/AmbientOcclusion/OcclusionInputs.hlsl`）が、G-buffer の深度から「透視射影のデバイス深度」を、法線から「視点空間の法線」を、2 枚の描画先へ書く。(2) 1 回の `Dispatch` で、prepass（段ごとの画像へ詰める）→ main（遮蔽）→ filter（ぼかし）→ expand（可視率を RGBA8 の画像へ広げる）を順に実行する。(3) ライティングが、その画像（`t5`）を読む。
+- **規約の橋渡し**: フレームワークは前が +Z の左手系、CORTAO は前が −Z の右手系。法線の Z を反転して渡し、深度は Near / Far から透視射影のデバイス深度へ変える。空は深度 1.0。定数は `NAmbientOcclusion::MakeConstants` が作り（公式の `populate*Parameters` の移植）、レンズ・設定が変わったときだけ作り直す。正射影・レンズのずらし（`ScreenOffset`）は未対応。
+- **結果**: `GetTexture()` は可視率（R = G = B、1 = 遮られない）。失敗したとき（計算を持たない DxLib、整数サンプリングの無い GPU、`dxcompiler.dll` が無い、など）は、そのフレームは可視率 1（遮蔽なし）として描く。
+- **必要なもの**: Shader Model 6.7 と整数テクスチャのサンプリング（`Caps.bIntegerSampling`）、実行ファイルの隣（または System32）の `dxcompiler.dll` / `dxil.dll`（ビルドの後処理 `CopyDxcDlls` が Windows SDK から複写する）。DXIL と表は `EngineContent/AmbientOcclusion/`（`Tools/BuildAmbientOcclusionShaders.ps1` で作り、`-Check` で公式のコミットから作り直した結果と資源の対応を照合する）。
+- **サンプル**: キー 5 で切り替える（既定は切。Forward と Deferred の画像が同じになる検査を保つため）。キー 1 の 7 番目（`--deferred-view=6`）が可視率そのものの表示。`--deferred-ao` で最初から入にできる。
 
 ## 半透明の合成（Forward 透明合成）
 

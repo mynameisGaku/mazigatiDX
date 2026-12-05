@@ -38,3 +38,11 @@ Visual Studio の v145、Windows SDK 10.0.26100.0、および Shader Model 6.7 �
 - 公式の主処理と、フィルター（`CORTAOMainPassOcclusionReference.dxil` / `CORTAOFilterPassOcclusionReference.dxil`）も、そのまま公開計算 API で動く。`CreateComputePipelineWithSamplers` で `s0`（ゼロ境界の point）と `s1`（clamp の point）を固定し、24×24×16 の公式 occluder テーブルを `CreateComputeTexture3DR16UInt` で渡し、出力は `CreateComputeTextureR8UNorm` の画像にした。prepass の出力は直接実行の基準から読み、R32UInt 画像の各ミップへ書き込んで主処理へ渡すので、ここで確かめるのは主処理とフィルターだけである。65×49（4段）・33×20（3段）・17×9（2段）・16×16（1段）・129×33（5段）で、主処理の生の可視率とフィルター後のどちらも、直接実行と全画素が一致した。実機と WARP で25項目、Debug・Release とも失敗0。出力は遮蔽を含み、3種類以上の値を持つことも確かめている。
 - 再現は `RunCortaoPassesTests.ps1`（引数は prepass と同じ）。sampler と3D 画像の細かい挙動は `RunComputeDxilTests.ps1` で確かめる。変異（sampler の境界、フィルター、境界色、次元、3D 画像の行の置き場）を入れると失敗する。
 - 再現は `RunCortaoPrepassTests.ps1 -FrameworkRoot <作業コピー> -WorkDirectory <作業先> -Configuration Debug`（先に同じ構成の `mazigatiDX.lib` をビルドする） で、参照実装の取得と DXC の検出は `RunCortaoReferenceTests.ps1` と共通。深度は定数の描画先で与えるため、画素ごとに変わるのは法線で、深度が変化する入力は主処理の接続で確かめる。
+
+
+## フレームワークへの組み込み（2026-12-05）
+
+- 公式の 3 つの計算（prepass / main / filter）を、固定したコミットの参照シェーダーから `Tools/BuildAmbientOcclusionShaders.ps1`（`cs_6_7`、`-enable-16bit-types`）で DXIL にし、ルックアップテーブルと一緒に `EngineContent/AmbientOcclusion/` へ置いた（`THIRD_PARTY_NOTICES.md` に出典と MIT ライセンス）。可視率を RGBA8 へ広げる `OcclusionExpand`（`cs_6_0`）だけが、フレームワークの自前のシェーダー。
+- 定数は `NAmbientOcclusion::MakeConstants`（公式の `populate*Parameters` の移植）。`RunCortaoConstantsTests.ps1` が、カメラ・設定の組 10 通りで、公式の実装と全ての値を比べる（設定・整数は完全一致、レンズから決まる値は 4 ULP 以内。射影行列は倍精度で独立に作る）。拒否する入力（正射影・レンズのずらし・範囲の外の大きさ・段の数・設定）と、出力が変わらないことも確かめる。変異（係数の取り違え、深度のオフセット、種の複写の漏れ、符号）はすべて検出する。
+- 実行は `CAmbientOcclusion::Record`。アダプター（G-buffer → 深度・法線の描画先）と、4 つの計算を 1 回の `Dispatch` で提出する。`CDX12PlatformSubsystem` が `RecordCompute` を面へ転送する（これが無いと、実アプリでは描画命令の Dispatch が拒否される）。
+- 実アプリ（Deferred サンプル）で、接触の暗がり（箱・球の根元）が出て、空は遮られず、環境光だけが暗くなることを、隔離したデスクトップの撮影で確かめた。

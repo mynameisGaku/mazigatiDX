@@ -66,12 +66,18 @@
   <PropertyGroup />
   <Import Project="$(MSBuildThisFileDirectory)Build\EngineShaders.targets" />
   <ItemGroup>
+    <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusion.cpp" />
+    <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionParameters.cpp" />
+    <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionShaders.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\SceneDrawOrder.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Library\Core\Render\SceneBloom.h" />
     <ClInclude Include="Library\Core\Render\SceneExposure.h" />
     <ClInclude Include="Library\Core\Render\Scene\SceneDrawClass.h" />
+    <ClInclude Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusion.h" />
+    <ClInclude Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionParameters.h" />
+    <ClInclude Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionShaders.h" />
     <ClInclude Include="Library\Framework\Render\Scene\DrawSceneKeyData.h" />
     <ClInclude Include="Library\Framework\Render\Scene\SceneDrawOrder.h" />
   </ItemGroup>
@@ -2097,6 +2103,8 @@
     <ClInclude Include="VendorModules\ufbx\ufbx.h" />
   </ItemGroup>
   <ItemGroup Label="EngineShaderSources">
+    <None Include="EngineContent\Shaders\AmbientOcclusion\OcclusionInputs.hlsl" />
+    <None Include="EngineContent\AmbientOcclusion\OcclusionExpand.hlsl" />
     <None Include="EngineContent\Shaders\DX12\BuiltIn.hlsl" />
     <None Include="EngineContent\Shaders\DX12\CaptureClear.hlsl" />
     <None Include="EngineContent\SampleShaders\Deferred\SampleCommon.hlsli" />

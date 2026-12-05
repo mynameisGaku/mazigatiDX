@@ -115,4 +115,14 @@
     <Copy SourceFiles="$(MazigatiRoot)VendorModules\SDL3\lib\$(PlatformTarget)\SDL3.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(MazigatiRoot)VendorModules\SDL3\lib\$(PlatformTarget)\SDL3.dll')" />
     <Copy SourceFiles="$(MazigatiRoot)VendorModules\SDL3\lib\$(PlatformTarget)\libusb-1.0.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(MazigatiRoot)VendorModules\SDL3\lib\$(PlatformTarget)\libusb-1.0.dll')" />
   </Target>
+
+  <!-- DXC（dxcompiler.dll と dxil.dll）を、実行ファイルの隣へコピーする。DX12 が計算シェーダー（DXIL）を登録するときに、dxcompiler.dll で入出力の宣言を読む（環境遮蔽など）。
+       Windows SDK の x64 にあるものを使う。無ければ、コピーしない（DXIL を使う機能が、使えないだけで、ほかは動く）。DXIL の登録は、実行ファイルの隣か System32 の dxcompiler.dll を探す -->
+  <Target Name="CopyDxcDlls" AfterTargets="Link">
+    <PropertyGroup>
+      <MazigatiDxcDirectory>$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\</MazigatiDxcDirectory>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MazigatiDxcDirectory)dxcompiler.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'$(PlatformTarget)' == 'x64' And Exists('$(MazigatiDxcDirectory)dxcompiler.dll')" />
+    <Copy SourceFiles="$(MazigatiDxcDirectory)dxil.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'$(PlatformTarget)' == 'x64' And Exists('$(MazigatiDxcDirectory)dxil.dll')" />
+  </Target>
 </Project>

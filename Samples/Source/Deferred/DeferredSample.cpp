@@ -17,6 +17,7 @@ namespace
 	// 場面の色の描画先の名前
 	constexpr const char* SceneColorName = "deferred-scene-color";
 	constexpr const char* GBufferName = "deferred-gbuffer";
+	constexpr const char* OcclusionName = "deferred-ambient-occlusion";
 
 	const char* ToViewText( int32 Mode )
 	{
@@ -32,6 +33,8 @@ namespace
 			return "Depth";
 		case 5:
 			return "Emission";
+		case 6:
+			return "Ambient occlusion";
 		default:
 			return "Final";
 		}
@@ -61,6 +64,9 @@ void CDeferredSample::OnEnter()
 		return;
 	}
 
+	// 環境遮蔽（計算シェーダー）。作れない実装・環境では、理由がログに出て、遮蔽なしのまま動く
+	State->Occlusion.Create( *Assets, OcclusionName, FDeferredDemoState::ViewWidth, FDeferredDemoState::ViewHeight );
+
 	SpawnObject<CDeferredRig>( State );
 	SpawnObject<CDeferredView>( State )->SetDrawOrder( 0 );
 }
@@ -71,7 +77,7 @@ void CDeferredSample::OnSampleDraw( FImmediateDraw& Screen )
 	{
 		return;
 	}
-	Screen.Text( 16, 56, *FString::Printf( "Deferred: %s path, view = %s (1 view, 2 path, 3 time, 4 light culling, Q / E exposure, drag = orbit, wheel = zoom, R = auto orbit)", State->bDeferred ? "deferred" : "forward", ToViewText( State->ViewMode ) ), FColor32::Gray );
+	Screen.Text( 16, 56, *FString::Printf( "Deferred: %s path, view = %s (1 view, 2 path, 3 time, 4 light culling, 5 ambient occlusion %s, Q / E exposure, drag = orbit, wheel = zoom, R = auto orbit)", State->bDeferred ? "deferred" : "forward", ToViewText( State->ViewMode ), !State->Occlusion.IsValid() ? "unavailable" : State->bAmbientOcclusion ? "on" : "off" ), FColor32::Gray );
 	// ライトカリングの統計: クラスタ（画面のタイル x 奥行きの層）ごとの光の一覧の長さの平均（使わないときは、全部の光）と、溢れたクラスタ（溢れたら、全部の光を評価する）
 	const int32 NumTiles = State->TileGrid.GetNumClusters();
 	// 検査用に統計をログへ出すとき（--deferred-tile-stats）は、画面の文字は描かない（絵の比べに、文字の違いを混ぜない）

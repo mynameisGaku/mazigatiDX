@@ -67,6 +67,8 @@ namespace NMath
 	FORCEINLINE float64 Log( float64 Value ) { return std::log( Value ); }
 	FORCEINLINE float32 Log10( float32 Value ) { return std::log10( Value ); }
 	FORCEINLINE float64 Log10( float64 Value ) { return std::log10( Value ); }
+	FORCEINLINE float32 Log2( float32 Value ) { return std::log2( Value ); }
+	FORCEINLINE float64 Log2( float64 Value ) { return std::log2( Value ); }
 
 	//-------------------------------------------------------------------------
 	// 三角関数（ラジアン）

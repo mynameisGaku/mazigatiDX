@@ -155,7 +155,7 @@ namespace
 		Scene.ViewProjection = State.Camera.GetViewMatrix() * State.Camera.GetProjectionMatrix( State.GetSceneViewport() );
 		Scene.CameraPosition = FVector4( State.Camera.Position, State.Camera.Far );
 		Scene.Parameters = FVector4( State.Time, static_cast<float32>( State.ViewMode ), static_cast<float32>( FDeferredDemoState::ViewWidth ), static_cast<float32>( FDeferredDemoState::ViewHeight ) );
-		Scene.TileInfo = FVector4( static_cast<float32>( FDeferredDemoState::TileSize ), static_cast<float32>( State.TileGrid.GetTexelsPerTile() ), State.bTiles ? 1.0f : 0.0f, 0.0f );
+		Scene.TileInfo = FVector4( static_cast<float32>( FDeferredDemoState::TileSize ), static_cast<float32>( State.TileGrid.GetTexelsPerTile() ), State.bTiles ? 1.0f : 0.0f, State.bOcclusionApplied ? 1.0f : 0.0f );
 		Scene.ClusterInfo = FVector4( static_cast<float32>( State.TileGrid.GetNumSlices() ), static_cast<float32>( State.TileGrid.GetNumTilesY() ), State.Camera.Near, State.Camera.Far );
 		for ( int32 Index = 0; Index < FDeferredDemoState::NumLights; ++Index )
 		{
@@ -352,6 +352,15 @@ void CDeferredView::RecordLighting( FDrawContext& CommandList ) const
 	CommandList.ShaderConstants( EShaderStage::Pixel, 4, Scene );
 	CommandList.ShaderConstants( EShaderStage::Pixel, CGBuffer::ViewConstantSlot, View );
 	SetTileLightTexture( CommandList, 4 ); // タイルごとの光の一覧は、G-buffer（t0〜t3）の次
+	// 環境遮蔽の画像は、その次（t5）。使わないときも、宣言した段なので、何か置く（読まれない）
+	if ( State->bOcclusionApplied )
+	{
+		CommandList.ShaderTexture( 5, State->Occlusion.GetTexture() );
+	}
+	else
+	{
+		CommandList.ShaderTexture( 5, State->GBuffer.GetTarget( EGBufferTarget::Emission ) );
+	}
 	CommandList.UsePixelShader( State->LightingPixel );
 	if ( CommandList.PushTarget( State->SceneColor ) )
 	{
@@ -425,7 +434,8 @@ void CDeferredView::Draw( FDrawContext& CommandList )
 
 	if ( State->bDeferred )
 	{
-		// ② ライティングのパス
+		// ② ライティングのパス。環境遮蔽は、仕上がりに掛けるとき・見せるとき（6）だけ求める（G-buffer のあと、ライティングの前。記録できなければ、可視率 1）
+		State->bOcclusionApplied = ( ( State->bAmbientOcclusion && State->ViewMode == 0 ) || State->ViewMode == 6 ) && State->Occlusion.IsValid() && State->Occlusion.Record( CommandList, State->GBuffer, State->Camera );
 		RecordLighting( CommandList );
 		// ③ 半透明の物を、光を当てた場面の色へ重ねる
 		if ( CommandList.PushTarget( State->SceneColor ) )

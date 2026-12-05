@@ -1377,3 +1377,13 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **何を作ったか**: `CAssetSubsystem::CreateComputeTexture( Name, Width, Height )` → `CComputeTexture`（RGBA8、不透明な黒から始まる、毎回別の画像）。`ITextureBackend::CreateComputeTexture`（既定は InvalidHandle）と `ITextureDrawSource::GetTextureResource`（既定は false）を足し、DX12 だけが実装する。`CComputeTexture::GetTextureResource` が、`FDrawContext::Dispatch` の Textures に渡す GPU 資源の番号を返す。
 - **なぜ**: Dispatch で書いた画像を、ふつうの画像（ShaderTexture / Image）として、あとの描画が読むため（CORTAO の可視率を Deferred のライティングが読む経路の土台）。DxLib は作れず nullptr なので、呼び出し側は計算なしの経路（可視率 1）へ戻す。
 - **検査**: `RunDrawDispatchTests.ps1` が、CTextureAssetStore から作った画像を Dispatch で書いて、同じ登録番号で読めること、不正な大きさ・未知の番号の拒否を、実機と WARP で確かめる（35 項目）。
+
+
+### 環境遮蔽（CORTAO）を Deferred へ接続（2026-12-05）
+
+- **何を作ったか**: `CAmbientOcclusion`（`Library/Framework/Render/AmbientOcclusion`）。`Create( Assets, Name, W, H )`・`Record( CommandList, GBuffer, Camera )`・`GetTexture()`。アダプターは `EngineContent/Shaders/AmbientOcclusion/OcclusionInputs.hlsl`（G-buffer → 透視射影のデバイス深度と、視点空間の法線の Z 反転）。DXIL・表は `EngineContent/AmbientOcclusion/`（`Tools/BuildAmbientOcclusionShaders.ps1`、`-Check` あり）。`NMath::Log2` を足した。`Build/mazigatiDX.props` の `CopyDxcDlls` が `dxcompiler.dll` / `dxil.dll` を出力先へ複写する。出典は `THIRD_PARTY_NOTICES.md` だけに書く。
+- **見つけた穴**: `CDX12PlatformSubsystem` が `IRenderSurface::RecordCompute` を転送していなかった（契約の検査は面を直に使うので、見えなかった）。実アプリで「描画命令 106（Dispatch）が拒否された」警告が出て、可視率が空のままだった。転送を足して解決。
+- **Deferred サンプル**: キー 5 で入切（既定は切。Forward = Deferred の画像比較を保つ）、`--deferred-ao`、`--deferred-view=6`（可視率の表示）。ライティングは `t5` を読み、空の環境光と月の回り込みの光にだけ掛ける。
+- **検査**: `RunCortaoConstantsTests.ps1`（公式の populate との照合 365 項目、変異 5 件を検出）。実アプリは隔離したデスクトップで撮影して確認。
+- **次**: Substrate の点光源の距離減衰・光の単位（先に単位を確認する）。
+- **push はしていない**。

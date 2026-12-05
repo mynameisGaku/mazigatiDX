@@ -293,3 +293,7 @@ Shader Model 6.7 の参照実装を実機と WARP で実行し、深度段差の
 ## 2026-12-04 R7 の標準描画に FXAA を接続
 
 サンプルで使っていた輪郭補正を DX12 の標準描画へ接続した。`--scene-fxaa` で、トーンマップした 3D の色を補正する。既存サンプルの描画コードを変更せずに利用でき、`IRenderLookSettings` から実行中に切り替えられ、次のフレームから主画面・撮影・RGBA8 描画先へ反映する。`--dx12-gpu-timings` では補正パス単独の GPU 時間も表示できる。[設定と描画順](R7_COLOR_SPACE.md#fxaa-による輪郭補正)
+
+## 2026-12-05 R7 の環境遮蔽（CORTAO）を Deferred へ接続
+
+CORTAO の 3 つの計算を、公開の計算 API で動かすモジュール `CAmbientOcclusion` を足した。G-buffer の深度と法線を、前方の規約（左手系 +Z）から CORTAO の規約へ変えるアダプターのピクセルシェーダーを通し、1 回の `Dispatch` で prepass・main・filter・expand を実行して、可視率の画像を作る。Deferred サンプルは、その可視率を環境光だけに掛ける（キー 5。既定は切）。点光源・スポットライト・自分で光る色・UI には掛けない。作れなかったときは、可視率 1 で描く。定数の作り方は公式の実装と全ての値で照合する（`RunCortaoConstantsTests.ps1`）。この次は、光の単位（Substrate の点光源の距離減衰）。

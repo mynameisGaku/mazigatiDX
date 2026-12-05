@@ -43,6 +43,10 @@ CDeferredRig::CDeferredRig( const TSharedPtr<FDeferredDemoState>& InState )
 		{
 			State->bDeferred = false;
 		}
+		if ( NCommandLine::HasFlag( "deferred-ao" ) )
+		{
+			State->bAmbientOcclusion = true;
+		}
 		if ( NCommandLine::HasFlag( "deferred-no-tiles" ) )
 		{
 			State->bTiles = false;
@@ -118,6 +122,10 @@ void CDeferredRig::HandleKeys()
 	if ( Input->IsKeyPressed( EKey::Num4 ) )
 	{
 		State->bTiles = !State->bTiles;
+	}
+	if ( Input->IsKeyPressed( EKey::Num5 ) )
+	{
+		State->bAmbientOcclusion = !State->bAmbientOcclusion;
 	}
 	if ( Input->IsKeyPressed( EKey::Q ) )
 	{

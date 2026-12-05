@@ -11,6 +11,7 @@ mazigatiDX のコードは [MIT ライセンス](LICENSE)です。次の第三�
 | libusb | 1.0.30 | `VendorModules/SDL3/lib/x64/libusb-1.0.dll`（公式のソースを、変更せずにビルドしたもの。SDL が実行時に読み込む別のファイル） | LGPL 2.1 以降 | libusb の作者たち |
 | nlohmann/json | 3.12.0 | `VendorModules/nlohmann` | MIT | Niels Lohmann |
 | ufbx | 0.23.1 | `VendorModules/ufbx` | MIT または パブリックドメイン（選べる） | Samuli Raivio |
+| CORTAO | v1.0.3（420b168） | `EngineContent/AmbientOcclusion`（公式のシェーダーを DXC でコンパイルした DXIL と、遮蔽の表。元のソースは同梱しない） | MIT | Daniel Isheden |
 | pixelfx | a841596（2026-11） | `Library/Framework/PixelEffect`（C++ へ移植。元のコードは同梱しない） | MIT | Patch, Hugo Duprez |
 
 ライセンスの組み合わせと配布の条件は、v1.0 の公開前にもう一度確かめます。
@@ -41,6 +42,34 @@ MIT License
 
 Copyright (c) 2026 Patch
 Copyright (c) 2026 Hugo Duprez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## CORTAO
+
+`EngineContent/AmbientOcclusion` の `OcclusionPrepass.dxil`・`OcclusionMain.dxil`・`OcclusionFilter.dxil` は、CORTAO（https://github.com/theagentd/CORTAO、コミット 420b168、v1.0.3）の参照実装の HLSL を DXC でコンパイルしたものです。`OcclusionTable.bin` は、同じリポジトリの 16 レイ用の表（24x24x16、R16_UINT）です。`Tools/BuildAmbientOcclusionShaders.ps1` が、固定したコミットから作り直します。ライセンス文は次のとおりです。
+
+```
+MIT License
+
+Copyright (c) 2026 Daniel Isheden
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

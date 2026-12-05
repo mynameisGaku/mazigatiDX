@@ -60,6 +60,8 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	bool CopyColorRegion( int32 X0, int32 Y0, int32 X1, int32 Y1, FTextureResourceHandle Dest ) override;
 	// ゲームスレッドからフレーム内の画像コピーを記録する。
 	bool RecordTextureCopy( FTextureResourceHandle Source, FTextureResourceHandle Destination ) override;
+	// ゲームスレッドから、ここまでの描画を確定して、同じDIRECTキューへ計算シェーダーを提出する（描画命令の Dispatch）。
+	bool RecordCompute( TArrayView<const FComputeDispatch> Dispatches ) override;
 	// 現在の記録先（主画面または描画先パス）へGPUタイムスタンプの開始点を積む。
 	bool BeginGpuTimestamp( FGpuTimestampHandle Query ) override;
 	// 開始済みのGPUタイムスタンプを閉じ、解決を記録する。

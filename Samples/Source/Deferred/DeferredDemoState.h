@@ -6,6 +6,7 @@
 #include "Library/Framework/Asset/Texture/DynamicTexture.h"
 #include "Library/Framework/Asset/Texture/PixelImage.h"
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
+#include "Library/Framework/Render/AmbientOcclusion/AmbientOcclusion.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Deferred/GBuffer.h"
 #include "Library/Framework/Render/LightCulling/TileLightBuilder.h"
@@ -32,8 +33,8 @@ struct FDeferredDemoState
 	// ライトカリングのタイル 1 枚の大きさ（ピクセル）。画面を、この大きさの格子に分けて、タイルごとに、届く光の一覧を作る
 	static constexpr int32 TileSize = 32;
 
-	// 見せるもの（1 キー）: 仕上がり・地の色・法線・位置（深度から求めた位置を、模様にしたもの）・深度・自分で光る色
-	static constexpr int32 NumViewModes = 6;
+	// 見せるもの（1 キー）: 仕上がり・地の色・法線・位置（深度から求めた位置を、模様にしたもの）・深度・自分で光る色・環境遮蔽（可視率）
+	static constexpr int32 NumViewModes = 7;
 
 	// 露出（Q / E キー）の範囲と、1 回押したときの倍率
 	static constexpr float32 MinExposure = 0.25f;
@@ -42,6 +43,10 @@ struct FDeferredDemoState
 
 	// 切り替えられる設定
 	int32 ViewMode = 0;
+	// 環境遮蔽（5 キー）を、環境光へ掛けるか。既定は掛けない（Forward と Deferred が同じ絵になる基準を保つ）。--deferred-ao で始めから掛ける。環境遮蔽の見せ方（6）は、掛けなくても見られる
+	bool bAmbientOcclusion = false;
+	// このフレームの環境遮蔽を、ライティングが読むか（記録できたとき）。false なら、可視率 1
+	bool bOcclusionApplied = false;
 	bool bDeferred = true;
 	bool bTimeRunning = true;
 	// タイルごとの光の一覧（Forward+ / Deferred+）を使うか。false なら、画素ごとに、全部の光を評価する（基準の経路）
@@ -89,6 +94,8 @@ struct FDeferredDemoState
 	FPixelImage TileImage;
 	TSharedPtr<CDynamicTexture> TileTexture;
 	TSharedPtr<CRenderTarget> SceneColor;
+	// 画面の空間の環境遮蔽（計算シェーダー。DX12 だけ。作れなければ IsValid が false で、遮蔽なしの絵になる）
+	CAmbientOcclusion Occlusion;
 
 	// カメラが映す画面（場面の描画先）の大きさ
 	FCameraViewport GetSceneViewport() const { return FCameraViewport { ViewWidth, ViewHeight }; }
