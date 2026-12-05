@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|396|9|1|202|183|0|1|
+|API|398|9|1|202|185|0|1|
 |Draw|107|0|0|63|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -386,22 +386,24 @@
 |[API.ITextInput.GetTextInputEvents](../Library/Core/Interfaces/Input/ITextInput.h#L28)|Partial|R8|作成、入出力、時系列、focusの変化、失敗と終了を比較|窓のメッセージ（WM_CHAR・WM_KEYDOWN・IME）をCWindowsTextInputSubsystemが受ける。WM_CHAR・編集のキー・サロゲートペアは契約検査で確認。IMEの途中の文字列・候補は、実機のIMEとの比較が未完了||
 |[API.ITextInput.IsTextInputActive](../Library/Core/Interfaces/Input/ITextInput.h#L25)|Partial|R8|作成、入出力、時系列、focusの変化、失敗と終了を比較|窓のメッセージ（WM_CHAR・WM_KEYDOWN・IME）をCWindowsTextInputSubsystemが受ける。WM_CHAR・編集のキー・サロゲートペアは契約検査で確認。IMEの途中の文字列・候補は、実機のIMEとの比較が未完了||
 |[API.ITextInput.SetTextInputActive](../Library/Core/Interfaces/Input/ITextInput.h#L24)|Partial|R8|作成、入出力、時系列、focusの変化、失敗と終了を比較|窓のメッセージ（WM_CHAR・WM_KEYDOWN・IME）をCWindowsTextInputSubsystemが受ける。WM_CHAR・編集のキー・サロゲートペアは契約検査で確認。IMEの途中の文字列・候補は、実機のIMEとの比較が未完了||
+|[API.ITextureBackend.CreateComputeTexture](../Library/Core/Interfaces/Asset/TextureBackend.h#L45)|Implemented|R1|計算が書けるRGBA8の画像を、資産の登録番号として作り、描画の Dispatch で書いたあと同じ登録番号の画像が読めること、不正な大きさ・未知の番号が失敗することを実機・WARPで確認|DX12だけが作る。DxLibは既定の実装（InvalidHandle）で、呼び出し側は白など計算なしの経路へ戻す。不透明な黒から始まる||
 |[API.ITextureBackend.CreateRenderTarget](../Library/Core/Interfaces/Asset/TextureBackend.h#L34)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|8ビットのRGBAだけ（浮動小数点は未対応）。マルチサンプルはなしで作る||
 |[API.ITextureBackend.CreateTextureFromMemory](../Library/Core/Interfaces/Asset/TextureBackend.h#L21)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WIC画像経路あり。対応形式の同等性と非同期処理が未完了||
-|[API.ITextureBackend.CreateTextureFromPixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L45)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|登録画像の処理あり。GPU完了まで遅延解放。Windows互換比較前||
+|[API.ITextureBackend.CreateTextureFromPixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L51)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|登録画像の処理あり。GPU完了まで遅延解放。Windows互換比較前||
 |[API.ITextureBackend.CreateTextureRegion](../Library/Core/Interfaces/Asset/TextureBackend.h#L23)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|元の画像（ふつうの画像だけ）の矩形を共有する派生画像を、GPU資源を持たない登録として作る（SplitTextureなど）。2Dの描画は、画像の中のUVを元の画像のUVへ写して描く。3Dは、GetTextureUvBoundsのUVを呼ぶ側が使う。シェーダー・画像フィルターの入力には使えない（空の画像になる）。元の画像が消えると、使えなくなる||
-|[API.ITextureBackend.DecodeImage](../Library/Core/Interfaces/Asset/TextureBackend.h#L49)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WIC画像経路あり。対応形式の同等性と非同期処理が未完了||
-|[API.ITextureBackend.DecodeImageFile](../Library/Core/Interfaces/Asset/TextureBackend.h#L51)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WIC画像経路あり。対応形式の同等性と非同期処理が未完了||
+|[API.ITextureBackend.DecodeImage](../Library/Core/Interfaces/Asset/TextureBackend.h#L55)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WIC画像経路あり。対応形式の同等性と非同期処理が未完了||
+|[API.ITextureBackend.DecodeImageFile](../Library/Core/Interfaces/Asset/TextureBackend.h#L57)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WIC画像経路あり。対応形式の同等性と非同期処理が未完了||
 |[API.ITextureBackend.DeleteTexture](../Library/Core/Interfaces/Asset/TextureBackend.h#L28)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|登録画像の処理あり。GPU完了まで遅延解放。Windows互換比較前||
 |[API.ITextureBackend.GetTextureSize](../Library/Core/Interfaces/Asset/TextureBackend.h#L27)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|登録画像の処理あり。GPU完了まで遅延解放。Windows互換比較前||
 |[API.ITextureBackend.GetTextureUvBounds](../Library/Core/Interfaces/Asset/TextureBackend.h#L25)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|派生画像の矩形を、元の画像のUV（両端を半texel内側へ寄せたもの）で返す。派生画像でなければfalse||
 |[API.ITextureBackend.LoadTexture](../Library/Core/Interfaces/Asset/TextureBackend.h#L19)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WIC画像経路あり。対応形式の同等性と非同期処理が未完了||
-|[API.ITextureBackend.LoadTextureData](../Library/Core/Interfaces/Asset/TextureBackend.h#L55)|Partial|R7|色画像との共有分離、同じ用途での共有、ゲームスレッド制約とDX12画像の縮小を検査|DX12は線形データとして作成。DxLibとNullは既存画像読み込みへ渡し同じミップ生成は保証しない。既定実装は失敗|Docs/R7_MIPMAPS.md; Source/SelfTest/AssetSelfTestLogic.cpp; Source/SelfTest/AssetSelfTestGameThread.cpp|
+|[API.ITextureBackend.LoadTextureData](../Library/Core/Interfaces/Asset/TextureBackend.h#L61)|Partial|R7|色画像との共有分離、同じ用途での共有、ゲームスレッド制約とDX12画像の縮小を検査|DX12は線形データとして作成。DxLibとNullは既存画像読み込みへ渡し同じミップ生成は保証しない。既定実装は失敗|Docs/R7_MIPMAPS.md; Source/SelfTest/AssetSelfTestLogic.cpp; Source/SelfTest/AssetSelfTestGameThread.cpp|
 |[API.ITextureBackend.ReadRenderTargetPixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L37)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|描画先（8ビット・16ビット浮動小数点・32ビット浮動小数点1チャンネル）の矩形を読む。浮動小数点は0〜1に収める||
-|[API.ITextureBackend.SavePixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L53)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WICでPNG/BMP/JPEG保存。PNG透明度・JPEG品質・Unicode名に対応。PNG圧縮率の個別指定は副作用なく拒否|Docs/DX12_CAPTURE.md; CaptureContractMain.cpp|
+|[API.ITextureBackend.SavePixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L59)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|WICでPNG/BMP/JPEG保存。PNG透明度・JPEG品質・Unicode名に対応。PNG圧縮率の個別指定は副作用なく拒否|Docs/DX12_CAPTURE.md; CaptureContractMain.cpp|
 |[API.ITextureBackend.SaveRenderTarget](../Library/Core/Interfaces/Asset/TextureBackend.h#L39)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|矩形を読んで、画像として保存する||
-|[API.ITextureBackend.UpdateTexturePixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L47)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|登録画像の処理あり。GPU完了まで遅延解放。Windows互換比較前||
-|[API.ITextureDrawSource.GetTextureDrawView](../Library/Core/Interfaces/Render/ITextureDrawSource.h#L12)|Implemented|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|DX12または共通実装から借用する経路あり。内部契約のWindows確認前||
+|[API.ITextureBackend.UpdateTexturePixels](../Library/Core/Interfaces/Asset/TextureBackend.h#L53)|Implemented|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|登録画像の処理あり。GPU完了まで遅延解放。Windows互換比較前||
+|[API.ITextureDrawSource.GetTextureDrawView](../Library/Core/Interfaces/Render/ITextureDrawSource.h#L13)|Implemented|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|DX12または共通実装から借用する経路あり。内部契約のWindows確認前||
+|[API.ITextureDrawSource.GetTextureResource](../Library/Core/Interfaces/Render/ITextureDrawSource.h#L15)|Implemented|R1|登録番号から計算へ渡すGPU資源の番号を引き、描画先・計算が書ける画像で有効、未知の番号は false で出力を保つことを実機・WARPで確認|DX12の画像の所有先だけが実装する。DxLibは既定の false||
 |[API.ITickable.GetTickGroup](../Library/Core/Interfaces/Tickable/ITickable.h#L33)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||
 |[API.ITickable.IsTickable](../Library/Core/Interfaces/Tickable/ITickable.h#L32)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||
 |[API.ITickable.Tick](../Library/Core/Interfaces/Tickable/ITickable.h#L29)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||

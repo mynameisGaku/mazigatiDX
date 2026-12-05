@@ -115,6 +115,24 @@ TSharedPtr<CRenderTarget> CTextureLoader::CreateRenderTarget( const FString& Nam
 	return Target;
 }
 
+TSharedPtr<CComputeTexture> CTextureLoader::CreateComputeTexture( const FString& Name, int32 Width, int32 Height )
+{
+	GAME_THREAD_ONLY( nullptr );
+	ITextureBackend* Backend = Context.GetTextureBackend();
+	if ( Backend == nullptr )
+	{
+		LOG( LogAsset, Error, "Cannot create the compute texture '%s': no asset backend.", *Name );
+		return nullptr;
+	}
+	const int32 Handle = Backend->CreateComputeTexture( Width, Height );
+	if ( Handle < 0 )
+	{
+		LOG( LogAsset, Warning, "Cannot create the compute texture '%s' (%d x %d): the size is not valid or this backend has no compute shaders.", *Name, Width, Height );
+		return nullptr;
+	}
+	return MakeShared<CComputeTexture>( Name, Handle, Width, Height );
+}
+
 TSharedPtr<CDynamicTexture> CTextureLoader::CreateDynamic( const FString& Name, const FPixelImage& Image )
 {
 	GAME_THREAD_ONLY( nullptr );

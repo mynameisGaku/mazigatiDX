@@ -109,6 +109,11 @@ int32 CDX12AssetBackendSubsystem::CreateTextureFromPixels( int32 Width, int32 He
 	return Textures.Create( Width, Height, Pixels );
 }
 
+int32 CDX12AssetBackendSubsystem::CreateComputeTexture( int32 Width, int32 Height )
+{
+	return Textures.CreateComputeTexture( Width, Height );
+}
+
 int32 CDX12AssetBackendSubsystem::CreateRenderTarget( const FRenderTargetDesc& Desc )
 {
 	if ( !Desc.IsValid() )
@@ -183,6 +188,11 @@ bool CDX12AssetBackendSubsystem::UpdateTexturePixels( int32 Texture, int32 Width
 bool CDX12AssetBackendSubsystem::GetTextureDrawView( int32 Handle, FTextureDrawView& Out )
 {
 	return Textures.GetTextureDrawView( Handle, Out );
+}
+
+bool CDX12AssetBackendSubsystem::GetTextureResource( int32 Handle, FTextureResourceHandle& Out )
+{
+	return Textures.GetTextureResource( Handle, Out );
 }
 
 int32 CDX12AssetBackendSubsystem::CreateTextureRegion( int32 Source, int32 X, int32 Y, int32 Width, int32 Height )

@@ -1371,3 +1371,9 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **検査**: `RunDrawDispatchTests.ps1`（記録・取り出しの全値、箱の間での順序、拒否された提出と壊れた命令の読み飛ばし、Null、実 GPU と WARP で「先の画像は古い・後の画像は結果・同じ命令の 2 つ目も実行・デバッグ層に警告なし」）。窓は表示しないので、画面には何も出ない。変異（主画面の記録を確定せずに計算を出す）は、先に描いた画像が結果を読んで落ちることを確かめた。
 - **次**: CORTAO の前方の規約のアダプター（深度とフリップした法線を作る描画の一手）、Deferred の名前付きパスに G バッファ → prepass → main → filter を並べて、間接光だけに可視率を掛ける。
 - **push はしていない**。
+
+### 計算が書ける画像を資産にする（CComputeTexture、2026-12-05）
+
+- **何を作ったか**: `CAssetSubsystem::CreateComputeTexture( Name, Width, Height )` → `CComputeTexture`（RGBA8、不透明な黒から始まる、毎回別の画像）。`ITextureBackend::CreateComputeTexture`（既定は InvalidHandle）と `ITextureDrawSource::GetTextureResource`（既定は false）を足し、DX12 だけが実装する。`CComputeTexture::GetTextureResource` が、`FDrawContext::Dispatch` の Textures に渡す GPU 資源の番号を返す。
+- **なぜ**: Dispatch で書いた画像を、ふつうの画像（ShaderTexture / Image）として、あとの描画が読むため（CORTAO の可視率を Deferred のライティングが読む経路の土台）。DxLib は作れず nullptr なので、呼び出し側は計算なしの経路（可視率 1）へ戻す。
+- **検査**: `RunDrawDispatchTests.ps1` が、CTextureAssetStore から作った画像を Dispatch で書いて、同じ登録番号で読めること、不正な大きさ・未知の番号の拒否を、実機と WARP で確かめる（35 項目）。

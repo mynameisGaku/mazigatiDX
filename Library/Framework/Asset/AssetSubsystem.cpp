@@ -270,6 +270,11 @@ TSharedPtr<CRenderTarget> CAssetSubsystem::CreateRenderTarget( const FString& Na
 	return TextureLoader.CreateRenderTarget( Name, Desc );
 }
 
+TSharedPtr<CComputeTexture> CAssetSubsystem::CreateComputeTexture( const FString& Name, int32 Width, int32 Height )
+{
+	return TextureLoader.CreateComputeTexture( Name, Width, Height );
+}
+
 TSharedPtr<CDynamicTexture> CAssetSubsystem::CreateDynamicTexture( const FString& Name, const FPixelImage& Image )
 {
 	return TextureLoader.CreateDynamic( Name, Image );

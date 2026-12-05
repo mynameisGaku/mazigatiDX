@@ -496,6 +496,9 @@
     <ClCompile Include="Library\Framework\Asset\Texture\PixelImageCodec.cpp">
       <Filter>Library\Framework\Asset\Texture</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Asset\Texture\ComputeTexture.cpp">
+      <Filter>Library\Framework\Asset\Texture</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\Asset\Texture\RenderTarget.cpp">
       <Filter>Library\Framework\Asset\Texture</Filter>
     </ClCompile>
@@ -3118,6 +3121,9 @@
       <Filter>Library\Framework\Asset\Texture</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Asset\Texture\PixelImageCodec.h">
+      <Filter>Library\Framework\Asset\Texture</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Asset\Texture\ComputeTexture.h">
       <Filter>Library\Framework\Asset\Texture</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Asset\Texture\RenderTarget.h">

@@ -4,6 +4,7 @@
 #include "Library/Framework/Asset/Data/SpriteSheet.h"
 #include "Library/Framework/Asset/Loading/AssetCache.h"
 #include "Library/Framework/Asset/Loading/AssetLoadContext.h"
+#include "Library/Framework/Asset/Texture/ComputeTexture.h"
 #include "Library/Framework/Asset/Texture/DynamicTexture.h"
 #include "Library/Framework/Asset/Texture/PixelImage.h"
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
@@ -29,6 +30,8 @@ public:
 
 	// 描画先（描き込める画像）を作る。Name が同じで、設定も同じものがまだ使われていれば共有する（設定が違えば、警告を出して新しく作る）。作れなければ nullptr
 	TSharedPtr<CRenderTarget> CreateRenderTarget( const FString& Name, const FRenderTargetDesc& Desc );
+	// 計算シェーダーが書ける画像を作る（毎回、別の画像。名前で共有しない）。作れなければ、ログを出して nullptr
+	TSharedPtr<CComputeTexture> CreateComputeTexture( const FString& Name, int32 Width, int32 Height );
 
 	// CPU 側の画像（FPixelImage）から作る。Name が同じで、まだ使われているものがあれば共有する（中身は替えない）。作れなければ nullptr
 	TSharedPtr<CDynamicTexture> CreateDynamic( const FString& Name, const FPixelImage& Image );

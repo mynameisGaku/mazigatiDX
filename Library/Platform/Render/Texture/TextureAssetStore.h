@@ -27,6 +27,8 @@ public:
 	// RGBA8を複写して登録する。失敗時は-1。番号を再利用しない。
 	// bMipmapsなら、縮小して描いても綺麗に見えるよう、ミップマップつきで作る（画像のファイルなど、作ったあと内容をほとんど変えない画像向け。実行先が対応する見た目の水準だけ）
 	int32 Create( int32 Width, int32 Height, const FColor32* Pixels, bool bMipmaps = false, ETextureMipMode MipMode = ETextureMipMode::Color );
+	// 計算シェーダーが書けるRGBA8の画像（不透明な黒から始まる）を登録する。計算の能力が無い・失敗時は-1。
+	int32 CreateComputeTexture( int32 Width, int32 Height );
 	// 描き込める画像（描画先）を登録する。bDepthなら専用の深度も作る。ClearColorで塗って始める。失敗時は-1。
 	// Formatは、色の画素形式（RGBA8・RGBA16F・R32Float）。ClearColorは、R32Floatでは赤だけを使う（0〜255を0〜1にする）。
 	int32 CreateRenderTarget( int32 Width, int32 Height, bool bDepth, ERenderTargetColorFormat Format, FColor32 ClearColor );
@@ -50,6 +52,8 @@ public:
 	bool GetSize( int32 Handle, int32& OutWidth, int32& OutHeight ) const;
 	// 自分の登録番号の、GPU資源の番号。失敗時はOutを保つ（シェーダーへ渡すときに使う）。
 	bool GetResource( int32 Handle, FTextureResourceHandle& Out ) const;
+	// 自分の登録番号の、GPU資源の番号（GetResourceと同じ）。失敗時はOutを保つ。
+	bool GetTextureResource( int32 Handle, FTextureResourceHandle& Out ) override;
 	// 自分の登録番号だけを資源のviewへ解決する。失敗時はOutを保つ。
 	bool GetTextureDrawView( int32 Handle, FTextureDrawView& Out ) override;
 	// 描画先として登録した番号だけを、色と深度の資源へ解決する。失敗時はOutを保つ。

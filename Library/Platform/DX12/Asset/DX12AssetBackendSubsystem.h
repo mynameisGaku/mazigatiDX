@@ -49,6 +49,10 @@ public:
 	bool SavePixels( int32 Width, int32 Height, const FColor32* Pixels, const FString& Path, const FImageSaveOptions& Options ) override;
 	// 有効な画像だけ描画側へ貸す。
 	bool GetTextureDrawView( int32 Handle, FTextureDrawView& Out ) override;
+	// 登録番号の GPU 資源の番号（計算シェーダーへ渡す）。
+	bool GetTextureResource( int32 Handle, FTextureResourceHandle& Out ) override;
+	// 計算シェーダーが書けるRGBA8の画像を作る。
+	int32 CreateComputeTexture( int32 Width, int32 Height ) override;
 	// 描き込める画像（描画先）を作る。8ビットのRGBAだけ（浮動小数点の形式は-1）。マルチサンプルの指定は使わない（なしで作る）。
 	int32 CreateRenderTarget( const FRenderTargetDesc& Desc ) override;
 	// 描画先の矩形の画素を読む。フレームの外・描画先でない番号はfalse。

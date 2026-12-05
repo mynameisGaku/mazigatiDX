@@ -16,6 +16,7 @@
 #include "Library/Framework/Asset/Model/ModelAnimationLoader.h"
 #include "Library/Framework/Asset/Model/ModelLoader.h"
 #include "Library/Framework/Asset/Texture/PixelImage.h"
+#include "Library/Framework/Asset/Texture/ComputeTexture.h"
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
 #include "Library/Framework/Asset/Sound/Sound.h"
 #include "Library/Framework/Asset/Sound/SoundLoader.h"
@@ -140,6 +141,9 @@ public:
 	// 描画先（描き込める画像）を作る。Name が同じで、設定も同じものがまだ使われていれば、それを共有する（設定が違えば、警告して別に作る）。
 	// Desc が作れない値（大きさが 1〜16384 の外など）・作れなかったときは、ログを出して nullptr
 	TSharedPtr<CRenderTarget> CreateRenderTarget( const FString& Name, const FRenderTargetDesc& Desc );
+	// 計算シェーダー（FDrawContext::Dispatch）が書ける RGBA8 の画像を作る（不透明な黒から始まる）。毎回、別の画像。
+	// 大きさが 1〜16384 の外・計算を持たない実装（DxLib など）・作れなかったときは、ログを出して nullptr
+	TSharedPtr<CComputeTexture> CreateComputeTexture( const FString& Name, int32 Width, int32 Height );
 
 	// CPU 側の画像（FPixelImage）から、画像を作る。Name が同じで、まだ使われているものがあれば、それを共有する（中身は替えない。替えるときは CDynamicTexture::Update）。
 	// 画像が空（IsValid が false）・作れなかったときは、ログを出して nullptr

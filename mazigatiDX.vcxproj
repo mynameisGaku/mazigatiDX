@@ -286,6 +286,7 @@
     <ClCompile Include="Library\Framework\Asset\Texture\DynamicTexture.cpp" />
     <ClCompile Include="Library\Framework\Asset\Texture\PixelImage.cpp" />
     <ClCompile Include="Library\Framework\Asset\Texture\PixelImageCodec.cpp" />
+    <ClCompile Include="Library\Framework\Asset\Texture\ComputeTexture.cpp" />
     <ClCompile Include="Library\Framework\Asset\Texture\RenderTarget.cpp" />
     <ClCompile Include="Library\Framework\Asset\Texture\Texture.cpp" />
     <ClCompile Include="Library\Framework\Asset\Texture\TextureLoader.cpp" />
@@ -1158,6 +1159,7 @@
     <ClInclude Include="Library\Framework\Asset\Texture\DynamicTexture.h" />
     <ClInclude Include="Library\Framework\Asset\Texture\PixelImage.h" />
     <ClInclude Include="Library\Framework\Asset\Texture\PixelImageCodec.h" />
+    <ClInclude Include="Library\Framework\Asset\Texture\ComputeTexture.h" />
     <ClInclude Include="Library\Framework\Asset\Texture\RenderTarget.h" />
     <ClInclude Include="Library\Framework\Asset\Texture\Texture.h" />
     <ClInclude Include="Library\Framework\Asset\Texture\TextureLoader.h" />

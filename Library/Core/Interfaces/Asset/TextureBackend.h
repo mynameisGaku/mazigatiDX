@@ -39,6 +39,12 @@ public:
 	virtual bool SaveRenderTarget( int32 /*Target*/, int32 /*X*/, int32 /*Y*/, int32 /*Width*/, int32 /*Height*/, const FString& /*Path*/, const FImageSaveOptions& /*Options*/ ) { return false; }
 
 	//-------------------------------------------------------------------------
+	// 計算シェーダーが書ける画像。描画では、ふつうの画像と同じに読める（Draw の Dispatch と組み合わせる）
+	//-------------------------------------------------------------------------
+	// 8 ビットの RGBA（不透明な黒から始まる）の、計算が書ける画像を作る。大きさが 1〜16384 の外・作れなかった・計算を持たない実装のときは InvalidHandle。解放は DeleteTexture
+	virtual int32 CreateComputeTexture( int32 /*Width*/, int32 /*Height*/ ) { return NAsset::InvalidHandle; }
+
+	//-------------------------------------------------------------------------
 	// CPU 側の画像（画素）との行き来。画素は FColor32（透明度は、乗算されていない普通のアルファ）で、左上から右へ、上から下へ並ぶ
 	//-------------------------------------------------------------------------
 	// 画素（Width x Height 個）から画像を作る。大きさが 1〜16384 の外・Pixels が nullptr・作れなかったときは InvalidHandle。解放は DeleteTexture

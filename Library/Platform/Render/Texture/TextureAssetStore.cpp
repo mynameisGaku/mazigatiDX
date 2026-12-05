@@ -45,6 +45,33 @@ int32 CTextureAssetStore::Create( int32 Width, int32 Height, const FColor32* Pix
 	return Handle;
 }
 
+int32 CTextureAssetStore::CreateComputeTexture( int32 Width, int32 Height )
+{
+	if ( !Resources || Width <= 0 || Height <= 0 || Width > 16384 || Height > 16384 || static_cast<int64>( Width ) * Height > 64 * 1024 * 1024 || Textures.Num() >= MaxHandles || NextHandle == TNumericLimits<int32>::Max() )
+	{
+		return -1;
+	}
+	TArray<FColor32> Pixels; // 不透明な黒で始める。
+	Pixels.SetNum( Width * Height );
+	for ( FColor32& Pixel : Pixels )
+	{
+		Pixel = FColor32( 0, 0, 0, 255 );
+	}
+	const FTextureResourceHandle Resource = Resources->CreateComputeTextureRGBA8( Width, Height, Pixels.GetData() ); // 計算の能力が無ければ無効。
+	if ( !Resource.IsValid() )
+	{
+		return -1;
+	}
+	const int32 Handle = NextHandle++; // GPUのアドレスや番号をアセット番号へ流用しない。
+	Textures.Add( Handle, Resource );
+	return Handle;
+}
+
+bool CTextureAssetStore::GetTextureResource( int32 Handle, FTextureResourceHandle& Out )
+{
+	return GetResource( Handle, Out );
+}
+
 int32 CTextureAssetStore::CreateRegion( int32 Source, int32 X, int32 Y, int32 Width, int32 Height )
 {
 	int32 BaseWidth = 0, BaseHeight = 0; // 元の画像の大きさ。
