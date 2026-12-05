@@ -72,6 +72,7 @@
     <ClCompile Include="Library\Framework\Render\Scene\SceneDrawOrder.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Library\Core\Render\Photometry.h" />
     <ClInclude Include="Library\Core\Render\SceneBloom.h" />
     <ClInclude Include="Library\Core\Render\SceneExposure.h" />
     <ClInclude Include="Library\Core\Render\Scene\SceneDrawClass.h" />
@@ -134,6 +135,7 @@
     <ClCompile Include="Library\Core\Log\LogSink.cpp" />
     <ClCompile Include="Library\Core\Log\LogVerbosity.cpp" />
     <ClCompile Include="Library\Core\Render\SceneBloom.cpp" />
+    <ClCompile Include="Library\Core\Render\Photometry.cpp" />
     <ClCompile Include="Library\Core\Render\SceneExposure.cpp" />
     <ClCompile Include="Library\Core\Render\BufferResourceHandle.cpp" />
     <ClCompile Include="Library\Core\Render\RenderLook.cpp" />
@@ -455,6 +457,7 @@
     <ClCompile Include="Library\Framework\Render\Mesh\MeshGeometryChunk.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\MeshRender.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp" />
+    <ClCompile Include="Library\Framework\Render\State\Lighting.cpp" />
     <ClCompile Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.cpp" />
     <ClCompile Include="Library\Framework\Render\State\ShadowMapView.cpp" />
     <ClCompile Include="Library\Framework\Render\Thread\RenderCommandThread.cpp" />

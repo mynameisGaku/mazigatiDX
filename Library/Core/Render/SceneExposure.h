@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Types/TypeDefinition.h"
+#include "Library/Core/Render/Photometry.h"
 #include "Library/Core/Render/SceneBloom.h"
 
 // 露出の決め方
@@ -27,6 +28,8 @@ struct FSceneExposure
 	// 既定の段: 光を線形の光で計算すると、互換見た目の明るさで決めた光（光の和が 1 を超えていた場面）は暗めになるので、一律に少し上げる
 	// （見本 9 個で、互換見た目の明るさへ戻すのに要る段の平均。Docs/R7_COLOR_SPACE.md の段階 C1）
 	static constexpr float32 DefaultEv = 0.25f;
+	// カメラの EV100 で表した既定（基準の露出 NPhotometry::ReferenceEv100 との差が、DefaultEv。光の SI 単位との対応は Docs/R7_COLOR_SPACE.md の段階 C5）
+	static constexpr float32 DefaultCameraEv100 = NPhotometry::ReferenceEv100 - DefaultEv;
 	// 段の範囲（これより外は、端の値にする）
 	static constexpr float32 MinEv = -16.0f;
 	static constexpr float32 MaxEv = 16.0f;
@@ -37,6 +40,11 @@ struct FSceneExposure
 	float32 AutoMaxEv = 2.0f;
 	float32 AutoKey = 0.18f;    // 自動露出: 3D の明るさ（幾何平均）を、この線形の明るさへ寄せる（中間の灰色）
 	float32 AutoSpeed = 2.0f;   // 自動露出: 近づく速さ（1 秒で、残りの差（段）が e の -AutoSpeed 乗になる）
+
+	// カメラの EV100 で露出を決める（Ev = ReferenceEv100 - EV100。物理の露出の式と同じ）。有限でない値は何もしない。自動露出では、Ev は補正なので、測った露出の上に足される
+	void SetCameraEv100( float32 CameraEv100 );
+	// 今の Ev を、カメラの EV100 で読む（ReferenceEv100 - Ev）。自動露出では、補正を除いた基準からの差
+	float32 GetCameraEv100() const;
 
 	// 3D の光に掛ける倍率（2 の Ev 乗。段は MinEv〜MaxEv に収める。有限でない段は 0 段 = 1 倍）
 	float32 GetMultiplier() const;

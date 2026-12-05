@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Core/Render/Photometry.h"
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Math/Math.h"
 
@@ -101,6 +102,27 @@ struct FLight
 		Light.InnerAngle = InInnerAngle;
 		return Light;
 	}
+
+	//-------------------------------------------------------------------------
+	// 光の SI 単位で作る（NPhotometry。Docs/R7_COLOR_SPACE.md の段階 C5）。色（Tint）は色合いだけで、明るさは単位の値で決める。
+	// 点光源・スポットの距離の減衰は、物理の逆二乗（1 / ( PhysicalAttenuationConstant + 距離² )。距離はメートル = ワールドの 1 単位）。
+	// 物理の光は無限に届くので、Range は、十分遠い（もう見えない）距離にして、そこで切る。値は、相対の作り方と同じ「線形の光の値」へ換算して入る
+	// （互換見た目・DxLib へも、同じ値が渡る。露出は FSceneExposure のカメラ EV100 で決める）。
+	//-------------------------------------------------------------------------
+
+	// 逆二乗の減衰が、光源のすぐそばで無限にならないための、距離の 2 乗への足し込み（Substrate の点光源の下限と同じ）
+	static constexpr float32 PhysicalAttenuationConstant = 0.0001f;
+
+	// 平行光（太陽・月）。照度 Lux（ルクス。晴れた日の太陽は約 10 万）
+	static FLight MakeDirectionalLux( const FVector3& InDirection, float32 Lux, const FColor& Tint = FColor::White );
+	// 点光源。光度 Candela（カンデラ。光源から 1 メートルの照度。ロウソクは約 1、60W の電球は約 70）
+	static FLight MakePointCandela( const FVector3& InPosition, float32 InRange, float32 Candela, const FColor& Tint = FColor::White );
+	// 点光源。光束 Lumens（ルーメン。全方向へ均等。800 ルーメンは 60W 相当の電球）
+	static FLight MakePointLumens( const FVector3& InPosition, float32 InRange, float32 Lumens, const FColor& Tint = FColor::White );
+	// スポットライト。光度 Candela（円錐の中心の光度）。角度は全角（ラジアン）
+	static FLight MakeSpotCandela( const FVector3& InPosition, const FVector3& InDirection, float32 InOuterAngle, float32 InInnerAngle, float32 InRange, float32 Candela, const FColor& Tint = FColor::White );
+	// スポットライト。光束 Lumens（外側の円錐の中へ出る光束。光度 = ルーメン / 外側の円錐の立体角）
+	static FLight MakeSpotLumens( const FVector3& InPosition, const FVector3& InDirection, float32 InOuterAngle, float32 InInnerAngle, float32 InRange, float32 Lumens, const FColor& Tint = FColor::White );
 
 	// 値が使えるか（種類が範囲の中。影を受けるスロットが 0〜2 の中。使う項目がすべて有限。向きの長さ・Range・減衰・角度が決まりの範囲の中）
 	bool IsValid() const

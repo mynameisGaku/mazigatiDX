@@ -77,6 +77,12 @@ struct FSubstratePointLight
 	FVector3 Color = FVector3( 1.0f, 1.0f, 1.0f );      // 色 x 強さ（光源のすぐそばでの明るさ）
 	float32 Radius = 10.0f;
 	float32 Intensity = 1.0f; // 色に掛ける線形の強さ。1 ワールド単位の距離を基準とする相対値。
+
+	// 光の SI 単位で作る（NPhotometry。Docs/R7_COLOR_SPACE.md の段階 C5）。Tint は色合いだけ。距離の減衰は、いつもの逆二乗（Radius で切る）
+	// 光度 Candela（カンデラ。光源から 1 メートルの照度）
+	static FSubstratePointLight MakeCandela( const FVector3& InPosition, float32 InRadius, float32 Candela, const FVector3& Tint = FVector3( 1.0f, 1.0f, 1.0f ) );
+	// 光束 Lumens（ルーメン。全方向へ均等）
+	static FSubstratePointLight MakeLumens( const FVector3& InPosition, float32 InRadius, float32 Lumens, const FVector3& Tint = FVector3( 1.0f, 1.0f, 1.0f ) );
 };
 
 //=============================================================================
@@ -122,6 +128,13 @@ struct FSubstrateLighting
 	FSubstratePointLight PointLights[MaxPointLights];
 	bool bLimitSpecular = true; // 互換見た目の鏡面反射の上限を使う。標準見た目の CPU 評価では無効にする。
 	bool bInverseSquarePointLights = false; // 点光源に距離の逆二乗を使う。CPU 評価で標準見た目を再現する。
+	// 光の SI 単位で入れる（NPhotometry）。Tint は色合いだけ。太陽・月（平行光）の照度 Lux（ルクス）
+	void SetDirectionalLux( float32 Lux, const FVector3& Tint = FVector3( 1.0f, 1.0f, 1.0f ) );
+	// 空・地面・環境の明るさを、輝度 Nits（ニト = cd/m²）で入れる（SkyColor / GroundColor / AmbientColor は、まわりから届く光の輝度）
+	void SetSkyNits( float32 Nits, const FVector3& Tint = FVector3( 1.0f, 1.0f, 1.0f ) );
+	void SetGroundNits( float32 Nits, const FVector3& Tint = FVector3( 1.0f, 1.0f, 1.0f ) );
+	void SetAmbientNits( float32 Nits, const FVector3& Tint = FVector3( 1.0f, 1.0f, 1.0f ) );
+
 	// 環境マップ（null・無効なら、上の 3 つの色を使う）と、その明るさの倍率
 	const FSubstrateEnvironment* Environment = nullptr;
 	float32 EnvironmentIntensity = 1.0f;

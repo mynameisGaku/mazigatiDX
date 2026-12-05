@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "MazigatiEngineShaderSources.generated.h"
 #include "MaterialSubstrate.h"
+#include "Library/Core/Render/Photometry.h"
 
 #include "Library/Framework/Material/MaterialEval.h"
 #include "Library/Math/MathUtils.h"
@@ -504,4 +505,38 @@ float32 NMaterialSubstrate::ReadOpacity( const FMaterialProgram& Program, const 
 const char* NMaterialSubstrate::GetHlslFunctions()
 {
 	return NEngineShaderSources::Material_SubstrateFunctions;
+}
+
+FSubstratePointLight FSubstratePointLight::MakeCandela( const FVector3& InPosition, float32 InRadius, float32 Candela, const FVector3& Tint )
+{
+	FSubstratePointLight Light;
+	Light.Position = InPosition;
+	Light.Radius = InRadius;
+	Light.Color = Tint * NPhotometry::CandelaToLinear( Candela );
+	return Light;
+}
+
+FSubstratePointLight FSubstratePointLight::MakeLumens( const FVector3& InPosition, float32 InRadius, float32 Lumens, const FVector3& Tint )
+{
+	return MakeCandela( InPosition, InRadius, NPhotometry::LumensToCandelaPoint( Lumens ), Tint );
+}
+
+void FSubstrateLighting::SetDirectionalLux( float32 Lux, const FVector3& Tint )
+{
+	LightColor = Tint * NPhotometry::LuxToLinear( Lux );
+}
+
+void FSubstrateLighting::SetSkyNits( float32 Nits, const FVector3& Tint )
+{
+	SkyColor = Tint * NPhotometry::NitsToLinear( Nits );
+}
+
+void FSubstrateLighting::SetGroundNits( float32 Nits, const FVector3& Tint )
+{
+	GroundColor = Tint * NPhotometry::NitsToLinear( Nits );
+}
+
+void FSubstrateLighting::SetAmbientNits( float32 Nits, const FVector3& Tint )
+{
+	AmbientColor = Tint * NPhotometry::NitsToLinear( Nits );
 }

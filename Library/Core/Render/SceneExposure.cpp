@@ -8,6 +8,19 @@ float32 FSceneExposure::GetMultiplier() const
 	return NMath::Pow( 2.0f, Steps );
 }
 
+void FSceneExposure::SetCameraEv100( float32 CameraEv100 )
+{
+	if ( NMath::IsFinite( CameraEv100 ) )
+	{
+		Ev = NPhotometry::ReferenceEv100 - CameraEv100;
+	}
+}
+
+float32 FSceneExposure::GetCameraEv100() const
+{
+	return NPhotometry::ReferenceEv100 - Ev;
+}
+
 FSceneExposure MakeNeutralSceneExposure()
 {
 	FSceneExposure Exposure;
