@@ -257,6 +257,28 @@ void CWaterView::RecordScene( FDrawContext& CommandList, const FMaterialSceneSta
 		CommandList.Blend( EDrawBlend::Alpha, 255 );
 	}
 	CMaterial& Lake = State->Debug ? *State->Debug : *State->WaterSurface;
+	if ( !State->Debug )
+	{
+		// 波が重なる角度（水平に近い視点）では、湖の三角形が描く順に混ざり、奥の水が手前の水の上に出てギザギザになる。
+		// 先に、色を変えずに（係数は Src = 0、Dest = 1）湖の奥行きだけを書き、いちばん手前の水面だけが合成されるようにする。
+		FDepthState WaterDepthOnly;
+		WaterDepthOnly.bTestDepth = true;
+		WaterDepthOnly.bWriteDepth = true;
+		CommandList.Depth( WaterDepthOnly );
+		FCustomBlend KeepColor;
+		KeepColor.SrcColor = EDrawBlendFactor::Zero;
+		KeepColor.DestColor = EDrawBlendFactor::One;
+		KeepColor.SrcAlpha = EDrawBlendFactor::Zero;
+		KeepColor.DestAlpha = EDrawBlendFactor::One;
+		CommandList.CustomBlend( KeepColor );
+		if ( Lake.BeginSurface( CommandList, Scene ) )
+		{
+			Lake.DrawSurfaceMesh( CommandList, State->Lake.Vertices.GetData(), State->Lake.Vertices.Num(), State->Lake.Indices.GetData(), State->Lake.Indices.Num(), FMatrix4x4::Identity, FColor32( 255, 255, 255, 255 ) );
+			Lake.EndSurface( CommandList );
+		}
+		CommandList.Depth( WaterDepth );
+		CommandList.Blend( EDrawBlend::Alpha, 255 );
+	}
 	if ( Lake.BeginSurface( CommandList, Scene ) )
 	{
 		Lake.DrawSurfaceMesh( CommandList, State->Lake.Vertices.GetData(), State->Lake.Vertices.Num(), State->Lake.Indices.GetData(), State->Lake.Indices.Num(), FMatrix4x4::Identity, FColor32( 255, 255, 255, 255 ) );
