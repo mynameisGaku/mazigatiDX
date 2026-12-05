@@ -5,6 +5,7 @@
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Types/CString.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/Framework/Render/Draw/DrawDispatchData.h"
 #include "Library/Framework/Render/Draw/DrawModelFramePoseData.h"
 
 void FDrawContext::Line3D( const FVector3& A, const FVector3& B, const FColor32& Color )
@@ -396,6 +397,26 @@ bool FDrawContext::ModelMaterial( const FDrawModelMaterialData& Data )
 	uint32* const Out = Words.GetData() + Begin;
 	Out[0] = NDrawCommand::MakeHeader( EDrawCommand::ModelMaterial3D, 0, static_cast<int32>( CommandWords ) );
 	FMemory::Memcpy( Out + 1, &Header, sizeof( Header ) );
+	return true;
+}
+
+bool FDrawContext::Dispatch( TArrayView<const FComputeDispatch> Dispatches )
+{
+	TArray<uint32> Payload; // 命令の中身。呼び出し側の配列を、バッファの変更より前に写す。
+	if ( !NDrawDispatch::Encode( Dispatches, Payload ) )
+	{
+		return false;
+	}
+	const int32 CommandWords = 1 + Payload.Num();
+	TArray<uint32>& Words = Buffer->Words;
+	if ( Words.Num() > TNumericLimits<int32>::Max() - CommandWords )
+	{
+		return false;
+	}
+	const int32 Begin = Words.AddZeroed( CommandWords );
+	uint32* const Out = Words.GetData() + Begin;
+	Out[0] = NDrawCommand::MakeHeader( EDrawCommand::Dispatch, 0, CommandWords );
+	FMemory::Memcpy( Out + 1, Payload.GetData(), static_cast<size_t>( Payload.Num() ) * sizeof( uint32 ) );
 	return true;
 }
 

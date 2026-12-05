@@ -438,6 +438,7 @@
     <ClCompile Include="Library\Framework\Render\Draw\DrawContext.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawModelFrameOverrideData.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawModelFrameOverrideScope.cpp" />
+    <ClCompile Include="Library\Framework\Render\Draw\DrawDispatchData.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawModelFramePoseData.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\DrawRibbonMesh.cpp" />
     <ClCompile Include="Library\Framework\Render\Draw\ImmediateDraw.cpp" />
@@ -1325,6 +1326,7 @@
     <ClInclude Include="Library\Framework\Render\Draw\DrawMaterialRibbon.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawModelFrameOverrideData.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawModelFrameOverrideScope.h" />
+    <ClInclude Include="Library\Framework\Render\Draw\DrawDispatchData.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawModelFramePoseData.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawModelMaterial.h" />
     <ClInclude Include="Library\Framework\Render\Draw\DrawRibbon.h" />

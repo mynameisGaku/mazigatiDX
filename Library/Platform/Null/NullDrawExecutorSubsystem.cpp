@@ -10,6 +10,7 @@
 #include "Library/Framework/Render/Draw/DrawMaterialQuad.h"
 #include "Library/Framework/Render/Draw/DrawMaterialRibbon.h"
 #include "Library/Framework/Render/Draw/DrawModelMaterial.h"
+#include "Library/Framework/Render/Draw/DrawDispatchData.h"
 #include "Library/Framework/Render/Draw/DrawModelFramePoseData.h"
 #include "Library/Framework/Render/Draw/DrawRibbon.h"
 #include "Library/Core/Log/Log.h"
@@ -152,6 +153,7 @@ namespace
 		case EDrawCommand::ShaderQuad3D: return WordsOf<FDrawShaderQuad3DData>();
 		case EDrawCommand::ShaderOutputTarget: return WordsOf<FDrawShaderOutputTargetData>();
 		case EDrawCommand::ModelAnimFrame: return WordsOf<FDrawModelAnimFrameData>();
+		case EDrawCommand::Dispatch: return WordsOf<FDrawDispatchData>();
 		}
 		return -1;
 	}
@@ -236,6 +238,15 @@ void CNullDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 		if ( MinWords < 0 || Command.NumDataWords < MinWords )
 		{
 			++Stats.NumBrokenCommands;
+			return;
+		}
+		if ( Command.Type == EDrawCommand::Dispatch )
+		{
+			FDecodedDispatches Decoded; // 検査だけに使う。
+			if ( !NDrawDispatch::Decode( Command, Decoded ) )
+			{
+				++Stats.NumBrokenCommands;
+			}
 			return;
 		}
 		if ( Command.Type == EDrawCommand::ModelFramePose3D )

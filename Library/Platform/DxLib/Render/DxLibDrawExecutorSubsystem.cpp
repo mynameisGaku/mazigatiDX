@@ -23,6 +23,7 @@
 #include "Library/Platform/DxLib/Render/DxLibRenderState3D.h"
 #include "Library/Platform/DxLib/Render/DxLibRibbonMesh.h"
 #include "Library/Platform/DxLib/Render/DxLibShader.h"
+#include "Library/Platform/System/BackendSupport.h"
 #include "Library/Platform/DxLib/Render/DxLibShadowMap.h"
 #include "Library/Platform/DxLib/Render/DxLibShapes3D.h"
 #include "Library/Platform/BackendSelection.h"
@@ -654,6 +655,12 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 
 		switch ( Command.Type )
 		{
+		case EDrawCommand::Dispatch:
+		{
+			// DxLib には計算シェーダーがない。命令を飛ばして、続きを描く（計算の結果を読む描画は、結果が空のまま描かれる）。
+			NBackendSupport::ReportUnsupported( "DxLib", "Dispatch", "DxLib has no compute shaders; the command is skipped" );
+			break;
+		}
 		case EDrawCommand::Box:
 		{
 			const FDrawBoxData Data = Command.Read<FDrawBoxData>();

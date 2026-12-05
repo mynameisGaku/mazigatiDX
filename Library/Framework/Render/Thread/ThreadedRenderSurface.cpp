@@ -407,6 +407,18 @@ bool CThreadedRenderSurface::RecordTextureCopy( FTextureResourceHandle Source, F
 	return Execute( MoveTemp( Copy ) ) && bRecorded;
 }
 
+bool CThreadedRenderSurface::RecordCompute( TArrayView<const FComputeDispatch> Dispatches )
+{
+	GAME_THREAD_ONLY( false );
+	if ( !bActive || bCapture || bRenderTargetPass || Dispatches.Num() <= 0 )
+	{
+		return false;
+	}
+	bool bRecorded = false; // GPUの完了ではなく、描画スレッドでの提出結果。
+	auto Submit = [&]() { bRecorded = Target.RecordCompute( Dispatches ); };
+	return Execute( MoveTemp( Submit ) ) && bRecorded;
+}
+
 bool CThreadedRenderSurface::EndRenderTargetPass()
 {
 	GAME_THREAD_ONLY( false );

@@ -1,5 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Collection/ArrayView.h"
+#include "Library/Core/Render/ComputeDispatch.h"
 #include "Library/Framework/Render/Draw/DrawContextShaders.h"
 
 //=============================================================================
@@ -240,6 +242,16 @@ public:
 
 	// 1 つ前の 3D 図形の変換へ戻す。PushWorldMatrix の数より多く呼んでも、何も起きない
 	void PopWorldMatrix();
+
+	//-------------------------------------------------------------------------
+	// 計算シェーダー（描画の途中で実行する）
+	//-------------------------------------------------------------------------
+	// 計算シェーダーを、ここまでに記録した描画のあと・これから記録する描画の前の順で実行する（G バッファを描いてから、その画像を計算で処理して、
+	// 続きの描画が結果を読む、といった使い方）。Dispatches は、順に提出する（1 つの命令に 64 個まで。1 回の計算が持てるバッファ・画像は 64 個まで）。
+	// 記録した命令が、バッファ・画像の番号を写して持つので、Dispatches や配列は、この呼び出しのあとに手放してよい（番号が指す資源は、描かれるまで手放さないこと）。
+	// 描画先（PushTarget〜PopTarget）・影の絵（BeginShadowMap〜EndShadowMap）・3D の並べ替えの範囲（BeginScene3D〜EndScene3D）の外で使うこと。
+	// 計算を持たない実行先（DxLib など）では、飛ばされる（警告を出す）。空・多すぎる・無効なパイプラインのときは、何も記録せず false を返す
+	bool Dispatch( TArrayView<const FComputeDispatch> Dispatches );
 
 	// MV1 モデル（MV1SetMatrix -> MV1DrawModel）。World がモデルの変換行列。
 	// AnimAttachIndex が 0 以上なら、描画の前に MV1SetAttachAnimTime( ModelHandle, AnimAttachIndex, AnimTime ) する

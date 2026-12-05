@@ -1362,3 +1362,12 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **落とし穴**: `std::max` は Windows のマクロと衝突するので `( std::max )` と書く。契約の実行ファイルは構成ごとのライブラリにリンクするので、変異のあとは必ずライブラリを作り直す。
 - **次**: 前方の規約の合わせ込み（フレームワーク +Z と CORTAO −Z。視点空間法線の Z の反転、射影と逆射影、`CGBuffer` の正規化した線形深度を二重に線形化しない）、Deferred の名前付きパスで可視率を間接光へ適用。Chickxel との統合は将来の課題で、まだ始めない。
 - **push はしていない**。
+
+## R7: 描画命令の Dispatch（フレームの途中で計算シェーダーを動かす、2026-12-05）
+
+- **何を作ったか**: `FDrawContext::Dispatch( TArrayView<const FComputeDispatch> )`。新しい命令 `EDrawCommand::Dispatch`（番号 106）が、計算ごとのパイプライン・グループ数・バッファ・画像・ミップ範囲つきの画像を、番号の値のまま命令の中へ写して持つ（`DrawDispatchData.h/.cpp` の `NDrawDispatch::Encode / Decode`。1 命令に 64 個の計算、1 回の計算にバッファ・画像それぞれ 64 個まで）。記録のあとで呼び出し側の配列を手放してよい。
+- **実行**: `IRenderSurface::RecordCompute`（既定は false）。DX12 は `SubmitPendingMainCommands`（主画面の記録を確定）→ `CDX12ComputeQueue::SubmitCompute` の順で同じ DIRECT キューへ出すので、先に記録した描画は古い内容を読み、あとの描画は結果を読む。描画スレッドを挟む窓口は、先行する 2D 命令を確定してから同期して提出する。描画先パス・撮影中・フレーム外・不正な命令は false で、その命令だけを飛ばして続きを描く（警告）。DxLib は計算を持たないので警告を出して飛ばし、Null は取り出せるかだけ検査する。
+- **使い方の決まり**: 描画先（PushTarget〜PopTarget）・影の絵・3D の並べ替えの範囲（BeginScene3D〜EndScene3D）の外で使う。提出するだけで完了は待たない（計算の保留は同時に 8 件までなので、1 フレームの計算は 1 つの命令にまとめるとよい）。
+- **検査**: `RunDrawDispatchTests.ps1`（記録・取り出しの全値、箱の間での順序、拒否された提出と壊れた命令の読み飛ばし、Null、実 GPU と WARP で「先の画像は古い・後の画像は結果・同じ命令の 2 つ目も実行・デバッグ層に警告なし」）。窓は表示しないので、画面には何も出ない。変異（主画面の記録を確定せずに計算を出す）は、先に描いた画像が結果を読んで落ちることを確かめた。
+- **次**: CORTAO の前方の規約のアダプター（深度とフリップした法線を作る描画の一手）、Deferred の名前付きパスに G バッファ → prepass → main → filter を並べて、間接光だけに可視率を掛ける。
+- **push はしていない**。

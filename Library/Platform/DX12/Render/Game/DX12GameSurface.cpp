@@ -90,6 +90,17 @@ bool CDX12GameSurface::RecordTextureCopy( FTextureResourceHandle Source, FTextur
 	return Store && !Capture.IsActive() && ( !TargetPass || !TargetPass->IsActive() ) && Store->RecordTextureCopy( Device.GetFrameCommands(), Source, Destination );
 }
 
+bool CDX12GameSurface::RecordCompute( TArrayView<const FComputeDispatch> Dispatches )
+{
+	IComputeQueue *Queue = Device.GetComputeQueue(); // 同じGPUキューへ提出する所有者。
+	if ( !Queue || Dispatches.Num() <= 0 || Capture.IsActive() || ( TargetPass && TargetPass->IsActive() ) || !Device.IsRecording() )
+	{
+		return false;
+	}
+	// 描画の結果を計算が読めるように、ここまでの記録を先に提出する。計算は同じキューで、その後ろに並ぶ。
+	return SubmitPendingMainCommands() && Queue->SubmitCompute( Dispatches ).IsValid();
+}
+
 bool CDX12GameSurface::SubmitPendingMainCommands()
 {
 	if ( !Capture.IsActive() && ( !TargetPass || !TargetPass->IsActive() ) )

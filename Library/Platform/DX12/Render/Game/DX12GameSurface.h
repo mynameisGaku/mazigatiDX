@@ -34,6 +34,8 @@ class CDX12GameSurface : public IRenderSurface
 	bool CopyColorRegion( int32 X0, int32 Y0, int32 X1, int32 Y1, FTextureResourceHandle Dest ) override;
 	// パス間の画像コピーを主画面と同じコマンド列に積む。
 	bool RecordTextureCopy( FTextureResourceHandle Source, FTextureResourceHandle Destination ) override;
+	// 主画面の記録を確定し、同じキューへ計算シェーダーを順に提出する。描画先パス・撮影中・フレーム外はfalse。
+	bool RecordCompute( TArrayView<const FComputeDispatch> Dispatches ) override;
 	// 現在の記録先（主画面または描画先パス）へGPUタイムスタンプの開始点を積む。
 	bool BeginGpuTimestamp( FGpuTimestampHandle Query ) override;
 	// 開始済みのGPUタイムスタンプを閉じ、同じコマンド列へ解決を記録する。
