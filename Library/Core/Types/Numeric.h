@@ -1,8 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
-#include <cmath>   // 中身は std::floor / std::ceil。標準ライブラリに触れるのは、ここと MathUtils.h だけ
-
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
@@ -86,12 +84,16 @@ namespace NMath
 	FORCEINLINE constexpr bool IsInfinite( float64 Value ) { return !IsFinite( Value ) && !IsNaN( Value ); }
 
 	//-------------------------------------------------------------------------
-	// 切り捨て・切り上げ（結果は、引数と同じ型の浮動小数点。<cmath> の std::floor / std::ceil と同じ）
+	// 切り捨て・切り上げ・0 へ丸め（結果は、引数と同じ型の浮動小数点）
+	//   標準ライブラリを使わず、ビット列の操作だけで求める（実装は Numeric.cpp）。どんな入力でも、正確な値と同じ答え。
+	//   -0.0 の符号、無限大、NaN の扱いは <cmath> の floor / ceil / trunc と同じ（-0.5 の Ceil は -0.0、NaN は NaN のまま）。
 	//-------------------------------------------------------------------------
-	FORCEINLINE float32 Floor( float32 Value ) { return std::floor( Value ); }
-	FORCEINLINE float64 Floor( float64 Value ) { return std::floor( Value ); }
-	FORCEINLINE float32 Ceil( float32 Value ) { return std::ceil( Value ); }
-	FORCEINLINE float64 Ceil( float64 Value ) { return std::ceil( Value ); }
+	float32 Floor( float32 Value );
+	float64 Floor( float64 Value );
+	float32 Ceil( float32 Value );
+	float64 Ceil( float64 Value );
+	float32 Trunc( float32 Value );
+	float64 Trunc( float64 Value );
 }
 
 //=============================================================================

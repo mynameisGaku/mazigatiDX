@@ -13,6 +13,7 @@ mazigatiDX のコードは [MIT ライセンス](LICENSE)です。次の第三�
 | ufbx | 0.23.1 | `VendorModules/ufbx` | MIT または パブリックドメイン（選べる） | Samuli Raivio |
 | CORTAO | v1.0.3（420b168） | `EngineContent/AmbientOcclusion`（公式のシェーダーを DXC でコンパイルした DXIL と、遮蔽の表。元のソースは同梱しない） | MIT | Daniel Isheden |
 | pixelfx | a841596（2026-11） | `Library/Framework/PixelEffect`（C++ へ移植。元のコードは同梱しない） | MIT | Patch, Hugo Duprez |
+| CORE-MATH | e2e6db2d（2026-12-04） | `VendorModules/CoreMath`（MSVC の C++ へ機械的に移植したもの。`VendorModules/CoreMath/BUILD_NOTES.md`） | MIT | CORE-MATH プロジェクト（Inria ほか。`VendorModules/CoreMath/LICENSE` の文面に従う） |
 
 ライセンスの組み合わせと配布の条件は、v1.0 の公開前にもう一度確かめます。
 

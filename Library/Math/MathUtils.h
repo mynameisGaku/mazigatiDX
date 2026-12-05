@@ -1,11 +1,11 @@
 ﻿#pragma once
 #include "Library/Core/Types/CompilerMacros.h"
-#include <cmath>
 
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Collection/String.h"       // ToString 用
 #include "Library/Core/Types/Numeric.h"   // NMath::Abs / Min / Max / Clamp / Sign / Square / IsFinite など
 #include "Library/Math/MathConstants.h"
+#include "Library/Math/NativeMath.h"
 
 //=============================================================================
 // 数学ユーティリティ
@@ -50,44 +50,45 @@ namespace NMath
 
 	//-------------------------------------------------------------------------
 	// 冪・平方ルート・指数・対数（このあとの三角関数・丸めも同じ決まり）
-	//   float32 と float64 の版がある。引数と同じ型で答える（<cmath> の std::sqrt などと同じ）。
+	//   中身は NNativeMath（NativeMath.h）。超越関数は、どんな入力でも「正確な値を最近接へ丸めたもの」と同じ答え。
+	//   float32 と float64 の版がある。引数と同じ型で答える（<cmath> と同じ）。
 	//   整数を渡すと、float32 版と float64 版のどちらも同じ強さで合うため曖昧になり、コンパイルできない。<cmath> は黙って double にするので、型が静かに変わるのを防げる。float32 / float64 へ明示的に変換して渡す。
 	//   二引数の関数は、float32 と float64 を混ぜると float64 で答える（<cmath> と同じ）。
 	//-------------------------------------------------------------------------
-	FORCEINLINE float32 Sqrt( float32 Value ) { return std::sqrt( Value ); }
-	FORCEINLINE float64 Sqrt( float64 Value ) { return std::sqrt( Value ); }
-	FORCEINLINE float32 InvSqrt( float32 Value ) { return 1.0f / std::sqrt( Value ); }
-	FORCEINLINE float32 Pow( float32 Base, float32 Exp ) { return std::pow( Base, Exp ); }
-	FORCEINLINE float64 Pow( float64 Base, float64 Exp ) { return std::pow( Base, Exp ); }
-	FORCEINLINE float64 Pow( float32 Base, float64 Exp ) { return std::pow( static_cast<float64>( Base ), Exp ); }
-	FORCEINLINE float64 Pow( float64 Base, float32 Exp ) { return std::pow( Base, static_cast<float64>( Exp ) ); }
-	FORCEINLINE float32 Exp( float32 Value ) { return std::exp( Value ); }
-	FORCEINLINE float64 Exp( float64 Value ) { return std::exp( Value ); }
-	FORCEINLINE float32 Log( float32 Value ) { return std::log( Value ); }
-	FORCEINLINE float64 Log( float64 Value ) { return std::log( Value ); }
-	FORCEINLINE float32 Log10( float32 Value ) { return std::log10( Value ); }
-	FORCEINLINE float64 Log10( float64 Value ) { return std::log10( Value ); }
-	FORCEINLINE float32 Log2( float32 Value ) { return std::log2( Value ); }
-	FORCEINLINE float64 Log2( float64 Value ) { return std::log2( Value ); }
+	FORCEINLINE float32 Sqrt( float32 Value ) { return NNativeMath::Sqrt( Value ); }
+	FORCEINLINE float64 Sqrt( float64 Value ) { return NNativeMath::Sqrt( Value ); }
+	FORCEINLINE float32 InvSqrt( float32 Value ) { return 1.0f / NNativeMath::Sqrt( Value ); }
+	FORCEINLINE float32 Pow( float32 Base, float32 Exp ) { return NNativeMath::Pow( Base, Exp ); }
+	FORCEINLINE float64 Pow( float64 Base, float64 Exp ) { return NNativeMath::Pow( Base, Exp ); }
+	FORCEINLINE float64 Pow( float32 Base, float64 Exp ) { return NNativeMath::Pow( static_cast<float64>( Base ), Exp ); }
+	FORCEINLINE float64 Pow( float64 Base, float32 Exp ) { return NNativeMath::Pow( Base, static_cast<float64>( Exp ) ); }
+	FORCEINLINE float32 Exp( float32 Value ) { return NNativeMath::Exp( Value ); }
+	FORCEINLINE float64 Exp( float64 Value ) { return NNativeMath::Exp( Value ); }
+	FORCEINLINE float32 Log( float32 Value ) { return NNativeMath::Log( Value ); }
+	FORCEINLINE float64 Log( float64 Value ) { return NNativeMath::Log( Value ); }
+	FORCEINLINE float32 Log10( float32 Value ) { return NNativeMath::Log10( Value ); }
+	FORCEINLINE float64 Log10( float64 Value ) { return NNativeMath::Log10( Value ); }
+	FORCEINLINE float32 Log2( float32 Value ) { return NNativeMath::Log2( Value ); }
+	FORCEINLINE float64 Log2( float64 Value ) { return NNativeMath::Log2( Value ); }
 
 	//-------------------------------------------------------------------------
 	// 三角関数（ラジアン）
 	//-------------------------------------------------------------------------
-	FORCEINLINE float32 Sin( float32 Value ) { return std::sin( Value ); }
-	FORCEINLINE float64 Sin( float64 Value ) { return std::sin( Value ); }
-	FORCEINLINE float32 Cos( float32 Value ) { return std::cos( Value ); }
-	FORCEINLINE float64 Cos( float64 Value ) { return std::cos( Value ); }
-	FORCEINLINE float32 Tan( float32 Value ) { return std::tan( Value ); }
-	FORCEINLINE float64 Tan( float64 Value ) { return std::tan( Value ); }
-	// 注意: Asin / Acos は入力を [-1, 1] に切り詰める。std::asin / std::acos は範囲外で NaN を返すので、同じ動きではない。
-	FORCEINLINE float32 Asin( float32 Value ) { return std::asin( Clamp( Value, -1.0f, 1.0f ) ); }
-	FORCEINLINE float32 Acos( float32 Value ) { return std::acos( Clamp( Value, -1.0f, 1.0f ) ); }
-	FORCEINLINE float32 Atan( float32 Value ) { return std::atan( Value ); }
-	FORCEINLINE float64 Atan( float64 Value ) { return std::atan( Value ); }
-	FORCEINLINE float32 Atan2( float32 Y, float32 X ) { return std::atan2( Y, X ); }
-	FORCEINLINE float64 Atan2( float64 Y, float64 X ) { return std::atan2( Y, X ); }
-	FORCEINLINE float64 Atan2( float32 Y, float64 X ) { return std::atan2( static_cast<float64>( Y ), X ); }
-	FORCEINLINE float64 Atan2( float64 Y, float32 X ) { return std::atan2( Y, static_cast<float64>( X ) ); }
+	FORCEINLINE float32 Sin( float32 Value ) { return NNativeMath::Sin( Value ); }
+	FORCEINLINE float64 Sin( float64 Value ) { return NNativeMath::Sin( Value ); }
+	FORCEINLINE float32 Cos( float32 Value ) { return NNativeMath::Cos( Value ); }
+	FORCEINLINE float64 Cos( float64 Value ) { return NNativeMath::Cos( Value ); }
+	FORCEINLINE float32 Tan( float32 Value ) { return NNativeMath::Tan( Value ); }
+	FORCEINLINE float64 Tan( float64 Value ) { return NNativeMath::Tan( Value ); }
+	// 注意: Asin / Acos は入力を [-1, 1] に切り詰める。標準の asin / acos は範囲外で NaN を返すので、同じ動きではない。
+	FORCEINLINE float32 Asin( float32 Value ) { return NNativeMath::Asin( Clamp( Value, -1.0f, 1.0f ) ); }
+	FORCEINLINE float32 Acos( float32 Value ) { return NNativeMath::Acos( Clamp( Value, -1.0f, 1.0f ) ); }
+	FORCEINLINE float32 Atan( float32 Value ) { return NNativeMath::Atan( Value ); }
+	FORCEINLINE float64 Atan( float64 Value ) { return NNativeMath::Atan( Value ); }
+	FORCEINLINE float32 Atan2( float32 Y, float32 X ) { return NNativeMath::Atan2( Y, X ); }
+	FORCEINLINE float64 Atan2( float64 Y, float64 X ) { return NNativeMath::Atan2( Y, X ); }
+	FORCEINLINE float64 Atan2( float32 Y, float64 X ) { return NNativeMath::Atan2( static_cast<float64>( Y ), X ); }
+	FORCEINLINE float64 Atan2( float64 Y, float32 X ) { return NNativeMath::Atan2( Y, static_cast<float64>( X ) ); }
 
 	FORCEINLINE constexpr float32 ToRadians( float32 Deg ) { return Deg * DEG2RAD; }
 	FORCEINLINE constexpr float32 ToDegrees( float32 Rad ) { return Rad * RAD2DEG; }
@@ -95,7 +96,7 @@ namespace NMath
 	// 角度を [-PI, PI] に正規化
 	FORCEINLINE float32 WrapAngle( float32 Rad )
 	{
-		Rad = std::fmod( Rad + PI, TWO_PI );
+		Rad = NNativeMath::Fmod( Rad + PI, TWO_PI );
 		if ( Rad < 0.0f )
 		{
 			Rad += TWO_PI;
@@ -107,31 +108,31 @@ namespace NMath
 	// 丸め
 	//-------------------------------------------------------------------------
 	// Floor / Ceil は Core/Types/Numeric.h
-	FORCEINLINE float32 Round( float32 Value ) { return std::round( Value ); }
-	FORCEINLINE float64 Round( float64 Value ) { return std::round( Value ); }
-	// 四捨五入して整数にする（0.5 は 0 から遠い方へ。std::lround と同じ。範囲を超えた値・NaN の結果は決まっていない）
-	FORCEINLINE int32 RoundToInt( float32 Value ) { return static_cast<int32>( std::lround( Value ) ); }
-	FORCEINLINE int32 RoundToInt( float64 Value ) { return static_cast<int32>( std::lround( Value ) ); }
+	FORCEINLINE float32 Round( float32 Value ) { return NNativeMath::Round( Value ); }
+	FORCEINLINE float64 Round( float64 Value ) { return NNativeMath::Round( Value ); }
+	// 四捨五入して整数にする（0.5 は 0 から遠い方へ。範囲を超えた値・NaN の結果は決まっていない）
+	FORCEINLINE int32 RoundToInt( float32 Value ) { return static_cast<int32>( NNativeMath::Round( Value ) ); }
+	FORCEINLINE int32 RoundToInt( float64 Value ) { return static_cast<int32>( NNativeMath::Round( Value ) ); }
 	FORCEINLINE float32 Frac( float32 Value ) { return Value - Floor( Value ); }
-	FORCEINLINE float32 Fmod( float32 X, float32 Y ) { return std::fmod( X, Y ); }
-	FORCEINLINE float64 Fmod( float64 X, float64 Y ) { return std::fmod( X, Y ); }
-	FORCEINLINE float64 Fmod( float32 X, float64 Y ) { return std::fmod( static_cast<float64>( X ), Y ); }
-	FORCEINLINE float64 Fmod( float64 X, float32 Y ) { return std::fmod( X, static_cast<float64>( Y ) ); }
+	FORCEINLINE float32 Fmod( float32 X, float32 Y ) { return NNativeMath::Fmod( X, Y ); }
+	FORCEINLINE float64 Fmod( float64 X, float64 Y ) { return NNativeMath::Fmod( X, Y ); }
+	FORCEINLINE float64 Fmod( float32 X, float64 Y ) { return NNativeMath::Fmod( static_cast<float64>( X ), Y ); }
+	FORCEINLINE float64 Fmod( float64 X, float32 Y ) { return NNativeMath::Fmod( X, static_cast<float64>( Y ) ); }
 
 	//-------------------------------------------------------------------------
 	// その他（型が混ざるときは float64 で答える。<cmath> と同じ）
 	//-------------------------------------------------------------------------
 	// X から Target の向きに、表せる隣の値（Target が X と同じなら Target）。
-	FORCEINLINE float32 NextAfter( float32 X, float32 Target ) { return std::nextafter( X, Target ); }
-	FORCEINLINE float64 NextAfter( float64 X, float64 Target ) { return std::nextafter( X, Target ); }
-	FORCEINLINE float64 NextAfter( float32 X, float64 Target ) { return std::nextafter( static_cast<float64>( X ), Target ); }
-	FORCEINLINE float64 NextAfter( float64 X, float32 Target ) { return std::nextafter( X, static_cast<float64>( Target ) ); }
+	FORCEINLINE float32 NextAfter( float32 X, float32 Target ) { return NNativeMath::NextAfter( X, Target ); }
+	FORCEINLINE float64 NextAfter( float64 X, float64 Target ) { return NNativeMath::NextAfter( X, Target ); }
+	FORCEINLINE float64 NextAfter( float32 X, float64 Target ) { return NNativeMath::NextAfter( static_cast<float64>( X ), Target ); }
+	FORCEINLINE float64 NextAfter( float64 X, float32 Target ) { return NNativeMath::NextAfter( X, static_cast<float64>( Target ) ); }
 	// 直角三角形の斜辺の長さ（sqrt( X * X + Y * Y ) を、途中でオーバーフロー・アンダーフローさせずに求める）。
-	FORCEINLINE float32 Hypot( float32 X, float32 Y ) { return std::hypot( X, Y ); }
-	FORCEINLINE float64 Hypot( float64 X, float64 Y ) { return std::hypot( X, Y ); }
-	FORCEINLINE float64 Hypot( float32 X, float64 Y ) { return std::hypot( static_cast<float64>( X ), Y ); }
-	FORCEINLINE float64 Hypot( float64 X, float32 Y ) { return std::hypot( X, static_cast<float64>( Y ) ); }
+	FORCEINLINE float32 Hypot( float32 X, float32 Y ) { return NNativeMath::Hypot( X, Y ); }
+	FORCEINLINE float64 Hypot( float64 X, float64 Y ) { return NNativeMath::Hypot( X, Y ); }
+	FORCEINLINE float64 Hypot( float32 X, float64 Y ) { return NNativeMath::Hypot( static_cast<float64>( X ), Y ); }
+	FORCEINLINE float64 Hypot( float64 X, float32 Y ) { return NNativeMath::Hypot( X, static_cast<float64>( Y ) ); }
 	// 立方ルート（負の数も扱える）。
-	FORCEINLINE float32 Cbrt( float32 Value ) { return std::cbrt( Value ); }
-	FORCEINLINE float64 Cbrt( float64 Value ) { return std::cbrt( Value ); }
+	FORCEINLINE float32 Cbrt( float32 Value ) { return NNativeMath::Cbrt( Value ); }
+	FORCEINLINE float64 Cbrt( float64 Value ) { return NNativeMath::Cbrt( Value ); }
 }

@@ -65,6 +65,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup />
   <Import Project="$(MSBuildThisFileDirectory)Build\EngineShaders.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)Build\CoreMath.targets" />
   <ItemGroup>
     <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusion.cpp" />
     <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionParameters.cpp" />
@@ -2160,5 +2161,63 @@
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp" />
     <ClCompile Include="Library\Platform\DX12\Pipeline\DX12BlendState.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Look\DX12RenderLook.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Library\Math\NativeMath.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\acos\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\asin\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\atan2\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\atan2\tint.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\atan\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\cbrt\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\cos\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\exp\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\hypot\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\log10\dint.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\log10\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\log2\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\log\dint.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\log\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\pow\dint.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\pow\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\pow\pow.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\pow\qint.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\sin\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Binary64\tan\function_under_test.h" />
+    <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathCompat.h" />
+    <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathFenv.h" />
+    <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathU128.h" />
+    <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathU128Small.h" />
+    <ClCompile Include="Library\Core\Types\Numeric.cpp" />
+    <ClCompile Include="Library\Math\NativeMath.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\acosf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\asinf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\atan2f.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\atanf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\cbrtf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\cosf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\expf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\hypotf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\log10f.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\log2f.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\logf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\powf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\sinf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary32\tanf.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\acos\acos.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\asin\asin.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\atan2\atan2.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\atan\atan.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\cbrt\cbrt.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\cos\cos.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\exp\exp.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\hypot\hypot.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\log10\log10.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\log2\log2.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\log\log.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\pow\pow.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\sin\sin.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Binary64\tan\tan.cpp" />
+    <ClCompile Include="VendorModules\CoreMath\Compat\CoreMathFma.cpp" />
   </ItemGroup>
 </Project>

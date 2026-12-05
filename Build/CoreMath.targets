@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  VendorModules/CoreMath（正しく丸めた数学関数。VendorModules/CoreMath/BUILD_NOTES.md）のソースだけに、コンパイルの設定を足す。
+  フレームワーク本体（mazigatiDX.vcxproj）が、Microsoft.Cpp.targets の後で読み込む。
+
+  GenerateProjectFiles.bat は、ClCompile の項目を作り直す。ここは、項目ではなくターゲットの中で設定を足すので、作り直しの影響を受けない。
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Target Name="ConfigureCoreMathSources" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile Condition="$([System.String]::new('%(FullPath)').Contains('\VendorModules\CoreMath\'))">
+        <!-- 式の順序と丸めに頼ったコード（2 数の和の誤差の取り出しなど）なので、組み替えさせない -->
+        <FloatingPointModel>Strict</FloatingPointModel>
+        <ForcedIncludeFiles>$(MazigatiRoot)VendorModules\CoreMath\Compat\CoreMathCompat.h</ForcedIncludeFiles>
+        <AdditionalIncludeDirectories>$(MazigatiRoot)VendorModules\CoreMath\Compat;%(ClCompile.AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+        <!-- 指定初期化子（.r = ...）は C++20 -->
+        <LanguageStandard>stdcpp20</LanguageStandard>
+        <ConformanceMode>false</ConformanceMode>
+        <WarningLevel>TurnOffAllWarnings</WarningLevel>
+        <SDLCheck>false</SDLCheck>
+        <!-- Debug でも最適化する（数学関数が遅いと、Debug の動作が重くなる）。/RTC は、最適化と同時に使えない -->
+        <Optimization>MaxSpeed</Optimization>
+        <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+        <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+</Project>

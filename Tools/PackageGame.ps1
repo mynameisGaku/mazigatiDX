@@ -118,6 +118,7 @@ $licenseFiles = [ordered]@{
     'libusb-LICENSE.txt'        = 'VendorModules\SDL3\LICENSE-libusb.txt'
     'nlohmann-json-LICENSE.txt' = 'VendorModules\nlohmann\LICENSE.MIT'
     'ufbx-LICENSE.txt'          = 'VendorModules\ufbx\LICENSE'
+    'CoreMath-LICENSE.txt'      = 'VendorModules\CoreMath\LICENSE'
 }
 foreach ($entry in $licenseFiles.GetEnumerator()) {
     $from = Join-Path $frameworkRoot $entry.Value
