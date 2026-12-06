@@ -317,7 +317,7 @@ namespace
 		ViewCamera.Far = S.View.Far;
 
 		// 光は、カメラの向きから当てる（どの面も見える）。DxLib に最初からあるライトは切り、同じ白い光を、カメラの向きで足す
-		FLight Light = FLight::MakeDirectional( Camera.GetForward() );
+		FLight Light = FLight::MakeDirectionalLux( Camera.GetForward(), 123500.0f );
 		Light.Ambient = FColor( 0.4f, 0.4f, 0.45f, 1.0f );
 
 		// 描画先・深度・カメラ・光を決めて、Record を記録する（1 回の実行。終わると、描画先・カメラ・光は元に戻る）

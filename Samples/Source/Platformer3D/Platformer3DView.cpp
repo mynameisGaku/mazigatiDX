@@ -135,7 +135,7 @@ void CPlatformer3DView::Draw( FDrawContext& CommandList )
 	}
 	// 太陽（右上の手前から、奥の左下へ）と、やわらかい光（影の側も、真っ黒にしない）
 	CommandList.DefaultLight( false );
-	FLightScope Sun( CommandList, FLight::MakeDirectional( FVector3( -0.45f, -0.8f, 0.4f ), FColor( 1.0f, 0.96f, 0.88f ) ) );
+	FLightScope Sun( CommandList, FLight::MakeDirectionalLux( FVector3( -0.45f, -0.8f, 0.4f ), 123500.0f, FColor( 1.0f, 0.96f, 0.88f ) ) );
 	FSoftLightingScope Soft( CommandList );
 
 	RecordBlocks( CommandList );

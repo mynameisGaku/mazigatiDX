@@ -246,13 +246,13 @@ FVector3 NShadowsScenery::GetSunDirection( const FShadowsDemoState& State )
 
 FLight NShadowsScenery::MakeSun( const FShadowsDemoState& State )
 {
-	return FLight::MakeDirectional( GetSunDirection( State ), FColor( 1.0f, 0.95f, 0.85f ) );
+	return FLight::MakeDirectionalLux( GetSunDirection( State ), 123500.0f, FColor( 1.0f, 0.95f, 0.85f ) );
 }
 
 FLight NShadowsScenery::MakeSkyLight()
 {
 	// 真上からの、青みがかった弱い光（空の明かり）。影の中の地面や屋ルートを、うっすら照らす。影の絵の影は受けない
-	FLight Sky = FLight::MakeDirectional( FVector3( 0.0f, -1.0f, 0.0f ), FColor( 0.30f, 0.36f, 0.48f ) );
+	FLight Sky = FLight::MakeDirectionalLux( FVector3( 0.0f, -1.0f, 0.0f ), 59000.0f, FColor( 0.63f, 0.75f, 1.0f ) );
 	Sky.Specular = FColor::Black;
 	Sky.ShadowMapSlots = 0;
 	return Sky;

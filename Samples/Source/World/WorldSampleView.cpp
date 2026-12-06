@@ -44,7 +44,7 @@ void CWorldSampleView::Draw( FDrawContext& CommandList )
 		if ( Scope.IsPushed() )
 		{
 			CommandList.DefaultLight( false );
-			FLightScope Sun( CommandList, FLight::MakeDirectional( FVector3( -0.45f, -0.8f, 0.4f ), FColor( 1.0f, 0.96f, 0.88f ) ) );
+			FLightScope Sun( CommandList, FLight::MakeDirectionalLux( FVector3( -0.45f, -0.8f, 0.4f ), 123500.0f, FColor( 1.0f, 0.96f, 0.88f ) ) );
 			FSoftLightingScope Soft( CommandList );
 			for ( const TSharedPtr<CGameObject>& Object : State->Scenery )
 			{

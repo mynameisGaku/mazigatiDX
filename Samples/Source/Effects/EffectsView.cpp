@@ -82,7 +82,8 @@ void CEffectsView::Draw( FDrawContext& CommandList )
 		if ( Scope.IsPushed() )
 		{
 			CommandList.DefaultLight( false );
-			FLightScope Moon( CommandList, FLight::MakeDirectional( FVector3( -0.3f, -0.8f, 0.5f ), FColor( 0.55f, 0.6f, 0.8f ) ) );
+			// 様式化した月明かり（実際の月光は約 0.3 ルクス。露出が効かない互換見た目・DxLib でも見える明るさにするため、昼に近い値）
+			FLightScope Moon( CommandList, FLight::MakeDirectionalLux( FVector3( -0.3f, -0.8f, 0.5f ), 99000.0f, FColor( 0.69f, 0.75f, 1.0f ) ) );
 			FSoftLightingScope Soft( CommandList );
 			RecordStage( CommandList );
 		}

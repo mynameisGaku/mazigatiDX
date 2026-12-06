@@ -171,7 +171,8 @@ bool NLightingScenery::MakeTextures( CAssetSubsystem& Assets, FLightingDemoState
 
 FLight NLightingScenery::MakeMoon()
 {
-	FLight Moon = FLight::MakeDirectional( FVector3( 0.5f, -0.8f, 0.4f ), FColor( 0.4f, 0.45f, 0.68f ) );
+	// 様式化した月明かり（実際の月光は約 0.3 ルクス。露出が効かない互換見た目・DxLib でも見える明るさにするため、昼に近い値）
+	FLight Moon = FLight::MakeDirectionalLux( FVector3( 0.5f, -0.8f, 0.4f ), 84000.0f, FColor( 0.59f, 0.66f, 1.0f ) );
 	Moon.Specular = FColor( 0.25f, 0.3f, 0.45f );
 	return Moon;
 }

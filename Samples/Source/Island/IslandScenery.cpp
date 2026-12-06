@@ -228,7 +228,7 @@ namespace
 	FLight MakeSkyLight( const FIslandState& State )
 	{
 		const float32 Dusk = NIslandScenery::GetDuskAmount( State );
-		FLight Sky = FLight::MakeDirectional( FVector3( 0.0f, -1.0f, 0.0f ), FColor( 0.34f + 0.06f * Dusk, 0.38f - 0.04f * Dusk, 0.50f - 0.02f * Dusk ) );
+		FLight Sky = FLight::MakeDirectionalLux( FVector3( 0.0f, -1.0f, 0.0f ), 61000.0f, FColor( 0.68f + 0.12f * Dusk, 0.76f - 0.08f * Dusk, 1.0f - 0.04f * Dusk ) );
 		Sky.Specular = FColor::Black;
 		Sky.ShadowMapSlots = 0;
 		return Sky;
@@ -298,8 +298,8 @@ void NIslandScenery::RecordStage( FDrawContext& CommandList, const FIslandState&
 	// ② ライトと霧: 太陽（時刻で色が変わる）・空の明かりとやわらかい光（影の中・裏側も真っ黒にしない）・灯台の回る光。霧は地平線の色に溶ける
 	CommandList.DefaultLight( false );
 	const float32 Dusk = GetDuskAmount( State );
-	const FColor SunColor( 1.0f, 0.95f - 0.25f * Dusk, 0.86f - 0.42f * Dusk );
-	FLightScope Sun( CommandList, FLight::MakeDirectional( SunDirection, SunColor ) );
+	const FColor SunTint( 1.0f, 0.95f - 0.25f * Dusk, 0.86f - 0.42f * Dusk );
+	FLightScope Sun( CommandList, FLight::MakeDirectionalLux( SunDirection, 123500.0f, SunTint ) );
 	FLightScope Sky( CommandList, MakeSkyLight( State ) );
 	FSoftLightingScope Soft( CommandList );
 	FLightScope Lighthouse( CommandList, MakeLighthouseLight( State ) );
