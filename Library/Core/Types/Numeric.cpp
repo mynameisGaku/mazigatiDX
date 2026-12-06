@@ -20,10 +20,10 @@ float32 NMath::Trunc( float32 Value )
 	// 1 未満（指数が 127 未満）は、符号つきの 0
 	if ( BiasedExponent < 127 )
 	{
-		return __builtin_bit_cast( float32, Bits & 0x80000000u );
+		return Float32FromBits( Bits & 0x80000000u );
 	}
 	const uint32 FractionMask = 0x007FFFFFu >> ( BiasedExponent - 127 );
-	return __builtin_bit_cast( float32, Bits & ~FractionMask );
+	return Float32FromBits( Bits & ~FractionMask );
 }
 
 float64 NMath::Trunc( float64 Value )
@@ -39,10 +39,10 @@ float64 NMath::Trunc( float64 Value )
 	// 1 未満（指数が 1023 未満）は、符号つきの 0
 	if ( BiasedExponent < 1023 )
 	{
-		return __builtin_bit_cast( float64, Bits & 0x8000000000000000ull );
+		return Float64FromBits( Bits & 0x8000000000000000ull );
 	}
 	const uint64 FractionMask = 0x000FFFFFFFFFFFFFull >> ( BiasedExponent - 1023 );
-	return __builtin_bit_cast( float64, Bits & ~FractionMask );
+	return Float64FromBits( Bits & ~FractionMask );
 }
 
 float32 NMath::Floor( float32 Value )

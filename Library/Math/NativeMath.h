@@ -16,6 +16,8 @@
 //   超越関数（Sin / Cos / Tan / Asin / Acos / Atan / Atan2 / Exp / Log / Log2 / Log10 / Pow / Cbrt / Hypot）:
 //     CORE-MATH（VendorModules/CoreMath）。float32 も float64 も、どんな入力でも、答えが「正確な値を最近接へ丸めたもの」
 //     と同じ（誤差は 0.5 ULP 以下）。標準ライブラリは、入力の 0.1〜5% で最後の 1 ビットがずれる。
+//     例外は 1 つだけ: Atan2（float64）の、上流の CORE-MATH がプロセスを止める最難ケースのうち 2 件は、正しい丸めより
+//     1 ULP 小さい（止めずに丸めるため。入力は VendorModules/CoreMath/BUILD_NOTES.md）。
 //     特別な入力（NaN・無限大・0・負の数）の答えは、C99 / IEEE 754 の決まりと同じ。
 //
 //   Sqrt: CPU の平方根の命令（IEEE 754 の演算なので、どの CPU でも同じ答え）。

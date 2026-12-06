@@ -107,12 +107,12 @@ float64 NNativeMath::Fmod( float64 X, float64 Y )
 	// Y が 0 か NaN、X が無限大か NaN は、答えがない（NaN）。NaN の符号と中身は、IEEE 754 が決めていない
 	if ( YMagnitude == 0 || YMagnitude > 0x7FF0000000000000ull || XMagnitude >= 0x7FF0000000000000ull )
 	{
-		return __builtin_bit_cast( float64, 0x7FF8000000000000ull );
+		return TNumericLimits<float64>::QuietNaN();
 	}
 	// |X| < |Y| は X のまま、|X| = |Y| は符号つきの 0
 	if ( XMagnitude <= YMagnitude )
 	{
-		return XMagnitude == YMagnitude ? __builtin_bit_cast( float64, SignBit ) : X;
+		return XMagnitude == YMagnitude ? NMath::Float64FromBits( SignBit ) : X;
 	}
 
 	// 仮数（隠れた 1 を足した 53 ビット）と、指数（最下位ビットの重み）へ分ける。非正規数は、最上位の 1 を 52 ビット目まで寄せる
@@ -155,7 +155,7 @@ float64 NNativeMath::Fmod( float64 X, float64 Y )
 			XMantissa -= YMantissa;
 			if ( XMantissa == 0 )
 			{
-				return __builtin_bit_cast( float64, SignBit );
+				return NMath::Float64FromBits( SignBit );
 			}
 		}
 		XMantissa <<= 1;
@@ -165,7 +165,7 @@ float64 NNativeMath::Fmod( float64 X, float64 Y )
 		XMantissa -= YMantissa;
 		if ( XMantissa == 0 )
 		{
-			return __builtin_bit_cast( float64, SignBit );
+			return NMath::Float64FromBits( SignBit );
 		}
 	}
 
@@ -186,7 +186,7 @@ float64 NNativeMath::Fmod( float64 X, float64 Y )
 	{
 		ResultBits = XMantissa >> ( 1 - XExponent );
 	}
-	return __builtin_bit_cast( float64, ResultBits | SignBit );
+	return NMath::Float64FromBits( ResultBits | SignBit );
 }
 
 float32 NNativeMath::Fmod( float32 X, float32 Y )
@@ -212,11 +212,11 @@ float32 NNativeMath::NextAfter( float32 X, float32 Target )
 	if ( X == 0.0f )
 	{
 		// 0 の隣は、Target の向きの最小の非正規数
-		return __builtin_bit_cast( float32, ( Target < 0.0f ? 0x80000000u : 0u ) | 1u );
+		return NMath::Float32FromBits( ( Target < 0.0f ? 0x80000000u : 0u ) | 1u );
 	}
 	const bool bIncreaseMagnitude = ( X < Target ) == ( X > 0.0f );
 	Bits = bIncreaseMagnitude ? Bits + 1u : Bits - 1u;
-	return __builtin_bit_cast( float32, Bits );
+	return NMath::Float32FromBits( Bits );
 }
 
 float64 NNativeMath::NextAfter( float64 X, float64 Target )
@@ -232,9 +232,9 @@ float64 NNativeMath::NextAfter( float64 X, float64 Target )
 	uint64 Bits = __builtin_bit_cast( uint64, X );
 	if ( X == 0.0 )
 	{
-		return __builtin_bit_cast( float64, ( Target < 0.0 ? 0x8000000000000000ull : 0ull ) | 1ull );
+		return NMath::Float64FromBits( ( Target < 0.0 ? 0x8000000000000000ull : 0ull ) | 1ull );
 	}
 	const bool bIncreaseMagnitude = ( X < Target ) == ( X > 0.0 );
 	Bits = bIncreaseMagnitude ? Bits + 1ull : Bits - 1ull;
-	return __builtin_bit_cast( float64, Bits );
+	return NMath::Float64FromBits( Bits );
 }

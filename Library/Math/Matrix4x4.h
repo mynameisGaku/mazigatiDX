@@ -155,7 +155,8 @@ struct alignas( 16 ) FMatrix4x4
 	//-------------------------------------------------------------------------
 	// 演算子
 	//-------------------------------------------------------------------------
-	// 行列の積（SIMD。成分ごとに m[i][0] * B[0][j] + m[i][1] * B[1][j] + m[i][2] * B[2][j] + m[i][3] * B[3][j] を、この順に足した値と、ビット列まで同じ）
+	// 行列の積（SIMD。成分ごとに m[i][0] * B[0][j] + m[i][1] * B[1][j] + m[i][2] * B[2][j] + m[i][3] * B[3][j] を、この順に足した値と、ビット列まで同じ。
+	// NaN は NaN になることだけが同じで、NaN の符号と中身はそろわないことがある（NSimd の決まり）。コンパイル時の計算（constexpr）には使えない）
 	FMatrix4x4 operator*( const FMatrix4x4& B ) const;
 	FMatrix4x4& operator*=( const FMatrix4x4& B ) { *this = *this * B; return *this; }
 
@@ -200,7 +201,7 @@ struct alignas( 16 ) FMatrix4x4
 		return Transform( FVector4( V, 0.0f ) ).XYZ();
 	}
 
-	// まとめて変換する（SIMD）。1 個ずつ Transform / TransformPoint / TransformVector で変換した値と、ビット列まで同じ。
+	// まとめて変換する（SIMD）。1 個ずつ Transform / TransformPoint / TransformVector で変換した値と、ビット列まで同じ（NaN は NaN）。
 	// 入力と出力は、同じ配列（完全に重なる）でもよい。部分的に重ねてはいけない。Count が 0 以下なら何もしない
 	void TransformPoints( const FVector3* Points, FVector3* OutPoints, int32 Count ) const;
 	void TransformVectors( const FVector3* Vectors, FVector3* OutVectors, int32 Count ) const;

@@ -4,6 +4,10 @@
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
+#if defined( _M_X64 ) || defined( __x86_64__ )
+	#include <emmintrin.h> // SSE2。ビット列から作る浮動小数点数と Abs を、実行時は SSE の命令で求めるため
+#endif
+
 //=============================================================================
 // 数値の基本（標準ライブラリに依存しない）
 //   <algorithm> の std::min / std::max / std::clamp、<cmath> の std::fabs / std::abs / std::isfinite、
@@ -22,9 +26,61 @@ namespace NMath
 	template<typename T>
 	FORCEINLINE constexpr T Abs( T Value ) { return Value < T( 0 ) ? -Value : Value; }
 
-	// 浮動小数点の Abs は符号ビットを落とす（std::fabs と同じ。-0.0 は +0.0 になり、NaN は NaN のまま）
-	FORCEINLINE constexpr float32 Abs( float32 Value ) { return __builtin_bit_cast( float32, __builtin_bit_cast( uint32, Value ) & 0x7FFFFFFFu ); }
-	FORCEINLINE constexpr float64 Abs( float64 Value ) { return __builtin_bit_cast( float64, __builtin_bit_cast( uint64, Value ) & 0x7FFFFFFFFFFFFFFFull ); }
+	//-------------------------------------------------------------------------
+	// ビット列から浮動小数点数を作る（IEEE 754 のビット列を、そのまま float32 / float64 として読む）
+	//   ビット列から浮動小数点数を作るときは、必ずこれを使う。__builtin_bit_cast( float32, ... ) や union で作らない
+	//   （CheckSourceFormat が、自作のソースの __builtin_bit_cast( float32 / float64, ... ) を止める）。
+	//
+	//   理由: MSVC 19.51（VS 18、/O2）は、ローカルの float32 配列をコンパイラーが SIMD のレジスタに置いているとき、
+	//   ビット列から __builtin_bit_cast や union で作った値を、その要素へ 1 つずつ書くと、全要素を最後に書いた値にする
+	//   誤ったコードを出す（4 つの値を 1 つのレジスタにまとめるところを、1 つの値のブロードキャストにしてしまう）。
+	//   /O1・/Od では起きない。実行時に SSE の命令で作ると、値が最初から浮動小数点のレジスタにあるので、起きない。
+	//   コンパイル時の計算（constexpr）では、そのまま __builtin_bit_cast で作る。
+	//-------------------------------------------------------------------------
+	FORCEINLINE constexpr float32 Float32FromBits( uint32 Bits )
+	{
+#if defined( _M_X64 ) || defined( __x86_64__ )
+		if ( !__builtin_is_constant_evaluated() )
+		{
+			return _mm_cvtss_f32( _mm_castsi128_ps( _mm_cvtsi32_si128( static_cast<int32>( Bits ) ) ) );
+		}
+#endif
+		return __builtin_bit_cast( float32, Bits );
+	}
+
+	FORCEINLINE constexpr float64 Float64FromBits( uint64 Bits )
+	{
+#if defined( _M_X64 ) || defined( __x86_64__ )
+		if ( !__builtin_is_constant_evaluated() )
+		{
+			return _mm_cvtsd_f64( _mm_castsi128_pd( _mm_cvtsi64_si128( static_cast<int64>( Bits ) ) ) );
+		}
+#endif
+		return __builtin_bit_cast( float64, Bits );
+	}
+
+	// 浮動小数点の Abs は符号ビットを落とす（std::fabs と同じ。-0.0 は +0.0 になり、NaN は NaN のまま）。
+	// 実行時は、SSE の命令で符号ビットを落とす（ビット列を経由しないので速く、上の MSVC の誤りも起きない）
+	FORCEINLINE constexpr float32 Abs( float32 Value )
+	{
+#if defined( _M_X64 ) || defined( __x86_64__ )
+		if ( !__builtin_is_constant_evaluated() )
+		{
+			return _mm_cvtss_f32( _mm_andnot_ps( _mm_set_ss( -0.0f ), _mm_set_ss( Value ) ) );
+		}
+#endif
+		return __builtin_bit_cast( float32, __builtin_bit_cast( uint32, Value ) & 0x7FFFFFFFu );
+	}
+	FORCEINLINE constexpr float64 Abs( float64 Value )
+	{
+#if defined( _M_X64 ) || defined( __x86_64__ )
+		if ( !__builtin_is_constant_evaluated() )
+		{
+			return _mm_cvtsd_f64( _mm_andnot_pd( _mm_set_sd( -0.0 ), _mm_set_sd( Value ) ) );
+		}
+#endif
+		return __builtin_bit_cast( float64, __builtin_bit_cast( uint64, Value ) & 0x7FFFFFFFFFFFFFFFull );
+	}
 
 	template<typename T>
 	FORCEINLINE constexpr T Min( T A, T B ) { return B < A ? B : A; }
@@ -185,8 +241,8 @@ struct TNumericLimits<float32>
 	static constexpr float32 Max() { return 3.40282347e+38f; }
 	static constexpr float32 Lowest() { return -Max(); }
 	static constexpr float32 Epsilon() { return 1.19209290e-07f; }
-	static constexpr float32 Infinity() { return __builtin_bit_cast( float32, 0x7F800000u ); }
-	static constexpr float32 QuietNaN() { return __builtin_bit_cast( float32, 0x7FC00000u ); }
+	static constexpr float32 Infinity() { return NMath::Float32FromBits( 0x7F800000u ); }
+	static constexpr float32 QuietNaN() { return NMath::Float32FromBits( 0x7FC00000u ); }
 };
 
 // 64bit 浮動小数点の限界。Epsilon は 1.0 と、その次に大きい値との差。
@@ -197,6 +253,6 @@ struct TNumericLimits<float64>
 	static constexpr float64 Max() { return 1.7976931348623158e+308; }
 	static constexpr float64 Lowest() { return -Max(); }
 	static constexpr float64 Epsilon() { return 2.2204460492503131e-16; }
-	static constexpr float64 Infinity() { return __builtin_bit_cast( float64, 0x7FF0000000000000ull ); }
-	static constexpr float64 QuietNaN() { return __builtin_bit_cast( float64, 0x7FF8000000000000ull ); }
+	static constexpr float64 Infinity() { return NMath::Float64FromBits( 0x7FF0000000000000ull ); }
+	static constexpr float64 QuietNaN() { return NMath::Float64FromBits( 0x7FF8000000000000ull ); }
 };

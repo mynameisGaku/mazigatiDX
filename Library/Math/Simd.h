@@ -4,7 +4,11 @@
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
-#include <emmintrin.h> // SSE2（x64 の基準。コンパイラの組み込み関数だけで、標準ライブラリではない）
+#if defined( _M_X64 ) || defined( __x86_64__ )
+	#include <emmintrin.h> // SSE2（x64 の基準。コンパイラの組み込み関数だけで、標準ライブラリではない）
+#else
+	#error "NSimd は x64 の SSE2 命令を使う。別の CPU（ARM の NEON など）へ移すときは、このヘッダーを差し替える"
+#endif
 
 //=============================================================================
 // NSimd
@@ -13,6 +17,8 @@
 //
 //   決まり: 足す・引く・掛ける・割る・平方根は、float32 のスカラーと同じ丸めで、ビット列まで同じ結果になる（積和へ合体しない）。
 //   だから、スカラーの式を、同じ順序で並べ替えずに置き換えれば、結果は 1 ビットも変わらない。
+//   ただし NaN は「NaN になる」ことだけが同じ。NaN どうしを計算すると、どちらの NaN（符号と中身）が残るかは、
+//   スカラーのコードでコンパイラーが左右を入れ替えることがあるので、そろわないことがある。
 //   Min / Max は、どちらかが NaN なら 2 番目の引数を返す（SSE の命令の決まり）。
 //
 //   FFloat4 Row = NSimd::Load( Values );
