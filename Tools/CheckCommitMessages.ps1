@@ -13,8 +13,22 @@ $headSha = & git -C $repositoryPath rev-parse --verify "$Head`^{commit}" # 未�
 if ($LASTEXITCODE -ne 0) { throw 'Head commit was not found.' }
 & git -C $repositoryPath merge-base --is-ancestor $baseSha $headSha
 if ($LASTEXITCODE -ne 0) { throw 'Base is not an ancestor of Head.' }
-$subjects = @(& git -C $repositoryPath log '--format=%s' "$baseSha..$headSha") # 既に公開済みの履歴は検査範囲へ含めない。
-if ($LASTEXITCODE -ne 0) { throw 'Cannot read commit messages.' }
+# 件名は、git にファイルへ書かせて UTF-8 で読む。標準出力で受けると、PowerShell 5.1 がコンソールのコードページ（日本語の Windows は CP932）で読み、
+# 「す」「る」などで終わる件名のあとの改行が呑まれて、次の件名とつながる（後ろの件名の誤りを見逃し、件数も減る）
+$subjectFile = [IO.Path]::GetTempFileName() # git が件名を書く一時ファイル。
+try
+{
+    & git -C $repositoryPath log '--format=%s' "--output=$subjectFile" "$baseSha..$headSha" # 既に公開済みの履歴は検査範囲へ含めない。
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw 'Cannot read commit messages.'
+    }
+    $subjects = @([IO.File]::ReadAllLines($subjectFile, (New-Object System.Text.UTF8Encoding($false)))) # 1 行に 1 つの件名。
+}
+finally
+{
+    Remove-Item -LiteralPath $subjectFile -Force -ErrorAction SilentlyContinue
+}
 $invalid = @($subjects | Where-Object { $_ -notmatch '^(feat|fix|refactor|other): .*[\p{IsHiragana}\p{IsKatakana}\p{IsCJKUnifiedIdeographs}].*[^\s]$' }) # 開発手順で定めた種別と日本語の説明。
 if ($invalid.Count -gt 0)
 {
