@@ -1,6 +1,7 @@
 ﻿#include "WaterView.h"
 
 #include "Library/Core/Interfaces/Input/IInput.h"
+#include "Library/Core/Render/Photometry.h"
 #include "Library/Framework/UI/Core/UIInputBridge.h"
 #include "Library/Framework/UI/Widgets/UIScrollBox.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
@@ -11,9 +12,11 @@
 
 namespace
 {
-	// 空の色（晴れた昼）と、太陽・空の映り込みの強さ
+	// 空の色（晴れた昼）と、太陽（平行光）の照度と色合い、空の映り込みの強さ。
+	// 太陽は、SI 単位（ルクス）の、様式化した値（Docs/R7_COLOR_SPACE.md の段階 C5）。基準の露出で、線形の光の値 0.95 になる明るさ
 	const FColor32 SkyColor( 150, 182, 228, 255 );
-	const FVector3 SunColor( 0.95f, 0.92f, 0.86f );
+	constexpr float32 SunLux = 117400.0f;
+	const FVector3 SunTint( 1.0f, 0.9684f, 0.9053f );
 	constexpr float32 SkyIntensity = 0.6f;
 
 	// 注視点（湖の中心。水面のすこし下）
@@ -327,7 +330,7 @@ void CWaterView::Draw( FDrawContext& CommandList )
 	FMaterialSceneState Scene;
 	Scene.SetCamera( Camera, State->GetSceneViewport() );
 	Scene.Time = State->Time;
-	Scene.LightColor = SunColor;
+	Scene.LightColor = SunTint * NPhotometry::LuxToLinear( SunLux );
 	Scene.EnvironmentMap = State->Environment;
 	Scene.EnvironmentIntensity = SkyIntensity;
 

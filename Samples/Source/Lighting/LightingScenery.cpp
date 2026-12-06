@@ -24,6 +24,20 @@ namespace
 		FColor( 1.0f, 0.3f, 0.3f ), FColor( 1.0f, 0.8f, 0.2f ), FColor( 0.3f, 1.0f, 0.4f ), FColor( 0.3f, 0.9f, 1.0f ), FColor( 0.45f, 0.45f, 1.0f ), FColor( 1.0f, 0.4f, 0.9f ),
 	};
 
+	// 点光源とスポットライトは、様式化した大きな光源として、SI 単位（カンデラと光源の半径）で作る。
+	// 実際の電球（800 ルーメン = 約 64 カンデラ）ではなく、露出が効かない互換見た目・DxLib でも見える明るさにするため、光度が大きく、光源の半径も大きい。
+	// 半径 = Range / √20（スポットライトは、減衰の 2 乗の係数 0.004 の逆数の平方根）で、相対の値で作っていたときと同じ距離の減衰になり、見た目は変わらない
+	// （Docs/R7_COLOR_SPACE.md の段階 C5）。
+	constexpr float32 LampRange = 20.0f;
+	constexpr float32 LampRadius = 4.4721f;
+	constexpr float32 LampCandela = 3088000.0f;
+	constexpr float32 SpotlightRange = 45.0f;
+	constexpr float32 SpotlightRadius = 15.8114f;
+	constexpr float32 SpotlightCandela = 64850000.0f;
+	constexpr float32 StreetLampRange = 12.0f;
+	constexpr float32 StreetLampRadius = 2.6833f;
+	constexpr float32 StreetLampCandela = 1245000.0f;
+
 	// 回る電球の位置
 	FVector3 GetLampPosition( float32 Time )
 	{
@@ -179,20 +193,18 @@ FLight NLightingScenery::MakeMoon()
 
 FLight NLightingScenery::MakeLamp( float32 Time )
 {
-	return FLight::MakePoint( GetLampPosition( Time ), 20.0f, FColor( 1.25f, 0.75f, 0.33f ) );
+	return FLight::MakePointCandela( GetLampPosition( Time ), LampRange, LampCandela, FColor( 1.0f, 0.6f, 0.264f ), LampRadius );
 }
 
 FLight NLightingScenery::MakeSpotlight( float32 Time )
 {
-	FLight Spotlight = FLight::MakeSpot( SpotlightPosition, GetSpotlightTarget( Time ) - SpotlightPosition, 0.7f, 0.3f, 45.0f, FColor( 1.9f, 1.95f, 2.1f ) );
-	Spotlight.QuadraticAttenuation = 0.004f;
-	return Spotlight;
+	return FLight::MakeSpotCandela( SpotlightPosition, GetSpotlightTarget( Time ) - SpotlightPosition, 0.7f, 0.3f, SpotlightRange, SpotlightCandela, FColor( 0.9048f, 0.9286f, 1.0f ), SpotlightRadius );
 }
 
 FLight NLightingScenery::MakeStreetLamp( int32 Index )
 {
 	const int32 Safe = NMath::Clamp( Index, 0, FLightingDemoState::MaxExtraLamps - 1 );
-	return FLight::MakePoint( GetStreetLampPosition( Safe ), 12.0f, StreetColors[Safe] * 1.4f );
+	return FLight::MakePointCandela( GetStreetLampPosition( Safe ), StreetLampRange, StreetLampCandela, StreetColors[Safe], StreetLampRadius );
 }
 
 int32 NLightingScenery::CountRequestedLights( const FLightingDemoState& State )

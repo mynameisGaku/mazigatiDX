@@ -1,5 +1,6 @@
 ﻿#include "MaterialsView.h"
 
+#include "Library/Core/Render/Photometry.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
@@ -13,11 +14,14 @@ namespace
 	const FColor32 SkyColor( 150, 182, 228, 255 );
 	const FColor32 LinearSkyClear( 78, 119, 198, 255 ); // 空の色を線形に直して、消去命令の 8 ビットに丸めた値。
 
-	// 太陽（平行光）の色と、空の映り込みの明るさ。点光源（手前の球を、横から照らす、暖かい色の明かり）
-	const FVector3 SunColor( 0.95f, 0.92f, 0.86f );
+	// 太陽（平行光）の照度と色合い、空の映り込みの明るさ。点光源（手前の球を、横から照らす、暖かい色の明かり）の光度と色合い。
+	// 光は、SI 単位（ルクス・カンデラ）の、様式化した値（Docs/R7_COLOR_SPACE.md の段階 C5）。基準の露出で、太陽は線形の光の値 0.95、点光源は 1.6 になる明るさ
+	constexpr float32 SunLux = 117400.0f;
+	const FVector3 SunTint( 1.0f, 0.9684f, 0.9053f );
 	constexpr float32 SkyIntensity = 0.55f;
 	const FVector3 LampPosition( 5.9f, 2.6f, -9.4f );
-	const FVector3 LampColor( 1.6f, 0.85f, 0.35f );
+	constexpr float32 LampCandela = 197700.0f;
+	const FVector3 LampTint( 1.0f, 0.5313f, 0.2188f );
 	constexpr float32 LampRadius = 7.0f;
 
 	// 影を落とす範囲（場面の中心と、半径）
@@ -127,11 +131,9 @@ void CMaterialsView::RecordScene( FDrawContext& CommandList ) const
 	Scene.NearPlane = Camera.Near;
 	Scene.FarPlane = Camera.Far;
 	// 光: 太陽（影つき）、手前の球を照らす点光源、空の映り込み
-	Scene.LightColor = SunColor;
+	Scene.LightColor = SunTint * NPhotometry::LuxToLinear( SunLux );
 	Scene.NumPointLights = 1;
-	Scene.PointLights[0].Position = LampPosition;
-	Scene.PointLights[0].Color = LampColor;
-	Scene.PointLights[0].Radius = LampRadius;
+	Scene.PointLights[0] = FSubstratePointLight::MakeCandela( LampPosition, LampRadius, LampCandela, LampTint );
 	Scene.EnvironmentMap = State->Environment;
 	Scene.EnvironmentIntensity = SkyIntensity;
 	Scene.ShadowMap = State->Shadow;

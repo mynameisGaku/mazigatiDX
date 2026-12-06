@@ -234,13 +234,19 @@ namespace
 		return Sky;
 	}
 
+	// 灯台の光（スポットライト）の、様式化した SI 単位の値。強さ 1 のとき、半径 13.4 メートル（= Range 60 / √20）の大きな光源で、光度は約 2224 万カンデラ。
+	// 半径を Range / √20 にすると、相対の値で作っていたときと同じ距離の減衰になり、見た目は変わらない（Docs/R7_COLOR_SPACE.md の段階 C5）
+	constexpr float32 LighthouseRange = 60.0f;
+	constexpr float32 LighthouseRadius = 13.4164f;
+	constexpr float32 LighthouseCandela = 22240000.0f;
+
 	// 灯台の回る光（スポットライト）。夕方ほど強い。影の絵の影は受けない
 	FLight MakeLighthouseLight( const FIslandState& State )
 	{
 		const float32 Angle = State.Time * 0.9f;
 		const FVector3 Direction = FVector3( NMath::Cos( Angle ), -0.18f, NMath::Sin( Angle ) ).Normalized();
 		const float32 Strength = 0.35f + 0.9f * NIslandScenery::GetDuskAmount( State );
-		FLight Light = FLight::MakeSpot( GetLampPosition( State ), Direction, 0.45f, 0.25f, 60.0f, FColor( 1.0f * Strength, 0.88f * Strength, 0.55f * Strength ) );
+		FLight Light = FLight::MakeSpotCandela( GetLampPosition( State ), Direction, 0.45f, 0.25f, LighthouseRange, Strength * LighthouseCandela, FColor( 1.0f, 0.88f, 0.55f ), LighthouseRadius );
 		Light.ShadowMapSlots = 0;
 		return Light;
 	}

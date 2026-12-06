@@ -105,24 +105,36 @@ struct FLight
 
 	//-------------------------------------------------------------------------
 	// 光の SI 単位で作る（NPhotometry。Docs/R7_COLOR_SPACE.md の段階 C5）。色（Tint）は色合いだけで、明るさは単位の値で決める。
-	// 点光源・スポットの距離の減衰は、物理の逆二乗（1 / ( PhysicalAttenuationConstant + 距離² )。距離はメートル = ワールドの 1 単位）。
+	// 点光源・スポットの距離の減衰は、物理の逆二乗（1 / ( 光源の半径² + 距離² )。距離はメートル = ワールドの 1 単位）。
 	// 物理の光は無限に届くので、Range は、十分遠い（もう見えない）距離にして、そこで切る。値は、相対の作り方と同じ「線形の光の値」へ換算して入る
 	// （互換見た目・DxLib へも、同じ値が渡る。露出は FSceneExposure のカメラ EV100 で決める）。
+	//
+	// 光源の半径 SourceRadius（メートル）は、有限の大きさの光源を表す。光源の中（距離が半径より小さいところ）では、明るさが頭打ちになる。
+	// 0（既定）は点光源（半径の下限 0.01 メートル = PhysicalAttenuationConstant の平方根）。負の値と数でない値は、使えない光になる（IsValid が false）。
+	// 光度（カンデラ）は、遠くから見た光源の強さで、半径に依らない。
+	//
+	// 入る値は、色 = 光度の換算 / 半径²、減衰 = 1 / ( 1 + 距離² / 半径² )（光源の中心で 1）。積は 光度の換算 / ( 半径² + 距離² ) で、物理の式と同じ。
+	// 相対の MakePoint の減衰 1 / ( 1 + 20 d² / Range² ) と、同じ形（半径 = Range / √20）なので、相対の点光源・スポットは、
+	// 半径 = Range / √20、光度 = NPhotometry::LinearToCandela( 相対の色 x 半径² ) を渡すと、入る値が同じ（見た目が、どのバックエンド・見た目でも変わらない）単位つきへ移せる
+	// （例: 相対の色 1.25・Range 20 なら、半径 = 20 / √20 = 4.4721、光度 = LinearToCandela( 1.25 x 20 ) = LinearToCandela( 25 )）。
+	//
+	// 注意: 標準見た目（DX12）の前方描画は、光の色を sRGB の値として線形へ直す（Docs/R7_COLOR_SPACE.md の段階 B2a）。この作り方の値は、
+	// 同じ値を入れる相対の作り方と同じ見た目になることは保証されるが、標準見た目では、単位に比例した明るさにならない（物理の比例が要る場面は、Substrate の光を使う）。
 	//-------------------------------------------------------------------------
 
-	// 逆二乗の減衰が、光源のすぐそばで無限にならないための、距離の 2 乗への足し込み（Substrate の点光源の下限と同じ）
+	// 光源の半径の下限（0.01 メートル）の 2 乗。点光源（半径 0）の中心で、逆二乗が無限にならないための下限（Substrate の点光源の下限と同じ）
 	static constexpr float32 PhysicalAttenuationConstant = 0.0001f;
 
 	// 平行光（太陽・月）。照度 Lux（ルクス。晴れた日の太陽は約 10 万）
 	static FLight MakeDirectionalLux( const FVector3& InDirection, float32 Lux, const FColor& Tint = FColor::White );
-	// 点光源。光度 Candela（カンデラ。光源から 1 メートルの照度。ロウソクは約 1、60W の電球は約 70）
-	static FLight MakePointCandela( const FVector3& InPosition, float32 InRange, float32 Candela, const FColor& Tint = FColor::White );
+	// 点光源。光度 Candela（カンデラ。光源から 1 メートルの照度。ロウソクは約 1、60W の電球は約 70）。光源の半径 InSourceRadius（メートル）
+	static FLight MakePointCandela( const FVector3& InPosition, float32 InRange, float32 Candela, const FColor& Tint = FColor::White, float32 InSourceRadius = 0.0f );
 	// 点光源。光束 Lumens（ルーメン。全方向へ均等。800 ルーメンは 60W 相当の電球）
-	static FLight MakePointLumens( const FVector3& InPosition, float32 InRange, float32 Lumens, const FColor& Tint = FColor::White );
+	static FLight MakePointLumens( const FVector3& InPosition, float32 InRange, float32 Lumens, const FColor& Tint = FColor::White, float32 InSourceRadius = 0.0f );
 	// スポットライト。光度 Candela（円錐の中心の光度）。角度は全角（ラジアン）
-	static FLight MakeSpotCandela( const FVector3& InPosition, const FVector3& InDirection, float32 InOuterAngle, float32 InInnerAngle, float32 InRange, float32 Candela, const FColor& Tint = FColor::White );
+	static FLight MakeSpotCandela( const FVector3& InPosition, const FVector3& InDirection, float32 InOuterAngle, float32 InInnerAngle, float32 InRange, float32 Candela, const FColor& Tint = FColor::White, float32 InSourceRadius = 0.0f );
 	// スポットライト。光束 Lumens（外側の円錐の中へ出る光束。光度 = ルーメン / 外側の円錐の立体角）
-	static FLight MakeSpotLumens( const FVector3& InPosition, const FVector3& InDirection, float32 InOuterAngle, float32 InInnerAngle, float32 InRange, float32 Lumens, const FColor& Tint = FColor::White );
+	static FLight MakeSpotLumens( const FVector3& InPosition, const FVector3& InDirection, float32 InOuterAngle, float32 InInnerAngle, float32 InRange, float32 Lumens, const FColor& Tint = FColor::White, float32 InSourceRadius = 0.0f );
 
 	// 値が使えるか（種類が範囲の中。影を受けるスロットが 0〜2 の中。使う項目がすべて有限。向きの長さ・Range・減衰・角度が決まりの範囲の中）
 	bool IsValid() const

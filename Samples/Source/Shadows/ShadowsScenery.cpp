@@ -260,7 +260,9 @@ FLight NShadowsScenery::MakeSkyLight()
 
 FLight NShadowsScenery::MakeLantern()
 {
-	FLight Lantern = FLight::MakePoint( LanternPosition, 10.0f, FColor( 1.0f, 0.62f, 0.28f ) );
+	// 様式化した大きな光源の SI 単位の値: 半径 2.24 メートル（= Range 10 / √20）、光度 約 62 万カンデラ。
+	// 半径を Range / √20 にすると、相対の値で作っていたときと同じ距離の減衰になり、見た目は変わらない（Docs/R7_COLOR_SPACE.md の段階 C5）
+	FLight Lantern = FLight::MakePointCandela( LanternPosition, 10.0f, 618000.0f, FColor( 1.0f, 0.62f, 0.28f ), 2.2361f );
 	// 影の絵の影を受けない（太陽の影の中も、ランタンは照らす）
 	Lantern.ShadowMapSlots = 0;
 	return Lantern;
