@@ -2164,6 +2164,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Library\Math\NativeMath.h" />
+    <ClInclude Include="Library\Math\Simd.h" />
     <ClInclude Include="VendorModules\CoreMath\Binary64\acos\function_under_test.h" />
     <ClInclude Include="VendorModules\CoreMath\Binary64\asin\function_under_test.h" />
     <ClInclude Include="VendorModules\CoreMath\Binary64\atan2\function_under_test.h" />

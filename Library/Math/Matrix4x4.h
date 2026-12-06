@@ -155,18 +155,8 @@ struct alignas( 16 ) FMatrix4x4
 	//-------------------------------------------------------------------------
 	// 演算子
 	//-------------------------------------------------------------------------
-	FORCEINLINE constexpr FMatrix4x4 operator*( const FMatrix4x4& B ) const
-	{
-		FMatrix4x4 R = Zero;
-		for ( int32 i = 0; i < 4; ++i )
-		{
-			for ( int32 j = 0; j < 4; ++j )
-			{
-				R.m[i][j] = m[i][0] * B.m[0][j] + m[i][1] * B.m[1][j] + m[i][2] * B.m[2][j] + m[i][3] * B.m[3][j];
-			}
-		}
-		return R;
-	}
+	// 行列の積（SIMD。成分ごとに m[i][0] * B[0][j] + m[i][1] * B[1][j] + m[i][2] * B[2][j] + m[i][3] * B[3][j] を、この順に足した値と、ビット列まで同じ）
+	FMatrix4x4 operator*( const FMatrix4x4& B ) const;
 	FMatrix4x4& operator*=( const FMatrix4x4& B ) { *this = *this * B; return *this; }
 
 	FORCEINLINE constexpr bool operator==( const FMatrix4x4& B ) const
@@ -209,6 +199,12 @@ struct alignas( 16 ) FMatrix4x4
 	{
 		return Transform( FVector4( V, 0.0f ) ).XYZ();
 	}
+
+	// まとめて変換する（SIMD）。1 個ずつ Transform / TransformPoint / TransformVector で変換した値と、ビット列まで同じ。
+	// 入力と出力は、同じ配列（完全に重なる）でもよい。部分的に重ねてはいけない。Count が 0 以下なら何もしない
+	void TransformPoints( const FVector3* Points, FVector3* OutPoints, int32 Count ) const;
+	void TransformVectors( const FVector3* Vectors, FVector3* OutVectors, int32 Count ) const;
+	void TransformVector4s( const FVector4* Vectors, FVector4* OutVectors, int32 Count ) const;
 
 	//-------------------------------------------------------------------------
 	// 取得

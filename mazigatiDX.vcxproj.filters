@@ -6776,6 +6776,7 @@
     <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathU128.h"><Filter>VendorModules\CoreMath\Compat</Filter></ClInclude>
     <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathU128Small.h"><Filter>VendorModules\CoreMath\Compat</Filter></ClInclude>
     <ClInclude Include="Library\Math\NativeMath.h"><Filter>Library\Math</Filter></ClInclude>
+    <ClInclude Include="Library\Math\Simd.h"><Filter>Library\Math</Filter></ClInclude>
     <ClCompile Include="Library\Math\NativeMath.cpp"><Filter>Library\Math</Filter></ClCompile>
     <ClCompile Include="Library\Core\Types\Numeric.cpp"><Filter>Library\Core\Types</Filter></ClCompile>
   </ItemGroup>
