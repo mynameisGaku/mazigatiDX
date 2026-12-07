@@ -259,6 +259,10 @@ class CThreadedRenderSurface : public IRenderSurface, private IRenderCanvas2D, p
 	// 現在の描画先と、通常フレームへ復元する寸法。
 	int32 Width = 0, Height = 0, FrameWidth = 0, FrameHeight = 0;
 	ERenderTargetColorFormat ColorFormat = ERenderTargetColorFormat::RGBA8; // いまの描画先の色の形式（描画先のパスの間だけ、RGBA8 以外になりうる）。
+	// 1フレームに受け付ける命令の数の上限。超えた命令は捨てて、そのフレームを失敗として扱う（表示しない）。
+	static constexpr int32 MaxCommandsPerFrame = 65536;
 	// 1フレーム65536命令、文字列8MiBの受付を数える。
 	int32 NumCommands = 0, TextBytes = 0;
+	// 命令の数の上限を超えたことを、このフレームで警告したか（フレームごとに 1 回だけ知らせる）。ゲームスレッドだけ。
+	bool bReportedCommandOverflow = false;
 };

@@ -5,6 +5,7 @@
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Thread/RenderThread.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Memory/SharedPtr.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogThreadedSurface, Log )
 
@@ -54,6 +55,7 @@ bool CThreadedRenderSurface::BeginFrame( int32 InWidth, int32 InHeight )
 	Width = FrameWidth = InWidth;
 	Height = FrameHeight = InHeight;
 	NumCommands = TextBytes = 0;
+	bReportedCommandOverflow = false;
 	bFailed.Store( false );
 	bCapture = false;
 	bRenderTargetPass = false;
@@ -93,21 +95,39 @@ bool CThreadedRenderSurface::Flush()
 		return true;
 	}
 	// 配列ごと所有権を移し、記録側が次のバッチを変更しても実行側へ影響させない。
-	auto Batch = [this, Commands = MoveTemp( Pending )]()
-	{ ExecuteBatch( Commands ); };
-	if ( !Thread.Enqueue( MoveTemp( Batch ), "Render.CanvasBatch" ).IsValid() )
+	// 共有の持ち物にして渡すので、待ち行列が満杯で断られても、同じ命令を、待ってから出し直せる（出し直しのコピーは、持ち主の数を増やすだけ）。
+	const TSharedPtr<TArray<FCommand>> Commands = MakeShared<TArray<FCommand>>( MoveTemp( Pending ) );
+	const auto Batch = [this, Commands]()
+	{ ExecuteBatch( *Commands ); };
+	// 描画スレッドが追いつかず、待ち行列が満杯（4096 件）のとき、フレームごと捨てずに、描画スレッドが追いつくまで待って出し直す（同期呼び出しの Execute と同じ）。
+	// 満杯でも、待てば空くので、出し直しは数回で足りる。待てない（描画スレッドが無い・終了中）ときだけ失敗にする
+	constexpr int32 MaxAttempts = 4;
+	for ( int32 Attempt = 0; Attempt < MaxAttempts; ++Attempt )
 	{
-		bFailed.Store( true );
-		return false;
+		if ( Thread.Enqueue( Batch, "Render.CanvasBatch" ).IsValid() )
+		{
+			return true;
+		}
+		if ( !Thread.WaitForCommands() )
+		{
+			break;
+		}
 	}
-	return true;
+	bFailed.Store( true );
+	return false;
 }
 
 void CThreadedRenderSurface::Queue( FCommand Command )
 {
 	GAME_THREAD_ONLY();
-	if ( !bActive || NumCommands >= 65536 )
+	if ( !bActive || NumCommands >= MaxCommandsPerFrame )
 	{
+		if ( bActive && !bReportedCommandOverflow )
+		{
+			// 理由を出さずに、フレームごと捨てると、原因が分からない。1 フレームに 1 回だけ知らせる
+			bReportedCommandOverflow = true;
+			LOG( LogThreadedSurface, Warning, "more than %d render commands were recorded in one frame, so the rest are dropped and the frame is not presented (draw fewer objects, for example by not drawing the ones outside the view)", MaxCommandsPerFrame );
+		}
 		bFailed.Store( true );
 		return;
 	}
