@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12GraphicsPipelineStore.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Render/RenderResourceSerial.h"
@@ -774,7 +775,7 @@ void CDX12GraphicsPipelineStore::ReleaseGraphicsPipeline( FGraphicsPipelineHandl
 
 bool CDX12GraphicsPipelineStore::AcquirePipeline( FGraphicsPipelineHandle Pipeline, FDX12GraphicsPipelineBinding &Out ) const
 {
-	if ( !Device || FAILED( Device->GetDeviceRemovedReason() ) )
+	if ( NDX12DeviceRemoval::IsRemoved( Device.Get() ) )
 	{
 		return false;
 	}

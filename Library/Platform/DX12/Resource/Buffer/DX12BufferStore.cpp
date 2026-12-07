@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12BufferStore.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Types/Numeric.h"
 
@@ -383,7 +384,7 @@ bool CDX12BufferStore::ReadBuffer( FBufferResourceHandle Buffer, uint64 Offset, 
 bool CDX12BufferStore::AcquireGeometryBuffer( FBufferResourceHandle Buffer, FDX12BufferBinding& Out ) const
 {
 	const FBufferRecord* Found = Buffers.Find( Buffer.Value ); // 解除済み・別所有先の番号では新しい描画を許可しない。
-	if ( !bHealthy || !Found || !Device || FAILED( Device->GetDeviceRemovedReason() ) )
+	if ( !bHealthy || !Found || NDX12DeviceRemoval::IsRemoved( Device.Get() ) )
 	{
 		return false;
 	}

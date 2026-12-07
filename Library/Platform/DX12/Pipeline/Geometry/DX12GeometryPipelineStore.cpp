@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "MazigatiEngineShaderSources.generated.h"
 #include "DX12GeometryPipelineStore.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Platform/DX12/Pipeline/DX12BlendState.h"
 
@@ -112,7 +113,7 @@ void CDX12GeometryPipelineStore::ResetAfterGPUIdle()
 
 ID3D12PipelineState *CDX12GeometryPipelineStore::GetOrCreatePipeline( const FGeometryDrawState &State, bool bTextured, bool bSceneLinear, ERenderTargetColorFormat Format )
 {
-	if ( !Device || FAILED( Device->GetDeviceRemovedReason() ) || State.Topology > EGeometryTopology::Triangles || State.Compare > EGeometryCompare::Always || State.Culling > EGeometryCulling::FrontFaces || State.AddressU > EGeometryTextureAddress::Border || State.AddressV > EGeometryTextureAddress::Border || State.Blend > EGeometryBlend::Custom || ( State.bAlphaBlend && State.Blend == EGeometryBlend::Custom && !State.CustomBlend.IsValid() ) )
+	if ( NDX12DeviceRemoval::IsRemoved( Device.Get() ) || State.Topology > EGeometryTopology::Triangles || State.Compare > EGeometryCompare::Always || State.Culling > EGeometryCulling::FrontFaces || State.AddressU > EGeometryTextureAddress::Border || State.AddressV > EGeometryTextureAddress::Border || State.Blend > EGeometryBlend::Custom || ( State.bAlphaBlend && State.Blend == EGeometryBlend::Custom && !State.CustomBlend.IsValid() ) )
 	{
 		return nullptr;
 	}

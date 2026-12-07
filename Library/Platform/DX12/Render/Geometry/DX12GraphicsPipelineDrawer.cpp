@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12GraphicsPipelineDrawer.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Platform/DX12/Pipeline/Graphics/DX12GraphicsPipelineStore.h"
 #include "Library/Platform/DX12/Render/Geometry/DX12Topology.h"
@@ -127,6 +128,7 @@ bool CDX12GraphicsPipelineDrawer::UploadConstants( TArrayView<const FGraphicsCon
 
 bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransientDraw &Draw, const FDX12GraphicsDrawTarget &Target, FDX12GraphicsDrawLedger &Ledger ) const
 {
+	FDX12RemovalCheckScope RemovalCheck( Device ); // 描画 1 回の中の、デバイス喪失の確認を、1 回にまとめる。
 	if ( !Target.Commands || Target.NumColorViews == 0 || !GraphicsPipelines || !UploadArena || Ledger.UploadTicket == 0 || *Ledger.NumGraphicsDraws >= MaxGraphicsDrawsPerFrame || !Draw.Vertices )
 	{
 		return false;
@@ -240,6 +242,7 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 
 bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, const FDX12GraphicsDrawTarget &Target, FDX12GraphicsDrawLedger &Ledger ) const
 {
+	FDX12RemovalCheckScope RemovalCheck( Device ); // 描画 1 回の中の、デバイス喪失の確認を、1 回にまとめる。
 	if ( !Target.Commands || Target.NumColorViews == 0 || !GraphicsPipelines || !Buffers || !Buffers->UsesDeviceAndQueue( Device, BufferQueue ) || *Ledger.NumGraphicsDraws >= MaxGraphicsDrawsPerFrame )
 	{
 		return false;

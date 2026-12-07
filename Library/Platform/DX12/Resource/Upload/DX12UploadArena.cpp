@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12UploadArena.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Core/Log/Assert.h"
 #include "Library/Core/Types/Numeric.h"
 
@@ -209,7 +210,7 @@ uint64 CDX12UploadArena::BeginTicket()
 
 bool CDX12UploadArena::Allocate( uint64 TicketId, uint64 Size, uint64 Alignment, FAllocation &Out )
 {
-	if ( !bHealthy || !Device || TicketId == 0 || Size == 0 || Size > MaxSingleAllocationBytes || Alignment == 0 || Alignment > 65536ull || ( Alignment & ( Alignment - 1ull ) ) != 0 || FAILED( Device->GetDeviceRemovedReason() ) )
+	if ( !bHealthy || !Device || TicketId == 0 || Size == 0 || Size > MaxSingleAllocationBytes || Alignment == 0 || Alignment > 65536ull || ( Alignment & ( Alignment - 1ull ) ) != 0 || NDX12DeviceRemoval::IsRemoved( Device.Get() ) )
 	{
 		return false;
 	}

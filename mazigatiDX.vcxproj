@@ -557,6 +557,7 @@
     <ClCompile Include="Library\Platform\DX12\Asset\DX12AssetBackendSubsystem.cpp" />
     <ClCompile Include="Library\Platform\DX12\Command\Compute\DX12ComputeQueue.cpp" />
     <ClCompile Include="Library\Platform\DX12\Device\DX12Device.cpp" />
+    <ClCompile Include="Library\Platform\DX12\Device\DX12RemovalCheck.cpp" />
     <ClCompile Include="Library\Platform\DX12\Device\DX12QueueCompletion.cpp" />
     <ClCompile Include="Library\Platform\DX12\ImGui\Frame\DX12ImGuiFrameRenderer.cpp" />
     <ClCompile Include="Library\Platform\DX12\ImGui\Render\DX12ImGuiRenderer.cpp" />
@@ -1483,6 +1484,7 @@
     <ClInclude Include="Library\Platform\DX12\Asset\DX12AssetBackendSubsystem.h" />
     <ClInclude Include="Library\Platform\DX12\Command\Compute\DX12ComputeQueue.h" />
     <ClInclude Include="Library\Platform\DX12\Device\DX12Device.h" />
+    <ClInclude Include="Library\Platform\DX12\Device\DX12RemovalCheck.h" />
     <ClInclude Include="Library\Platform\DX12\Device\DX12QueueCompletion.h" />
     <ClInclude Include="Library\Platform\DX12\ImGui\Frame\DX12ImGuiFrameRenderer.h" />
     <ClInclude Include="Library\Platform\DX12\ImGui\Render\DX12ImGuiRenderer.h" />

@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12GeometryRenderer.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Platform/DX12/Render/Geometry/DX12Topology.h"
 #include "Library/Platform/DX12/Resource/Buffer/DX12BufferBarriers.h"
 #include "Library/Platform/DX12/Resource/Buffer/DX12BufferStore.h"
@@ -416,6 +417,7 @@ bool CDX12GeometryRenderer::ValidateDrawState( const FGeometryDrawState &State, 
 
 bool CDX12GeometryRenderer::DrawInternal( const FGeometryVertex *Vertices, int32 NumVertices, const FGeometryDrawState &State, const FTextureDrawView *Texture )
 {
+	FDX12RemovalCheckScope RemovalCheck( Device.Get() ); // 描画 1 回の中の、デバイス喪失の確認を、1 回にまとめる。
 	const int32 Group = State.Topology == EGeometryTopology::Points ? 1 : State.Topology == EGeometryTopology::Lines ? 2
 																													 : 3; // リストの最小単位。
 	if ( !ValidateDrawState( State, Texture ) || !Vertices || NumVertices <= 0 || NumVertices > 65536 || NumVertices % Group != 0 )
@@ -608,6 +610,7 @@ bool CDX12GeometryRenderer::ClearColor( FColor32 Color )
 bool CDX12GeometryRenderer::DrawBufferGeometry( const FGeometryBufferDraw &Draw, const FGeometryDrawState &State, const FTextureDrawView *Texture )
 {
 	static_assert( sizeof( FGeometryVertex ) == 28 && offsetof( FGeometryVertex, Position ) == 0 && offsetof( FGeometryVertex, Color ) == 16 && offsetof( FGeometryVertex, U ) == 20 && offsetof( FGeometryVertex, V ) == 24, "GPU geometry uses the fixed clip vertex layout" );
+	FDX12RemovalCheckScope RemovalCheck( Device.Get() ); // 描画 1 回の中の、デバイス喪失の確認を、1 回にまとめる。
 	const bool bIndexed = Draw.IndexBuffer.IsValid(); // 頂点番号の有無は番号の有効値で明示する。
 	// プリミティブを構成する最小の頂点数。
 	const int32 Group = State.Topology == EGeometryTopology::Points ? 1 : State.Topology == EGeometryTopology::Lines ? 2

@@ -1285,6 +1285,9 @@
     <ClCompile Include="Library\Platform\DX12\Device\DX12Device.cpp">
       <Filter>Library\Platform\DX12\Device</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\DX12\Device\DX12RemovalCheck.cpp">
+      <Filter>Library\Platform\DX12\Device</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Device\DX12QueueCompletion.cpp">
       <Filter>Library\Platform\DX12\Device</Filter>
     </ClCompile>
@@ -4072,6 +4075,9 @@
       <Filter>Library\Platform\DX12\Command\Compute</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Device\DX12Device.h">
+      <Filter>Library\Platform\DX12\Device</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\DX12\Device\DX12RemovalCheck.h">
       <Filter>Library\Platform\DX12\Device</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Device\DX12QueueCompletion.h">

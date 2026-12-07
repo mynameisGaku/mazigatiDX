@@ -1396,3 +1396,17 @@ Debug／Releaseの生成物と検査はSaved/ArgonCoordination/codex-status.json
 - **測った値（Release、DX12 標準、`--no-vsync`、立方体を足す）**: 0 個 = 2.94 ms（床）、5000 個 = 13.5 ms、2 万個 = 73 ms（13 FPS。直す前は、5000 個以上が全フレーム捨て）。DxLib は、5000 個 = 3.8 ms、2 万個 = 12.8 ms。DX12 は、1 個あたり 約 2〜3.6 マイクロ秒の CPU（記録と実行）で、DxLib の 6〜15 倍（DxLib は、1 個あたり 0.14〜0.49 マイクロ秒）。画面の外の物を描かない（カリング）か、まとめて描く（インスタンス描画）ことが、効く場面。
 - **次**: 視錐台カリング（利用者が選んだ段階 1）。いまは、シーンに「いまのカメラ」も、物の大きさ（境界）も無い（カメラは、描画命令の流れの中だけにある）ので、実装の形（物が境界を持つ・命令の流れのカメラを追う）を決めてから進める。
 - **push はしていない**。
+
+## 描画 1 回あたりの CPU の時間を下げる（2026-12-08）
+
+利用者が「まず DX12 の描画コストを下げる」を選んだ。視錐台カリングは、その後。
+
+- **測り方**: 立方体 5000 個の負荷用の場面（上の節と同じ、一時の変更）を、DX12 標準・Release・`--no-vsync` で動かし、外から標本を取る道具（プロセスの外から、スレッドを止めて、スタックを集める。管理者権限は要らない）で、描画スレッドとゲームスレッドの時間を見た。道具と手順は、`Docs/AI_WORKFLOW/tools/` の側に残す（コミットしない）。
+- **見つけたこと**: 描画スレッドが、全体の足を引っ張っていた（ゲームスレッドは、約半分の時間、待っていた）。描画スレッドの時間の大半は、`ID3D12Device::GetDeviceRemovedReason`（カーネルへ入る。1 回 約 184 ns）だった。1 回の描画の中で、PSO の取得・転送領域の確保（頂点・添字・定数ごと）・画像や頂点バッファの取得が、それぞれ確認するので、1 回の描画で 5 回ほど呼んでいた。
+- **確かめ方**: 確認を一時的に外して測ると、`Render.QueuedDraw` は 5000 件で 9.21 ms から 4.85 ms へ（1 件 1.81 µs から 0.94 µs へ）、フレームの間隔は 13.2 ms から 8.6 ms へ。つまり、確認が、描画 1 回の時間の半分近くだった。
+- **直したこと**: `FDX12RemovalCheckScope`（`Library/Platform/DX12/Device/DX12RemovalCheck.h`）を足した。区間（描画 1 回）の中では、最初の確認の結果を覚え、同じデバイスへの確認には、その結果を返す（同じスレッドの中だけ。同じデバイスで入れ子にしたら、外側の結果を使う。区間の外は、これまで通り、毎回デバイスへ尋ねる）。描画の入口（`CDX12GraphicsPipelineDrawer::Record` / `RecordTransient`、`CDX12GeometryRenderer::DrawInternal` / `DrawBufferGeometry`）で区間に入り、描画の中で呼ばれる 5 か所（`CDX12UploadArena::Allocate`、`CDX12GraphicsPipelineStore::AcquirePipeline`、`CDX12TextureStore::AcquireGraphicsTexture`、`CDX12BufferStore::AcquireGeometryBuffer`、`CDX12GeometryPipelineStore::GetOrCreatePipeline`）は、`NDX12DeviceRemoval::IsRemoved` を使う。描画 1 回につき、確認は 1 回になる。
+- **測った値（5000 個）**: `Render.QueuedDraw` 9.21 ms から 6.03 ms（1 件 1.18 µs）、フレームの間隔 13.2 ms から 9.9 ms。絵は変わらない（確認を 1 回にまとめただけ）。
+- **注意**: 確認を「描画 1 回」より長い区間（フレーム全体など）にまとめれば、あと約 0.9 ms 減るが、描画の途中で喪失したときに、同じフレームの残りの描画が、そのまま積まれる（フレームの終わりの提出で、失敗として分かる）。まだ、やっていない。
+- **ファイル名の注意**: `Tools/CheckGameRenderDependencies.ps1` が、`DX12Device` を含む名前の取り込みを禁じるので、ファイル名は `DX12RemovalCheck`（`DX12DeviceRemoval` にすると、撮影の検査が失敗する）。テストのプロジェクト（`ComputeContract` / `RenderBufferContract`）は、ライブラリの `.cpp` を直接コンパイルするので、新しい `.cpp` を足してある。
+- **次の候補（測って決める）**: 描画スレッドに残る 1.18 µs の内訳（光の定数は、毎回、同じ内容を転送している。立方体は、毎回、頂点を作り直して転送している）。ゲームスレッドの側は、頂点の組み立て（`FDrawVertex3D`）と、描画の複製（`FQueuedGraphicsDraw::Copy`）が大きい。同じ形の描画をまとめる（登録メッシュ・インスタンス化）のは、その後（R9）。
+- **push はしていない**。

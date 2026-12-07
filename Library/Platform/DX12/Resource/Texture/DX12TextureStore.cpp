@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12TextureStore.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
 #include "Library/Core/Render/TextureMips.h"
 #include "DX12HalfFloat.h"
 #include "DX12TextureCopy.h"
@@ -399,7 +400,7 @@ bool CDX12TextureStore::AcquireComputeTexture( const FComputeTextureView &View, 
 bool CDX12TextureStore::AcquireGraphicsTexture( FTextureResourceHandle Texture, EComputeTextureFormat Format, FDX12TextureBinding &Out ) const
 {
 	const FDX12TextureRecord *Found = Textures.Find( Texture.Value ); // パス書き込み中のターゲットや解放済み番号は読ませない。
-	if ( !Submitter.IsHealthy() || !Device || FAILED( Device->GetDeviceRemovedReason() ) || !Found || IsActiveTarget( Texture.Value ) || Found->Descriptor.Serial == 0 || Found->Descriptor.Gpu.ptr == 0 )
+	if ( !Submitter.IsHealthy() || NDX12DeviceRemoval::IsRemoved( Device.Get() ) || !Found || IsActiveTarget( Texture.Value ) || Found->Descriptor.Serial == 0 || Found->Descriptor.Gpu.ptr == 0 )
 	{
 		return false;
 	}
