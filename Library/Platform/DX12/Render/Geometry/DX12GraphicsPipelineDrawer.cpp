@@ -21,6 +21,39 @@ namespace
 	}
 } // namespace
 
+void FDX12GraphicsDrawScratch::Clear()
+{
+	Pipeline.Pipeline.Reset();
+	Pipeline.Root.Reset();
+	Pipeline.BufferSlots.Reset();
+	Pipeline.TextureSlots.Reset();
+	Pipeline.MinimumBytes.Reset();
+	SlotTextures.Reset();
+	ConstantAddresses.Reset();
+}
+
+namespace
+{
+	// 記録の終わり（どの出口でも）に、入れ物を空にする。
+	class FScratchGuard
+	{
+	  public:
+		explicit FScratchGuard( FDX12GraphicsDrawScratch &InScratch )
+			: Scratch( InScratch )
+		{
+		}
+		~FScratchGuard()
+		{
+			Scratch.Clear();
+		}
+		FScratchGuard( const FScratchGuard & ) = delete;
+		FScratchGuard &operator=( const FScratchGuard & ) = delete;
+
+	  private:
+		FDX12GraphicsDrawScratch &Scratch; // 空にする入れ物。
+	};
+} // namespace
+
 void CDX12GraphicsPipelineDrawer::Initialize( ID3D12Device *InDevice, ID3D12CommandQueue *InBufferQueue, CDX12GraphicsPipelineStore *InGraphicsPipelines, CDX12BufferStore *InBuffers, CDX12TextureStore *InTextureStore, CDX12UploadArena *InUploadArena )
 {
 	Device = InDevice;
@@ -129,11 +162,12 @@ bool CDX12GraphicsPipelineDrawer::UploadConstants( TArrayView<const FGraphicsCon
 bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransientDraw &Draw, const FDX12GraphicsDrawTarget &Target, FDX12GraphicsDrawLedger &Ledger ) const
 {
 	FDX12RemovalCheckScope RemovalCheck( Device ); // 描画 1 回の中の、デバイス喪失の確認を、1 回にまとめる。
+	FScratchGuard ScratchGuard( Scratch ); // 入れ物は、どの出口でも、空に戻す。
 	if ( !Target.Commands || Target.NumColorViews == 0 || !GraphicsPipelines || !UploadArena || Ledger.UploadTicket == 0 || *Ledger.NumGraphicsDraws >= MaxGraphicsDrawsPerFrame || !Draw.Vertices )
 	{
 		return false;
 	}
-	FDX12GraphicsPipelineBinding Pipeline; // PSOとスロット宣言を取得する。
+	FDX12GraphicsPipelineBinding &Pipeline = Scratch.Pipeline; // PSOとスロット宣言を取得する（入れ物を使い回す）。
 	if ( !AcquirePipeline( Draw.Pipeline, Target, Pipeline ) )
 	{
 		return false;
@@ -156,7 +190,7 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 			return false;
 		}
 	}
-	TArray<FDX12TextureBinding> SlotTextures; // DescriptorTableへ渡す画像・読み取り深度。
+	TArray<FDX12TextureBinding> &SlotTextures = Scratch.SlotTextures; // DescriptorTableへ渡す画像・読み取り深度。
 	if ( !AcquireSlotTextures( Draw.Textures, Pipeline, Target, Ledger, SlotTextures ) )
 	{
 		return false;
@@ -194,7 +228,7 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 	{
 		FMemory::Memcpy( IndexAlloc.CpuAddress, Draw.Indices, static_cast<usize>( IndexBytes ) );
 	}
-	TArray<uint64> ConstantAddresses;
+	TArray<uint64> &ConstantAddresses = Scratch.ConstantAddresses;
 	if ( !UploadConstants( Draw.Constants, Ledger, ConstantAddresses ) )
 	{
 		return false;
@@ -243,11 +277,12 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, const FDX12GraphicsDrawTarget &Target, FDX12GraphicsDrawLedger &Ledger ) const
 {
 	FDX12RemovalCheckScope RemovalCheck( Device ); // 描画 1 回の中の、デバイス喪失の確認を、1 回にまとめる。
+	FScratchGuard ScratchGuard( Scratch ); // 入れ物は、どの出口でも、空に戻す。
 	if ( !Target.Commands || Target.NumColorViews == 0 || !GraphicsPipelines || !Buffers || !Buffers->UsesDeviceAndQueue( Device, BufferQueue ) || *Ledger.NumGraphicsDraws >= MaxGraphicsDrawsPerFrame )
 	{
 		return false;
 	}
-	FDX12GraphicsPipelineBinding Pipeline; // PSOとスロット宣言を取得する。
+	FDX12GraphicsPipelineBinding &Pipeline = Scratch.Pipeline; // PSOとスロット宣言を取得する（入れ物を使い回す）。
 	if ( !AcquirePipeline( Draw.Pipeline, Target, Pipeline ) )
 	{
 		return false;
@@ -315,7 +350,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 			}
 		}
 	}
-	TArray<FDX12TextureBinding> SlotTextures; // DescriptorTableへ渡す画像・読み取り深度。
+	TArray<FDX12TextureBinding> &SlotTextures = Scratch.SlotTextures; // DescriptorTableへ渡す画像・読み取り深度。
 	if ( !AcquireSlotTextures( Draw.Textures, Pipeline, Target, Ledger, SlotTextures ) )
 	{
 		return false;
@@ -341,7 +376,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	{
 		return false;
 	}
-	TArray<uint64> ConstantAddresses; // 登録せずに渡された定数は、フレームの転送領域へ載せる（256の境界へ揃える）。
+	TArray<uint64> &ConstantAddresses = Scratch.ConstantAddresses; // 登録せずに渡された定数は、フレームの転送領域へ載せる（256の境界へ揃える）。
 	if ( NumConstants > 0 )
 	{
 		if ( !UploadArena || Ledger.UploadTicket == 0 )

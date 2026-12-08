@@ -41,6 +41,20 @@ struct FDX12GraphicsDrawLedger
 	bool *bHazardRejected = nullptr; // 書き込み先と入力の競合を検出した印。
 };
 
+// 描画 1 回の記録で使う、配列と COM 参照の入れ物。
+// 描画のたびに作り直すと、パイプラインの宣言の複写と、画像・定数の配列で、描画ごとに確保と解放が数回要る（5000 回の描画で、描画スレッドの 1 割ほど）。
+// なので、1 つを使い回し、描画が終わるたびに、COM 参照を手放して、配列を空にする（配列の領域は残す）。
+// 記録は、描画スレッドの 1 つの流れの中でしか動かず、入れ子にもならないので、描画器が 1 つ持てばよい。
+struct FDX12GraphicsDrawScratch
+{
+	FDX12GraphicsPipelineBinding Pipeline; // 取得したパイプラインとスロット宣言の複写。
+	TArray<FDX12TextureBinding> SlotTextures; // DescriptorTable へ渡す画像・読み取り深度。
+	TArray<uint64> ConstantAddresses; // 転送領域へ載せた定数の GPU アドレス。
+
+	// COM 参照を手放し、配列を空にする（領域は残す）。パイプラインや画像の寿命を、次の描画まで延ばさない。
+	void Clear();
+};
+
 // 登録済みカスタムパイプラインの描画を、検査して、記録先へ記録する。頂点・添字・定数を、登録したバッファから使う描画と、フレームの転送領域へ載せて使う描画の 2 種類。
 // 記録先の状態は持たない（FDX12GraphicsDrawTarget と FDX12GraphicsDrawLedger で、描画のたびに受け取る）。
 class CDX12GraphicsPipelineDrawer
@@ -71,4 +85,5 @@ class CDX12GraphicsPipelineDrawer
 	CDX12BufferStore *Buffers = nullptr; // バッファの所有先（なければ、登録したバッファの描画はできない）。
 	CDX12TextureStore *TextureStore = nullptr; // 画像の所有先。
 	CDX12UploadArena *UploadArena = nullptr; // フレームの転送領域。
+	mutable FDX12GraphicsDrawScratch Scratch; // 描画 1 回の記録で使う入れ物（記録の const を保ったまま使い回す）。
 };
