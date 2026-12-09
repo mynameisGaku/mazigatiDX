@@ -15,12 +15,14 @@ CGeometryCommandExecutor::CGeometryCommandExecutor( IRenderGeometry3D* InGeometr
 
 void CGeometryCommandExecutor::SetShaderSource( IShaderDrawSource* InSource )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.ShaderSource = InSource;
 }
 
 void CGeometryCommandExecutor::BeginShadowCasting( const FMatrix4x4& InLightViewProjection )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.bShadowCasting = true;
 	Run.LightViewProjection = InLightViewProjection;
@@ -28,36 +30,42 @@ void CGeometryCommandExecutor::BeginShadowCasting( const FMatrix4x4& InLightView
 
 void CGeometryCommandExecutor::EndShadowCasting()
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.bShadowCasting = false;
 }
 
 void CGeometryCommandExecutor::SetGeometry( IRenderGeometry3D* InGeometry )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.Geometry = InGeometry;
 }
 
 void CGeometryCommandExecutor::SetBlend( EGeometryBlend Blend )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.State.Blend = Blend;
 }
 
 void CGeometryCommandExecutor::SetCustomBlend( const FGeometryCustomBlend& Blend )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.State.CustomBlend = Blend;
 }
 
 void CGeometryCommandExecutor::SetForwardPath( bool bEnable )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.bUseForwardPath = bEnable;
 }
 
 void CGeometryCommandExecutor::SetOcclusionBuffer( CGeometryOcclusionBuffer* InBuffer )
 {
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.Occlusion = InBuffer;
 	Run.bViewProjectionValid = false; // 遮蔽用の誤差を含めて、次の命令で作り直す。
@@ -69,6 +77,7 @@ void CGeometryCommandExecutor::SetShadowReceiver( int32 Slot, int32 ShadowMap )
 	{
 		return;
 	}
+	FlushForwardMeshInstances();
 	FlushShapeBatch();
 	Run.ShadowSlotMaps[Slot] = ShadowMap < 0 ? -1 : ShadowMap;
 	Run.ReceiverSlot = -1;
@@ -94,6 +103,7 @@ CGeometryCommandExecutor::EResult CGeometryCommandExecutor::DrawModel( const FDr
 CGeometryCommandExecutor::EResult CGeometryCommandExecutor::DrawModelView( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend )
 {
 	const FScopedOcclusionTracking Tracking( Occlusion );
+	FlushForwardMeshInstances();
 	Batch.Flush();
 	Occlusion.NoteDraw();
 	return ModelCommands.DrawModelView( Model, Alpha, bAlphaBlend );
@@ -102,6 +112,7 @@ CGeometryCommandExecutor::EResult CGeometryCommandExecutor::DrawModelView( const
 CGeometryCommandExecutor::EResult CGeometryCommandExecutor::DrawModelViewAt( const FStaticModelDrawView& Model, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend )
 {
 	const FScopedOcclusionTracking Tracking( Occlusion );
+	FlushForwardMeshInstances();
 	Batch.Flush();
 	Occlusion.NoteDraw();
 	return ModelCommands.DrawModelViewAt( Model, Matrix, Alpha, bAlphaBlend );
@@ -110,6 +121,7 @@ CGeometryCommandExecutor::EResult CGeometryCommandExecutor::DrawModelViewAt( con
 CGeometryCommandExecutor::EResult CGeometryCommandExecutor::DrawValidatedModelSectionAt( const FStaticModelDrawView& Model, int32 SectionIndex, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend )
 {
 	const FScopedOcclusionTracking Tracking( Occlusion );
+	FlushForwardMeshInstances();
 	Batch.Flush();
 	Occlusion.NoteDraw();
 	return ModelCommands.DrawValidatedModelSectionAt( Model, SectionIndex, Matrix, Alpha, bAlphaBlend );
@@ -126,9 +138,27 @@ void CGeometryCommandExecutor::FlushShapeBatch()
 	Batch.Flush();
 }
 
+
+// 無効化するときも、すでに受け付けたモデルは現在の状態で描く。
+void CGeometryCommandExecutor::SetForwardMeshInstancing( bool bEnable )
+{
+	FlushForwardMeshInstances();
+	ModelCommands.SetForwardMeshInstancing( bEnable );
+}
+
+// モデルの一時グループを、描画命令の順序を保って出す。
+void CGeometryCommandExecutor::FlushForwardMeshInstances()
+{
+	ModelCommands.FlushForwardMeshInstances();
+}
+
 CGeometryCommandExecutor::EResult CGeometryCommandExecutor::Execute( const FDrawCommandView& View, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend )
 {
 	const FScopedOcclusionTracking Tracking( Occlusion ); // この命令の描画が深度へ効く分は、遮蔽カリングが扱う。
+	if ( View.Type != EDrawCommand::Model3D )
+	{
+		FlushForwardMeshInstances();
+	}
 	if ( !CGeometryShapeBatch::CanBatch( View ) )
 	{
 		Batch.Flush(); // まとめた図形を、状態を替える命令やほかの描画の前に、描く（描く順序を保つ。まとめていなければ、何もしない）。

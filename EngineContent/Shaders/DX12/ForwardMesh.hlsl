@@ -16,6 +16,19 @@ cbuffer cbObject : register( b0 )
 	row_major float4x4 g_LightViewProjection;
 	float4 g_ShadowParams; // x = 影の絵の幅、y = 高さ、z = 補正の深さ、w = 影を受けるスロットの印（0 なら、影を受けない）
 };
+// 個体番号で、その個体に渡された行列を選ぶ。CPU で組み立てたクリップ行列を、そのまま使う。
+#ifdef MAX_FORWARD_INSTANCES
+struct ForwardInstance
+{
+	row_major float4x4 Clip;
+	row_major float4x4 World;
+	row_major float4x4 Normal;
+};
+cbuffer cbInstances : register( b7 )
+{
+	ForwardInstance g_Instances[MAX_FORWARD_INSTANCES];
+};
+#endif
 // 光の定数（cbLight、b6）と光の式（LightSum）は、前に置く LightModel.hlsli にある。
 #ifdef SKINNED
 // GPU スキニング。骨の行列（3 つの float4 = 行列の 1〜3 列。v * M の行ベクトルの規約）。MAX_SKIN_BONES 個ぶん（32 の倍数。32〜256。描画ごとに転送する量を、使う骨の数に合わせて小さくするため、段階ごとに別のシェーダーにする）。
@@ -112,6 +125,8 @@ float3 ApplyFog( float3 color, float2 factors )
 float3 RoundFogColor( float3 value ) { return floor( saturate( value ) * 255.0 + 0.5 ) / 255.0; }
 #ifdef SKINNED
 VO ForwardVS( VI i, uint vertexId : SV_VertexID )
+#elif defined( MAX_FORWARD_INSTANCES )
+VO ForwardVS( VI i, uint instanceId : SV_InstanceID )
 #else
 VO ForwardVS( VI i )
 #endif
@@ -123,9 +138,16 @@ VO ForwardVS( VI i )
 	SkinVertexData( vertexId, modelPosition, modelNormal );
 #endif
 	float4 local = float4( modelPosition, 1.0 );
+#ifdef MAX_FORWARD_INSTANCES
+	const ForwardInstance instance = g_Instances[instanceId]; // この頂点が属する個体の変換。
+	o.Position = mul( local, instance.Clip );
+	o.World = mul( local, instance.World ).xyz;
+	float3 normal = mul( float4( modelNormal, 0.0 ), instance.Normal ).xyz;
+#else
 	o.Position = mul( local, g_Clip );
 	o.World = mul( local, g_World ).xyz;
 	float3 normal = mul( float4( modelNormal, 0.0 ), g_NormalMatrix ).xyz;
+#endif
 	float normalLength = length( normal );
 	o.Normal = normalLength > 1.0e-4 ? normal / normalLength : float3( 0.0, 1.0, 0.0 );
 	// 頂点の色は、この版の色にして渡す（区間の版では、線形の光。光の計算も、線形の光で行う）。

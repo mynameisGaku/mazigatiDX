@@ -11,6 +11,8 @@
 
 void CStaticModelGallery::OnSpawn()
 {
+	const TOptional<FString> InstanceCount = NCommandLine::GetValue( "static-instance-count" ); // 比較撮影でだけ同じ形状を繰り返し描く。
+	InstanceComparisonCount = InstanceCount.IsSet() ? NMath::Clamp( InstanceCount.GetValue().ToInt( 0 ), 0, 2048 ) : 0;
 	if ( CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
 	{
 		Source = Assets->LoadModel( "StaticModel/Pyramid.obj" );
@@ -56,6 +58,11 @@ void CStaticModelGallery::Tick( float32 DeltaTime )
 
 void CStaticModelGallery::Draw( FDrawContext& Draw )
 {
+	if ( InstanceComparisonCount > 0 )
+	{
+		DrawInstanceComparison( Draw );
+		return;
+	}
 	const FCamera Camera = FCamera::MakePerspective( FVector3( 5, 4, -9 ), FVector3( 0, 0.6f, 0 ) ); // 二つの個体を同じ視点で比べる。
 	if ( Draw.PushCamera( Camera ) )
 	{
@@ -108,4 +115,60 @@ void CStaticModelGallery::Draw( FDrawContext& Draw )
 		Draw.PopCamera();
 	}
 	Draw.Text( 20, 80, Solid.IsValid() ? "Shared OBJ geometry / independent opacity" : "Model unavailable on this backend", FColor32( 255, 255, 255 ) );
+}
+
+void CStaticModelGallery::DrawInstanceComparison( FDrawContext& Draw )
+{
+	if ( !Solid.IsValid() )
+	{
+		Draw.Text( 20, 80, "Instancing comparison model unavailable", FColor32::White );
+		return;
+	}
+	const int32 Columns = NMath::Max( 1, NMath::RoundToInt( NMath::Sqrt( 1.6f * InstanceComparisonCount ) ) ); // おおむね画面の縦横比に合わせる。
+	const int32 Rows = ( InstanceComparisonCount + Columns - 1 ) / Columns; // 端数の行も画面に納める。
+	constexpr float32 Spacing = 3.0f; // 拡大率と向きを変えた個体の間にすき間を残す。
+	const float32 ViewHeight = NMath::Max( static_cast<float32>( Rows ), Columns / 1.6f ) * Spacing + 4.0f; // 背景まで見える余白を取る。
+	const FCamera Camera = FCamera::MakeOrthographic( FVector3( 0, 0, -25 ), FVector3::Zero, ViewHeight ); // 遠近の大きさを揃えて比較する。
+	if ( !Draw.PushCamera( Camera ) )
+	{
+		return;
+	}
+	Draw.UseLighting( true );
+	Draw.DefaultLight( false );
+	Draw.AmbientLight( FColor( 0.28f, 0.28f, 0.28f ) );
+	const bool bLightPushed = Draw.PushLight( FLight::MakeDirectional( FVector3( 0.25f, -0.6f, 1.0f ) ) ); // 法線の変換が異なると光の当たり方が変わる。
+	Draw.Blend( EDrawBlend::Opaque );
+	Draw.Depth( FDepthState::Normal() );
+	const bool bBreaks = NCommandLine::HasFlag( "static-instance-breaks" ); // 立方体と半透明を間に挟み、描画順も比較する。
+	Draw.BeginScene3D();
+	for ( int32 Index = 0; Index < InstanceComparisonCount; ++Index )
+	{
+		const float32 X = ( Index % Columns - ( Columns - 1 ) * 0.5f ) * Spacing; // 画面内の列。
+		const float32 Y = ( ( Rows - 1 ) * 0.5f - Index / Columns ) * Spacing - 0.65f; // 画面内の行と形状の原点を合わせる。
+		const float32 Angle = ( Index % 8 ) * 0.31f + Time * 0.5f; // 同じ形状でも頂点と法線の向きを変える。
+		const FVector3 Scale( 0.65f + ( Index % 3 ) * 0.1f, 0.74f + ( Index % 4 ) * 0.075f, 0.7f ); // 法線に逆転置行列を使う条件。
+		const float32 Z = ( Index % 7 ) * 0.09f; // 同じ見た目の個体を異なる深度にも置く。
+		const FMatrix4x4 World = FMatrix4x4::Scale( Scale ) * FMatrix4x4::RotateY( Angle ) * FMatrix4x4::Translate( FVector3( X, Y, Z ) ); // 各個体の姿勢と位置。
+		Draw.SceneDrawKey3D( ESceneDrawClass::Opaque, Z - Camera.Position.z );
+		Draw.Model( Solid->GetHandle(), World );
+		if ( bBreaks && Index + 1 == InstanceComparisonCount / 2 )
+		{
+			Draw.Cube3D( FVector3( X - 0.4f, Y - 0.15f, -2.5f ), FVector3( X + 0.4f, Y + 0.4f, -2.0f ), FColor32( 76, 205, 184 ) );
+			if ( Faded.IsValid() )
+			{
+				Draw.Blend( EDrawBlend::Alpha );
+				Draw.Depth( FDepthState::ReadOnly() );
+				Draw.SceneDrawKey3D( ESceneDrawClass::Translucent, Z - 2.8f - Camera.Position.z );
+				Draw.Model( Faded->GetHandle(), World * FMatrix4x4::Translate( FVector3( 1.0f, 0, -2.8f ) ) );
+				Draw.Depth( FDepthState::Normal() );
+				Draw.Blend( EDrawBlend::Opaque );
+			}
+		}
+	}
+	Draw.EndScene3D();
+	if ( bLightPushed )
+	{
+		Draw.PopLight();
+	}
+	Draw.PopCamera();
 }

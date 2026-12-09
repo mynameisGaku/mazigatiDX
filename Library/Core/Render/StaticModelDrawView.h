@@ -45,4 +45,5 @@ struct FStaticModelDrawView
 	bool bHasBounds = false;                              // BoundsMin / BoundsMax が使える（頂点がすべて有限で、箱を作れた）。false なら、視野の外の判定をせずに描く。
 	float32 BoundsMin[3] = { 0.0f, 0.0f, 0.0f };          // この姿（骨の変形のあと）のすべての頂点を包む、軸に平行な箱の小さい側。モデルの手元の座標（配置の前）。包むだけで、ぴったりとは限らない。
 	float32 BoundsMax[3] = { 0.0f, 0.0f, 0.0f };          // 同じ箱の大きい側。
+	bool bRigidSharedGeometry = false; // VertexOwner と一緒に保持できる、有効期間中に変形しない共有形状。
 };

@@ -89,9 +89,45 @@ int32 CGeometryForwardMesh::DrawMeshForward( const FStaticModelDrawView& Model, 
 		return DrawShadowDepth( Model, ModelAlpha, bTransient );
 	}
 	PROFILE_SCOPE_OWNER( NProfileCategory::Platform, "Draw", "Geometry.ForwardMesh" );
+	FForwardMeshDraw Draw; // 個体の行列と、各範囲で共通する描画値。
+	PrepareMatrices( Draw.ClipMatrix, Draw.World, Draw.NormalMatrix );
+	PrepareMeshDraw( Draw, Model, ModelAlpha, Bright, bLit, bTransient );
+	bool bAnyTranslucent = false; // 頂点のアルファが 1 未満のものがあれば、合成して描く（画像の透明画素と同じ）。
+	for ( int32 Index = 0; Index < Model.NumVertices && !bAnyTranslucent; ++Index )
+	{
+		bAnyTranslucent = Model.Vertices[Index].Diffuse[3] < 255;
+	}
+	int32 NumDrawn = 0;
+	for ( int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex )
+	{
+		const FStaticModelDrawSection& Section = Model.Sections[SectionIndex];
+		Draw.FirstIndex = Section.FirstIndex;
+		Draw.IndexCount = Section.NumIndices;
+		Draw.Texture = Section.Texture;
+		Draw.State = State;
+		Draw.State.Topology = EGeometryTopology::Triangles;
+		Draw.State.bAlphaBlend = bAlphaBlend || ( bInferAlpha && ( ModelAlpha < 255 || Section.Texture >= 0 || bAnyTranslucent ) );
+		if ( !ShaderSource->DrawForwardMesh( Draw, *Geometry ) )
+		{
+			break; // 描けなかった範囲から先は、CPU の経路で描く。
+		}
+		++NumIndividualDraws;
+		++NumDrawn;
+	}
+	return NumDrawn;
+}
+
+// 個体ごとに必要な行列は、従来の Forward と同じ式で求める。
+void CGeometryForwardMesh::PrepareInstance( FForwardMeshInstance& Instance ) const
+{
+	PrepareMatrices( Instance.ClipMatrix, Instance.World, Instance.NormalMatrix );
+}
+
+// 個別の描画とグループで、配置の計算と書き込みを共有する。
+void CGeometryForwardMesh::PrepareMatrices( float32 ( &ClipMatrix )[16], float32 ( &WorldMatrix )[16], float32 ( &Normals )[16] ) const
+{
 	const FCameraViewport Viewport = { Geometry->GetWidth(), Geometry->GetHeight() };
 	const FMatrix4x4 Transform = World * Camera.GetViewMatrix() * Camera.GetProjectionMatrix( Viewport ); // ローカルからクリップへの変換。
-	FForwardMeshDraw Draw;
 	const float32 ShiftX = 2.0f * Camera.ScreenOffset.x / Viewport.Width, ShiftY = 2.0f * Camera.ScreenOffset.y / Viewport.Height; // 画面のずれ（クリップ座標の x・y に w の倍数を足す）。
 	FMatrix4x4 Clip = Transform;
 	for ( int32 Row = 0; Row < 4; ++Row )
@@ -105,10 +141,14 @@ int32 CGeometryForwardMesh::DrawMeshForward( const FStaticModelDrawView& Model, 
 	{
 		NormalMatrix = InverseWorld.Transposed();
 	}
-	FMemory::Memcpy( Draw.ClipMatrix, Clip.m, sizeof( Draw.ClipMatrix ) );
-	FMemory::Memcpy( Draw.World, World.m, sizeof( Draw.World ) );
-	FMemory::Memcpy( Draw.NormalMatrix, NormalMatrix.m, sizeof( Draw.NormalMatrix ) );
-	static_assert( sizeof( FMatrix4x4 ) == sizeof( Draw.ClipMatrix ), "FMatrix4x4 must be 16 floats" );
+	FMemory::Memcpy( ClipMatrix, Clip.m, sizeof( ClipMatrix ) );
+	FMemory::Memcpy( WorldMatrix, World.m, sizeof( WorldMatrix ) );
+	FMemory::Memcpy( Normals, NormalMatrix.m, sizeof( Normals ) );
+}
+
+// 光・カメラ・フォグ・画像の設定を、範囲の選択より先に求める。
+void CGeometryForwardMesh::PrepareMeshDraw( FForwardMeshDraw& Draw, const FStaticModelDrawView& Model, int32 ModelAlpha, FDrawRgb Bright, bool bLit, bool bTransient ) const
+{
 	FillLightConstants( Draw.Lighting, Bright ); // 呼び出し側の描画規約に合わせた明るさ。
 	if ( TextureTransform.Enabled != 0 )
 	{
@@ -168,28 +208,40 @@ int32 CGeometryForwardMesh::DrawMeshForward( const FStaticModelDrawView& Model, 
 	Draw.NumBones = Model.NumBones;
 	Draw.AlphaScale = static_cast<float32>( ModelAlpha ) / 255.0f;
 	Draw.bLit = bLit && Lighting.IsEnabled();
-	bool bAnyTranslucent = false; // 頂点のアルファが 1 未満のものがあれば、合成して描く（画像の透明画素と同じ）。
-	for ( int32 Index = 0; Index < Model.NumVertices && !bAnyTranslucent; ++Index )
+}
+
+// 不透明で深度を通常どおり書く固定形状だけを、同じ描画へまとめる。
+bool CGeometryForwardMesh::CanDrawRigidInstances( const FStaticModelDrawView& Model ) const
+{
+	return CanDrawForward( Model ) && ShaderSource->SupportsForwardMeshInstancing() && !bShadowCasting && ReceiverSlot < 0
+		&& State.bTestDepth && State.bWriteDepth && ( State.Compare == EGeometryCompare::Less || State.Compare == EGeometryCompare::LessEqual )
+		&& State.DepthBias == 0 && State.MaxAnisotropy <= 1 && State.AddressU == State.AddressV && !State.Mask.IsActive();
+}
+
+// 個体で異なる行列を除き、範囲と GPU の描画値を 1 回だけ作る。
+void CGeometryForwardMesh::PrepareRigidInstanceDraw( const FStaticModelDrawView& Model, FForwardMeshDraw& Draw ) const
+{
+	PrepareMeshDraw( Draw, Model, 255, FDrawRgb(), true, false );
+	Draw.FirstIndex = Model.Sections[0].FirstIndex;
+	Draw.IndexCount = Model.Sections[0].NumIndices;
+	Draw.Texture = Model.Sections[0].Texture;
+	Draw.State = State;
+	Draw.State.Topology = EGeometryTopology::Triangles;
+	Draw.State.bAlphaBlend = false;
+}
+
+// まとめて描けない場合も、最初に計算した行列をそのまま提出する。
+bool CGeometryForwardMesh::DrawPreparedInstance( FForwardMeshDraw& Draw, const FForwardMeshInstance& Instance )
+{
+	FMemory::Memcpy( Draw.ClipMatrix, Instance.ClipMatrix, sizeof( Draw.ClipMatrix ) );
+	FMemory::Memcpy( Draw.World, Instance.World, sizeof( Draw.World ) );
+	FMemory::Memcpy( Draw.NormalMatrix, Instance.NormalMatrix, sizeof( Draw.NormalMatrix ) );
+	if ( !ShaderSource->DrawForwardMesh( Draw, *Geometry ) )
 	{
-		bAnyTranslucent = Model.Vertices[Index].Diffuse[3] < 255;
+		return false;
 	}
-	int32 NumDrawn = 0;
-	for ( int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex )
-	{
-		const FStaticModelDrawSection& Section = Model.Sections[SectionIndex];
-		Draw.FirstIndex = Section.FirstIndex;
-		Draw.IndexCount = Section.NumIndices;
-		Draw.Texture = Section.Texture;
-		Draw.State = State;
-		Draw.State.Topology = EGeometryTopology::Triangles;
-		Draw.State.bAlphaBlend = bAlphaBlend || ( bInferAlpha && ( ModelAlpha < 255 || Section.Texture >= 0 || bAnyTranslucent ) );
-		if ( !ShaderSource->DrawForwardMesh( Draw, *Geometry ) )
-		{
-			break; // 描けなかった範囲から先は、CPU の経路で描く。
-		}
-		++NumDrawn;
-	}
-	return NumDrawn;
+	++NumIndividualDraws;
+	return true;
 }
 
 int32 CGeometryForwardMesh::DrawShadowDepth( const FStaticModelDrawView& Model, int32 ModelAlpha, bool bTransient )

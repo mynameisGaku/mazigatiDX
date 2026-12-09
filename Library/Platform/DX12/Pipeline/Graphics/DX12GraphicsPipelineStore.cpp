@@ -269,7 +269,8 @@ namespace
 			}
 			if ( Param.SystemValueType != D3D_NAME_UNDEFINED )
 			{
-				if ( Param.SystemValueType != D3D_NAME_VERTEX_ID )
+				// 頂点番号と個体番号は、入力バッファの宣言を使わずシステムが渡す。
+				if ( Param.SystemValueType != D3D_NAME_VERTEX_ID && Param.SystemValueType != D3D_NAME_INSTANCE_ID )
 				{
 					return false;
 				}

@@ -7,6 +7,7 @@
 #include "Library/Core/Interfaces/Render/IRenderBufferResources.h"
 #include "Library/Core/Interfaces/Render/IRenderGeometry3D.h"
 #include "Library/Core/Render/ForwardMeshDraw.h"
+#include "Library/Core/Render/ForwardMeshInstance.h"
 #include "Library/Platform/Render/Texture/TextureAssetStore.h"
 
 //=============================================================================
@@ -42,6 +43,8 @@ public:
 	void Shutdown();
 	// 共有メッシュまたはフレームの転送領域から1回描く。使えない条件・GPU拒否時はfalse（何も描かない）。
 	bool Draw( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry );
+	// 同じ不透明範囲の個体を一度に描く。非対応や記録できない場合は何も描かず false を返す。
+	bool DrawInstances( const FForwardMeshDraw& Draw, TArrayView<const FForwardMeshInstance> Instances, IRenderGeometry3D& Geometry );
 	// GPU に置いてあるメッシュの数。
 	int32 GetNumMeshes() const { return Meshes.Num(); }
 	// GPU に置いてあるメッシュのバイト数。
@@ -62,6 +65,10 @@ private:
 	};
 
 	bool BuildShaders();
+	// 個体の上限が 2 の Tier 乗の版を、初めて使うときに作る。色空間の版ごとに持つ。
+	bool BuildInstancedShader( int32 Tier, bool bLinear );
+	// 通常の個体または同じ範囲の個体群を事前検査し、一度に記録する。
+	bool DrawInternal( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry, const FForwardMeshInstance* Instances, int32 NumInstances, int32 InstanceTier );
 	// GPU スキニングの頂点シェーダー（骨の数の段階 Tier = 1〜NumSkinBoneTiers。bDepth なら、影の絵へ深度だけを書く方）を、初めて使うときに作る（作るのに時間がかかるので、使う分だけ）。
 	bool BuildSkinnedShader( int32 Tier, bool bDepth );
 	// GPU スキニングの頂点シェーダーの、標準見た目の 3D の区間の版（Tier = 1〜NumSkinBoneTiers）。作れないときは空。
@@ -72,7 +79,7 @@ private:
 	// 使われていないメッシュと、上限を超えたぶんを手放す。
 	void Purge( uint64 Keep );
 	// OutScene は、標準見た目の 3D の区間で使う版（作らないときは無効）
-	FGraphicsPipelineHandle GetPipeline( const FForwardMeshDraw& Draw, bool bTextured, bool bReceive, ERenderTargetColorFormat TargetFormat, EComputeTextureFormat TextureFormat, FGraphicsPipelineHandle& OutScene );
+	FGraphicsPipelineHandle GetPipeline( const FForwardMeshDraw& Draw, bool bTextured, bool bReceive, ERenderTargetColorFormat TargetFormat, EComputeTextureFormat TextureFormat, FGraphicsPipelineHandle& OutScene, int32 InstanceTier );
 
 	IGraphicsPipelineResources* Pipelines = nullptr;
 	IRenderBufferResources* Buffers = nullptr;
@@ -81,12 +88,19 @@ private:
 	TMap<FString, FGraphicsPipelineHandle> PipelineCache;   // 鍵は、状態と画像の有無
 	TMap<FString, FGraphicsPipelineHandle> ScenePipelineCache;   // 同じ鍵の、標準見た目の 3D の区間で使う版（作らない組み合わせは入れない）
 	// 直前の GetPipeline の入力（鍵の文字列に入れる値と同じ並び）と答え。同じ入力が続くとき、描画のたびに文字列の鍵を作らずに答える。
-	static constexpr int32 NumPipelineInputs = 19;
+	static constexpr int32 NumPipelineInputs = 20;
 	int32 LastPipelineInputs[NumPipelineInputs] = {};
 	FGraphicsPipelineHandle LastPipelineHandle;
 	FGraphicsPipelineHandle LastSceneHandle;   // 直前の答えの、区間用の版
 	bool bLastPipelineValid = false;
 	TArray<uint8> VertexCode;
+	// 個体の定数を 2・4・8・16・32・64 個ぶんに切り上げ、転送範囲を絞る。
+	static constexpr int32 NumInstanceTiers = 6;
+	static_assert( ( 1 << NumInstanceTiers ) == FForwardMeshInstance::MaxInstances );
+	TArray<uint8> InstancedVertexCode[NumInstanceTiers]; // 互換見た目用の頂点シェーダー。
+	TArray<uint8> SceneInstancedVertexCode[NumInstanceTiers]; // 線形の光を使う頂点シェーダー。
+	bool bInstancedTried[NumInstanceTiers] = {}; // 互換見た目用のコンパイルを試みたか。
+	bool bSceneInstancedTried[NumInstanceTiers] = {}; // 線形の光を使う版のコンパイルを試みたか。
 	TArray<uint8> PixelCode;
 	TArray<uint8> TexturedPixelCode;
 	TArray<uint8> ShadowPixelCode;           // 影を受ける描画（画像なし）。

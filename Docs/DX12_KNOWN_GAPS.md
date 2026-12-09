@@ -1,10 +1,14 @@
 # DX12 の未対応・未確認の事項
 
-DX12（`--backend=dx12`）で、まだ動かないもの・動くが確認できていないものの一覧です。作業のたびに更新します（最終更新: 2026-11-22）。
+DX12（`--backend=dx12`）で、まだ動かないもの・動くが確認できていないものの一覧です。作業のたびに更新します（最終更新: 2026-12-10）。
 項目ごとの細かい状態は [BACKEND_COMPATIBILITY.md](BACKEND_COMPATIBILITY.md)（台帳 `BackendCompatibility.csv`）にあります。ここは「次に何をするか」を見つけやすくするための要約です。
 経緯と詳細は [DX12_HANDOFF.md](DX12_HANDOFF.md)。
 
 DX12 で動いているかどうかを、コードで分けたいときは `NBackendInfo`（`Library/Framework/Engine/BackendInfo.h`）、プリプロセッサで分けたいときは `Library/Core/Types/BackendMacros.h` のマクロを使います。
+
+## R9 の描画負荷
+
+固定モデルの Forward インスタンシングは `--forward-mesh-instancing` で試せます。現時点は画像なしの不透明な単一材質を共有する連続描画が対象です。画像・複数材質・骨付きモデルをまとめる経路、VAT、静的 meshlet の GPU カリングと間接描画は未対応です。同一フレームの CPU 遮蔽カリングは別の試験経路で、両方を指定すると遮蔽カリングを優先します。[ロードマップ](ROADMAP.md#後で入れる負荷削減2026-11-23に利用者が希望)
 
 ## 動かない（未対応）
 

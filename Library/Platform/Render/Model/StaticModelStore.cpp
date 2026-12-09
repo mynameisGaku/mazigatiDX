@@ -743,6 +743,7 @@ bool CStaticModelStore::GetStaticModelDrawView( int32 Handle, FStaticModelDrawVi
 	}
 	Out = { Data.Vertices.GetData(), Data.Vertices.Num(), Data.Definition.Surface.Indices.GetData(), Data.Definition.Surface.Indices.Num(), Data.Sections.GetData(), Data.Sections.Num(), Instance->Opacity, Data.Id, 1 }; // 共有の形状は、変わらないので、GPU に置いて使い回せる。
 	Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Instance->Resource, Out.Vertices );
+	Out.bRigidSharedGeometry = true; // 個体の配置とは独立した、所有権付きの不変メッシュ。
 	WriteBounds( Data.Bounds, Out );
 	return true;
 }

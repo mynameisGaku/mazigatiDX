@@ -19,6 +19,7 @@ struct FQueuedDrawHeader
 	uint64 IndexOffset = 0; // 添字バッファ内の位置。
 	uint32 VertexCount = 0; // 頂点の数。
 	uint32 IndexCount = 0; // 添字の数。
+	uint32 InstanceCount = 1; // 共有バッファの描画で使う個体数。
 	EGeometryIndexFormat IndexFormat = EGeometryIndexFormat::UInt16; // 共有の添字の幅。
 	uint32 NumBuffers = 0; // 共有のバッファスロットの数。
 	uint32 NumTextures = 0; // 画像スロットの数。
@@ -291,6 +292,7 @@ FQueuedGraphicsDraw FQueuedGraphicsDraw::Copy( const FGraphicsPipelineDraw &Draw
 	Header.VertexCount = Draw.VertexCount;
 	Header.IndexCount = Draw.IndexCount;
 	Header.IndexFormat = Draw.IndexFormat;
+	Header.InstanceCount = Draw.InstanceCount;
 	if ( Draw.Buffers.Num() > 0 )
 	{
 		FMemory::Memcpy( Storage->Bytes.GetData() + Header.BuffersOffset, Draw.Buffers.GetData(), static_cast<usize>( Draw.Buffers.Num() ) * sizeof( FBufferResourceHandle ) );
@@ -388,6 +390,7 @@ bool FQueuedGraphicsDraw::Execute( IRenderGeometry3D &Geometry ) const
 	Draw.IndexOffset = Header.IndexOffset;
 	Draw.IndexCount = Header.IndexCount;
 	Draw.IndexFormat = Header.IndexFormat;
+	Draw.InstanceCount = Header.InstanceCount;
 	Draw.Buffers = TArrayView<const FBufferResourceHandle>( reinterpret_cast<const FBufferResourceHandle *>( Base + Header.BuffersOffset ), static_cast<int32>( Header.NumBuffers ) );
 	Draw.Textures = TextureView;
 	Draw.Constants = ConstantView;

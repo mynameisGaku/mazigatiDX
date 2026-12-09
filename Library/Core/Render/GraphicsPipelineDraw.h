@@ -22,6 +22,8 @@ namespace NGraphicsPipelineLimits
 	// 登録したバッファの描画（頂点・添字は、GPU のバッファのまま使い回す）。バッファ 1 つの上限（64 MiB）に収まる大きさ: 頂点 48 バイトで 1M 個（48 MiB）、添字 4 バイトで 6M 個（24 MiB）。
 	constexpr uint32 MaxRegisteredVertices = 1u << 20;
 	constexpr uint32 MaxRegisteredIndices = 6u << 20;
+	// 共有バッファの描画で一度に指定できる個体数。
+	constexpr uint32 MaxInstances = 65536;
 	// 1 フレームに記録できる、カスタムグラフィックスパイプラインの描画の回数（メッシュ・材質の範囲ごとに 1 回）。以前は 1024 で、これを超えるシーン（Faputa なら 146 体）は、GPU の経路から、遅い CPU の経路へ落ちた。
 	// 描画 1 回は、画像の常駐の記述子と、GPU の仮想アドレスだけを使い、描画ごとの領域は取らない。実際の制約は、1 フレームの転送領域の予算（門は 40 MiB・DX12 は 64 MiB）と、保持する資源の数・大きさ。
 	constexpr int32 MaxDrawsPerFrame = 16384;
@@ -60,6 +62,8 @@ struct FGraphicsPipelineDraw
 	// 任意。この描画が参照する共有バッファ（頂点・添字・Buffers）の大きさの合計（バイト）。
 	// 結果を待たずに描画を積む実行先（QueueGraphicsPipeline）が、保持できる量の上限を超えないかを見積もるために使う。0 のときは、待たずには積まず、同期で実行する。
 	uint64 PinnedBytes = 0;
+	// 頂点または添字の範囲を描く個体数。シェーダーからは SV_InstanceID で区別できる。
+	uint32 InstanceCount = 1;
 };
 
 // カスタムグラフィックスパイプラインを使った、1 回限りの描画。頂点・添字・定数を、GPU のバッファとして登録せず、フレームごとの転送領域へ載せて渡す

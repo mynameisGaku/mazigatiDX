@@ -28,7 +28,17 @@ public:
 	// GPU スキニングのビューを、CPU で変形した頂点にする（シェーダーと同じ式。重みの合計で割り、法線は正規化する）。GPU で描けないときの続きに使う。
 	static void SkinViewOnCpu( const FStaticModelDrawView& Model, TArray<FDrawVertex3D>& OutVertices );
 
+	// 不透明で共有される固定モデルを、連続する間だけまとめる。無効にする前には実行側が残りを出す。
+	void SetForwardMeshInstancing( bool bEnable ) { bForwardMeshInstancing = bEnable; }
+	// 待っている個体を描く。GPU がグループを断ったら元の順序で個別に描き直す。
+	void FlushForwardMeshInstances();
+	// 実際に受理されたグループと個体の数。計測用。
+	int32 GetNumInstancedDraws() const { return NumInstancedDraws; }
+	int32 GetNumInstancedModels() const { return NumInstancedModels; }
+
 private:
+	// いまの配置をグループへ足せるか調べる。別のメッシュや非対応の描画は順序を保つため分ける。
+	bool TryQueueForwardMeshInstance( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend );
 	// GPU スキニングのビュー（骨の変形の前の頂点と骨の行列）を、GPU で描く。描けなかった範囲から先は、Handle の変形済みの頂点（Handle が負なら、ビューを CPU で変形した頂点）で、CPU の経路が描く。
 	EGeometryCommandResult DrawSkinnedView( const FStaticModelDrawView& Model, int32 Handle, int32 Alpha, bool bAlphaBlend );
 	// DrawModelView の本体。bTryForward が false なら、GPU の経路を試さず、FirstSection の範囲から、CPU の経路で描く。
@@ -52,4 +62,10 @@ private:
 	IGeometryBufferSource*& Buffers; // Run.Buffers の別名。
 	FMatrix4x4& World; // Run.World の別名。
 	FGeometryDrawState& State; // Run.State の別名。
+	bool bForwardMeshInstancing = false; // この描画命令列でまとめるか。
+	FStaticModelDrawView SharedMesh; // 記録まで固定形状と材質の寿命を保つ。
+	FForwardMeshDraw SharedDraw; // 同じ範囲、描画状態、ライトを 1 回だけ準備する。
+	TArray<FForwardMeshInstance> PendingInstances; // 命令順の個体行列。上限まで確保して使い回す。
+	int32 NumInstancedDraws = 0; // 描画先が受け付けたインスタンス描画の回数。
+	int32 NumInstancedModels = 0; // 受け付けたインスタンス描画に含まれた個体数。
 };

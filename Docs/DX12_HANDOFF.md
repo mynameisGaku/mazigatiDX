@@ -20,6 +20,19 @@ Claude の未コミット実装を引き継ぎ、CPU の遮蔽記録を DX12 の
 - `RunRenderThreadTests.ps1` で、同期と待たない描画先切り替えの両方が深度の版を進めることを確認した。3D の描画、クリップの設定と解除、深度消去、外部命令、新しいフレームでも版が進み、通常の2D描画では版を保つ。Debug／Release ともワーカー数 0・1・4・15 の各129項目が合格した。
 - 今回の実行検査は変更に関係する契約と撮影に絞った。
 
+## R9 固定モデルの Forward インスタンシング（2026-12-10）
+
+- DX12 では `--forward-mesh-instancing` で、連続する同じ単一材質の固定モデルを最大64個まで1回で描く。対象は画像なし、不透明、通常の深度比較と書き込みが有効な `Draw.Model`。比較には `--no-forward-mesh-instancing`、提出数の採取には `--forward-mesh-instancing-stats` を使う。個別側の数は描画窓口で受け付けた数、インスタンス側の数は同期で記録できた数。
+- 命令を実行する側が不変の形状を共有所有し、個体ごとのクリップ・配置・逆転置の行列を値で持つ。光と材質・深度の値はグループで共有する。2D・描画先・深度消去・カメラ・ライト・材質・場面の境界を越えて順序を入れ替えない。視錐台で省ける個体は先に除く。CPU 遮蔽カリングと同時に指定したときは、個別の深度記録を優先する。
+- DX12 は既存の頂点・添字とフレームの転送領域を再利用する。シェーダーは `SV_InstanceID` で定数バッファ `b7` の個体行列を読み、`DrawIndexedInstanced` を1回記録する。行列は1個体192バイトで、2〜64個の段階に合わせて最大12 KiBを転送する。グループを断られたら、元の順序で個別 Forward を試し、必要な個体だけ CPU で描く。
+- RTX 4070 SUPER の Release で、照明つき128個、立方体と半透明を間に挟む128個、3材質のモデル、標準見た目、1,024個の5条件を別デスクトップで撮影した。有効・無効の PNG は全条件で完全一致。1,024個は1,024回の個別提出から16回のインスタンス描画、標準見た目の128個は128回から2回。3材質は両方とも384回。Debug でも、描画順を変えてはいけない境界を挟むケースと標準見た目で、画像と提出数が一致した。サンプルは分類キー付きの `BeginScene3D` / `EndScene3D` を通し、途中に描画や状態変更があればそこで区切る。
+- 同じ実機で、1,024個を描く 1280×720 の場面を互換見た目・垂直同期なしでオフ・オン・オン・オフの順に255フレームずつ動かし、後半120を計測した。オフ2回／オン2回の CPU フレーム処理区間は 2.61・2.50／0.65・0.62 ms、GPU 計測区間は 5.48・5.16／0.10・0.12 ms、フレーム間隔は 8.25・7.83／2.94・2.94 ms。計測の欠落は0で、4枚の PNG は一致。CPU 遮蔽カリングも併用すると、128個の場面は128回の個別提出に戻り、画像は一致した。ログは `D:/CodexVerification/r9-forward-instancing-20261210/`。
+- 回帰検査では、色と順序、逆転置の行列、64個の上限、共有形状の版、深度消去、グループを断られた後の個別 Forward と CPU の復帰を確認した。Forward Mesh は Debug／Release 各511項目、描画スレッドは両構成とワーカー数 0・1・4・15 の各131項目が合格。描画スレッドは個体数が待ち行列へのコピーで保たれることも検査する。
+- Debug／Release で見本とゲームをビルドし、Release 配布物も検証した。配布物の検査では、すでに同梱されていた CORE-MATH のライセンスを期待一覧に足した。新しい Forward の HLSL は配布物でも作業コピーと一致し、配布したゲームと見本を起動できた。
+- `RunAllChecks.ps1 -SkipBuild -Quick` は85手順中84手順が初回で合格した。DX12 のサンプル画像は Debug 268項目、Release 255項目。Release のキャプチャだけ `NativeGameContract` の30秒制限で時間切れになり、別デスクトップでキャプチャ一式を単独再実行して、実機・WARP と UI 有無の全条件が合格した。初回と再試行はそれぞれ `QuickSuite.log` と `CaptureRetry.log` に残した。
+- まず同じ固定形状の繰り返しに適用した。画像付き材質の不透明判定、複数材質の順序を保つまとめ方、骨の行列転送の共有、VAT、静的 meshlet と間接描画は R9 の続き。
+- 参考にした仕様は、共有できるシェーダーの値と個体値の分け方、描画スレッドへ渡すデータの所有、DX12 の個体数と識別子。 [Epic の Mesh Drawing Pipeline](https://dev.epicgames.com/documentation/en-us/unreal-engine/mesh-drawing-pipeline-in-unreal-engine#drawcallmerging)・[Epic の描画スレッド](https://dev.epicgames.com/documentation/en-us/unreal-engine/threaded-rendering-in-unreal-engine)・[Microsoft の DrawIndexedInstanced](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-drawindexedinstanced)
+
 ## DX12 の整数画像をミップごとに読み書き
 
 `CreateComputeTextureR32UInt` で `R32_UINT` 画像を確保し、`FComputeDispatch::TextureViews` で計算シェーダーに見せる先頭ミップと段数を設定できる。同じ画像の重ならない範囲は同じ dispatch で使え、書き込み前後の遷移は対象の1段に限る。実機と WARP で 7×5・3×2・1×1 の全画素をCPU参照と照合した。CORTAO の次の作業は、サンプラー、R16UInt の3D LUT、R8Unorm 出力の接続。[API と検査](R1_COMPUTE_TEXTURE_RESOURCES.md#整数画像とミップ範囲)

@@ -202,10 +202,12 @@ EGeometryCommandResult CGeometryModelCommands::DrawModel( const FDrawModelData& 
 	FStaticModelDrawView Model; // 同期実行中だけ借りる不変形状。
 	if ( !Finite( Data.M ) )
 	{
+		FlushForwardMeshInstances();
 		return EGeometryCommandResult::Rejected;
 	}
 	if ( Data.AnimIndex >= 0 )
 	{
+		FlushForwardMeshInstances(); // 個体の姿勢を更新する前に、それ以前の描画を出す。
 		Models->SetStaticModelAnimTime( Data.Handle, Data.AnimIndex, Data.AnimTime ); // DxLibと同じく、付けていなくても、そのまま描く。
 	}
 	Models->SetStaticModelPlacement( Data.Handle, Data.M );
@@ -213,6 +215,7 @@ EGeometryCommandResult CGeometryModelCommands::DrawModel( const FDrawModelData& 
 	const bool bSkinned = Forward.CanDrawForward() && Models->GetStaticModelSkinnedDrawView( Data.Handle, Model ) && Forward.CanDrawForward( Model );
 	if ( !bSkinned && !Models->GetStaticModelDrawView( Data.Handle, Model ) )
 	{
+		FlushForwardMeshInstances();
 		return EGeometryCommandResult::Rejected;
 	}
 	const FMatrix4x4 OldWorld = World; // 従来命令では個体の配置を使い、後続へ漏らさない。
@@ -222,12 +225,90 @@ EGeometryCommandResult CGeometryModelCommands::DrawModel( const FDrawModelData& 
 	EGeometryCommandResult Result = EGeometryCommandResult::Executed; // 視野の完全に外の個体は、描かずに省く（状態の設定は済んでいる）。
 	if ( !IsCulledModel( Model ) )
 	{
-		Result = bSkinned ? DrawSkinnedView( Model, Data.Handle, Alpha, bAlphaBlend ) : DrawViewInWorld( Model, Alpha, bAlphaBlend ); // 固定姿勢と同じ検査と描画経路を使う。
+		if ( bSkinned || Data.AnimIndex >= 0 || !TryQueueForwardMeshInstance( Model, Alpha, bAlphaBlend ) )
+		{
+			FlushForwardMeshInstances(); // まとめられない描画が待機中の個体を追い越さないようにする。
+			Result = bSkinned ? DrawSkinnedView( Model, Data.Handle, Alpha, bAlphaBlend ) : DrawViewInWorld( Model, Alpha, bAlphaBlend );
+		}
 	}
 	World = OldWorld;
 	return Result;
 }
 
+
+// 形状と範囲が同じ間は、個体行列だけを追加する。深度に依存する CPU 遮蔽との併用時は個別に記録する。
+bool CGeometryModelCommands::TryQueueForwardMeshInstance( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend )
+{
+	if ( !bForwardMeshInstancing || ( Run.Occlusion && Run.bOcclusionCulling ) || Alpha != 255 || bAlphaBlend || Model.Opacity != 1.0f
+		|| !Model.bRigidSharedGeometry || !Model.VertexOwner || Model.SkinVertices || Model.BoneMatrices || Model.NumBones != 0
+		|| Model.NumSections != 1 || !Model.Sections || Model.Sections[0].Texture >= 0 || !Forward.CanDrawRigidInstances( Model ) )
+	{
+		return false;
+	}
+	const bool bSameMesh = Model.MeshKey == SharedMesh.MeshKey && Model.MeshVersion == SharedMesh.MeshVersion
+		&& Model.Vertices == SharedMesh.Vertices && Model.Indices == SharedMesh.Indices && Model.Sections == SharedMesh.Sections
+		&& Model.NumVertices == SharedMesh.NumVertices && Model.NumIndices == SharedMesh.NumIndices; // 同じ所有形状の同じ範囲か。
+	if ( PendingInstances.Num() == FForwardMeshInstance::MaxInstances || !bSameMesh )
+	{
+		FlushForwardMeshInstances();
+	}
+	if ( PendingInstances.IsEmpty() )
+	{
+		if ( !ValidateModelView( Model ) )
+		{
+			return false;
+		}
+		for ( int32 Index = 0; Index < Model.NumVertices; ++Index )
+		{
+			if ( Model.Vertices[Index].Diffuse[3] != 255 )
+			{
+				return false;
+			}
+		}
+		SharedMesh = Model;
+		SharedDraw = FForwardMeshDraw();
+		Forward.PrepareRigidInstanceDraw( Model, SharedDraw );
+		PendingInstances.Reserve( FForwardMeshInstance::MaxInstances );
+	}
+	FForwardMeshInstance Instance; // 共有できない個体の配置と法線の変換。
+	Forward.PrepareInstance( Instance );
+	PendingInstances.Add( Instance );
+	return true;
+}
+
+// 記録に失敗したグループを、通常の Forward と CPU の順に、個体ごとに描き直す。
+void CGeometryModelCommands::FlushForwardMeshInstances()
+{
+	const int32 Count = PendingInstances.Num(); // 元の提出順を保持した個体数。
+	if ( Count == 0 )
+	{
+		return;
+	}
+	const TArrayView<const FForwardMeshInstance> Instances( PendingInstances.GetData(), Count ); // 同期の記録が戻るまで有効。
+	if ( Count > 1 && Run.ShaderSource->DrawForwardMeshInstances( SharedDraw, Instances, *Run.Geometry ) )
+	{
+		++NumInstancedDraws;
+		NumInstancedModels += Count;
+	}
+	else
+	{
+		const FMatrix4x4 SavedWorld = World; // CPU の描き直し後に呼び出し元の配置へ戻す。
+		for ( const FForwardMeshInstance& Instance : Instances )
+		{
+			if ( !Forward.DrawPreparedInstance( SharedDraw, Instance ) )
+			{
+				FMemory::Memcpy( World.m, Instance.World, sizeof( Instance.World ) );
+				if ( DrawModelViewFrom( SharedMesh, 255, false, false, 0, true ) != EGeometryCommandResult::Executed )
+				{
+					NBackendSupport::ReportUnsupported( "Draw.Model3D", "A forward mesh instance could not be drawn and was skipped" );
+				}
+			}
+		}
+		World = SavedWorld;
+	}
+	PendingInstances.Reset();
+	SharedMesh = FStaticModelDrawView();
+}
 EGeometryCommandResult CGeometryModelCommands::DrawModelViewAt( const FStaticModelDrawView& Model, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend )
 {
 	if ( !Finite( Matrix ) ) { return EGeometryCommandResult::Rejected; }

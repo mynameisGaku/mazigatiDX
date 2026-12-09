@@ -501,6 +501,12 @@ bool CDX12AssetBackendSubsystem::DrawForwardMesh( const FForwardMeshDraw& Draw, 
 	return ForwardMeshes.Draw( Draw, Geometry );
 }
 
+// DX12 の共有メッシュを、描画先の通常のパイプライン経路へ渡す。
+bool CDX12AssetBackendSubsystem::DrawForwardMeshInstances( const FForwardMeshDraw& Draw, TArrayView<const FForwardMeshInstance> Instances, IRenderGeometry3D& Geometry )
+{
+	return ForwardMeshes.DrawInstances( Draw, Instances, Geometry );
+}
+
 void CDX12AssetBackendSubsystem::SetShadowPass( int32 ShadowMap, const FMatrix4x4& LightViewProjection, float32 AdjustDepth, int32 Width, int32 Height )
 {
 	ShaderService.SetShadowPass( ShadowMap, LightViewProjection, AdjustDepth, Width, Height );

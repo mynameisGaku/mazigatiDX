@@ -60,6 +60,7 @@ CAsyncDrawGate::FUse CAsyncDrawGate::Inspect( const FGraphicsPipelineDraw &Draw 
 	FUse Use;
 	const bool bIndexed = Draw.IndexBuffer.IsValid();
 	Use.bValid = Draw.Pipeline.IsValid() && Draw.VertexBuffer.IsValid() && Draw.PinnedBytes > 0 && Draw.VertexCount > 0 && Draw.VertexCount <= NGraphicsPipelineLimits::MaxRegisteredVertices
+		&& Draw.InstanceCount > 0 && Draw.InstanceCount <= NGraphicsPipelineLimits::MaxInstances
 		&& ( bIndexed ? Draw.IndexCount > 0 && Draw.IndexCount <= NGraphicsPipelineLimits::MaxRegisteredIndices : Draw.IndexCount == 0 )
 		&& ( Draw.Buffers.Num() == 0 || Draw.Buffers.GetData() ) && ( Draw.Textures.Num() == 0 || Draw.Textures.GetData() ) && ( Draw.Constants.Num() == 0 || Draw.Constants.GetData() );
 	if ( !Use.bValid )
@@ -69,6 +70,7 @@ CAsyncDrawGate::FUse CAsyncDrawGate::Inspect( const FGraphicsPipelineDraw &Draw 
 	uint64 Key = Mix( Mix( 1, TargetKey ), Draw.Pipeline.Value );
 	Key = Mix( Mix( Mix( Key, Draw.VertexBuffer.Value ), Draw.VertexOffset ), Draw.VertexCount );
 	Key = Mix( Mix( Mix( Mix( Key, Draw.IndexBuffer.Value ), Draw.IndexOffset ), Draw.IndexCount ), static_cast<uint64>( Draw.IndexFormat ) );
+	Key = Mix( Key, Draw.InstanceCount );
 	Use.PipelineValue = Draw.Pipeline.Value;
 	Use.Buffers.Add( Draw.VertexBuffer.Value );
 	if ( bIndexed )

@@ -17,12 +17,14 @@ namespace
 
 	// SkinBones が 0 より大きければ、GPU スキニングの頂点シェーダー（骨の行列を SkinBones 個ぶん持つ）。
 	// bSceneLinear なら、標準見た目の 3D の区間で使う版（SCENE_LINEAR_OUTPUT。光を線形の光で計算して、線形の光を書く）。
+	// MaxInstances が 0 より大きければ、個体番号から行列を選ぶ頂点シェーダー。
 	// ソースは、光の式（LightModel.hlsli）を前に置いた ForwardMesh.hlsl（#line で、エラーの行番号は ForwardMesh.hlsl のまま）。
-	bool CompileEntry( const char* Entry, const char* Target, TArray<uint8>& Out, int32 SkinBones = 0, bool bSceneLinear = false )
+	bool CompileEntry( const char* Entry, const char* Target, TArray<uint8>& Out, int32 SkinBones = 0, bool bSceneLinear = false, int32 MaxInstances = 0 )
 	{
 		const FString Source = FString( NEngineShaderSources::DX12_LightModel ) + "\n#line 1\n" + NEngineShaderSources::DX12_ForwardMesh; // 資源管理とシェーダーの式を分離する。
 		const FString BoneCount = FString::Printf( "%d", SkinBones );
-		D3D_SHADER_MACRO Macros[4] = {};
+		const FString InstanceCount = FString::Printf( "%d", MaxInstances ); // HLSL が宣言する行列の個体数。
+		D3D_SHADER_MACRO Macros[5] = {};
 		int32 NumMacros = 0;
 		if ( SkinBones > 0 )
 		{
@@ -32,6 +34,10 @@ namespace
 		if ( bSceneLinear )
 		{
 			Macros[NumMacros++] = { "SCENE_LINEAR_OUTPUT", "1" };
+		}
+		if ( MaxInstances > 0 )
+		{
+			Macros[NumMacros++] = { "MAX_FORWARD_INSTANCES", InstanceCount.GetData() };
 		}
 		Microsoft::WRL::ComPtr<ID3DBlob> Code, Errors;
 		const HRESULT Result = D3DCompile( Source.GetData(), static_cast<SIZE_T>( Source.Len() ), "ForwardMesh", Macros, nullptr, Entry, Target, 0, 0, &Code, &Errors );
@@ -136,6 +142,13 @@ void CDX12ForwardMeshRenderer::Shutdown()
 		bSkinnedDepthTried[Tier] = false;
 		bSkinnedDepthReady[Tier] = false;
 	}
+	for ( int32 Tier = 0; Tier < NumInstanceTiers; ++Tier )
+	{
+		InstancedVertexCode[Tier].Reset();
+		SceneInstancedVertexCode[Tier].Reset();
+		bInstancedTried[Tier] = false;
+		bSceneInstancedTried[Tier] = false;
+	}
 	bShadersTried = false;
 	bShadersReady = false;
 	TotalBytes = 0;
@@ -165,6 +178,19 @@ bool CDX12ForwardMeshRenderer::BuildShaders()
 		}
 	}
 	return bShadersReady;
+}
+
+bool CDX12ForwardMeshRenderer::BuildInstancedShader( int32 Tier, bool bLinear )
+{
+	const int32 Index = Tier - 1; // 個体上限が 2 個の版から数える。
+	TArray<uint8>& Code = bLinear ? SceneInstancedVertexCode[Index] : InstancedVertexCode[Index]; // 今回必要な色空間の版。
+	bool& bTried = bLinear ? bSceneInstancedTried[Index] : bInstancedTried[Index]; // 失敗も覚え、描画のたびにコンパイルしない。
+	if ( !bTried )
+	{
+		bTried = true;
+		CompileEntry( "ForwardVS", "vs_5_0", Code, 0, bLinear, 1 << Tier );
+	}
+	return !Code.IsEmpty();
 }
 
 int32 CDX12ForwardMeshRenderer::GetSkinBoneTier( int32 NumBones )
@@ -336,7 +362,7 @@ const CDX12ForwardMeshRenderer::FMesh* CDX12ForwardMeshRenderer::AcquireMesh( co
 	return Meshes.Find( Draw.MeshKey );
 }
 
-FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMeshDraw& Draw, bool bTextured, bool bReceive, ERenderTargetColorFormat TargetFormat, EComputeTextureFormat TextureFormat, FGraphicsPipelineHandle& OutScene )
+FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMeshDraw& Draw, bool bTextured, bool bReceive, ERenderTargetColorFormat TargetFormat, EComputeTextureFormat TextureFormat, FGraphicsPipelineHandle& OutScene, int32 InstanceTier )
 {
 	OutScene = FGraphicsPipelineHandle();
 	const FGeometryDrawState& State = Draw.State;
@@ -345,7 +371,7 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 	const int32 Inputs[NumPipelineInputs] = { Draw.bDepthOnly ? 2 : ( bReceive ? 1 : 0 ), bTextured ? 1 : 0, static_cast<int32>( TargetFormat ), static_cast<int32>( TextureFormat ), State.bTestDepth ? 1 : 0, State.bWriteDepth ? 1 : 0,
 		static_cast<int32>( State.Compare ), static_cast<int32>( State.Culling ), State.bAlphaBlend ? 1 : 0, State.bAlphaBlend ? static_cast<int32>( State.Blend ) : 0, static_cast<int32>( State.AddressU ), State.bLinearFilter ? 1 : 0,
 		bCustom ? static_cast<int32>( Custom.SrcColor ) : 0, bCustom ? static_cast<int32>( Custom.DestColor ) : 0, bCustom ? static_cast<int32>( Custom.ColorOp ) : 0, bCustom ? static_cast<int32>( Custom.SrcAlpha ) : 0, bCustom ? static_cast<int32>( Custom.DestAlpha ) : 0,
-		bCustom ? static_cast<int32>( Custom.AlphaOp ) : 0, Draw.SkinVertices ? GetSkinBoneTier( Draw.NumBones ) : 0 };
+		bCustom ? static_cast<int32>( Custom.AlphaOp ) : 0, Draw.SkinVertices ? GetSkinBoneTier( Draw.NumBones ) : 0, InstanceTier };
 	// 直前の描画と、入力がすべて同じなら、鍵の文字列を作らずに、前回の答えを返す（同じ状態の描画が、続くことが多い）。
 	if ( bLastPipelineValid )
 	{
@@ -372,7 +398,7 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 		OutScene = SceneHandle;
 		return Handle;
 	};
-	const FString Key = FString::Printf( "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d,%d,%d,%d,%d,%d|%d", Inputs[0], Inputs[1], Inputs[2], Inputs[3], Inputs[4], Inputs[5], Inputs[6], Inputs[7], Inputs[8], Inputs[9], Inputs[10], Inputs[11], Inputs[12], Inputs[13], Inputs[14], Inputs[15], Inputs[16], Inputs[17], Inputs[18] );
+	const FString Key = FString::Printf( "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d,%d,%d,%d,%d,%d|%d|%d", Inputs[0], Inputs[1], Inputs[2], Inputs[3], Inputs[4], Inputs[5], Inputs[6], Inputs[7], Inputs[8], Inputs[9], Inputs[10], Inputs[11], Inputs[12], Inputs[13], Inputs[14], Inputs[15], Inputs[16], Inputs[17], Inputs[18], Inputs[19] );
 	if ( const FGraphicsPipelineHandle* Found = PipelineCache.Find( Key ) )
 	{
 		const FGraphicsPipelineHandle* FoundScene = ScenePipelineCache.Find( Key );
@@ -408,6 +434,17 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 		BufferSlots[NumBufferSlots].ElementStride = sizeof( FStaticModelSkinVertex );
 		++NumBufferSlots;
 	}
+	const bool bInstanced = InstanceTier > 0; // 同じメッシュを、個体番号で行列を替えながら描く版。
+	if ( bInstanced )
+	{
+		if ( !BuildInstancedShader( InstanceTier, false ) || ( bSceneLinear && !BuildInstancedShader( InstanceTier, true ) ) )
+		{
+			return FGraphicsPipelineHandle();
+		}
+		BufferSlots[NumBufferSlots].Binding = 7;
+		BufferSlots[NumBufferSlots].Layout = EGraphicsBufferLayout::Constant;
+		++NumBufferSlots;
+	}
 	FGraphicsTextureSlot TextureSlots[2]; // 画像（t0）と、影の絵（t1）。ある分だけ、この順に並べる。
 	int32 NumTextureSlots = 0;
 	if ( bTextured )
@@ -423,7 +460,8 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 		++NumTextureSlots;
 	}
 	const TArray<uint8>& Pixel = Draw.bDepthOnly ? DepthPixelCode : bReceive ? ( bTextured ? ShadowTexturedPixelCode : ShadowPixelCode ) : ( bTextured ? TexturedPixelCode : PixelCode );
-	const TArray<uint8>& Vertex = Draw.bDepthOnly ? ( bSkinned ? SkinnedDepthVertexCode[SkinTier - 1] : DepthVertexCode ) : ( bSkinned ? SkinnedVertexCode[SkinTier - 1] : VertexCode );
+	const TArray<uint8>& RigidVertex = bInstanced ? InstancedVertexCode[InstanceTier - 1] : VertexCode; // 骨のない通常描画の頂点シェーダー。
+	const TArray<uint8>& Vertex = Draw.bDepthOnly ? ( bSkinned ? SkinnedDepthVertexCode[SkinTier - 1] : DepthVertexCode ) : ( bSkinned ? SkinnedVertexCode[SkinTier - 1] : RigidVertex );
 	FGraphicsPipelineDesc Desc;
 	Desc.VertexShaderBytecode = TArrayView<const uint8>( Vertex.GetData(), Vertex.Num() );
 	Desc.PixelShaderBytecode = TArrayView<const uint8>( Pixel.GetData(), Pixel.Num() );
@@ -446,7 +484,8 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 	Desc.bLinearSampler = State.bLinearFilter;
 	// HDR 描画先へ直接書くときも線形の光を使う。アルファには通常の合成を適用する。
 	const TArray<uint8>& ScenePixel = ScenePixelCode[( bReceive ? 2 : 0 ) + ( bTextured ? 1 : 0 )];
-	const TArray<uint8>& SceneVertex = bSkinned ? GetSceneSkinnedVertexCode( SkinTier ) : SceneVertexCode;
+	const TArray<uint8>& SceneRigidVertex = bInstanced ? SceneInstancedVertexCode[InstanceTier - 1] : SceneVertexCode; // 線形の光を使う、骨のない描画の頂点シェーダー。
+	const TArray<uint8>& SceneVertex = bSkinned ? GetSceneSkinnedVertexCode( SkinTier ) : SceneRigidVertex;
 	const bool bHasLinearShaders = bSceneLinear && !Draw.bDepthOnly && !ScenePixel.IsEmpty() && !SceneVertex.IsEmpty();
 	if ( bHasLinearShaders && TargetFormat == ERenderTargetColorFormat::RGBA16F )
 	{
@@ -482,6 +521,43 @@ FGraphicsPipelineHandle CDX12ForwardMeshRenderer::GetPipeline( const FForwardMes
 }
 
 bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry )
+{
+	return DrawInternal( Draw, Geometry, nullptr, 1, 0 );
+}
+
+bool CDX12ForwardMeshRenderer::DrawInstances( const FForwardMeshDraw& Draw, TArrayView<const FForwardMeshInstance> Instances, IRenderGeometry3D& Geometry )
+{
+	const int32 NumInstances = Instances.Num(); // ハードウェアに描かせる個体数。
+	const FGeometryDrawState& State = Draw.State; // 個体全体が共有する深度、面、合成の条件。
+	if ( !Instances.GetData() || NumInstances < 2 || NumInstances > FForwardMeshInstance::MaxInstances || Draw.bTransient || Draw.bDepthOnly || Draw.SkinVertices || Draw.Texture >= 0 || Draw.ShadowMap >= 0
+		|| Draw.AlphaScale != 1.0f || State.bAlphaBlend || !State.bTestDepth || !State.bWriteDepth || ( State.Compare != EGeometryCompare::Less && State.Compare != EGeometryCompare::LessEqual ) )
+	{
+		return false; // 登録済みの不透明範囲だけをまとめる。失敗時は呼び出し側が順番に描く。
+	}
+	for ( const FForwardMeshInstance& Instance : Instances )
+	{
+		if ( !IsFiniteMatrix( Instance.ClipMatrix ) || !IsFiniteMatrix( Instance.World ) || !IsFiniteMatrix( Instance.NormalMatrix ) )
+		{
+			return false;
+		}
+	}
+	int32 Tier = 1; // 個体数が収まる最小の段階（上限は 2 の Tier 乗）。
+	while ( ( 1 << Tier ) < NumInstances )
+	{
+		++Tier;
+	}
+	const int32 Capacity = 1 << Tier; // この版の定数バッファが持てる個体の数。
+	if ( Capacity == NumInstances )
+	{
+		return DrawInternal( Draw, Geometry, Instances.GetData(), NumInstances, Tier );
+	}
+	FForwardMeshInstance Padded[FForwardMeshInstance::MaxInstances]; // 宣言した個体数の末尾まで、転送できる領域。
+	FMemory::Memcpy( Padded, Instances.GetData(), sizeof( FForwardMeshInstance ) * NumInstances );
+	FMemory::Memzero( Padded + NumInstances, sizeof( FForwardMeshInstance ) * ( Capacity - NumInstances ) );
+	return DrawInternal( Draw, Geometry, Padded, NumInstances, Tier );
+}
+
+bool CDX12ForwardMeshRenderer::DrawInternal( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry, const FForwardMeshInstance* Instances, int32 NumInstances, int32 InstanceTier )
 {
 	const FGeometryDrawState& State = Draw.State;
 	const int32 VertexLimit = static_cast<int32>( Draw.bTransient ? NGraphicsPipelineLimits::MaxTransientVertices : NGraphicsPipelineLimits::MaxRegisteredVertices ); // 登録しない描画は、小さく抑える。
@@ -590,8 +666,9 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 	}
 	++Clock;
 	FGraphicsPipelineHandle ScenePipeline; // 標準見た目の 3D の区間で使う版（無ければ無効）
-	const FGraphicsPipelineHandle Pipeline = GetPipeline( Draw, bTextured, bReceive, Geometry.GetColorFormat(), TextureFormat, ScenePipeline );
-	if ( !Pipeline.IsValid() )
+	const ERenderTargetColorFormat TargetFormat = Geometry.GetColorFormat(); // 通常版と線形の光を使う版を選ぶ描画先の形式。
+	const FGraphicsPipelineHandle Pipeline = GetPipeline( Draw, bTextured, bReceive, TargetFormat, TextureFormat, ScenePipeline, InstanceTier );
+	if ( !Pipeline.IsValid() || ( InstanceTier > 0 && bSceneLinear && TargetFormat == ERenderTargetColorFormat::RGBA8 && !ScenePipeline.IsValid() ) )
 	{
 		return false;
 	}
@@ -619,7 +696,7 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 	Object.ShadowParams[1] = bReceive ? Draw.ShadowParams[1] : 0.0f;
 	Object.ShadowParams[2] = bReceive ? Draw.ShadowParams[2] : 0.0f;
 	Object.ShadowParams[3] = bReceive ? static_cast<float32>( Draw.ShadowMask ) : 0.0f;
-	FGraphicsConstantBytes Constants[3]; // 個体（b0）→ 光（b6。深度だけの描画は無し）→ 骨の行列（b1。GPU スキニングだけ）の順。パイプラインの枠と同じ並び。
+	FGraphicsConstantBytes Constants[3]; // 共通（b0）→ 光（b6）→ 骨の行列（b1）または個体の行列（b7）。深度だけの描画では光を使わない。
 	int32 NumConstants = 0;
 	Constants[NumConstants].Data = reinterpret_cast<const uint8*>( &Object );
 	Constants[NumConstants].Size = sizeof( Object );
@@ -641,6 +718,12 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 		FMemory::Memzero( PaletteScratch.GetData() + 12 * Draw.NumBones, sizeof( float32 ) * ( PaletteFloats - 12 * Draw.NumBones ) );
 		Constants[NumConstants].Data = reinterpret_cast<const uint8*>( PaletteScratch.GetData() );
 		Constants[NumConstants].Size = sizeof( float32 ) * PaletteFloats;
+		++NumConstants;
+	}
+	if ( InstanceTier > 0 )
+	{
+		Constants[NumConstants].Data = reinterpret_cast<const uint8*>( Instances );
+		Constants[NumConstants].Size = static_cast<uint32>( sizeof( FForwardMeshInstance ) ) * ( 1u << InstanceTier );
 		++NumConstants;
 	}
 	if ( Draw.bTransient )
@@ -667,11 +750,16 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 	Command.IndexOffset = static_cast<uint64>( Draw.FirstIndex ) * sizeof( uint32 );
 	Command.IndexCount = static_cast<uint32>( Draw.IndexCount );
 	Command.IndexFormat = EGeometryIndexFormat::UInt32;
+	Command.InstanceCount = static_cast<uint32>( NumInstances );
 	Command.Constants = TArrayView<const FGraphicsConstantBytes>( Constants, NumConstants );
 	const FBufferResourceHandle SkinBuffers[1] = { Mesh->Skin }; // 構造化バッファ（t2）。GPU スキニングだけ。
 	Command.Buffers = TArrayView<const FBufferResourceHandle>( SkinBuffers, bSkinnedDraw ? 1 : 0 );
 	Command.Textures = TArrayView<const FTextureResourceHandle>( SlotTextures, NumSlotTextures );
 	Command.PinnedBytes = Mesh->Bytes; // 結果を待たずに積むときの、保持量の見積もり。
+	if ( InstanceTier > 0 )
+	{
+		return Geometry.DrawGraphicsPipeline( Command ); // 実行の成功を待つ。失敗時は個体ごとの描画へ戻せる。
+	}
 	const bool bDrawn = Geometry.QueueGraphicsPipeline( Command );
 	if ( !bDrawn )
 	{

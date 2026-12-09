@@ -87,6 +87,16 @@ public:
 	bool CanBatchShape( const FDrawCommandView& View ) const;
 	// まとめた図形を、1 回の描画として出す（まとめたものが無ければ、何もしない）。
 	void FlushShapeBatch();
+	// 続く不透明の固定モデルを共有メッシュごとにまとめる。既定は個別に描く。
+	void SetForwardMeshInstancing( bool bEnable );
+	// 描画先や状態を変更する前と、命令列の終わりで、それまでの個体を出す。
+	void FlushForwardMeshInstances();
+	// 記録済みの個別 Forward 描画数。
+	int32 GetNumIndividualForwardMeshDraws() const { return Forward.GetNumIndividualDraws(); }
+	// 実際にインスタンシングで記録できた描画数。
+	int32 GetNumForwardMeshInstanceDraws() const { return ModelCommands.GetNumInstancedDraws(); }
+	// その描画に含まれたモデル個体数。
+	int32 GetNumForwardMeshInstances() const { return ModelCommands.GetNumInstancedModels(); }
 	// 画像番号から描画用の矩形を取得する窓口（無ければ nullptr）。
 	ITextureDrawSource* GetTextures() const { return Run.Textures; }
 	// 借用している静的モデルの窓口（無ければ nullptr）。

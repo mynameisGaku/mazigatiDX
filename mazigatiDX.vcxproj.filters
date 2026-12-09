@@ -2568,6 +2568,9 @@
     <ClInclude Include="Library\Core\Render\ForwardMeshDraw.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Render\ForwardMeshInstance.h">
+      <Filter>Library\Core\Render</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Render\GeometryBufferDraw.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>

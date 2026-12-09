@@ -177,6 +177,10 @@ public:
 	bool DrawShader( const FShaderDrawRequest& Request, IRenderGeometry3D& Geometry ) override;
 	// 共有のメッシュを GPU に置いて、変換と光を GPU で計算して描く（Forward。R2）。
 	bool DrawForwardMesh( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry ) override;
+	// この実行先は共有メッシュのインスタンス描画を記録できる。
+	bool SupportsForwardMeshInstancing() const override { return true; }
+	// 固定した同じ範囲の個体をまとめて記録する。記録できなければ false。
+	bool DrawForwardMeshInstances( const FForwardMeshDraw& Draw, TArrayView<const FForwardMeshInstance> Instances, IRenderGeometry3D& Geometry ) override;
 	void SetShadowPass( int32 ShadowMap, const FMatrix4x4& LightViewProjection, float32 AdjustDepth, int32 Width, int32 Height ) override;
 	bool GetShadowPass( int32 ShadowMap, FMatrix4x4& OutLightViewProjection, float32& OutAdjustDepth, int32& OutWidth, int32& OutHeight ) const override;
 	// シャドウマップ（影の絵）。光から見た深度を書く、R32Floatの描画先（と深度）として作る。

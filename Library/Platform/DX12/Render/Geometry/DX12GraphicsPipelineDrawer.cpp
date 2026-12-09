@@ -289,7 +289,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	}
 	const bool bIndexed = Draw.IndexBuffer.IsValid(); // index付き描画の有無。
 	const uint32 Group = Pipeline.Topology == EGeometryTopology::Points ? 1u : Pipeline.Topology == EGeometryTopology::Lines ? 2u : 3u;
-	if ( Draw.VertexCount == 0 || Draw.VertexCount > NGraphicsPipelineLimits::MaxRegisteredVertices || ( Draw.VertexOffset % 4 ) != 0 || Draw.IndexFormat > EGeometryIndexFormat::UInt32 || ( bIndexed ? Draw.IndexCount == 0 || Draw.IndexCount > NGraphicsPipelineLimits::MaxRegisteredIndices || ( Draw.IndexCount % Group ) != 0 : ( Draw.IndexCount != 0 || Draw.IndexOffset != 0 || ( Draw.VertexCount % Group ) != 0 ) ) )
+	if ( Draw.VertexCount == 0 || Draw.VertexCount > NGraphicsPipelineLimits::MaxRegisteredVertices || Draw.InstanceCount == 0 || Draw.InstanceCount > NGraphicsPipelineLimits::MaxInstances || ( Draw.VertexOffset % 4 ) != 0 || Draw.IndexFormat > EGeometryIndexFormat::UInt32 || ( bIndexed ? Draw.IndexCount == 0 || Draw.IndexCount > NGraphicsPipelineLimits::MaxRegisteredIndices || ( Draw.IndexCount % Group ) != 0 : ( Draw.IndexCount != 0 || Draw.IndexOffset != 0 || ( Draw.VertexCount % Group ) != 0 ) ) )
 	{
 		return false;
 	}
@@ -455,12 +455,12 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	{
 		const D3D12_INDEX_BUFFER_VIEW Ibv = { Indices.Resource->GetGPUVirtualAddress() + Draw.IndexOffset, static_cast<UINT>( IndexBytes ), Draw.IndexFormat == EGeometryIndexFormat::UInt16 ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT };
 		Commands->IASetIndexBuffer( &Ibv );
-		Commands->DrawIndexedInstanced( Draw.IndexCount, 1, 0, 0, 0 );
+		Commands->DrawIndexedInstanced( Draw.IndexCount, Draw.InstanceCount, 0, 0, 0 );
 	}
 	else
 	{
 		Commands->IASetIndexBuffer( nullptr );
-		Commands->DrawInstanced( Draw.VertexCount, 1, 0, 0 );
+		Commands->DrawInstanced( Draw.VertexCount, Draw.InstanceCount, 0, 0 );
 	}
 	Commands->OMSetRenderTargets( Target.NumColorViews, Target.ColorViews, FALSE, nullptr );
 	for ( D3D12_RESOURCE_BARRIER &Barrier : Barriers )

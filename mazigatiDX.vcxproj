@@ -981,6 +981,7 @@
     <ClInclude Include="Library\Core\Render\DrawSpan.h" />
     <ClInclude Include="Library\Core\Render\DrawVertex3D.h" />
     <ClInclude Include="Library\Core\Render\ForwardMeshDraw.h" />
+    <ClInclude Include="Library\Core\Render\ForwardMeshInstance.h" />
     <ClInclude Include="Library\Core\Render\GeometryBufferDraw.h" />
     <ClInclude Include="Library\Core\Render\GeometryBufferView.h" />
     <ClInclude Include="Library\Core\Render\GeometryDrawState.h" />
