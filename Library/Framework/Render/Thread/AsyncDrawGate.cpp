@@ -4,7 +4,6 @@
 namespace
 {
 	constexpr int32 MaxVerified = 16384; // 確かめ済みの数の上限。超えたら全部捨てて、確かめ直す。
-	constexpr uint32 MaxConstantBytes = 65536; // 実行先が受け付ける定数 1 つの大きさ。
 	constexpr uint32 MaxVertexStride = 4096; // 頂点 1 つの大きさの上限（複写する量を抑える）。
 
 	// 値を混ぜて、組み合わせを表す 64 ビットを作る。
@@ -35,6 +34,7 @@ void CAsyncDrawGate::BeginFrame()
 void CAsyncDrawGate::SetTarget( uint64 InTargetKey, TArrayView<const FTextureResourceHandle> InWrittenTextures )
 {
 	TargetKey = InTargetKey;
+	SharedConstantUploads.Reset(); // 見かけ上同じ描画先でも、パスを開き直すと転送予約が替わる。
 	WrittenTextures.Reset();
 	for ( const FTextureResourceHandle &Texture : InWrittenTextures )
 	{
@@ -62,7 +62,7 @@ CAsyncDrawGate::FUse CAsyncDrawGate::Inspect( const FGraphicsPipelineDraw &Draw 
 	Use.bValid = Draw.Pipeline.IsValid() && Draw.VertexBuffer.IsValid() && Draw.PinnedBytes > 0 && Draw.VertexCount > 0 && Draw.VertexCount <= NGraphicsPipelineLimits::MaxRegisteredVertices
 		&& Draw.InstanceCount > 0 && Draw.InstanceCount <= NGraphicsPipelineLimits::MaxInstances
 		&& ( bIndexed ? Draw.IndexCount > 0 && Draw.IndexCount <= NGraphicsPipelineLimits::MaxRegisteredIndices : Draw.IndexCount == 0 )
-		&& ( Draw.Buffers.Num() == 0 || Draw.Buffers.GetData() ) && ( Draw.Textures.Num() == 0 || Draw.Textures.GetData() ) && ( Draw.Constants.Num() == 0 || Draw.Constants.GetData() );
+		&& Draw.Buffers.Num() >= 0 && Draw.Textures.Num() >= 0 && Draw.Constants.Num() >= 0 && ( Draw.Buffers.Num() == 0 || Draw.Buffers.GetData() ) && ( Draw.Textures.Num() == 0 || Draw.Textures.GetData() ) && ( Draw.Constants.Num() == 0 || Draw.Constants.GetData() );
 	if ( !Use.bValid )
 	{
 		return Use;
@@ -93,9 +93,22 @@ CAsyncDrawGate::FUse CAsyncDrawGate::Inspect( const FGraphicsPipelineDraw &Draw 
 	Key = Mix( Key, static_cast<uint64>( Draw.Constants.Num() ) );
 	for ( const FGraphicsConstantBytes &Constant : Draw.Constants )
 	{
-		Use.bValid = Use.bValid && Constant.Data && Constant.Size > 0 && Constant.Size <= MaxConstantBytes;
-		Key = Mix( Key, Constant.Size );
-		Use.UploadBytes += ConstantUploadBytes( Constant.Size );
+		if ( !Constant.IsValid() )
+		{
+			Use.bValid = false;
+			return Use;
+		}
+		const uint32 SourceSize = Constant.GetSourceSize(); // ゼロ埋め前のバイト数。確認済みの組み合わせにも含める。
+		Key = Mix( Mix( Key, Constant.Size ), SourceSize );
+		const FSharedConstantUpload *Previous = Constant.Owner ? SharedConstantUploads.Find( Constant.Data ) : nullptr; // 同じ転送予約で確保済みか。
+		if ( !Previous || Previous->Size != Constant.Size || Previous->SourceSize != SourceSize )
+		{
+			Use.UploadBytes += ConstantUploadBytes( Constant.Size );
+		}
+		if ( Constant.Owner )
+		{
+			Use.ReusableConstants = Draw.Constants;
+		}
 	}
 	Use.Key = Key;
 	Use.PinnedBytes = Draw.PinnedBytes;
@@ -108,7 +121,7 @@ CAsyncDrawGate::FUse CAsyncDrawGate::InspectTransient( const FGraphicsPipelineTr
 	const bool bIndexed = Draw.Indices != nullptr;
 	Use.bValid = Draw.Pipeline.IsValid() && Draw.Vertices && Draw.VertexStride > 0 && Draw.VertexStride <= MaxVertexStride && Draw.VertexCount > 0 && Draw.VertexCount <= NGraphicsPipelineLimits::MaxTransientVertices
 		&& ( bIndexed ? Draw.IndexCount > 0 && Draw.IndexCount <= NGraphicsPipelineLimits::MaxTransientIndices : Draw.IndexCount == 0 )
-		&& ( Draw.Textures.Num() == 0 || Draw.Textures.GetData() ) && ( Draw.Constants.Num() == 0 || Draw.Constants.GetData() );
+		&& Draw.Textures.Num() >= 0 && Draw.Constants.Num() >= 0 && ( Draw.Textures.Num() == 0 || Draw.Textures.GetData() ) && ( Draw.Constants.Num() == 0 || Draw.Constants.GetData() );
 	if ( !Use.bValid )
 	{
 		return Use;
@@ -128,9 +141,13 @@ CAsyncDrawGate::FUse CAsyncDrawGate::InspectTransient( const FGraphicsPipelineTr
 	Use.UploadBytes = static_cast<uint64>( Draw.VertexCount ) * Draw.VertexStride + ( bIndexed ? static_cast<uint64>( Draw.IndexCount ) * 4ull : 0ull );
 	for ( const FGraphicsConstantBytes &Constant : Draw.Constants )
 	{
-		Use.bValid = Use.bValid && Constant.Data && Constant.Size > 0 && Constant.Size <= MaxConstantBytes;
-		Key = Mix( Key, Constant.Size );
-		Use.UploadBytes += ConstantUploadBytes( Constant.Size );
+		if ( !Constant.IsValid() )
+		{
+			Use.bValid = false;
+			return Use;
+		}
+		Key = Mix( Mix( Key, Constant.Size ), Constant.GetSourceSize() );
+		Use.UploadBytes += ConstantUploadBytes( Constant.Size ); // 一時の描画では、所有者があっても毎回転送する。
 	}
 	Use.Key = Key;
 	return Use;
@@ -163,6 +180,13 @@ void CAsyncDrawGate::Count( const FUse &Use )
 {
 	++NumDraws;
 	UploadBytes += Use.UploadBytes;
+	for ( const FGraphicsConstantBytes &Constant : Use.ReusableConstants )
+	{
+		if ( Constant.Owner && !SharedConstantUploads.Contains( Constant.Data ) )
+		{
+			SharedConstantUploads.Add( Constant.Data, FSharedConstantUpload{ Constant.Owner, Constant.Size, Constant.GetSourceSize() } );
+		}
+	}
 	bool bNewBuffer = false;
 	for ( const uint64 Buffer : Use.Buffers )
 	{

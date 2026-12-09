@@ -1,13 +1,16 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12GraphicsPipelineDrawer.h"
-#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
+#include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/Memory.h"
+#include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
+#include "Library/Platform/DX12/DX12Log.h"
 #include "Library/Platform/DX12/Pipeline/Graphics/DX12GraphicsPipelineStore.h"
 #include "Library/Platform/DX12/Render/Geometry/DX12Topology.h"
 #include "Library/Platform/DX12/Resource/Buffer/DX12BufferBarriers.h"
 #include "Library/Platform/DX12/Resource/Buffer/DX12BufferStore.h"
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureStore.h"
 #include "Library/Platform/DX12/Resource/Upload/DX12UploadArena.h"
+#include "Library/Platform/System/CommandLine.h"
 
 namespace
 {
@@ -56,12 +59,36 @@ namespace
 
 void CDX12GraphicsPipelineDrawer::Initialize( ID3D12Device *InDevice, ID3D12CommandQueue *InBufferQueue, CDX12GraphicsPipelineStore *InGraphicsPipelines, CDX12BufferStore *InBuffers, CDX12TextureStore *InTextureStore, CDX12UploadArena *InUploadArena )
 {
+	EndUploadTicket( false );
 	Device = InDevice;
 	BufferQueue = InBufferQueue;
 	GraphicsPipelines = InGraphicsPipelines;
 	Buffers = InBuffers;
 	TextureStore = InTextureStore;
 	UploadArena = InUploadArena;
+}
+
+void CDX12GraphicsPipelineDrawer::BeginUploadTicket( uint64 Ticket )
+{
+	EndUploadTicket( false );
+	SharedUploadTicket = Ticket;
+	static const bool bStatsRequested = NCommandLine::HasFlag( "dx12-shared-constant-stats" ); // 定数転送の計測を有効にする起動引数。
+	bTrackConstantStats = Ticket != 0 && bStatsRequested;
+}
+
+void CDX12GraphicsPipelineDrawer::EndUploadTicket( bool bReportStats )
+{
+	if ( bReportStats && bTrackConstantStats && ConstantStats.Uploads > 0 )
+	{
+		LOG( LogDX12, Display, "DX12 graphics constants: uploads %llu (%llu bytes), shared uploads %llu, reuses %llu (%llu bytes saved)", static_cast<unsigned long long>( ConstantStats.Uploads ), static_cast<unsigned long long>( ConstantStats.UploadedBytes ), static_cast<unsigned long long>( ConstantStats.SharedUploads ), static_cast<unsigned long long>( ConstantStats.Reuses ), static_cast<unsigned long long>( ConstantStats.SavedBytes ) );
+	}
+	if ( !SharedConstants.IsEmpty() )
+	{
+		SharedConstants.Reset();
+	}
+	ConstantStats = {};
+	SharedUploadTicket = 0;
+	bTrackConstantStats = false;
 }
 
 bool CDX12GraphicsPipelineDrawer::IsForbiddenBinding( const FDX12GraphicsDrawTarget &Target, UINT64 Binding )
@@ -142,18 +169,78 @@ bool CDX12GraphicsPipelineDrawer::AcquireSlotTextures( TArrayView<const FTexture
 	return true;
 }
 
-bool CDX12GraphicsPipelineDrawer::UploadConstants( TArrayView<const FGraphicsConstantBytes> Constants, const FDX12GraphicsDrawLedger &Ledger, TArray<uint64> &OutGpuAddresses ) const
+CDX12GraphicsPipelineDrawer::FSharedConstantKey CDX12GraphicsPipelineDrawer::MakeSharedConstantKey( const FGraphicsConstantBytes &Bytes )
+{
+	return { Bytes.Data, Bytes.GetSourceSize(), Bytes.Size };
+}
+
+uint64 CDX12GraphicsPipelineDrawer::GetConstantUploadBytes( TArrayView<const FGraphicsConstantBytes> Constants, bool bReuse ) const
+{
+	uint64 Total = 0; // この描画のために新しく予約する転送領域。
+	for ( int32 Index = 0; Index < Constants.Num(); ++Index )
+	{
+		const FGraphicsConstantBytes &Bytes = Constants[Index]; // 今回の枠に渡す定数。
+		if ( bReuse && Bytes.Owner )
+		{
+			const FSharedConstantKey Key = MakeSharedConstantKey( Bytes ); // 同じ大きさで使ったことのある定数か。
+			if ( SharedConstants.Contains( Key ) )
+			{
+				continue;
+			}
+			bool bAlreadyCounted = false; // この同じ描画にある先行の枠で数えているか。
+			for ( int32 Previous = 0; Previous < Index && !bAlreadyCounted; ++Previous )
+			{
+				bAlreadyCounted = Constants[Previous].Owner && MakeSharedConstantKey( Constants[Previous] ) == Key;
+			}
+			if ( bAlreadyCounted )
+			{
+				continue;
+			}
+		}
+		Total += AlignedConstantSize( Bytes ) + 256ull; // そろえの余裕を含める。
+	}
+	return Total;
+}
+
+bool CDX12GraphicsPipelineDrawer::UploadConstants( TArrayView<const FGraphicsConstantBytes> Constants, const FDX12GraphicsDrawLedger &Ledger, bool bReuse, TArray<uint64> &OutGpuAddresses ) const
 {
 	for ( const FGraphicsConstantBytes &Bytes : Constants )
 	{
-		const uint64 Size = AlignedConstantSize( Bytes );
-		CDX12UploadArena::FAllocation Alloc = {};
+		const uint64 Size = AlignedConstantSize( Bytes ); // D3D12 の配置にそろえた確保量。
+		const uint32 SourceSize = Bytes.GetSourceSize(); // 呼び出し元から読んでよいバイト数。
+		const bool bShared = bReuse && Bytes.Owner; // 呼び出し後も内容を保持して使えるか。
+		const FSharedConstantKey Key = bShared ? MakeSharedConstantKey( Bytes ) : FSharedConstantKey(); // 同じチケットの中で照合する定数。
+		if ( bShared )
+		{
+			if ( const FSharedConstant *Cached = SharedConstants.Find( Key ) )
+			{
+				OutGpuAddresses.Add( Cached->GpuAddress );
+				if ( bTrackConstantStats )
+				{
+					++ConstantStats.Reuses;
+					ConstantStats.SavedBytes += Size;
+				}
+				continue;
+			}
+		}
+		CDX12UploadArena::FAllocation Alloc = {}; // チケットが完了まで保持する転送先。
 		if ( !UploadArena->Allocate( Ledger.UploadTicket, Size, 256, Alloc ) )
 		{
 			return false;
 		}
-		FMemory::Memzero( Alloc.CpuAddress, static_cast<usize>( Size ) ); // 余りは0。
-		FMemory::Memcpy( Alloc.CpuAddress, Bytes.Data, static_cast<usize>( Bytes.Size ) );
+		FMemory::Memcpy( Alloc.CpuAddress, Bytes.Data, static_cast<usize>( SourceSize ) );
+		FMemory::Memzero( Alloc.CpuAddress + SourceSize, static_cast<usize>( Size - SourceSize ) ); // シェーダー宣言と配置境界の残りは 0。
+		*Ledger.UploadBytes += Size + 256ull;
+		if ( bShared )
+		{
+			SharedConstants.Add( Key, FSharedConstant{ Bytes.Owner, Alloc.GpuAddress } );
+		}
+		if ( bTrackConstantStats )
+		{
+			++ConstantStats.Uploads;
+			ConstantStats.UploadedBytes += Size;
+			ConstantStats.SharedUploads += bShared ? 1ull : 0ull;
+		}
 		OutGpuAddresses.Add( Alloc.GpuAddress );
 	}
 	return true;
@@ -185,7 +272,7 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 	for ( int32 i = 0; i < Draw.Constants.Num(); ++i )
 	{
 		const FGraphicsConstantBytes &Bytes = Draw.Constants[i]; // 一時の転送では、定数だけを受け取る（読み取りバッファは、登録したものを使う）。
-		if ( Pipeline.BufferSlots[i].Layout != EGraphicsBufferLayout::Constant || !Bytes.Data || Bytes.Size == 0 || Bytes.Size > 65536 || Bytes.Size < Pipeline.MinimumBytes[i] )
+		if ( Pipeline.BufferSlots[i].Layout != EGraphicsBufferLayout::Constant || !Bytes.IsValid() || Bytes.Size < Pipeline.MinimumBytes[i] )
 		{
 			return false;
 		}
@@ -209,31 +296,32 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 	// 頂点・添字・定数を、フレームの転送領域へ載せる（定数は、256 の境界へ揃える）。
 	const uint64 VertexBytes = static_cast<uint64>( Draw.VertexCount ) * Pipeline.VertexStride;
 	const uint64 IndexBytes = bIndexed ? static_cast<uint64>( Draw.IndexCount ) * 4ull : 0ull;
-	uint64 TotalBytes = VertexBytes + IndexBytes;
-	for ( const FGraphicsConstantBytes &Bytes : Draw.Constants )
-	{
-		TotalBytes += AlignedConstantSize( Bytes ) + 256ull;
-	}
+	const uint64 TotalBytes = VertexBytes + IndexBytes + GetConstantUploadBytes( Draw.Constants, false ); // 一時の描画は定数を共有しない。
 	if ( *Ledger.UploadBytes + TotalBytes > MaxUploadBytesPerFrame )
 	{
 		return false;
 	}
 	CDX12UploadArena::FAllocation VertexAlloc = {}, IndexAlloc = {};
-	if ( !UploadArena->Allocate( Ledger.UploadTicket, VertexBytes, 16, VertexAlloc ) || ( bIndexed && !UploadArena->Allocate( Ledger.UploadTicket, IndexBytes, 4, IndexAlloc ) ) )
+	if ( !UploadArena->Allocate( Ledger.UploadTicket, VertexBytes, 16, VertexAlloc ) )
 	{
 		return false;
 	}
-	FMemory::Memcpy( VertexAlloc.CpuAddress, Draw.Vertices, static_cast<usize>( VertexBytes ) );
+	*Ledger.UploadBytes += VertexBytes;
 	if ( bIndexed )
 	{
+		if ( !UploadArena->Allocate( Ledger.UploadTicket, IndexBytes, 4, IndexAlloc ) )
+		{
+			return false;
+		}
+		*Ledger.UploadBytes += IndexBytes;
 		FMemory::Memcpy( IndexAlloc.CpuAddress, Draw.Indices, static_cast<usize>( IndexBytes ) );
 	}
-	TArray<uint64> &ConstantAddresses = Scratch.ConstantAddresses;
-	if ( !UploadConstants( Draw.Constants, Ledger, ConstantAddresses ) )
+	FMemory::Memcpy( VertexAlloc.CpuAddress, Draw.Vertices, static_cast<usize>( VertexBytes ) );
+	TArray<uint64> &ConstantAddresses = Scratch.ConstantAddresses; // 記録で指定する定数の転送先。
+	if ( !UploadConstants( Draw.Constants, Ledger, false, ConstantAddresses ) )
 	{
 		return false;
 	}
-	*Ledger.UploadBytes += TotalBytes;
 	++*Ledger.NumGraphicsDraws;
 
 	ID3D12GraphicsCommandList *Commands = Target.Commands;
@@ -301,7 +389,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	for ( int32 i = 0; i < NumConstants; ++i )
 	{
 		const FGraphicsConstantBytes &Bytes = Draw.Constants[i];
-		if ( Pipeline.BufferSlots[i].Layout != EGraphicsBufferLayout::Constant || !Bytes.Data || Bytes.Size == 0 || Bytes.Size > 65536 || Bytes.Size < Pipeline.MinimumBytes[i] )
+		if ( Pipeline.BufferSlots[i].Layout != EGraphicsBufferLayout::Constant || !Bytes.IsValid() || Bytes.Size < Pipeline.MinimumBytes[i] )
 		{
 			return false;
 		}
@@ -383,20 +471,12 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 		{
 			return false;
 		}
-		uint64 ConstantBytes = 0;
-		for ( const FGraphicsConstantBytes &Bytes : Draw.Constants )
-		{
-			ConstantBytes += AlignedConstantSize( Bytes ) + 256ull;
-		}
-		if ( *Ledger.UploadBytes + ConstantBytes > MaxUploadBytesPerFrame )
+		const bool bReuse = Ledger.UploadTicket == SharedUploadTicket; // 現在の記録区間がキャッシュを所有している場合だけ再利用する。
+		const uint64 ConstantBytes = GetConstantUploadBytes( Draw.Constants, bReuse ); // 新しく必要な転送領域。
+		if ( *Ledger.UploadBytes + ConstantBytes > MaxUploadBytesPerFrame || !UploadConstants( Draw.Constants, Ledger, bReuse, ConstantAddresses ) )
 		{
 			return false;
 		}
-		if ( !UploadConstants( Draw.Constants, Ledger, ConstantAddresses ) )
-		{
-			return false;
-		}
-		*Ledger.UploadBytes += ConstantBytes;
 	}
 	Ledger.Pins->CommitBuffers( TArrayView<const FDX12BufferBinding>( BufferCandidates.GetData(), BufferCandidates.Num() ) );
 	++*Ledger.NumGraphicsDraws;

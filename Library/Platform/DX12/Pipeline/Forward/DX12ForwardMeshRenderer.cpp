@@ -709,16 +709,26 @@ bool CDX12ForwardMeshRenderer::DrawInternal( const FForwardMeshDraw& Draw, IRend
 	}
 	if ( bSkinnedDraw )
 	{
-		const int32 PaletteFloats = 12 * GetSkinBoneTier( Draw.NumBones ) * SkinBoneTierSize; // シェーダーの g_Bones の大きさ（骨の数の段階。定数は、宣言した大きさ以上で渡す）。
-		if ( PaletteScratch.Num() < 12 * MaxStaticModelSkinBones )
+		const int32 PaletteFloats = 12 * GetSkinBoneTier( Draw.NumBones ) * SkinBoneTierSize; // シェーダーが読む、段階にそろえた要素数。
+		const uint32 SourceBytes = static_cast<uint32>( sizeof( float32 ) * 12 * Draw.NumBones ); // いまの姿勢が保持する行列のバイト数。
+		FGraphicsConstantBytes& Palette = Constants[NumConstants++]; // 骨の行列のスロット（b1）。
+		Palette.Size = static_cast<uint32>( sizeof( float32 ) * PaletteFloats );
+		if ( bSharedSkinPalettes && Draw.BoneMatricesOwner.Get() == Draw.BoneMatrices && Draw.BoneMatricesOwner.GetSharedReferenceCount() > 0 )
 		{
-			PaletteScratch.SetNum( 12 * MaxStaticModelSkinBones, 0.0f );
+			Palette.Data = reinterpret_cast<const uint8*>( Draw.BoneMatrices );
+			Palette.SourceSize = SourceBytes;
+			Palette.Owner = TSharedPtr<const uint8>( Draw.BoneMatricesOwner, Palette.Data );
 		}
-		FMemory::Memcpy( PaletteScratch.GetData(), Draw.BoneMatrices, sizeof( float32 ) * 12 * Draw.NumBones );
-		FMemory::Memzero( PaletteScratch.GetData() + 12 * Draw.NumBones, sizeof( float32 ) * ( PaletteFloats - 12 * Draw.NumBones ) );
-		Constants[NumConstants].Data = reinterpret_cast<const uint8*>( PaletteScratch.GetData() );
-		Constants[NumConstants].Size = sizeof( float32 ) * PaletteFloats;
-		++NumConstants;
+		else
+		{
+			if ( PaletteScratch.Num() < 12 * MaxStaticModelSkinBones )
+			{
+				PaletteScratch.SetNum( 12 * MaxStaticModelSkinBones, 0.0f );
+			}
+			FMemory::Memcpy( PaletteScratch.GetData(), Draw.BoneMatrices, SourceBytes );
+			FMemory::Memzero( PaletteScratch.GetData() + 12 * Draw.NumBones, Palette.Size - SourceBytes );
+			Palette.Data = reinterpret_cast<const uint8*>( PaletteScratch.GetData() );
+		}
 	}
 	if ( InstanceTier > 0 )
 	{

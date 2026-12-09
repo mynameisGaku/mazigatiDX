@@ -33,6 +33,18 @@ Claude の未コミット実装を引き継ぎ、CPU の遮蔽記録を DX12 の
 - まず同じ固定形状の繰り返しに適用した。画像付き材質の不透明判定、複数材質の順序を保つまとめ方、骨の行列転送の共有、VAT、静的 meshlet と間接描画は R9 の続き。
 - 参考にした仕様は、共有できるシェーダーの値と個体値の分け方、描画スレッドへ渡すデータの所有、DX12 の個体数と識別子。 [Epic の Mesh Drawing Pipeline](https://dev.epicgames.com/documentation/en-us/unreal-engine/mesh-drawing-pipeline-in-unreal-engine#drawcallmerging)・[Epic の描画スレッド](https://dev.epicgames.com/documentation/en-us/unreal-engine/threaded-rendering-in-unreal-engine)・[Microsoft の DrawIndexedInstanced](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-drawindexedinstanced)
 
+## R9 骨の行列の転送を共有（2026-12-10）
+
+- DX12 の `--shared-skin-palettes` は、不変の骨行列を同一の描画記録区間で1回だけ転送する。材質範囲ごとの描画順を保持し、色と影の描画で同じ行列配置と骨数の段階を使う。比較するときは `--no-shared-skin-palettes`、転送の計測には `--dx12-shared-constant-stats` を使う。
+- モデルの姿勢が変わると、既存のモデルストアが別の不変配列を作る。Forward はこの所有権を添えて提出し、描画スレッドの待ち行列も配列を保持する。借用だけの行列は呼び出しの中で複写する。元の行列よりシェーダーの宣言が長いときは、実際の行列だけを読み、転送先の残りをゼロで埋める。
+- DX12 は転送予約番号が同じ間だけ GPU アドレスを共有する。描画先を開き直すと新しい予約で転送する。GPU が読む領域の寿命は既存の転送アリーナと完了フェンスが管理する。待ち行列の40 MiB の見積もりも、描画先を切り替えるまで同じ不変定数を一度だけ数える。既に計上したフレーム全体の使用量は描画先を切り替えても持ち越す。
+- 実機と WARP で、動く1体、標準見た目の64体、互換見た目の300体を比較した。Debug／Release とも有効・無効の PNG が一致した。79骨・7材質の Faputa で、1体あたりの定数転送は 43,008→15,360 バイト、300体では 12,902,400→4,608,000 バイト。300体の同一姿勢を各6回、計1,800回再利用した。
+- Release で1,500体の全材質を描くと、有効時の定数転送は 23,040,000 バイト、1,500個の姿勢を計9,000回再利用し、41,472,000 バイトの転送を省いた。描画拒否やフレーム脱落の警告なしで撮影した。無効時は転送予算に達して CPU の代替経路に入り、フレームを落として45秒の制限内に撮影できなかった。 有効時はサンプル上限の2,000体でも、14,000材質範囲を GPU に提出し、定数転送30,720,000バイト、再利用12,000回、描画拒否と脱落の警告0件で撮影した。
+- RTX 4070 SUPER、1280×720、垂直同期・視錐台カリングを無効にして300体をオフ・オン・オン・オフの順に各255フレーム実行し、後半120フレームを比較した。CPU のフレーム処理区間は 6.76・6.94→6.51・6.59 ms、GPU 計測区間は 13.51・13.56→12.49・12.48 ms、フレーム間隔は 20.45・20.68→19.16・19.24 ms。GPU 計測の脱落は0で、4枚の PNG は一致した。
+- Forward の回帰検査は Debug／Release 各520項目。描画スレッドは両構成とワーカー数0・1・4・15の各142項目が合格した。描画先の変更、姿勢の変更、ゼロ埋め、借用配列の複写、待ち行列の所有、転送予算を確認した。別デスクトップでの比較記録は `D:/CodexVerification/r9-shared-palettes-20261210/` に置いた。
+- Debug／Release のゲームとサンプルをビルドし、`RunAllChecks.ps1 -SkipBuild -Quick` の85手順と Release 配布検査が合格した。サンプル画像検査は Debug 271項目／Release 258項目で、追加した300体の比較では再利用の計測と画像の完全一致を確かめた。
+- 参照したのは不変な描画データの所有とアップロード領域の寿命。 [Epic の描画スレッド](https://dev.epicgames.com/documentation/en-us/unreal-engine/threaded-rendering-in-unreal-engine)・[Epic のスキンメッシュ描画](https://dev.epicgames.com/documentation/en-us/unreal-engine/skeletal-mesh-rendering-paths-in-unreal-engine)・[Microsoft のフェンスによる資源管理](https://learn.microsoft.com/en-us/windows/win32/direct3d12/fence-based-resource-management)
+
 ## DX12 の整数画像をミップごとに読み書き
 
 `CreateComputeTextureR32UInt` で `R32_UINT` 画像を確保し、`FComputeDispatch::TextureViews` で計算シェーダーに見せる先頭ミップと段数を設定できる。同じ画像の重ならない範囲は同じ dispatch で使え、書き込み前後の遷移は対象の1段に限る。実機と WARP で 7×5・3×2・1×1 の全画素をCPU参照と照合した。CORTAO の次の作業は、サンプラー、R16UInt の3D LUT、R8Unorm 出力の接続。[API と検査](R1_COMPUTE_TEXTURE_RESOURCES.md#整数画像とミップ範囲)

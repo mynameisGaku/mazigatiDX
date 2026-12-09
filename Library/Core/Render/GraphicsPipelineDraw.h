@@ -1,16 +1,28 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Collection/ArrayView.h"
+#include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Render/BufferResourceHandle.h"
 #include "Library/Core/Render/GeometryIndexFormat.h"
 #include "Library/Core/Render/GraphicsPipelineHandle.h"
 #include "Library/Core/Render/TextureResourceHandle.h"
 
-// 定数バッファ 1 つの中身（呼び出しの間だけ借りる）。
+// 定数バッファ 1 つの中身。所有者を添えると、不変の値を複数の描画で共有できる。
 struct FGraphicsConstantBytes
 {
-	const uint8* Data = nullptr;
-	uint32 Size = 0;
+	const uint8* Data = nullptr; // 元のバイト列。Owner が無ければ、呼び出しの間だけ借りる。
+	uint32 Size = 0; // シェーダーへ渡す定数の長さ（バイト）。
+	uint32 SourceSize = 0; // 元のバイト数。0 なら Size と同じ。渡す長さまでの余りは 0 にする。
+	TSharedPtr<const uint8> Owner; // Data から元の長さまでが不変である間、その実体を保持する。
+
+	// 呼び出し元の配列から読み取れる長さを返す。
+	uint32 GetSourceSize() const { return SourceSize == 0 ? Size : SourceSize; }
+
+	// 定数の長さと、値を持ち越すための所有権が正しいか調べる。
+	bool IsValid() const
+	{
+		return Data && Size > 0 && Size <= 65536 && GetSourceSize() <= Size && ( !Owner || ( Owner.Get() == Data && Owner.GetSharedReferenceCount() > 0 ) );
+	}
 };
 
 // 1 回の描画の、頂点・添字の数の上限。実行先の各層（命令を積む門・実行側・Forward の描画部品）が、ここの値で検査する（層ごとに値を持たない）。

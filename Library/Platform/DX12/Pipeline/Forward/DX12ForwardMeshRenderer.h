@@ -39,6 +39,8 @@ public:
 	void Initialize( IGraphicsPipelineResources* InPipelines, IRenderBufferResources* InBuffers, CTextureAssetStore* InTextures );
 	// 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）へ描く版を作るか。描く前に決める
 	void SetSceneLinear( bool bEnabled ) { bSceneLinear = bEnabled; }
+	// 不変の骨の行列を同じ記録区間で共有する（通常の描画を比較するための切り替え）。
+	void SetSharedSkinPalettes( bool bEnabled ) { bSharedSkinPalettes = bEnabled; }
 	// 置いたメッシュとパイプラインを手放す（GPU の完了を待つのは、所有者）。
 	void Shutdown();
 	// 共有メッシュまたはフレームの転送領域から1回描く。使えない条件・GPU拒否時はfalse（何も描かない）。
@@ -108,6 +110,7 @@ private:
 	TArray<uint8> ScenePixelCode[4];         // 上の 4 つの、標準見た目の 3D の区間で使う版（画像なし・画像あり・影・影と画像。作れなければ空）。
 	TArray<uint8> SceneVertexCode;           // 頂点シェーダーの、標準見た目の 3D の区間で使う版（光を線形の光で計算する。作れなければ空）。
 	bool bSceneLinear = false;               // 標準見た目の 3D の区間へ描く版を作るか。
+	bool bSharedSkinPalettes = false;        // 骨の行列そのものを、所有権つきの不変な定数として渡すか。
 	TArray<uint8> DepthVertexCode;           // 影の絵へ深度だけを書く描画の頂点シェーダー。
 	TArray<uint8> DepthPixelCode;            // 同じく、ピクセルシェーダー。
 	// GPU スキニングの頂点シェーダー（骨の行列で、頂点を変形してから、ForwardVS と同じ計算）と、影の絵へ深度だけを書く頂点シェーダー。骨の数の段階（SkinBoneTierSize 個ずつ）ごとに 1 つ。使う段階だけ、初めて使うときに作る。

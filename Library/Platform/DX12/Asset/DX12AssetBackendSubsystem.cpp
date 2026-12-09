@@ -3,6 +3,7 @@
 #include "DX12AssetBackendSubsystem.h"
 #include "Library/Platform/BackendSelection.h"
 #include "Library/Platform/System/BackendSupport.h"
+#include "Library/Platform/System/CommandLine.h"
 #include "Library/Core/File/File.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
 #include "Library/Platform/Windows/Image/WicImageDecoder.h"
@@ -58,6 +59,7 @@ void CDX12AssetBackendSubsystem::Initialize( FSubsystemCollection& Collection )
 	const bool bSceneLinear = NDX12RenderLook::GetRequested() == ERenderLook::Standard;
 	ShaderService.SetSceneLinear( bSceneLinear );
 	ForwardMeshes.SetSceneLinear( bSceneLinear );
+	ForwardMeshes.SetSharedSkinPalettes( NCommandLine::HasFlag( "shared-skin-palettes" ) && !NCommandLine::HasFlag( "no-shared-skin-palettes" ) );
 	GImGuiTextureOwner = this; // エディタのプレビューなどが、画像を ImGui へ表示できるようにする。
 	NDebugUI::FImGuiTextureCallbacks Callbacks;
 	Callbacks.GetTexture = &GetDX12ImGuiTexture;

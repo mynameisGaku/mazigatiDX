@@ -26,7 +26,7 @@ struct FQueuedDrawHeader
 	uint32 NumConstants = 0; // 定数の数。
 	uint32 BuffersOffset = 0; // 共有のバッファスロット（FBufferResourceHandle）の位置。
 	uint32 TexturesOffset = 0; // 画像スロット（FTextureResourceHandle）の位置。
-	uint32 ConstantSizesOffset = 0; // 定数ごとの大きさ（uint32）の位置。
+	uint32 ConstantLayoutsOffset = 0; // 定数の大きさと所有元を並べた配列の位置。
 	uint32 ConstantBytesOffset = 0; // 定数の中身を、順に並べたものの位置。
 	uint32 VerticesOffset = 0; // 一時データの頂点の位置。
 	uint32 IndicesOffset = 0; // 一時データの添字（uint32）の位置。
@@ -36,7 +36,8 @@ struct FQueuedDrawHeader
 struct FQueuedDrawStorage
 {
 	FQueuedDrawHeader Header; // 数と置き場所。
-	TArray<uint8> Bytes; // 全部の配列を並べた領域。
+	TArray<uint8> Bytes; // 複写した配列を並べた領域。
+	TArray<TSharedPtr<const uint8>> ConstantOwners; // 同じ値を使い回す定数の所有者。定数の中身を複写しない。
 	FQueuedDrawStorage *NextFree = nullptr; // 置き場の、次の空いた入れ物。
 };
 
@@ -50,6 +51,16 @@ namespace
 	constexpr int32 MaxPooledBytes = 64 * 1024; // 置き場へ返すときに、領域をこれより大きく持っていたら、手放す（置き場に、大きな領域を溜めない）。
 	constexpr int32 MaxPooledStorages = 1024; // 置き場に取っておく入れ物の数の上限。
 	constexpr int32 MaxInlineConstants = 8; // 実行のとき、定数の見え方を、スタックへ置く数（これを超えたら、確保する）。
+
+	// 定数の宣言サイズ、元データのサイズと、共有時に使う所有者の位置。
+	struct FConstantLayout
+	{
+		uint32 Size; // GPU が読む領域。元のバイト数より大きければ、GPU 転送時に残りをゼロにする。
+		uint32 SourceSize; // 指定された元データのバイト数。0 なら Size と同じ。
+		int32 OwnerIndex; // 共有するときは ConstantOwners の添字。複写したときは負。
+	};
+
+	static_assert( bIsTriviallyCopyable<FConstantLayout>, "constant layouts are copied as bytes" );
 
 	FORCEINLINE uint64 AlignUp( uint64 Value )
 	{
@@ -121,6 +132,7 @@ namespace
 			return;
 		}
 		Storage->Header = FQueuedDrawHeader();
+		Storage->ConstantOwners.Reset(); // 使い終わった定数の寿命を延ばしたままにしない。
 		if ( Storage->Bytes.Max() > MaxPooledBytes )
 		{
 			Storage->Bytes.Empty();
@@ -151,10 +163,18 @@ namespace
 	// 入れ物を 1 つ用意して、全部の配列を並べる位置を決め、その大きさの領域を確保する。大きすぎるときは、nullptr。
 	FQueuedDrawStorage *Prepare( uint32 NumBuffers, uint32 NumTextures, TArrayView<const FGraphicsConstantBytes> Constants, uint64 VertexBytes, uint32 NumIndices )
 	{
-		uint64 ConstantBytes = 0; // 定数の中身の合計。
+		if ( Constants.Num() < 0 || ( !Constants.IsEmpty() && !Constants.GetData() ) )
+		{
+			return nullptr;
+		}
+		uint64 ConstantBytes = 0; // 複写が必要な定数の元データの合計。
 		for ( const FGraphicsConstantBytes &Constant : Constants )
 		{
-			ConstantBytes += Constant.Size;
+			if ( !Constant.IsValid() )
+			{
+				return nullptr;
+			}
+			ConstantBytes += Constant.Owner ? 0 : Constant.GetSourceSize();
 		}
 		FQueuedDrawHeader Header;
 		Header.NumBuffers = NumBuffers;
@@ -173,7 +193,7 @@ namespace
 		}
 		Header.BuffersOffset = static_cast<uint32>( Place( static_cast<uint64>( NumBuffers ) * sizeof( FBufferResourceHandle ) ) );
 		Header.TexturesOffset = static_cast<uint32>( Place( static_cast<uint64>( NumTextures ) * sizeof( FTextureResourceHandle ) ) );
-		Header.ConstantSizesOffset = static_cast<uint32>( Place( static_cast<uint64>( Header.NumConstants ) * sizeof( uint32 ) ) );
+		Header.ConstantLayoutsOffset = static_cast<uint32>( Place( static_cast<uint64>( Header.NumConstants ) * sizeof( FConstantLayout ) ) );
 		Header.ConstantBytesOffset = static_cast<uint32>( Place( ConstantBytes ) );
 		Header.VerticesOffset = static_cast<uint32>( Place( VertexBytes ) );
 		Header.IndicesOffset = static_cast<uint32>( Place( static_cast<uint64>( NumIndices ) * sizeof( uint32 ) ) );
@@ -203,16 +223,19 @@ namespace
 		{
 			FMemory::Memcpy( Base + Header.TexturesOffset, Textures.GetData(), static_cast<usize>( Textures.Num() ) * sizeof( FTextureResourceHandle ) );
 		}
-		uint32 *Sizes = reinterpret_cast<uint32 *>( Base + Header.ConstantSizesOffset );
-		uint8 *Cursor = Base + Header.ConstantBytesOffset;
-		for ( int32 Index = 0; Index < Constants.Num(); ++Index )
+		uint8 *LayoutBytes = Base + Header.ConstantLayoutsOffset; // 定数のサイズと所有者を並べる位置。
+		uint8 *Cursor = Base + Header.ConstantBytesOffset; // 次に複写する元データの位置。
+		for ( const FGraphicsConstantBytes &Constant : Constants )
 		{
-			const FGraphicsConstantBytes &Constant = Constants[Index];
-			Sizes[Index] = Constant.Size;
-			if ( Constant.Size > 0 )
+			const int32 OwnerIndex = Constant.Owner ? Storage.ConstantOwners.Add( Constant.Owner ) : -1; // 複写時は所有者を持たない。
+			const FConstantLayout Layout{ Constant.Size, Constant.SourceSize, OwnerIndex }; // 描画スレッド側で定数を復元する情報。
+			FMemory::Memcpy( LayoutBytes, &Layout, sizeof( Layout ) );
+			LayoutBytes += sizeof( Layout );
+			if ( OwnerIndex < 0 )
 			{
-				FMemory::Memcpy( Cursor, Constant.Data, Constant.Size );
-				Cursor += Constant.Size;
+				const uint32 SourceSize = Constant.GetSourceSize(); // ゼロ埋めは転送側が行うので、元の範囲だけ複写する。
+				FMemory::Memcpy( Cursor, Constant.Data, SourceSize );
+				Cursor += SourceSize;
 			}
 		}
 	}
@@ -229,6 +252,7 @@ FQueuedGraphicsDraw::FQueuedGraphicsDraw( const FQueuedGraphicsDraw &Other )
 	{
 		Storage = GetPool().Acquire();
 		Storage->Header = Other.Storage->Header;
+		Storage->ConstantOwners = Other.Storage->ConstantOwners;
 		Storage->Bytes.Reset();
 		Storage->Bytes.Append( Other.Storage->Bytes.GetData(), Other.Storage->Bytes.Num() );
 	}
@@ -277,6 +301,10 @@ void FQueuedGraphicsDraw::Release()
 
 FQueuedGraphicsDraw FQueuedGraphicsDraw::Copy( const FGraphicsPipelineDraw &Draw )
 {
+	if ( Draw.Buffers.Num() < 0 || Draw.Textures.Num() < 0 || ( !Draw.Buffers.IsEmpty() && !Draw.Buffers.GetData() ) || ( !Draw.Textures.IsEmpty() && !Draw.Textures.GetData() ) )
+	{
+		return FQueuedGraphicsDraw();
+	}
 	FQueuedDrawStorage *Storage = Prepare( static_cast<uint32>( Draw.Buffers.Num() ), static_cast<uint32>( Draw.Textures.Num() ), Draw.Constants, 0, 0 );
 	if ( !Storage )
 	{
@@ -303,7 +331,7 @@ FQueuedGraphicsDraw FQueuedGraphicsDraw::Copy( const FGraphicsPipelineDraw &Draw
 
 FQueuedGraphicsDraw FQueuedGraphicsDraw::Copy( const FGraphicsPipelineTransientDraw &Draw )
 {
-	if ( !Draw.Vertices || Draw.VertexStride == 0 )
+	if ( !Draw.Vertices || Draw.VertexStride == 0 || Draw.Textures.Num() < 0 || ( !Draw.Textures.IsEmpty() && !Draw.Textures.GetData() ) )
 	{
 		return FQueuedGraphicsDraw(); // 頂点の大きさが分からないものは、複写できない（実行は、拒否される）。
 	}
@@ -357,13 +385,26 @@ bool FQueuedGraphicsDraw::Execute( IRenderGeometry3D &Geometry ) const
 		ManyViews.SetNum( static_cast<int32>( Header.NumConstants ) );
 		Views = ManyViews.GetData();
 	}
-	const uint32 *Sizes = reinterpret_cast<const uint32 *>( Base + Header.ConstantSizesOffset );
-	const uint8 *Cursor = Base + Header.ConstantBytesOffset;
+	const uint8 *LayoutBytes = Base + Header.ConstantLayoutsOffset; // 保存した定数の配置を読み出す位置。
+	const uint8 *Cursor = Base + Header.ConstantBytesOffset; // 次に参照する複写済みデータの位置。
 	for ( uint32 Index = 0; Index < Header.NumConstants; ++Index )
 	{
-		Views[Index].Data = Cursor;
-		Views[Index].Size = Sizes[Index];
-		Cursor += Sizes[Index];
+		FConstantLayout Layout; // 元のサイズと所有情報を復元する。
+		FMemory::Memcpy( &Layout, LayoutBytes, sizeof( Layout ) );
+		LayoutBytes += sizeof( Layout );
+		FGraphicsConstantBytes &View = Views[Index]; // 描画先に渡す定数。
+		View.Size = Layout.Size;
+		View.SourceSize = Layout.SourceSize;
+		if ( Layout.OwnerIndex >= 0 )
+		{
+			View.Owner = Storage->ConstantOwners[Layout.OwnerIndex];
+			View.Data = View.Owner.Get();
+		}
+		else
+		{
+			View.Data = Cursor;
+			Cursor += View.GetSourceSize();
+		}
 	}
 	const TArrayView<const FGraphicsConstantBytes> ConstantView( Views, static_cast<int32>( Header.NumConstants ) );
 	const TArrayView<const FTextureResourceHandle> TextureView( reinterpret_cast<const FTextureResourceHandle *>( Base + Header.TexturesOffset ), static_cast<int32>( Header.NumTextures ) );

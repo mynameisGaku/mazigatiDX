@@ -228,6 +228,7 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 	Uploads.Reset();
 	UploadBytes = 0;
 	UploadTicket = NewUploadTicket;
+	GraphicsDrawer.BeginUploadTicket( NewUploadTicket );
 	ColorViewCount = static_cast<uint32>( InColorViews.Num() );
 	for ( uint32 i = 0; i < ColorViewCount; ++i )
 	{
@@ -262,6 +263,7 @@ void CDX12GeometryRenderer::EndFrame()
 	{
 		bHazardRejected = true; // 書き戻せなければ、フレームを失敗にする
 	}
+	GraphicsDrawer.EndUploadTicket( true );
 	SceneLinearTarget = nullptr;
 	bSceneLinearFrame = false;
 	Commands = nullptr;
@@ -284,6 +286,7 @@ uint64 CDX12GeometryRenderer::TakeUploadTicket()
 
 void CDX12GeometryRenderer::AbortUploadTicket()
 {
+	GraphicsDrawer.EndUploadTicket( false );
 	if ( UploadArena && UploadTicket != 0 )
 	{
 		UploadArena->AbortTicket( UploadTicket );

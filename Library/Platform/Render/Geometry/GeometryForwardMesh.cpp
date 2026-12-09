@@ -206,6 +206,7 @@ void CGeometryForwardMesh::PrepareMeshDraw( FForwardMeshDraw& Draw, const FStati
 	Draw.SkinVertices = Model.SkinVertices; // GPU スキニング（無ければ nullptr）
 	Draw.BoneMatrices = Model.BoneMatrices;
 	Draw.NumBones = Model.NumBones;
+	Draw.BoneMatricesOwner = Model.SkinOwner;
 	Draw.AlphaScale = static_cast<float32>( ModelAlpha ) / 255.0f;
 	Draw.bLit = bLit && Lighting.IsEnabled();
 }
@@ -262,6 +263,7 @@ int32 CGeometryForwardMesh::DrawShadowDepth( const FStaticModelDrawView& Model, 
 	Draw.SkinVertices = Model.SkinVertices; // GPU スキニング（無ければ nullptr）
 	Draw.BoneMatrices = Model.BoneMatrices;
 	Draw.NumBones = Model.NumBones;
+	Draw.BoneMatricesOwner = Model.SkinOwner;
 	Draw.State.Topology = EGeometryTopology::Triangles;
 	Draw.State.bTestDepth = true;
 	Draw.State.bWriteDepth = true;

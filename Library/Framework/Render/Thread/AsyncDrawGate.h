@@ -3,6 +3,7 @@
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Collection/Set.h"
+#include "Library/Core/Collection/Map.h"
 #include "Library/Core/Render/GraphicsPipelineDraw.h"
 #include "Library/Core/Render/TextureResourceHandle.h"
 
@@ -51,6 +52,14 @@ class CAsyncDrawGate
 	int32 GetNumVerified() const { return Verified.Num(); }
 
   private:
+	// 同じ転送予約の間に数えた定数。所有して、別データが同じアドレスに割り当てられるのを防ぐ。
+	struct FSharedConstantUpload
+	{
+		TSharedPtr<const uint8> Owner; // 描画結果に使う不変の定数を保持する。
+		uint32 Size = 0; // GPU が読む領域の大きさ。
+		uint32 SourceSize = 0; // 元データから読み取るバイト数。
+	};
+
 	// 描画が使う資源。数えと、書き込み先との競合の判定に使う。
 	struct FUse
 	{
@@ -62,6 +71,7 @@ class CAsyncDrawGate
 		TArray<uint64> Textures; // 画像の番号。
 		uint64 PinnedBytes = 0; // 共有バッファの大きさの合計（見積もり）。
 		uint64 UploadBytes = 0; // 転送領域へ載せる量の見積もり。
+		TArrayView<const FGraphicsConstantBytes> ReusableConstants; // 今回の描画に含まれる、転送を共有できる定数の候補。
 	};
 	// 共有バッファの描画から、使う資源を調べる。
 	FUse Inspect( const FGraphicsPipelineDraw &Draw ) const;
@@ -80,6 +90,7 @@ class CAsyncDrawGate
 	TSet<uint64> PinnedBuffers; // 今フレームに数えたバッファ。
 	TSet<uint64> PinnedTextures; // 今フレームに数えた画像。
 	TSet<uint64> PinnedPipelines; // 今フレームに数えたパイプライン。
+	TMap<const uint8 *, FSharedConstantUpload> SharedConstantUploads; // 現在の描画先の転送予約で数えた不変定数。
 	TArray<uint64> WrittenTextures; // 書き込み先の画像の番号。
 	uint64 TargetKey = 0; // 描画先の組み合わせ。確かめ済みの値に混ぜる。
 	uint64 PinnedBytes = 0; // 今フレームに数えた共有バッファの大きさ。
