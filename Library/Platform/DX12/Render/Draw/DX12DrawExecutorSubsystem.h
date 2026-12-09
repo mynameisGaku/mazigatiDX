@@ -2,6 +2,7 @@
 #pragma once
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 #include "Library/Framework/Subsystem/AppSubsystem.h"
+#include "Library/Platform/Render/Geometry/GeometryOcclusionBuffer.h"
 
 class IRenderSurface;
 class ITextureDrawSource;
@@ -38,6 +39,8 @@ public:
 	// モデルの一材質だけに材質効果をかける（ModelMaterial3D）。
 	bool SupportsModelMaterialEffects() const override { return true; }
 private:
+	CGeometryOcclusionBuffer Occlusion; // 描画先の版を照合しながら、同じフレームの複数 Span で使う記録。
+	bool bOcclusionEnabled = false; // 検証用の起動引数がある場合にだけ使う。
 	bool bSolidShapeAlphaSquared = true; // 見た目の水準が compat（DxLib に合わせる）なら、立体図形の半透明をアルファの 2 乗で描く。
 	bool bWideLines = true; // 見た目の水準が compat なら、3D の線を、DxLib と同じ太さ（幅約 1.37 画素）で描く。
 	IRenderSurface* Surface = nullptr; // 借用する描画先。

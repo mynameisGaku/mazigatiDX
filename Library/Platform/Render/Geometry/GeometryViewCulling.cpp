@@ -32,7 +32,9 @@ void CGeometryViewCulling::UpdateViewProjection( int32 Width, int32 Height ) con
 		return;
 	}
 	const FCameraViewport Viewport = { Width, Height };
-	FMatrix4x4 ViewProjection = Run.Camera.GetViewMatrix() * Run.Camera.GetProjectionMatrix( Viewport );
+	const FMatrix4x4 View = Run.Camera.GetViewMatrix();
+	const FMatrix4x4 Projection = Run.Camera.GetProjectionMatrix( Viewport );
+	FMatrix4x4 ViewProjection = View * Projection;
 	// 画面のずれは、頂点の提出と同じく、クリップ座標の x・y に W の倍数を足す。
 	const float32 ShiftX = 2.0f * Run.Camera.ScreenOffset.x / static_cast<float32>( Width );
 	const float32 ShiftY = 2.0f * Run.Camera.ScreenOffset.y / static_cast<float32>( Height );
@@ -42,11 +44,31 @@ void CGeometryViewCulling::UpdateViewProjection( int32 Width, int32 Height ) con
 		ViewProjection.m[Row][1] -= ShiftY * ViewProjection.m[Row][3];
 	}
 	Run.ViewProjection = ViewProjection;
+	if ( Run.Occlusion != nullptr )
+	{
+		// |V| |P| |S|（S は画面のずれ: x に w * ShiftX を足し、y から w * ShiftY を引く）。倍精度で求める。
+		for ( int32 Row = 0; Row < 4; ++Row )
+		{
+			float64 Product[4] = {};
+			for ( int32 Column = 0; Column < 4; ++Column )
+			{
+				for ( int32 Inner = 0; Inner < 4; ++Inner )
+				{
+					Product[Column] += NMath::Abs( static_cast<float64>( View.m[Row][Inner] ) ) * NMath::Abs( static_cast<float64>( Projection.m[Inner][Column] ) );
+				}
+			}
+			Run.ViewProjectionMagnitude[Row][0] = Product[0] + Product[3] * NMath::Abs( static_cast<float64>( ShiftX ) );
+			Run.ViewProjectionMagnitude[Row][1] = Product[1] + Product[3] * NMath::Abs( static_cast<float64>( ShiftY ) );
+			Run.ViewProjectionMagnitude[Row][2] = Product[2];
+			Run.ViewProjectionMagnitude[Row][3] = Product[3];
+		}
+	}
+	++Run.ViewProjectionSerial;
 }
 
-bool CGeometryViewCulling::IsOutsideView( const FVector3& Min, const FVector3& Max ) const
+bool CGeometryViewCulling::PrepareViewProjection() const
 {
-	if ( !Run.bViewCulling || Run.bShadowCasting || Run.Geometry == nullptr )
+	if ( Run.Geometry == nullptr )
 	{
 		return false;
 	}
@@ -60,10 +82,17 @@ bool CGeometryViewCulling::IsOutsideView( const FVector3& Min, const FVector3& M
 	{
 		UpdateViewProjection( Width, Height );
 	}
-	if ( !Run.bViewProjectionUsable )
+	return Run.bViewProjectionUsable;
+}
+
+bool CGeometryViewCulling::IsOutsideView( const FVector3& Min, const FVector3& Max ) const
+{
+	if ( !Run.bViewCulling || Run.bShadowCasting || !PrepareViewProjection() )
 	{
 		return false;
 	}
+	const int32 Width = Run.ViewProjectionWidth; // PrepareViewProjection が、いまの描画先の大きさにそろえた。
+	const int32 Height = Run.ViewProjectionHeight;
 	const FMatrix4x4 Clip = Run.World * Run.ViewProjection; // ローカルからクリップへの変換。
 	const FVector3 Center = ( Min + Max ) * 0.5f;
 	const FVector3 Extent( NMath::Abs( Max.x - Min.x ) * 0.5f, NMath::Abs( Max.y - Min.y ) * 0.5f, NMath::Abs( Max.z - Min.z ) * 0.5f );

@@ -63,6 +63,7 @@ bool CThreadedRenderSurface::BeginFrame( int32 InWidth, int32 InHeight )
 	bFilterSupportKnown = false;
 	FilterKey = 0;
 	Gate.BeginFrame();
+	++DepthVersion; // 新しいフレームの深度（前のフレームで覚えた面は、使えない）。
 	bActive = true;
 	return true;
 }
@@ -74,6 +75,7 @@ bool CThreadedRenderSurface::EndFrame()
 	{
 		return true;
 	}
+	++DepthVersion;
 	if ( bRenderTargetPass )
 	{
 		EndRenderTargetPass();
@@ -166,6 +168,18 @@ int32 CThreadedRenderSurface::GetHeight() const
 	return Height;
 }
 
+uint64 CThreadedRenderSurface::GetDepthVersion() const
+{
+	GAME_THREAD_ONLY( 0 );
+	return DepthVersion;
+}
+
+void CThreadedRenderSurface::MarkDepthChanged()
+{
+	GAME_THREAD_ONLY();
+	++DepthVersion;
+}
+
 bool CThreadedRenderSurface::WaitForGPU()
 {
 	bool bResult = false;
@@ -177,6 +191,7 @@ bool CThreadedRenderSurface::WaitForGPU()
 bool CThreadedRenderSurface::BeginOffscreenCapture( const FOffscreenCaptureDesc &Desc )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion; // 描画先（とその深度）が替わりうる。
 	if ( !bActive || bCapture || bRenderTargetPass )
 	{
 		return false;
@@ -200,6 +215,7 @@ bool CThreadedRenderSurface::BeginOffscreenCapture( const FOffscreenCaptureDesc 
 bool CThreadedRenderSurface::EndOffscreenCapture( TArray<FColor32> &Out )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive || !bCapture || bRenderTargetPass )
 	{
 		return false;
@@ -220,6 +236,7 @@ bool CThreadedRenderSurface::EndOffscreenCapture( TArray<FColor32> &Out )
 bool CThreadedRenderSurface::BeginRenderTargetPass( const FRenderTargetPassDesc &Desc )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive || bCapture || bRenderTargetPass )
 	{
 		return false;
@@ -418,6 +435,7 @@ bool CThreadedRenderSurface::CopyColorRegion( int32 X0, int32 Y0, int32 X1, int3
 bool CThreadedRenderSurface::RecordTextureCopy( FTextureResourceHandle Source, FTextureResourceHandle Destination )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion; // 写す先が深度の画像のこともある。
 	if ( !bActive || bCapture || bRenderTargetPass )
 	{
 		return false;
@@ -430,6 +448,7 @@ bool CThreadedRenderSurface::RecordTextureCopy( FTextureResourceHandle Source, F
 bool CThreadedRenderSurface::RecordCompute( TArrayView<const FComputeDispatch> Dispatches )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion; // 計算が、深度の画像へ書くこともある。
 	if ( !bActive || bCapture || bRenderTargetPass || Dispatches.Num() <= 0 )
 	{
 		return false;
@@ -442,6 +461,7 @@ bool CThreadedRenderSurface::RecordCompute( TArrayView<const FComputeDispatch> D
 bool CThreadedRenderSurface::EndRenderTargetPass()
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive || bCapture || !bRenderTargetPass )
 	{
 		return false;
@@ -539,6 +559,7 @@ bool CThreadedRenderSurface::EndGpuTimestamp( FGpuTimestampHandle Query )
 bool CThreadedRenderSurface::DrawGeometry( const FGeometryVertex *Vertices, int32 Count, const FGeometryDrawState &State )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion; // 3D の描画は、深度を書きうる（遮蔽カリングは、自分で描いた分だけを引き取る）。
 	if ( !bActive )
 	{
 		return false;
@@ -552,6 +573,7 @@ bool CThreadedRenderSurface::DrawGeometry( const FGeometryVertex *Vertices, int3
 bool CThreadedRenderSurface::DrawTexturedGeometry( const FGeometryVertex *Vertices, int32 Count, const FGeometryDrawState &State, const FTextureDrawView &Texture )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive )
 	{
 		return false;
@@ -565,6 +587,7 @@ bool CThreadedRenderSurface::DrawTexturedGeometry( const FGeometryVertex *Vertic
 bool CThreadedRenderSurface::DrawBufferGeometry( const FGeometryBufferDraw &Draw, const FGeometryDrawState &State, const FTextureDrawView *Texture )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive )
 	{
 		return false;
@@ -578,6 +601,7 @@ bool CThreadedRenderSurface::DrawBufferGeometry( const FGeometryBufferDraw &Draw
 bool CThreadedRenderSurface::DrawGraphicsPipeline( const FGraphicsPipelineDraw &Draw )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive )
 	{
 		return false;
@@ -591,6 +615,7 @@ bool CThreadedRenderSurface::DrawGraphicsPipeline( const FGraphicsPipelineDraw &
 bool CThreadedRenderSurface::DrawGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive )
 	{
 		return false;
@@ -646,6 +671,7 @@ bool CThreadedRenderSurface::EnqueueDraw( FQueuedGraphicsDraw Draw )
 bool CThreadedRenderSurface::QueueGraphicsPipeline( const FGraphicsPipelineDraw &Draw )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive )
 	{
 		return false;
@@ -665,6 +691,7 @@ bool CThreadedRenderSurface::QueueGraphicsPipeline( const FGraphicsPipelineDraw 
 bool CThreadedRenderSurface::QueueGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw &Draw )
 {
 	GAME_THREAD_ONLY( false );
+	++DepthVersion;
 	if ( !bActive )
 	{
 		return false;
@@ -731,6 +758,7 @@ void CThreadedRenderSurface::Circle( float32 X, float32 Y, float32 Radius, FColo
 void CThreadedRenderSurface::PushClip( int32 X0, int32 Y0, int32 X1, int32 Y1 )
 {
 	GAME_THREAD_ONLY();
+	++DepthVersion; // 切り取りが替わると、前の描画が深度を書いた範囲と、後の描画が書ける範囲がずれる。
 	// この操作だけの値を保持し、呼出し元の変数を参照しない。
 	FCommand Command;
 	Command.Type = ECommand::PushClip;
@@ -744,6 +772,7 @@ void CThreadedRenderSurface::PushClip( int32 X0, int32 Y0, int32 X1, int32 Y1 )
 void CThreadedRenderSurface::PopClip()
 {
 	GAME_THREAD_ONLY();
+	++DepthVersion;
 	// この操作だけの値を保持し、呼出し元の変数を参照しない。
 	FCommand Command;
 	Command.Type = ECommand::PopClip;
@@ -802,6 +831,7 @@ void CThreadedRenderSurface::SetAntiAlias( bool bEnabled )
 void CThreadedRenderSurface::RecordClear( FColor32 Color )
 {
 	GAME_THREAD_ONLY();
+	++DepthVersion; // 実行先によっては、色といっしょに深度も消す。
 	// この操作だけの値を保持し、呼出し元の変数を参照しない。
 	FCommand Command;
 	Command.Type = ECommand::ClearColor;
@@ -812,6 +842,7 @@ void CThreadedRenderSurface::RecordClear( FColor32 Color )
 void CThreadedRenderSurface::ClearDepth()
 {
 	GAME_THREAD_ONLY();
+	++DepthVersion;
 	// この操作だけの値を保持し、呼出し元の変数を参照しない。
 	FCommand Command;
 	Command.Type = ECommand::ClearDepth;

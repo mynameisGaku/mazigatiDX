@@ -1510,6 +1510,7 @@ FTaskFence CDX12PlatformSubsystem::EnqueueRenderCommand( TCallable<void( const F
 	{
 		return {};
 	}
+	ThreadedSurface->MarkDepthChanged(); // 利用者の命令は、深度を何に変えるか分からない（同じフレームの遮蔽カリングは、覚えた面を忘れる）。
 	// 公開のゲーム側サービスを使い回さず、実行中だけ有効な描画窓口を渡す。
 	auto Work = [Command = MoveTemp( Task ), Target = NativeSurface]()
 	{

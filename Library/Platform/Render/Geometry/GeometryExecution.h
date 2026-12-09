@@ -9,6 +9,8 @@
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Platform/Render/Geometry/VertexLighting.h"
 
+class CGeometryOcclusionBuffer;
+
 // 呼び出した命令を扱ったか。未対応・不正はSpanを中止するため区別する。
 enum class EGeometryCommandResult : uint8
 {
@@ -47,6 +49,12 @@ struct FGeometryExecution
 	int32 ViewProjectionWidth = 0; // ViewProjection を作ったときの、描画先の幅。
 	int32 ViewProjectionHeight = 0; // ViewProjection を作ったときの、描画先の高さ。
 	FMatrix4x4 ViewProjection; // 視野の判定に使う、ビュー・射影・画面のずれをまとめた行列。
+	float64 ViewProjectionMagnitude[4][4] = {}; // ビュー・射影・画面のずれの、成分の絶対値の行列どうしの積（|V| |P| |S|）。GPU と計算の順序が違うことによる丸めの差を、見積もるのに使う。
+	uint64 ViewProjectionSerial = 0; // ViewProjection を作り直すたびに進む番号（作り置きの変換が古くないかを確かめる）。
+	CGeometryOcclusionBuffer* Occlusion = nullptr; // 同じフレームの遮蔽カリングの、覚えた面（借用。Span をまたいで、実行側の外が持つ）。nullptr なら、遮蔽カリングをしない。
+	bool bOcclusionCulling = true; // 先に描いた面に完全に隠れる図形を、描かずに省くか（比べるためと、検査のために切れる。--no-occlusion-culling でも切れる）。
+	int32 NumOccludedDraws = 0; // 先に描いた面に隠れて、描かずに省いた図形の数（検査と測定のため）。
+	int32 OcclusionTrackingDepth = 0; // 遮蔽カリングが追跡している操作の、入れ子の深さ（0 なら、追跡の外。覚えた面は使わない）。
 	bool bShadowCasting = false; // 影の絵を描いているか。
 	FMatrix4x4 LightViewProjection; // 影の絵を描くときの、光から見た行列。
 	int32 ShadowSlotMaps[3] = { -1, -1, -1 }; // スロットごとの、使っている影の絵。

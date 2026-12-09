@@ -37,6 +37,8 @@ class CThreadedRenderSurface : public IRenderSurface, private IRenderCanvas2D, p
 	int32 GetNumRejectedPasses() const { return NumRejectedPasses.Load(); }
 	// 待たずに積んだ描画先パスの終わりが、実行先で失敗した回数（累計）。
 	int32 GetNumFailedPassEnds() const { return NumFailedPassEnds.Load(); }
+	// 深度が、ここを通らない理由で変わりうること（外から積んだ描画など）を知らせて、深度のバージョン（GetDepthVersion）を進める。ゲームスレッドから呼ぶ。
+	void MarkDepthChanged();
 	// フレーム内だけゲーム側の記録窓口を貸す。
 	IRenderCanvas2D *GetCanvas2D() override;
 	// フレーム内だけゲーム側の3D窓口を貸す。
@@ -171,6 +173,8 @@ class CThreadedRenderSurface : public IRenderSurface, private IRenderCanvas2D, p
 	int32 GetHeight() const override;
 	// 現在の描画先の色の形式。描画先のパスを始めたときの、実行先の値（それ以外は、RGBA8）。
 	ERenderTargetColorFormat GetColorFormat() const override { return ColorFormat; }
+	// 深度のバージョン。フレーム・消去・撮影・描画先パス・クリップ・計算・コピー・外からの知らせと、3D の描画のたびに進む（遮蔽カリングが、覚えた面がまだ正しいかを確かめる）。
+	uint64 GetDepthVersion() const override;
 	// 頂点の借用は同期実行が終わるまで保持し、既存の検査結果を返す。
 	bool DrawGeometry( const FGeometryVertex *Vertices, int32 Count, const FGeometryDrawState &State ) override;
 	// 画像の借用値と頂点を同期で渡し、実行側の成否を返す。
@@ -258,6 +262,8 @@ class CThreadedRenderSurface : public IRenderSurface, private IRenderCanvas2D, p
 	TArray<FFilterProof> FilterProofs;
 	// 現在の描画先と、通常フレームへ復元する寸法。
 	int32 Width = 0, Height = 0, FrameWidth = 0, FrameHeight = 0;
+	// 深度のバージョン（0 は「知らない」の意味なので、1 から数える）。ゲームスレッドだけ。
+	uint64 DepthVersion = 1;
 	ERenderTargetColorFormat ColorFormat = ERenderTargetColorFormat::RGBA8; // いまの描画先の色の形式（描画先のパスの間だけ、RGBA8 以外になりうる）。
 	// 1フレームに受け付ける命令の数の上限。超えた命令は捨てて、そのフレームを失敗として扱う（表示しない）。
 	static constexpr int32 MaxCommandsPerFrame = 65536;

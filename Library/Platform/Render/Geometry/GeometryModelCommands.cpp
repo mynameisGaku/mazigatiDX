@@ -22,6 +22,7 @@ namespace
 CGeometryModelCommands::CGeometryModelCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter, CGeometryForwardMesh& InForward )
 	: Run( InRun )
 	, Culling( InRun )
+	, Occlusion( InRun )
 	, Submitter( InSubmitter )
 	, Forward( InForward )
 	, Textures( Run.Textures )
@@ -156,6 +157,11 @@ EGeometryCommandResult CGeometryModelCommands::Execute( const FDrawCommandView& 
 		{
 			World = OldWorld;
 			++Run.NumCulledDraws;
+			return EGeometryCommandResult::Executed;
+		}
+		if ( Occlusion.IsHidden( MeshMin, MeshMax ) ) // 先に描いた面に完全に隠れるメッシュも、描かずに省く（省いた数は、Occlusion が数える）。
+		{
+			World = OldWorld;
 			return EGeometryCommandResult::Executed;
 		}
 		if ( View.Has( FDrawFlag::TwoSided ) )
@@ -301,12 +307,12 @@ bool CGeometryModelCommands::IsCulledModel( const FStaticModelDrawView& Model ) 
 	}
 	const FVector3 Min( Model.BoundsMin[0], Model.BoundsMin[1], Model.BoundsMin[2] );
 	const FVector3 Max( Model.BoundsMax[0], Model.BoundsMax[1], Model.BoundsMax[2] );
-	if ( !Culling.IsOutsideView( Min, Max ) )
+	if ( Culling.IsOutsideView( Min, Max ) )
 	{
-		return false;
+		++Run.NumCulledDraws;
+		return true;
 	}
-	++Run.NumCulledDraws;
-	return true;
+	return Occlusion.IsHidden( Min, Max ); // 隠れるときは、Occlusion が数える。
 }
 
 EGeometryCommandResult CGeometryModelCommands::DrawSkinnedView( const FStaticModelDrawView& Model, int32 Handle, int32 Alpha, bool bAlphaBlend )
@@ -490,5 +496,9 @@ EGeometryCommandResult CGeometryModelCommands::DrawModelViewFrom( const FStaticM
 			Offset += Count;
 		}
 	}
-	return bSuccess ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
+	if ( !bSuccess )
+	{
+		return EGeometryCommandResult::Rejected;
+	}
+	return EGeometryCommandResult::Executed;
 }

@@ -27,6 +27,7 @@ void CDX12DrawExecutorSubsystem::Initialize( FSubsystemCollection& Collection )
 	const ERenderLook Look = NDX12RenderLook::GetRequested();
 	bSolidShapeAlphaSquared = Look == ERenderLook::Compat;
 	bWideLines = Look == ERenderLook::Compat;
+	bOcclusionEnabled = NCommandLine::HasFlag( "occlusion-culling" ) && !NCommandLine::HasFlag( "no-occlusion-culling" );
 }
 
 void CDX12DrawExecutorSubsystem::Deinitialize()
@@ -38,6 +39,7 @@ void CDX12DrawExecutorSubsystem::Deinitialize()
 	Fonts = nullptr;
 	Targets = nullptr;
 	Shaders = nullptr;
+	Occlusion = CGeometryOcclusionBuffer(); // 所有する升目と作業領域を返す。
 }
 
 void CDX12DrawExecutorSubsystem::Execute( const FDrawSpan& Span )
@@ -47,6 +49,7 @@ void CDX12DrawExecutorSubsystem::Execute( const FDrawSpan& Span )
 		CCanvasDrawExecutor Executor( *Surface, Textures, Buffers, Models, Fonts, Targets, Shaders ); // 状態を呼び出し単位で分離する。
 		Executor.SetSolidShapeAlphaSquared( bSolidShapeAlphaSquared );
 		Executor.SetWideLines( bWideLines );
+		Executor.SetOcclusionBuffer( bOcclusionEnabled ? &Occlusion : nullptr );
 		Executor.Execute( Span );
 	}
 }

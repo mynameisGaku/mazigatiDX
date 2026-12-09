@@ -1,6 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
-#include "Library/Platform/Render/Geometry/GeometryExecution.h"
+#include "Library/Platform/Render/Geometry/GeometryOcclusionCulling.h"
 #include "Library/Platform/Render/Geometry/GeometryVertexSubmitter.h"
 
 // 連続して来た、同じ状態の立体図形（立方体・球・カプセル・円錐の、面を塗るもの）の三角形を、1 回の描画にまとめる。
@@ -11,7 +11,7 @@
 class CGeometryShapeBatch
 {
 public:
-	CGeometryShapeBatch( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter );
+	CGeometryShapeBatch( CGeometryVertexSubmitter& InSubmitter, CGeometryOcclusionCulling& InOcclusion );
 	~CGeometryShapeBatch();
 	// まとめるか切り替える（既定は、まとめない）。まとめたものがあれば、先に描く。
 	void SetEnabled( bool bInEnabled );
@@ -31,7 +31,7 @@ private:
 		int32 Count = 0;
 	};
 
-	FGeometryExecution& Run; // このSpanだけの3Dの状態と、借りた実行先。
+	CGeometryOcclusionCulling& Occlusion; // 記録済みの図形を覚える役割。
 	CGeometryVertexSubmitter& Submitter; // 頂点を出す役割。
 	bool bEnabled = false; // まとめるか。
 	TArray<FDrawVertex3D> Pending; // まとめた三角形の頂点（領域は、描くたびに残す）。

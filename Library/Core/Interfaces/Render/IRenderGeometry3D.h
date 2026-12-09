@@ -46,4 +46,7 @@ public:
 	virtual bool QueueGraphicsPipelineTransient( const FGraphicsPipelineTransientDraw& Draw ) { return DrawGraphicsPipelineTransient( Draw ); }
 	// 既存の描画より後に深度を1へ消す。クリップに関係なく全体を対象にする。
 	virtual void ClearDepth() = 0;
+	// 深度のバージョン。3D の描画、消去、描画先やクリップの変更、計算、コピー、外部命令など、深度が変わりうる操作の後に値が変わる。
+	// 同じフレームの遮蔽カリングが、先に覚えた面がまだ正しいかを確かめるのに使う。0 は「変わったかを知らない」（遮蔽カリングをしない）。
+	virtual uint64 GetDepthVersion() const { return 0; }
 };

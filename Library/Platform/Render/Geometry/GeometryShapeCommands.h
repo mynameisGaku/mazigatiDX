@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Platform/Render/Geometry/GeometryExecution.h"
+#include "Library/Platform/Render/Geometry/GeometryOcclusionCulling.h"
 #include "Library/Platform/Render/Geometry/GeometryShapeBatch.h"
 #include "Library/Platform/Render/Geometry/GeometryVertexSubmitter.h"
 #include "Library/Platform/Render/Geometry/GeometryViewCulling.h"
@@ -16,7 +17,7 @@ public:
 	bool BuildShaderQuad( const FDrawShaderQuad3DData& Data, TArray<FDrawShaderVertex3D>& Out );
 
 private:
-	// ローカルの箱が、視野の完全に外なら、省いた数を数えて true を返す（描かない）。
+	// ローカルの箱が、視野の完全に外か、先に描いた面に完全に隠れるなら、省いた数を数えて true を返す（描かない）。
 	bool IsCulledBox( const FVector3& Min, const FVector3& Max ) const;
 	// 球・カプセル・円錐の、作り手の検査を通る値のときだけ、2 点 A・B と半径 Radius が作る範囲が、視野の完全に外か調べる（通らない値は、これまでどおり作り手が断る）。
 	bool IsCulledRound( const float32 ( &A )[3], const float32 ( &B )[3], float32 Radius, int32 Div ) const;
@@ -25,6 +26,7 @@ private:
 
 	FGeometryExecution& Run; // このSpanだけの3Dの状態と、借りた実行先。
 	CGeometryViewCulling Culling; // 視野の外の図形を省く判定。
+	CGeometryOcclusionCulling Occlusion; // 先に描いた面に隠れる図形を省く判定と、面を覚える役割。
 	CGeometryVertexSubmitter& Submitter; // 連携する役割。
 	CGeometryShapeBatch& Batch; // 面を塗る立体図形をまとめる役割。
 	ITextureDrawSource*& Textures; // Run.Textures の別名。

@@ -10,8 +10,8 @@ namespace
 	constexpr int32 MaxBatchVertices = 16384;
 }
 
-CGeometryShapeBatch::CGeometryShapeBatch( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter )
-	: Run( InRun )
+CGeometryShapeBatch::CGeometryShapeBatch( CGeometryVertexSubmitter& InSubmitter, CGeometryOcclusionCulling& InOcclusion )
+	: Occlusion( InOcclusion )
 	, Submitter( InSubmitter )
 {
 }
@@ -71,7 +71,15 @@ void CGeometryShapeBatch::Flush()
 	{
 		return;
 	}
-	const bool bSubmitted = Submitter.Submit( Pending, EGeometryTopology::Triangles, PendingBright, PendingAlpha, bPendingAlphaBlend, -1, true );
+	bool bRecordedDepth = false; // 全体を同期で記録できた場合だけ、後続の図形から遮蔽物として使える。
+	const bool bSubmitted = Submitter.Submit( Pending, EGeometryTopology::Triangles, PendingBright, PendingAlpha, bPendingAlphaBlend, -1, true, true, &bRecordedDepth ); // まとめた命令の結果。
+	if ( bRecordedDepth && Occlusion.CanAddOccluder() )
+	{
+		for ( const FShapeRange& Range : Ranges )
+		{
+			Occlusion.AddSolidOccluder( Pending.GetData() + Range.First, Range.Count, PendingAlpha );
+		}
+	}
 	if ( !bSubmitted )
 	{
 		// まとめては出せなかった。図形ごとに出し直し、描けなかった図形だけを、報告する（まとめなかったときと、同じ結果にする）。
@@ -81,7 +89,12 @@ void CGeometryShapeBatch::Flush()
 			TArray<FDrawVertex3D> Shape; // 図形 1 つ。
 			Shape.AddUninitialized( Range.Count );
 			FMemory::Memcpy( Shape.GetData(), Pending.GetData() + Range.First, sizeof( FDrawVertex3D ) * static_cast<usize>( Range.Count ) );
-			bAnyRejected = !Submitter.Submit( Shape, EGeometryTopology::Triangles, PendingBright, PendingAlpha, bPendingAlphaBlend, -1, true ) || bAnyRejected;
+			const bool bShapeSubmitted = Submitter.Submit( Shape, EGeometryTopology::Triangles, PendingBright, PendingAlpha, bPendingAlphaBlend, -1, true, true, &bRecordedDepth ); // 個別の記録結果。
+			bAnyRejected = !bShapeSubmitted || bAnyRejected;
+			if ( bRecordedDepth )
+			{
+				Occlusion.AddSolidOccluder( Shape.GetData(), Shape.Num(), PendingAlpha );
+			}
 		}
 		if ( bAnyRejected )
 		{

@@ -79,6 +79,7 @@ namespace
 CGeometryShapeCommands::CGeometryShapeCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter, CGeometryShapeBatch& InBatch )
 	: Run( InRun )
 	, Culling( InRun )
+	, Occlusion( InRun )
 	, Submitter( InSubmitter )
 	, Batch( InBatch )
 	, Textures( Run.Textures )
@@ -92,12 +93,12 @@ CGeometryShapeCommands::CGeometryShapeCommands( FGeometryExecution& InRun, CGeom
 
 bool CGeometryShapeCommands::IsCulledBox( const FVector3& Min, const FVector3& Max ) const
 {
-	if ( !Culling.IsOutsideView( Min, Max ) )
+	if ( Culling.IsOutsideView( Min, Max ) )
 	{
-		return false;
+		++Run.NumCulledDraws;
+		return true;
 	}
-	++Run.NumCulledDraws;
-	return true;
+	return Occlusion.IsHidden( Min, Max ); // 隠れるときは、Occlusion が数える。
 }
 
 bool CGeometryShapeCommands::IsCulledRound( const float32 ( &A )[3], const float32 ( &B )[3], float32 Radius, int32 Div ) const
@@ -115,9 +116,19 @@ EGeometryCommandResult CGeometryShapeCommands::SubmitSolid( const TArray<FDrawVe
 {
 	if ( bFill && Batch.Add( Vertices, Bright, ShapeAlpha, bAlphaBlend ) )
 	{
-		return EGeometryCommandResult::Executed; // まとめる列へ足した（描くのは、続く命令の前か、命令の列の終わり）。
+		// 発行を待つ面は、まとめた描画の記録に成功してから覚える。
+		return EGeometryCommandResult::Executed;
 	}
-	return Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
+	bool bRecordedDepth = false; // 同期経路で描画を記録できたときだけ遮蔽に使う。
+	if ( !Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill, true, &bRecordedDepth ) )
+	{
+		return EGeometryCommandResult::Rejected;
+	}
+	if ( bRecordedDepth )
+	{
+		Occlusion.AddSolidOccluder( Vertices.GetData(), Vertices.Num(), ShapeAlpha );
+	}
+	return EGeometryCommandResult::Executed;
 }
 
 EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& View, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend )
@@ -182,14 +193,12 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawTriangle3DData>(); // 検査後の固定部。
-		if ( Finite( Data.P0 ) && Finite( Data.P1 ) && Finite( Data.P2 ) )
+		const bool bFinite = Finite( Data.P0 ) && Finite( Data.P1 ) && Finite( Data.P2 );
+		const FVector3 Low = bFinite ? FVector3::Min( FVector3::Min( ToVector( Data.P0 ), ToVector( Data.P1 ) ), ToVector( Data.P2 ) ) : FVector3::Zero; // 3 点を囲む箱。
+		const FVector3 High = bFinite ? FVector3::Max( FVector3::Max( ToVector( Data.P0 ), ToVector( Data.P1 ) ), ToVector( Data.P2 ) ) : FVector3::Zero;
+		if ( bFinite && IsCulledBox( Low, High ) )
 		{
-			const FVector3 Low = FVector3::Min( FVector3::Min( ToVector( Data.P0 ), ToVector( Data.P1 ) ), ToVector( Data.P2 ) ); // 3 点を囲む箱。
-			const FVector3 High = FVector3::Max( FVector3::Max( ToVector( Data.P0 ), ToVector( Data.P1 ) ), ToVector( Data.P2 ) );
-			if ( IsCulledBox( Low, High ) )
-			{
-				return EGeometryCommandResult::Executed; // 視野の外なので省く（有限でない値は、これまでどおり提出が断る）。
-			}
+			return EGeometryCommandResult::Executed; // 視野の外か、先に描いた面に隠れるので省く（有限でない値は、これまでどおり提出が断る）。
 		}
 		const FScopedNoFog NoFog( Run ); // 三角形には、フォグを掛けない（DxLib と同じ）。
 		TArray<FDrawVertex3D> Vertices; // この命令の点列。
@@ -198,6 +207,16 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			Vertices.Add( Vertex( Data.P0, Data.Color ) );
 			Vertices.Add( Vertex( Data.P1, Data.Color ) );
 			Vertices.Add( Vertex( Data.P2, Data.Color ) );
+			bool bRecordedDepth = false; // 非同期のシェーダー描画は遮蔽の根拠にしない。
+			if ( !Submitter.Submit( Vertices, EGeometryTopology::Triangles, Bright, Alpha, bAlphaBlend, -1, false, true, &bRecordedDepth ) )
+			{
+				return EGeometryCommandResult::Rejected;
+			}
+			if ( bRecordedDepth && bFinite )
+			{
+				Occlusion.AddOccluder( Vertices.GetData(), Vertices.Num(), nullptr, 0, Alpha, State.Culling, Low, High );
+			}
+			return EGeometryCommandResult::Executed;
 		}
 		else
 		{

@@ -1594,6 +1594,12 @@
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryViewCulling.cpp">
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\Render\Geometry\GeometryOcclusionBuffer.cpp">
+      <Filter>Library\Platform\Render\Geometry</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Platform\Render\Geometry\GeometryOcclusionCulling.cpp">
+      <Filter>Library\Platform\Render\Geometry</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryShapeBatch.cpp">
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClCompile>
@@ -4378,6 +4384,12 @@
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryViewCulling.h">
+      <Filter>Library\Platform\Render\Geometry</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\Render\Geometry\GeometryOcclusionBuffer.h">
+      <Filter>Library\Platform\Render\Geometry</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\Render\Geometry\GeometryOcclusionCulling.h">
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryShapeBatch.h">

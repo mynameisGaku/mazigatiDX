@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|398|9|1|202|185|0|1|
+|API|399|9|1|203|185|0|1|
 |Draw|107|0|0|63|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -296,6 +296,7 @@
 |[API.IRenderGeometry3D.DrawGraphicsPipelineTransient](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L39)|Partial|R6|frame内外、入力不正、出力保持、GPU失敗と状態復元を確認|頂点・添字・定数を、フレームの転送領域（アリーナ）へ載せて描く。バッファの登録・完了待ちをしない。1フレーム1024回まで||
 |[API.IRenderGeometry3D.DrawTexturedGeometry](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L29)|Partial|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|共通2D／基本3Dの実装あり。入力範囲と実機描画の契約確認が残る||
 |[API.IRenderGeometry3D.GetColorFormat](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L22)|Implemented|R2|描画先ごとの画素形式の応答（RGBA8 / RGBA16F / R32Float）|描いている先（1 番目の色の描画先）の画素形式。DX12はパス中の形式、既定は RGBA8||
+|[API.IRenderGeometry3D.GetDepthVersion](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L51)|Partial|R9|CPUの遮蔽記録で版が変わると以前の深度を使わないことを照合|DX12 の描画窓口はフレーム、消去、描画先などの深度が変わりうる操作で版を進める。版を提供しない描画窓口は0を返す|Docs/DX12_HANDOFF.md; Library/Framework/Render/Thread/ThreadedRenderSurface.cpp|
 |[API.IRenderGeometry3D.GetHeight](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L20)|Partial|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|共通2D／基本3Dの実装あり。入力範囲と実機描画の契約確認が残る||
 |[API.IRenderGeometry3D.GetWidth](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L18)|Partial|R6|frame内外、入力不正、出力保持、借用と所有の寿命、GPU失敗と状態復元を確認|共通2D／基本3Dの実装あり。入力範囲と実機描画の契約確認が残る||
 |[API.IRenderGeometry3D.QueueGraphicsPipeline](../Library/Core/Interfaces/Render/IRenderGeometry3D.h#L44)|Implemented|R1|結果を待たない描画の契約（確かめ済みの繰り返しだけを複写して積む・順序・複写・拒否の数え・上限での同期への戻り・書き込み先を読む描画の同期）と、実GPUの全サンプルのDxLibとの画像比較|DrawGraphicsPipelineの、結果を待たない版。既定は同期の呼び出しと同じ。スレッド前面（CThreadedRenderSurface）だけが、同期で一度成功した組み合わせの繰り返しを、複写して積む。trueは「受け付けた」。積んだあとの拒否はログと数で知らせる。--dx12-sync-drawsで全部同期にできる|Docs/THREADING.md; Library/Framework/Render/Thread/AsyncDrawGate.cpp; Source/SelfTest/RenderThreadContractMain.cpp|

@@ -3,6 +3,7 @@
 #include "Library/Platform/Render/Geometry/GeometryExecution.h"
 #include "Library/Platform/Render/Geometry/GeometryVertexSubmitter.h"
 #include "Library/Platform/Render/Geometry/GeometryForwardMesh.h"
+#include "Library/Platform/Render/Geometry/GeometryOcclusionCulling.h"
 #include "Library/Platform/Render/Geometry/GeometryViewCulling.h"
 
 // 静的モデル（配置・アニメーション・固定姿勢・メッシュ）の命令を実行する。GPUで描ける共有のメッシュは、CGeometryForwardMesh で描き、それ以外は、CPU で頂点にして、提出役へ渡す。
@@ -36,13 +37,14 @@ private:
 	bool AreSectionsValid( const FStaticModelDrawView& Model ) const;
 	// 材質範囲が、添字を隙間なく覆うか（画像は調べない）。
 	bool AreSectionRangesValid( const FStaticModelDrawView& Model ) const;
-	// ビューの箱（モデルの手元の座標）が、いまの配置・カメラで、視野の完全に外か（描かずに省いてよいか）。箱が無い・材質範囲が正しくないときは false（描く側の検査に任せる）。省いたときは、数を数える。
+	// ビューの箱（モデルの手元の座標）が、いまの配置・カメラで、視野の完全に外か、先に描いた面に完全に隠れるか（描かずに省いてよいか）。箱が無い・材質範囲が正しくないときは false（描く側の検査に任せる）。省いたときは、数を数える。
 	bool IsCulledModel( const FStaticModelDrawView& Model ) const;
 	// 視野の外の判定をせずに、現在の配置でビューを描く（DrawModelView の本体）。
 	EGeometryCommandResult DrawViewInWorld( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend );
 
 	FGeometryExecution& Run; // このSpanだけの3Dの状態と、借りた実行先。
 	CGeometryViewCulling Culling; // 視野の外のモデル・メッシュを省く判定。
+	CGeometryOcclusionCulling Occlusion; // 先に描いた面に隠れるモデル・メッシュを省く判定と、面を覚える役割。
 	CGeometryVertexSubmitter& Submitter; // 連携する役割。
 	CGeometryForwardMesh& Forward; // 連携する役割。
 	ITextureDrawSource*& Textures; // Run.Textures の別名。

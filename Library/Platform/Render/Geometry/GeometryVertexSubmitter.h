@@ -11,7 +11,8 @@ public:
 	CGeometryVertexSubmitter( FGeometryExecution& InRun, CGeometryForwardMesh& InForward );
 	// ワールド座標を同次クリップ座標にして記録する。全入力を検査してからGPUへ渡す。
 	// bLit なら、頂点の法線と現在のライティングから、頂点ごとに色を計算する（光の計算を切っているときは、拡散色＋鏡面色）。
-	bool Submit( const TArray<FDrawVertex3D>& Vertices, EGeometryTopology Topology, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend, int32 Texture = -1, bool bLit = false, bool bAllowTransient = true );
+	// OutRecordedDepth は、画像なしの三角形を同期で記録できた場合だけ true。描画キューへの登録だけでは true にしない。
+	bool Submit( const TArray<FDrawVertex3D>& Vertices, EGeometryTopology Topology, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend, int32 Texture = -1, bool bLit = false, bool bAllowTransient = true, bool* OutRecordedDepth = nullptr );
 	// 両面・画像の透明度を一命令だけ適用する。カリングは失敗時も戻す。
 	bool SubmitQuad( const TArray<FDrawVertex3D>& Vertices, int32 Texture, FDrawRgb Bright, int32 Alpha, bool bLit = false );
 	// indexを解決した点列をリストへ展開する。GPU・画像に依存しない。

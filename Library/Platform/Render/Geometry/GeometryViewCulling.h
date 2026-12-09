@@ -13,6 +13,8 @@ public:
 	// ローカルの、軸に平行な箱 [Min, Max] が、いまのカメラの視野の完全に外なら true（描かずに省いてよい）。
 	// 判定できないとき（切ってある・影の絵を描いている・カメラや描画先が使えない）は false（描く）。値が有限でないときも、描く側の検査に任せるので false。
 	bool IsOutsideView( const FVector3& Min, const FVector3& Max ) const;
+	// Run.ViewProjection（と ViewProjectionMagnitude）を、いまのカメラと描画先の大きさのものにする（替わったときだけ作り直す）。カメラや描画先が使えないときは false。
+	bool PrepareViewProjection() const;
 
 private:
 	// 描画先の大きさとカメラから、判定に使う行列を作り直す（カメラの命令か、描画先の大きさが替わったときだけ呼ばれる）。

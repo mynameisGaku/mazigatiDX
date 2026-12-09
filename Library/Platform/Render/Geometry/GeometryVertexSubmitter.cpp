@@ -43,8 +43,12 @@ CGeometryVertexSubmitter::CGeometryVertexSubmitter( FGeometryExecution& InRun, C
 {
 }
 
-bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EGeometryTopology Topology, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend, int32 Texture, bool bLit, bool bAllowTransient )
+bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EGeometryTopology Topology, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend, int32 Texture, bool bLit, bool bAllowTransient, bool* OutRecordedDepth )
 {
+	if ( OutRecordedDepth )
+	{
+		*OutRecordedDepth = false;
+	}
 	PROFILE_SCOPE_OWNER( NProfileCategory::Platform, "Draw", "Geometry.Submit" );
 	if ( !Geometry || Vertices.IsEmpty() || Vertices.Num() > 65536 || Geometry->GetWidth() <= 0 || Geometry->GetHeight() <= 0 || !Camera.IsValid() )
 	{
@@ -314,7 +318,16 @@ bool CGeometryVertexSubmitter::Submit( const TArray<FDrawVertex3D>& Vertices, EG
 	{
 		return DrawWideLines( Output, Texture, Image, Viewport ); // DxLib の線の太さ（幅約 1.37 画素）で描く。
 	}
-	return Texture >= 0 ? Geometry->DrawTexturedGeometry( Output.GetData(), Output.Num(), State, Image ) : Geometry->DrawGeometry( Output.GetData(), Output.Num(), State );
+	if ( Texture >= 0 )
+	{
+		return Geometry->DrawTexturedGeometry( Output.GetData(), Output.Num(), State, Image );
+	}
+	const bool bRecorded = Geometry->DrawGeometry( Output.GetData(), Output.Num(), State ); // 同期経路で、描画命令を実際に記録できたか。
+	if ( OutRecordedDepth )
+	{
+		*OutRecordedDepth = bRecorded && Topology == EGeometryTopology::Triangles && State.bWriteDepth;
+	}
+	return bRecorded;
 }
 
 bool CGeometryVertexSubmitter::DrawWideLines( const TArray<FGeometryVertex>& Lines, int32 Texture, const FTextureDrawView& Image, const FCameraViewport& Viewport )

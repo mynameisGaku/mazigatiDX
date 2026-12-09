@@ -658,6 +658,8 @@
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryStateCommands.cpp" />
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryShapeCommands.cpp" />
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryViewCulling.cpp" />
+    <ClCompile Include="Library\Platform\Render\Geometry\GeometryOcclusionBuffer.cpp" />
+    <ClCompile Include="Library\Platform\Render\Geometry\GeometryOcclusionCulling.cpp" />
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryShapeBatch.cpp" />
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryModelCommands.cpp" />
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryForwardMesh.cpp" />
@@ -1584,6 +1586,8 @@
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryStateCommands.h" />
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryShapeCommands.h" />
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryViewCulling.h" />
+    <ClInclude Include="Library\Platform\Render\Geometry\GeometryOcclusionBuffer.h" />
+    <ClInclude Include="Library\Platform\Render\Geometry\GeometryOcclusionCulling.h" />
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryShapeBatch.h" />
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryModelCommands.h" />
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryForwardMesh.h" />

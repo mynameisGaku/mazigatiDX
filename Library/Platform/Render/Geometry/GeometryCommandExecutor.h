@@ -10,6 +10,7 @@
 #include "Library/Platform/Render/Geometry/GeometryExecution.h"
 #include "Library/Platform/Render/Geometry/GeometryForwardMesh.h"
 #include "Library/Platform/Render/Geometry/GeometryModelCommands.h"
+#include "Library/Platform/Render/Geometry/GeometryOcclusionCulling.h"
 #include "Library/Platform/Render/Geometry/GeometryShapeBatch.h"
 #include "Library/Platform/Render/Geometry/GeometryShapeCommands.h"
 #include "Library/Platform/Render/Geometry/GeometryStateCommands.h"
@@ -72,6 +73,13 @@ public:
 	void SetViewCulling( bool bEnable ) { Run.bViewCulling = bEnable; }
 	// 視野の外で、描かずに省いた図形の数（検査と測定のため）。
 	int32 GetNumCulledDraws() const { return Run.NumCulledDraws; }
+	// 同じフレームの遮蔽カリングに使う、覚えた面（借用。Span をまたいで、呼び出し側が持つ）。nullptr なら、遮蔽カリングをしない（既定）。
+	// 覚えた面は、描画先の深度のバージョン（IRenderGeometry3D::GetDepthVersion）が、この実行側の描画のほかの理由で進んだら、忘れる（バージョンを知らない描画先では、使わない）。
+	void SetOcclusionBuffer( CGeometryOcclusionBuffer* InBuffer );
+	// 先に描いた面に完全に隠れる図形（立方体・球・カプセル・円錐・三角形・線）・モデル・メッシュを、描かずに省くか（覚えた面があるときだけ働く。既定は省く。--no-occlusion-culling でも切れる）。影の絵を描く間は、省かない。
+	void SetOcclusionCulling( bool bEnable ) { Run.bOcclusionCulling = bEnable; }
+	// 先に描いた面に隠れて、描かずに省いた数（検査と測定のため）。
+	int32 GetNumOccludedDraws() const { return Run.NumOccludedDraws; }
 	// 続けて来た、同じ状態の、面を塗る立体図形（立方体・球・カプセル・円錐）を、1 回の描画にまとめるか（既定は、まとめない。図形ごとに、すぐ描く）。
 	// まとめるときは、命令の列を実行する側が、まとめられない命令（CanBatchShape が false）の前と、列の終わりに、FlushShapeBatch を呼ぶこと（呼ばないと、まとめた図形が描かれない）。Execute も、まとめられない命令の前に、自分で出す。
 	void SetShapeBatching( bool bEnable ) { Batch.SetEnabled( bEnable ); }
@@ -86,6 +94,7 @@ public:
 
 private:
 	FGeometryExecution Run; // このSpanだけの3Dの状態と、借りた実行先。役割が共有する。
+	CGeometryOcclusionCulling Occlusion; // 遮蔽カリングの、追跡する操作の範囲と、深度を上げうる描画・深度の消去で忘れること。
 	CGeometryForwardMesh Forward; // GPU が変換と光を計算する共有メッシュの経路。
 	CGeometryVertexSubmitter Submitter; // 頂点の提出（ワールドからクリップ座標・光・フォグ・影）。
 	CGeometryShapeBatch Batch; // 続けて来た、面を塗る立体図形の三角形を、1 回の描画にまとめる。
