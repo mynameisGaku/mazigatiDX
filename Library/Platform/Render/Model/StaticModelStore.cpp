@@ -232,6 +232,7 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 			bFirst = false;
 		}
 	}
+	Resource->Bounds = MakeBounds( Resource->Vertices.GetData(), Resource->Vertices.Num() );
 	const int32 Handle = NextHandle++; // 完成してから登録を公開する。
 	FInstance Instance;
 	Instance.Resource = Resource;
@@ -243,6 +244,134 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 	Instances.Add( Handle, Instance );
 	Error = FString();
 	return Handle;
+}
+
+CStaticModelStore::FBounds CStaticModelStore::MakeBounds( const FDrawVertex3D* Vertices, int32 NumVertices )
+{
+	FBounds Bounds;
+	if ( !Vertices || NumVertices <= 0 )
+	{
+		return Bounds;
+	}
+	for ( int32 Axis = 0; Axis < 3; ++Axis )
+	{
+		Bounds.Min[Axis] = Vertices[0].Position[Axis];
+		Bounds.Max[Axis] = Vertices[0].Position[Axis];
+	}
+	for ( int32 Index = 0; Index < NumVertices; ++Index )
+	{
+		for ( int32 Axis = 0; Axis < 3; ++Axis )
+		{
+			const float32 Value = Vertices[Index].Position[Axis];
+			if ( !NMath::IsFinite( Value ) )
+			{
+				return FBounds(); // 有限でない値がある: 箱は使わない（描く側の検査に任せる）。
+			}
+			Bounds.Min[Axis] = NMath::Min( Bounds.Min[Axis], Value );
+			Bounds.Max[Axis] = NMath::Max( Bounds.Max[Axis], Value );
+		}
+	}
+	Bounds.bValid = true;
+	return Bounds;
+}
+
+void CStaticModelStore::MakeBoneBounds( FSkinGeometry& Geometry, const TArray<FStaticModelSkinVertex>& Skin, int32 NumBones )
+{
+	Geometry.BoneBounds.Reset();
+	Geometry.bBoneBoundsValid = false;
+	if ( NumBones <= 0 || Skin.Num() != Geometry.Vertices.Num() )
+	{
+		return;
+	}
+	Geometry.BoneBounds.SetNum( NumBones );
+	for ( int32 Index = 0; Index < Geometry.Vertices.Num(); ++Index )
+	{
+		const float32* Position = Geometry.Vertices[Index].Position;
+		if ( !NMath::IsFinite( Position[0] ) || !NMath::IsFinite( Position[1] ) || !NMath::IsFinite( Position[2] ) )
+		{
+			Geometry.BoneBounds.Reset();
+			return;
+		}
+		for ( int32 Slot = 0; Slot < 4; ++Slot )
+		{
+			if ( !( Skin[Index].Weights[Slot] > 0.0f ) )
+			{
+				continue; // 重みが 0 の枠は、効かない。
+			}
+			const int32 Bone = Skin[Index].Bones[Slot];
+			if ( Bone >= NumBones )
+			{
+				Geometry.BoneBounds.Reset();
+				return;
+			}
+			FBounds& Box = Geometry.BoneBounds[Bone];
+			for ( int32 Axis = 0; Axis < 3; ++Axis )
+			{
+				Box.Min[Axis] = Box.bValid ? NMath::Min( Box.Min[Axis], Position[Axis] ) : Position[Axis];
+				Box.Max[Axis] = Box.bValid ? NMath::Max( Box.Max[Axis], Position[Axis] ) : Position[Axis];
+			}
+			Box.bValid = true;
+		}
+	}
+	Geometry.bBoneBoundsValid = true;
+}
+
+CStaticModelStore::FBounds CStaticModelStore::MoveBoneBounds( const FSkinGeometry& Geometry, const float32* Palette, int32 NumBones )
+{
+	FBounds Result;
+	if ( !Geometry.bBoneBoundsValid || !Palette || NumBones <= 0 || Geometry.BoneBounds.Num() != NumBones )
+	{
+		return Result;
+	}
+	for ( int32 Bone = 0; Bone < NumBones; ++Bone )
+	{
+		const FBounds& Box = Geometry.BoneBounds[Bone];
+		if ( !Box.bValid )
+		{
+			continue;
+		}
+		const float32* Matrix = Palette + Bone * 12; // 3 つの行（x・y・z 成分）。1 つの行は、(回転拡大の 3 つ、移動)。
+		float32 Min[3];
+		float32 Max[3];
+		for ( int32 Row = 0; Row < 3; ++Row )
+		{
+			const float32* Weights = Matrix + Row * 4;
+			float32 Center = Weights[3];
+			float32 Reach = 0.0f;
+			for ( int32 Axis = 0; Axis < 3; ++Axis )
+			{
+				Center += Weights[Axis] * ( Box.Min[Axis] + Box.Max[Axis] ) * 0.5f;
+				Reach += NMath::Abs( Weights[Axis] ) * ( Box.Max[Axis] - Box.Min[Axis] ) * 0.5f;
+			}
+			const float32 Slack = 1.0e-5f * ( NMath::Abs( Center ) + Reach ); // 足し合わせの丸めの誤差のぶん、広げる。
+			Min[Row] = Center - Reach - Slack;
+			Max[Row] = Center + Reach + Slack;
+			if ( !NMath::IsFinite( Min[Row] ) || !NMath::IsFinite( Max[Row] ) )
+			{
+				return FBounds(); // 骨の行列が有限でない: 箱は使わない。
+			}
+		}
+		for ( int32 Axis = 0; Axis < 3; ++Axis )
+		{
+			Result.Min[Axis] = Result.bValid ? NMath::Min( Result.Min[Axis], Min[Axis] ) : Min[Axis];
+			Result.Max[Axis] = Result.bValid ? NMath::Max( Result.Max[Axis], Max[Axis] ) : Max[Axis];
+		}
+		Result.bValid = true;
+	}
+	return Result;
+}
+
+void CStaticModelStore::WriteBounds( const FBounds& Bounds, FStaticModelDrawView& Out )
+{
+	Out.bHasBounds = Bounds.bValid;
+	if ( Bounds.bValid )
+	{
+		for ( int32 Axis = 0; Axis < 3; ++Axis )
+		{
+			Out.BoundsMin[Axis] = Bounds.Min[Axis];
+			Out.BoundsMax[Axis] = Bounds.Max[Axis];
+		}
+	}
 }
 
 CStaticModelStore::FInstance* CStaticModelStore::FindInstance( int32 Handle )
@@ -462,6 +591,7 @@ TSharedPtr<const CStaticModelStore::FSkinGeometry> CStaticModelStore::MakeSkinGe
 		}
 	}
 	CollectVisibleSections( Instance, Geometry->Indices, Geometry->Sections );
+	MakeBoneBounds( *Geometry, Resource.SkinVertices, Resource.NumPaletteBones );
 	return Geometry;
 }
 
@@ -519,6 +649,14 @@ bool CStaticModelStore::GetStaticModelSkinnedDrawView( int32 Handle, FStaticMode
 	Out.BoneMatrices = Rig.SkinPalette->GetData();
 	Out.NumBones = Resource.NumPaletteBones;
 	Out.SkinOwner = TSharedPtr<const float32>( Rig.SkinPalette, Out.BoneMatrices );
+	if ( Rig.SkinBoundsKey != Key || Rig.SkinBoundsVersion != Version || Rig.SkinBoundsPaletteVersion != Rig.SkinPaletteVersion )
+	{
+		Rig.SkinBounds = MoveBoneBounds( *Geometry, Rig.SkinPalette->GetData(), Resource.NumPaletteBones ); // 骨が動いたとき・形状が替わったときだけ、作り直す。
+		Rig.SkinBoundsKey = Key;
+		Rig.SkinBoundsVersion = Version;
+		Rig.SkinBoundsPaletteVersion = Rig.SkinPaletteVersion;
+	}
+	WriteBounds( Rig.SkinBounds, Out );
 	return true;
 }
 
@@ -531,6 +669,7 @@ void CStaticModelStore::BuildDeformed( FInstance& Instance )
 	Snapshot->Resource = Instance.Resource;
 	Snapshot->Vertices = Resource.Vertices;
 	NModelRig::Deform( *Resource.Rig, Rig.Global, Resource.VertexSources, Snapshot->Vertices.GetData(), Snapshot->Vertices.Num(), Jobs, &Rig.Morphed );
+	Snapshot->Bounds = MakeBounds( Snapshot->Vertices.GetData(), Snapshot->Vertices.Num() );
 	const auto& SourceSections = Resource.Definition.Surface.Sections;
 	CollectVisibleSections( Instance, Snapshot->Indices, Snapshot->Sections );
 	// 材質の色の上書きを、頂点の拡散色へ（頂点は、範囲ごとに専用なので、範囲の材質で決められる）
@@ -598,11 +737,13 @@ bool CStaticModelStore::GetStaticModelDrawView( int32 Handle, FStaticModelDrawVi
 			const auto& Snapshot = *Rig.DrawSnapshot; // 保持中のビューは次のポーズの構築でも変わらない。
 			Out = { Snapshot.Vertices.GetData(), Snapshot.Vertices.Num(), Snapshot.Indices.GetData(), Snapshot.Indices.Num(), Snapshot.Sections.GetData(), Snapshot.Sections.Num(), Instance->Opacity, ( 1ull << 63 ) | static_cast<uint64>( Handle ), Rig.BuiltVersion + 1 };
 			Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Rig.DrawSnapshot, Out.Vertices );
+			WriteBounds( Snapshot.Bounds, Out );
 			return true;
 		}
 	}
 	Out = { Data.Vertices.GetData(), Data.Vertices.Num(), Data.Definition.Surface.Indices.GetData(), Data.Definition.Surface.Indices.Num(), Data.Sections.GetData(), Data.Sections.Num(), Instance->Opacity, Data.Id, 1 }; // 共有の形状は、変わらないので、GPU に置いて使い回せる。
 	Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Instance->Resource, Out.Vertices );
+	WriteBounds( Data.Bounds, Out );
 	return true;
 }
 

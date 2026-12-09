@@ -116,6 +116,13 @@ public:
 	bool SetMaterialColors( int32 Handle, int32 Material, const FModelMaterialColors& Colors );
 private:
 	struct FResource;
+	// 軸に平行な箱（視野の外の判定に使う）。頂点がすべて有限のときだけ有効。
+	struct FBounds
+	{
+		float32 Min[3] = { 0.0f, 0.0f, 0.0f };
+		float32 Max[3] = { 0.0f, 0.0f, 0.0f };
+		bool bValid = false;
+	};
 	// GPU スキニングの共有メッシュ（骨の変形の前の頂点と、見えている範囲の添字・材質範囲）。公開後は変更しない。
 	struct FSkinGeometry
 	{
@@ -123,6 +130,8 @@ private:
 		TArray<FDrawVertex3D> Vertices; // 骨の変形の前の頂点（形状を足したもの）。
 		TArray<uint32> Indices; // 見えている範囲の添字。
 		TArray<FStaticModelDrawSection> Sections; // 見えている範囲。
+		TArray<FBounds> BoneBounds; // 骨の行列ごとに、その骨が効く（重みが 0 より大きい）頂点の、骨の変形の前の箱（骨の行列の数だけ。効く頂点が無い骨は無効）。
+		bool bBoneBoundsValid = false; // BoneBounds が使える（すべての頂点が有限で、骨の番号が範囲の中）。
 	};
 	// 形状は登録時に完成し、以降は書き換えない（GPU スキニングの既定の形状だけ、最初に必要になったとき作る）。
 	struct FResource
@@ -131,6 +140,7 @@ private:
 		~FResource();
 		FStaticModelDefinition Definition; // 面データとフレーム情報。
 		TArray<FDrawVertex3D> Vertices; // 共通描画向けの頂点（基準の姿。スキンつきは、基準の姿に変形した値）。
+		FBounds Bounds; // Vertices の箱（視野の外の判定に使う）。
 		TArray<FStaticModelDrawSection> Sections; // 共通描画向けの材質範囲。
 		TArray<int32> OwnedTextures; // 最後の個体まで所有する画像。
 		ITextureBackend* TextureBackend = nullptr; // 所有画像の解放先。
@@ -153,6 +163,7 @@ private:
 		TArray<FDrawVertex3D> Vertices; // このポーズの頂点。
 		TArray<uint32> Indices; // このポーズの参照順。
 		TArray<FStaticModelDrawSection> Sections; // このポーズの材質範囲。
+		FBounds Bounds; // このポーズの、すべての頂点（非表示の範囲の頂点も含む）の箱。
 	};
 	// 個体ごとのポーズと、変形した頂点。
 	struct FInstanceRig
@@ -164,6 +175,10 @@ private:
 		uint64 SkinGeometryVersion = 0; // SkinGeometry を作ったときの Pose.GeometryVersion。
 		TSharedPtr<TArray<float32>> SkinPalette; // 骨の行列（3 つの float4 × 骨）。骨が動くたびに、作り直す。
 		uint64 SkinPaletteVersion = 0; // SkinPalette を作ったときの Pose.Version。
+		FBounds SkinBounds; // いまの骨の行列で動かした、GPU スキニングの形状の箱。
+		uint64 SkinBoundsKey = 0; // SkinBounds を作ったときの、形状の鍵・版と、骨の行列の版（どれかが変わったら、作り直す）。
+		uint64 SkinBoundsVersion = 0;
+		uint64 SkinBoundsPaletteVersion = 0;
 		uint64 MorphedVersion = ~0ull; // Morphed を作ったときの Pose.ShapeVersion。
 		TArray<TArray<FVector3>> Morphed; // 形状の割合を足した、メッシュごとの基準の位置（触られないメッシュは空）。PoseVersion のときの値。
 		uint64 PoseVersion = 0; // Local / Global を作ったときの Pose.Version。
@@ -207,6 +222,14 @@ private:
 	// GPU スキニングの形状（基準の姿の頂点に、形状を足す）を作る。
 	TSharedPtr<const FSkinGeometry> MakeSkinGeometry( const FInstance& Instance ) const;
 	void BuildDeformed( FInstance& Instance );
+	// 頂点の箱を求める。頂点が無い・有限でない値があるときは、無効の箱。
+	static FBounds MakeBounds( const FDrawVertex3D* Vertices, int32 NumVertices );
+	// Geometry の頂点を、骨ごとの箱に分ける（骨の変形の前）。重みが 0 より大きい枠の骨だけ。範囲の外の骨・有限でない頂点があれば、使えない印のまま。
+	static void MakeBoneBounds( FSkinGeometry& Geometry, const TArray<FStaticModelSkinVertex>& Skin, int32 NumBones );
+	// 骨ごとの箱を、骨の行列（3 つの float4 × 骨）で動かして重ねた箱。骨の変形は、重みの合計 1 の足し合わせなので、動かした頂点は、必ず、この箱の中。
+	static FBounds MoveBoneBounds( const FSkinGeometry& Geometry, const float32* Palette, int32 NumBones );
+	// 箱を、描画ビューへ書く（無効なら、使えない印）。
+	static void WriteBounds( const FBounds& Bounds, FStaticModelDrawView& Out );
 	// 非表示を除かない、いまの姿の頂点（当たり判定の準備に使う）。
 	void GetFullVertices( FInstance& Instance, TArray<FDrawVertex3D>& Out );
 	bool EnsureCollision( FInstance& Instance );

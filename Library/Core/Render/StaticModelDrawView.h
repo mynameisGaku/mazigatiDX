@@ -42,4 +42,7 @@ struct FStaticModelDrawView
 	const float32* BoneMatrices = nullptr;                // GPU スキニング: NumBones 個の骨の行列。1 つは、3 つの float4（行列の 1〜3 列。xyz = 回転拡大、w = 移動）。
 	int32 NumBones = 0;                                   // 骨の行列の数（1 〜 MaxStaticModelSkinBones）。
 	TSharedPtr<const float32> SkinOwner;                  // 骨の行列へ別名参照し、描画中保持する。
+	bool bHasBounds = false;                              // BoundsMin / BoundsMax が使える（頂点がすべて有限で、箱を作れた）。false なら、視野の外の判定をせずに描く。
+	float32 BoundsMin[3] = { 0.0f, 0.0f, 0.0f };          // この姿（骨の変形のあと）のすべての頂点を包む、軸に平行な箱の小さい側。モデルの手元の座標（配置の前）。包むだけで、ぴったりとは限らない。
+	float32 BoundsMax[3] = { 0.0f, 0.0f, 0.0f };          // 同じ箱の大きい側。
 };

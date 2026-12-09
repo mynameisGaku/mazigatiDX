@@ -21,6 +21,7 @@ namespace
 
 CGeometryModelCommands::CGeometryModelCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter, CGeometryForwardMesh& InForward )
 	: Run( InRun )
+	, Culling( InRun )
 	, Submitter( InSubmitter )
 	, Forward( InForward )
 	, Textures( Run.Textures )
@@ -128,6 +129,8 @@ EGeometryCommandResult CGeometryModelCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		TArray<FDrawVertex3D> Ordered; // 全indexを検査してから記録する。
+		FVector3 MeshMin; // 参照される頂点の箱（視野の外の判定に使う）。
+		FVector3 MeshMax;
 		for ( int32 Index = 0; Index < Data.NumIndices; ++Index )
 		{
 			const uint32 VertexIndex = Indices.Indices[Data.StartIndex + Index]; // この面が参照する頂点。
@@ -136,6 +139,9 @@ EGeometryCommandResult CGeometryModelCommands::Execute( const FDrawCommandView& 
 				return EGeometryCommandResult::Rejected;
 			}
 			const auto& Vertex = Vertices.Vertices[VertexIndex]; // GPUへ渡す前にも数値を検査する。
+			const FVector3 Position( Vertex.Position[0], Vertex.Position[1], Vertex.Position[2] );
+			MeshMin = Index == 0 ? Position : FVector3::Min( MeshMin, Position );
+			MeshMax = Index == 0 ? Position : FVector3::Max( MeshMax, Position );
 			if ( !Finite( Vertex.Position ) || !Finite( Vertex.Normal ) || !NMath::IsFinite( Vertex.U ) || !NMath::IsFinite( Vertex.V ) )
 			{
 				return EGeometryCommandResult::Rejected;
@@ -146,6 +152,12 @@ EGeometryCommandResult CGeometryModelCommands::Execute( const FDrawCommandView& 
 		FDrawMatrixData Matrix; // 同じ12要素の形式。
 		FMemory::Memcpy( Matrix.M, Data.M, sizeof( Data.M ) );
 		World = ToMatrix( Matrix );
+		if ( Culling.IsOutsideView( MeshMin, MeshMax ) ) // 検査は済んだ。視野の完全に外のメッシュは、描かずに省く。
+		{
+			World = OldWorld;
+			++Run.NumCulledDraws;
+			return EGeometryCommandResult::Executed;
+		}
 		if ( View.Has( FDrawFlag::TwoSided ) )
 		{
 			State.Culling = EGeometryCulling::None;
@@ -201,7 +213,11 @@ EGeometryCommandResult CGeometryModelCommands::DrawModel( const FDrawModelData& 
 	FDrawMatrixData Matrix; // 個体の配置の12要素を読む。
 	FMemory::Memcpy( Matrix.M, Data.M, sizeof( Data.M ) );
 	World = ToMatrix( Matrix );
-	const EGeometryCommandResult Result = bSkinned ? DrawSkinnedView( Model, Data.Handle, Alpha, bAlphaBlend ) : DrawModelView( Model, Alpha, bAlphaBlend ); // 固定姿勢と同じ検査と描画経路を使う。
+	EGeometryCommandResult Result = EGeometryCommandResult::Executed; // 視野の完全に外の個体は、描かずに省く（状態の設定は済んでいる）。
+	if ( !IsCulledModel( Model ) )
+	{
+		Result = bSkinned ? DrawSkinnedView( Model, Data.Handle, Alpha, bAlphaBlend ) : DrawViewInWorld( Model, Alpha, bAlphaBlend ); // 固定姿勢と同じ検査と描画経路を使う。
+	}
 	World = OldWorld;
 	return Result;
 }
@@ -240,7 +256,7 @@ EGeometryCommandResult CGeometryModelCommands::DrawValidatedModelSectionAt( cons
 	return Result;
 }
 
-bool CGeometryModelCommands::AreSectionsValid( const FStaticModelDrawView& Model ) const
+bool CGeometryModelCommands::AreSectionRangesValid( const FStaticModelDrawView& Model ) const
 {
 	int32 ExpectedIndex = 0; // すべての範囲を描く前に検査する。
 	for ( int32 Index = 0; Index < Model.NumSections; ++Index )
@@ -250,6 +266,20 @@ bool CGeometryModelCommands::AreSectionsValid( const FStaticModelDrawView& Model
 		{
 			return false;
 		}
+		ExpectedIndex += Section.NumIndices;
+	}
+	return ExpectedIndex == Model.NumIndices;
+}
+
+bool CGeometryModelCommands::AreSectionsValid( const FStaticModelDrawView& Model ) const
+{
+	if ( !AreSectionRangesValid( Model ) )
+	{
+		return false;
+	}
+	for ( int32 Index = 0; Index < Model.NumSections; ++Index )
+	{
+		const auto& Section = Model.Sections[Index]; // 連続した材質範囲。
 		if ( Section.Texture >= 0 )
 		{
 			FTextureDrawView Image; // 後の材質の画像が無い場合も先に失敗する。
@@ -258,9 +288,25 @@ bool CGeometryModelCommands::AreSectionsValid( const FStaticModelDrawView& Model
 				return false;
 			}
 		}
-		ExpectedIndex += Section.NumIndices;
 	}
-	return ExpectedIndex == Model.NumIndices;
+	return true;
+}
+
+bool CGeometryModelCommands::IsCulledModel( const FStaticModelDrawView& Model ) const
+{
+	// 箱が無い（頂点が有限でない・骨が範囲の外・箱を持たない実行先）か、材質範囲が正しくないビューは、描く側の検査に任せる（断られ方を変えない）。
+	if ( !Model.bHasBounds || !Model.Vertices || !Model.Indices || !Model.Sections || Model.NumIndices <= 0 || Model.NumSections <= 0 || !AreSectionRangesValid( Model ) )
+	{
+		return false;
+	}
+	const FVector3 Min( Model.BoundsMin[0], Model.BoundsMin[1], Model.BoundsMin[2] );
+	const FVector3 Max( Model.BoundsMax[0], Model.BoundsMax[1], Model.BoundsMax[2] );
+	if ( !Culling.IsOutsideView( Min, Max ) )
+	{
+		return false;
+	}
+	++Run.NumCulledDraws;
+	return true;
 }
 
 EGeometryCommandResult CGeometryModelCommands::DrawSkinnedView( const FStaticModelDrawView& Model, int32 Handle, int32 Alpha, bool bAlphaBlend )
@@ -358,6 +404,15 @@ void CGeometryModelCommands::SkinViewOnCpu( const FStaticModelDrawView& Model, T
 }
 
 EGeometryCommandResult CGeometryModelCommands::DrawModelView( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend )
+{
+	if ( IsCulledModel( Model ) )
+	{
+		return EGeometryCommandResult::Executed; // 視野の完全に外: 描かずに省く。
+	}
+	return DrawViewInWorld( Model, Alpha, bAlphaBlend );
+}
+
+EGeometryCommandResult CGeometryModelCommands::DrawViewInWorld( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend )
 {
 	if ( Model.SkinVertices )
 	{
