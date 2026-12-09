@@ -223,9 +223,9 @@ bool CGeometryForwardMesh::CanDrawRigidInstances( const FStaticModelDrawView& Mo
 void CGeometryForwardMesh::PrepareRigidInstanceDraw( const FStaticModelDrawView& Model, FForwardMeshDraw& Draw ) const
 {
 	PrepareMeshDraw( Draw, Model, 255, FDrawRgb(), true, false );
-	Draw.FirstIndex = Model.Sections[0].FirstIndex;
-	Draw.IndexCount = Model.Sections[0].NumIndices;
-	Draw.Texture = Model.Sections[0].Texture;
+	Draw.FirstIndex = 0; // 検証済みの連続した材質範囲を、添字の順序を保ってつなぐ。
+	Draw.IndexCount = Model.NumIndices;
+	Draw.Texture = -1; // 画像なしの範囲は、頂点に保存された材質色で描く。
 	Draw.State = State;
 	Draw.State.Topology = EGeometryTopology::Triangles;
 	Draw.State.bAlphaBlend = false;

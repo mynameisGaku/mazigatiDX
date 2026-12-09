@@ -241,13 +241,13 @@ bool CGeometryModelCommands::TryQueueForwardMeshInstance( const FStaticModelDraw
 {
 	if ( !bForwardMeshInstancing || ( Run.Occlusion && Run.bOcclusionCulling ) || Alpha != 255 || bAlphaBlend || Model.Opacity != 1.0f
 		|| !Model.bRigidSharedGeometry || !Model.VertexOwner || Model.SkinVertices || Model.BoneMatrices || Model.NumBones != 0
-		|| Model.NumSections != 1 || !Model.Sections || Model.Sections[0].Texture >= 0 || !Forward.CanDrawRigidInstances( Model ) )
+		|| Model.NumSections <= 0 || !Model.Sections || Model.Sections[0].Texture >= 0 || !Forward.CanDrawRigidInstances( Model ) )
 	{
 		return false;
 	}
 	const bool bSameMesh = Model.MeshKey == SharedMesh.MeshKey && Model.MeshVersion == SharedMesh.MeshVersion
 		&& Model.Vertices == SharedMesh.Vertices && Model.Indices == SharedMesh.Indices && Model.Sections == SharedMesh.Sections
-		&& Model.NumVertices == SharedMesh.NumVertices && Model.NumIndices == SharedMesh.NumIndices; // 同じ所有形状の同じ範囲か。
+		&& Model.NumVertices == SharedMesh.NumVertices && Model.NumIndices == SharedMesh.NumIndices && Model.NumSections == SharedMesh.NumSections; // 同じ所有形状の同じ材質範囲か。
 	if ( PendingInstances.Num() == FForwardMeshInstance::MaxInstances || !bSameMesh )
 	{
 		FlushForwardMeshInstances();
@@ -257,6 +257,13 @@ bool CGeometryModelCommands::TryQueueForwardMeshInstance( const FStaticModelDraw
 		if ( !ValidateModelView( Model ) )
 		{
 			return false;
+		}
+		for ( int32 Index = 1; Index < Model.NumSections; ++Index )
+		{
+			if ( Model.Sections[Index].Texture >= 0 )
+			{
+				return false; // 画像がある範囲は、それぞれの描画設定で提出する。
+			}
 		}
 		for ( int32 Index = 0; Index < Model.NumVertices; ++Index )
 		{
@@ -292,16 +299,18 @@ void CGeometryModelCommands::FlushForwardMeshInstances()
 	}
 	else
 	{
-		const FMatrix4x4 SavedWorld = World; // CPU の描き直し後に呼び出し元の配置へ戻す。
+		const FMatrix4x4 SavedWorld = World; // 描き直し後に呼び出し元の配置へ戻す。
+		const bool bMergedSections = SharedMesh.NumSections > 1; // 個別の描画では元の材質範囲を使う。
 		for ( const FForwardMeshInstance& Instance : Instances )
 		{
-			if ( !Forward.DrawPreparedInstance( SharedDraw, Instance ) )
+			if ( !bMergedSections && Forward.DrawPreparedInstance( SharedDraw, Instance ) )
 			{
-				FMemory::Memcpy( World.m, Instance.World, sizeof( Instance.World ) );
-				if ( DrawModelViewFrom( SharedMesh, 255, false, false, 0, true ) != EGeometryCommandResult::Executed )
-				{
-					NBackendSupport::ReportUnsupported( "Draw.Model3D", "A forward mesh instance could not be drawn and was skipped" );
-				}
+				continue;
+			}
+			FMemory::Memcpy( World.m, Instance.World, sizeof( Instance.World ) );
+			if ( DrawModelViewFrom( SharedMesh, 255, false, bMergedSections, 0, true ) != EGeometryCommandResult::Executed )
+			{
+				NBackendSupport::ReportUnsupported( "Draw.Model3D", "A forward mesh instance could not be drawn and was skipped" );
 			}
 		}
 		World = SavedWorld;

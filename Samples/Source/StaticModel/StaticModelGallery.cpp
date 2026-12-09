@@ -133,10 +133,15 @@ void CStaticModelGallery::DrawInstanceComparison( FDrawContext& Draw )
 	{
 		return;
 	}
-	Draw.UseLighting( true );
+	const bool bCoplanar = NCommandLine::HasFlag( "static-instance-coplanar" ); // 同じ深度で重なる材質の描画順を比較する。
+	Draw.UseLighting( !bCoplanar );
+	if ( bCoplanar )
+	{
+		Draw.Culling( EDrawCulling::None );
+	}
 	Draw.DefaultLight( false );
 	Draw.AmbientLight( FColor( 0.28f, 0.28f, 0.28f ) );
-	const bool bLightPushed = Draw.PushLight( FLight::MakeDirectional( FVector3( 0.25f, -0.6f, 1.0f ) ) ); // 法線の変換が異なると光の当たり方が変わる。
+	const bool bLightPushed = !bCoplanar && Draw.PushLight( FLight::MakeDirectional( FVector3( 0.25f, -0.6f, 1.0f ) ) ); // 法線の変換が異なると光の当たり方が変わる。
 	Draw.Blend( EDrawBlend::Opaque );
 	Draw.Depth( FDepthState::Normal() );
 	const bool bBreaks = NCommandLine::HasFlag( "static-instance-breaks" ); // 立方体と半透明を間に挟み、描画順も比較する。
@@ -147,8 +152,9 @@ void CStaticModelGallery::DrawInstanceComparison( FDrawContext& Draw )
 		const float32 Y = ( ( Rows - 1 ) * 0.5f - Index / Columns ) * Spacing - 0.65f; // 画面内の行と形状の原点を合わせる。
 		const float32 Angle = ( Index % 8 ) * 0.31f + Time * 0.5f; // 同じ形状でも頂点と法線の向きを変える。
 		const FVector3 Scale( 0.65f + ( Index % 3 ) * 0.1f, 0.74f + ( Index % 4 ) * 0.075f, 0.7f ); // 法線に逆転置行列を使う条件。
-		const float32 Z = ( Index % 7 ) * 0.09f; // 同じ見た目の個体を異なる深度にも置く。
-		const FMatrix4x4 World = FMatrix4x4::Scale( Scale ) * FMatrix4x4::RotateY( Angle ) * FMatrix4x4::Translate( FVector3( X, Y, Z ) ); // 各個体の姿勢と位置。
+		const float32 Z = bCoplanar ? 0.0f : ( Index % 7 ) * 0.09f; // 比較時はすべて同じ深度に置く。
+		const FVector3 Position = bCoplanar ? FVector3( Index % 2 == 0 ? -0.75f : 0.75f, 0, Z ) : FVector3( X, Y, Z ); // 重なる箇所では別々の材質が競合する。
+		const FMatrix4x4 World = bCoplanar ? FMatrix4x4::Translate( Position ) : FMatrix4x4::Scale( Scale ) * FMatrix4x4::RotateY( Angle ) * FMatrix4x4::Translate( Position ); // 重なる面は回転させない。
 		Draw.SceneDrawKey3D( ESceneDrawClass::Opaque, Z - Camera.Position.z );
 		Draw.Model( Solid->GetHandle(), World );
 		if ( bBreaks && Index + 1 == InstanceComparisonCount / 2 )

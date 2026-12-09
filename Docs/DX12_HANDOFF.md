@@ -45,6 +45,14 @@ Claude の未コミット実装を引き継ぎ、CPU の遮蔽記録を DX12 の
 - Debug／Release のゲームとサンプルをビルドし、`RunAllChecks.ps1 -SkipBuild -Quick` の85手順と Release 配布検査が合格した。サンプル画像検査は Debug 271項目／Release 258項目で、追加した300体の比較では再利用の計測と画像の完全一致を確かめた。
 - 参照したのは不変な描画データの所有とアップロード領域の寿命。 [Epic の描画スレッド](https://dev.epicgames.com/documentation/en-us/unreal-engine/threaded-rendering-in-unreal-engine)・[Epic のスキンメッシュ描画](https://dev.epicgames.com/documentation/en-us/unreal-engine/skeletal-mesh-rendering-paths-in-unreal-engine)・[Microsoft のフェンスによる資源管理](https://learn.microsoft.com/en-us/windows/win32/direct3d12/fence-based-resource-management)
 
+## R9 画像なしの複数材質のインスタンシング（2026-12-10）
+
+- `--forward-mesh-instancing` の対象を、すべての材質範囲が画像なしの不透明な固定モデルへ広げた。モデルを作るときに頂点が材質色を持つため、GPU が使う結び付けは全範囲で共通になる。正しい連続範囲を検査してから全添字をそのまま1つのインスタンス描画へ渡し、個体と三角形の順序を保つ。
+- GPU がグループを断ったときや、複数材質の個体が1つだけのときは、元の材質範囲ごとに Forward へ提出する。個別の範囲も断られた場合は、最後に描けた範囲の続きから CPU の経路へ渡す。画像付きの範囲を含むモデルは個別に描く。
+- Debug／Release の実機で、3材質範囲を持つ Pyramid を128個描いた。標準・互換表示とも、384回の個別描画から2回のインスタンス描画に減り、両方の PNG は完全一致した。同じ深度で2個体の別材質が重なる場面でも PNG が一致し、後から描く個体の金色が重なり部分に残った（4回から1回）。
+- Forward の契約検査は Debug／Release 各530項目が合格し、結合した添字範囲、画像付き範囲の除外、GPU が断った後の材質順、成功済みの範囲の二重描画がないことを確かめた。両構成で既存・追加のインスタンシング画像検査7項目と、ソース書式・互換台帳・DX12 構成の検査も合格。撮影は別デスクトップで行い、記録は `D:/CodexVerification/r9-multi-material-instancing-20261210/`。
+- 共有できる結び付けと個体ごとの値を分ける考え方、添字つきインスタンス描画の契約を参照した。 [Epic の Draw Call Merging](https://dev.epicgames.com/documentation/en-us/unreal-engine/mesh-drawing-pipeline-in-unreal-engine#drawcallmerging)・[Microsoft の DrawIndexedInstanced](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-drawindexedinstanced)
+
 ## DX12 の整数画像をミップごとに読み書き
 
 `CreateComputeTextureR32UInt` で `R32_UINT` 画像を確保し、`FComputeDispatch::TextureViews` で計算シェーダーに見せる先頭ミップと段数を設定できる。同じ画像の重ならない範囲は同じ dispatch で使え、書き込み前後の遷移は対象の1段に限る。実機と WARP で 7×5・3×2・1×1 の全画素をCPU参照と照合した。CORTAO の次の作業は、サンプラー、R16UInt の3D LUT、R8Unorm 出力の接続。[API と検査](R1_COMPUTE_TEXTURE_RESOURCES.md#整数画像とミップ範囲)
