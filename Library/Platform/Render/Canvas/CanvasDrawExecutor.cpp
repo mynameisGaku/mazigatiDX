@@ -11,6 +11,7 @@
 #include "Library/Platform/Render/Canvas/CanvasTargetScopes.h"
 #include "Library/Platform/Render/Canvas/CanvasTextPainter.h"
 #include "Library/Platform/System/BackendSupport.h"
+#include "Library/Platform/System/CommandLine.h"
 
 CCanvasDrawExecutor::CCanvasDrawExecutor( IRenderSurface& InSurface, ITextureDrawSource* InTextures, IGeometryBufferSource* InBuffers, IStaticModelSource* InModels, IFontDrawSource* InFonts, IRenderTargetDrawSource* InTargets, IShaderDrawSource* InShaders )
 	: Surface( InSurface ), Models( InModels ), Buffers( InBuffers ), Textures( InTextures ), Fonts( InFonts ), Targets( InTargets ), Shaders( InShaders )
@@ -31,6 +32,8 @@ void CCanvasDrawExecutor::Execute( const FDrawSpan& Input )
 	FCanvasExecution Run( Surface, Textures, Buffers, Models, Fonts, Targets, Shaders, Span, Canvas ); // このSpanだけの状態と、借りた実行先。
 	Run.Geometry.SetSolidShapeAlphaSquared( bSolidShapeAlphaSquared );
 	Run.Geometry.SetWideLines( bWideLines );
+	static const bool bShapeBatchingDisabled = NCommandLine::HasFlag( "no-shape-batching" ); // 比べるための切り替え（--no-shape-batching で、図形ごとに描く）。Span ごとに引数を調べ直さない。
+	Run.Geometry.SetShapeBatching( !bShapeBatchingDisabled ); // 続けて来た、同じ状態の立体図形を、1 回の描画にまとめる。まとめられない命令の前と、列の終わりで、出す。
 	CCanvasTargetScopes TargetScopes( Run ); // 描画先（画像・影の絵・複数の出力）の積み。
 	CCanvasStateCommands StateCommands( Run ); // 合成・補間・明るさ・変換・クリップ・マスクなどの状態。
 	CCanvasShapePainter Shapes( Run ); // 平らな図形。
@@ -60,6 +63,10 @@ void CCanvasDrawExecutor::Execute( const FDrawSpan& Input )
 		{
 			continue;
 		}
+		if ( !Run.Geometry.CanBatchShape( View ) )
+		{
+			Run.Geometry.FlushShapeBatch(); // まとめた立体図形を、ほかの命令（状態・2D・描画先・シェーダーなど）の前に描く（描く順序を保つ）。
+		}
 		// 描画先・影の絵の、始まりと終わり。描けない範囲は、対になる終わりまで、まとめて飛ばす（画面へ描いてしまわないように）。
 		if ( TargetScopes.ExecuteScope( View ) )
 		{
@@ -86,6 +93,7 @@ void CCanvasDrawExecutor::Execute( const FDrawSpan& Input )
 		}
 		Scene.Execute( View );
 	}
+	Run.Geometry.FlushShapeBatch(); // 列の終わりまで、まとめたままの立体図形を、描画先を戻す前に描く。
 	TargetScopes.UnwindToScreen(); // 戻し忘れた描画先を、主画面まで戻す。
 	if ( !Run.Canvas )
 	{

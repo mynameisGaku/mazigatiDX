@@ -10,6 +10,7 @@
 #include "Library/Platform/Render/Geometry/GeometryExecution.h"
 #include "Library/Platform/Render/Geometry/GeometryForwardMesh.h"
 #include "Library/Platform/Render/Geometry/GeometryModelCommands.h"
+#include "Library/Platform/Render/Geometry/GeometryShapeBatch.h"
 #include "Library/Platform/Render/Geometry/GeometryShapeCommands.h"
 #include "Library/Platform/Render/Geometry/GeometryStateCommands.h"
 #include "Library/Platform/Render/Geometry/GeometryVertexSubmitter.h"
@@ -28,14 +29,11 @@ public:
 	CGeometryCommandExecutor( const CGeometryCommandExecutor& ) = delete;
 	CGeometryCommandExecutor& operator=( const CGeometryCommandExecutor& ) = delete;
 	// 影の描画に使う、シェーダーの実行先（nullptrなら、影の絵を描けず、影も受けられない）。
-	void SetShaderSource( IShaderDrawSource* InSource ) { Run.ShaderSource = InSource; }
+	// （描画の状態や実行先を替えるものは、まとめた立体図形があれば、替える前に描く。状態が替わる前の図形を、替わったあとの状態で描かないため。）
+	void SetShaderSource( IShaderDrawSource* InSource );
 	// 影の絵を描く間だけ呼ぶ。以降の3D図形は、画面でなく、光から見た深度として、いまの描画先（影の絵）へ描く。
-	void BeginShadowCasting( const FMatrix4x4& InLightViewProjection )
-	{
-		Run.bShadowCasting = true;
-		Run.LightViewProjection = InLightViewProjection;
-	}
-	void EndShadowCasting() { Run.bShadowCasting = false; }
+	void BeginShadowCasting( const FMatrix4x4& InLightViewProjection );
+	void EndShadowCasting();
 	// 影を受ける: スロット Slot（0〜2）に、影の絵 ShadowMap を使う。ShadowMap が負なら、そのスロットを外す。使うのは、使っているスロットのうち、いちばん小さいもの。
 	void SetShadowReceiver( int32 Slot, int32 ShadowMap );
 	// いまのカメラ。
@@ -47,11 +45,11 @@ public:
 	// ShaderQuad3Dの四角形を、クリップ座標つきの頂点（三角形のリスト）にする。カメラ・ワールド行列・向きの決め方は、Quad3Dと同じ。失敗はfalse（Outを保つ）。
 	bool BuildShaderQuad( const FDrawShaderQuad3DData& Data, TArray<FDrawShaderVertex3D>& Out );
 	// 描画先が替わったとき、3Dの実行先を差し替える（状態・カメラ・ライトは保つ）。nullptrなら、描画は失敗する。
-	void SetGeometry( IRenderGeometry3D* InGeometry ) { Run.Geometry = InGeometry; }
+	void SetGeometry( IRenderGeometry3D* InGeometry );
 	// 以降の描画の、描画先との混ぜ方（合成するときだけ使う）。
-	void SetBlend( EGeometryBlend Blend ) { Run.State.Blend = Blend; }
+	void SetBlend( EGeometryBlend Blend );
 	// 以降の描画の、利用者が決めた混ぜ方の係数（Blend が Custom のときに使う）。
-	void SetCustomBlend( const FGeometryCustomBlend& Blend ) { Run.State.CustomBlend = Blend; }
+	void SetCustomBlend( const FGeometryCustomBlend& Blend );
 	// 1命令を検査して実行する。Stateはこのインスタンス内だけに閉じる。
 	EResult Execute( const FDrawCommandView& View, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend );
 	// 静的モデルを 1 つ描く（アニメーションの時間と配置を設定してから、いまの姿で描く）。Alpha・bAlphaBlend は、Execute へ渡された値。
@@ -63,9 +61,9 @@ public:
 	// 変形済みビューと材質画像を描画前に検査する。
 	bool ValidateModelView( const FStaticModelDrawView& Model ) const { return ModelCommands.ValidateModelView( Model ); }
 	// 検査後に変更していないビューの一範囲を指定配置で描く。
-	EResult DrawValidatedModelSectionAt( const FStaticModelDrawView& Model, int32 SectionIndex, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend ) { return ModelCommands.DrawValidatedModelSectionAt( Model, SectionIndex, Matrix, Alpha, bAlphaBlend ); }
+	EResult DrawValidatedModelSectionAt( const FStaticModelDrawView& Model, int32 SectionIndex, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend );
 	// GPU が変換と光を計算する経路（共有のメッシュを GPU に置く）を、使ってよいか（影・フォグ・画素ごとの光などは、CPU の経路で描く）。
-	void SetForwardPath( bool bEnable ) { Run.bUseForwardPath = bEnable; }
+	void SetForwardPath( bool bEnable );
 	// 立体図形（立方体・球・カプセル・円錐）の面の半透明を、DxLib と同じく、アルファの 2 乗で描くか。DxLib は、この 4 つだけ、指定したアルファを 2 乗で効かせる（実測: 64 -> 0.06、130 -> 0.26、200 -> 0.61）。三角形・線・点・画像・モデルは、指定どおり。
 	void SetSolidShapeAlphaSquared( bool bEnable ) { Run.bSolidShapeAlphaSquared = bEnable; }
 	// 3D の線（Line3D・図形の線・線のリスト）を、DxLib と同じく、幅約 1.37 画素の長方形で描くか（実測: DxLib は、画素の中心が、線から 0.686 画素以内の画素を塗る）。線の頂点バッファの描画は、そのまま。
@@ -74,6 +72,13 @@ public:
 	void SetViewCulling( bool bEnable ) { Run.bViewCulling = bEnable; }
 	// 視野の外で、描かずに省いた図形の数（検査と測定のため）。
 	int32 GetNumCulledDraws() const { return Run.NumCulledDraws; }
+	// 続けて来た、同じ状態の、面を塗る立体図形（立方体・球・カプセル・円錐）を、1 回の描画にまとめるか（既定は、まとめない。図形ごとに、すぐ描く）。
+	// まとめるときは、命令の列を実行する側が、まとめられない命令（CanBatchShape が false）の前と、列の終わりに、FlushShapeBatch を呼ぶこと（呼ばないと、まとめた図形が描かれない）。Execute も、まとめられない命令の前に、自分で出す。
+	void SetShapeBatching( bool bEnable ) { Batch.SetEnabled( bEnable ); }
+	// 命令が、まとめられる種類（面を塗る立体図形）か。
+	bool CanBatchShape( const FDrawCommandView& View ) const;
+	// まとめた図形を、1 回の描画として出す（まとめたものが無ければ、何もしない）。
+	void FlushShapeBatch();
 	// 画像番号から描画用の矩形を取得する窓口（無ければ nullptr）。
 	ITextureDrawSource* GetTextures() const { return Run.Textures; }
 	// 借用している静的モデルの窓口（無ければ nullptr）。
@@ -83,6 +88,7 @@ private:
 	FGeometryExecution Run; // このSpanだけの3Dの状態と、借りた実行先。役割が共有する。
 	CGeometryForwardMesh Forward; // GPU が変換と光を計算する共有メッシュの経路。
 	CGeometryVertexSubmitter Submitter; // 頂点の提出（ワールドからクリップ座標・光・フォグ・影）。
+	CGeometryShapeBatch Batch; // 続けて来た、面を塗る立体図形の三角形を、1 回の描画にまとめる。
 	CGeometryStateCommands StateCommands; // カメラ・ワールド・深度・ライト・フォグなどの状態の命令。
 	CGeometryShapeCommands ShapeCommands; // 3Dの図形の命令。
 	CGeometryModelCommands ModelCommands; // 静的モデル・メッシュの命令。

@@ -76,10 +76,11 @@ namespace
 	}
 }
 
-CGeometryShapeCommands::CGeometryShapeCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter )
+CGeometryShapeCommands::CGeometryShapeCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter, CGeometryShapeBatch& InBatch )
 	: Run( InRun )
 	, Culling( InRun )
 	, Submitter( InSubmitter )
+	, Batch( InBatch )
 	, Textures( Run.Textures )
 	, Buffers( Run.Buffers )
 	, Geometry( Run.Geometry )
@@ -108,6 +109,15 @@ bool CGeometryShapeCommands::IsCulledRound( const float32 ( &A )[3], const float
 	}
 	const FVector3 Pad( Radius, Radius, Radius ); // 球・円の広がり。
 	return IsCulledBox( FVector3::Min( ToVector( A ), ToVector( B ) ) - Pad, FVector3::Max( ToVector( A ), ToVector( B ) ) + Pad );
+}
+
+EGeometryCommandResult CGeometryShapeCommands::SubmitSolid( const TArray<FDrawVertex3D>& Vertices, bool bFill, FDrawRgb Bright, int32 ShapeAlpha, bool bAlphaBlend )
+{
+	if ( bFill && Batch.Add( Vertices, Bright, ShapeAlpha, bAlphaBlend ) )
+	{
+		return EGeometryCommandResult::Executed; // まとめる列へ足した（描くのは、続く命令の前か、命令の列の終わり）。
+	}
+	return Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
 }
 
 EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& View, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend )
@@ -146,7 +156,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		SetSpecular( Vertices, Data.Specular );
-		return Vertices.IsEmpty() || Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
+		return Vertices.IsEmpty() ? EGeometryCommandResult::Executed : SubmitSolid( Vertices, bFill, Bright, ShapeAlpha, bAlphaBlend );
 	}
 	case EDrawCommand::Line3D:
 	{
@@ -238,7 +248,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			Vertices.Add( Corner );
 		}
 		SetSpecular( Vertices, Data.Specular );
-		return Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
+		return SubmitSolid( Vertices, bFill, Bright, ShapeAlpha, bAlphaBlend );
 	}
 	case EDrawCommand::Sphere3D:
 	{
@@ -258,7 +268,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		SetSpecular( Vertices, Data.Specular );
-		return Vertices.IsEmpty() || Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
+		return Vertices.IsEmpty() ? EGeometryCommandResult::Executed : SubmitSolid( Vertices, bFill, Bright, ShapeAlpha, bAlphaBlend );
 	}
 	case EDrawCommand::Capsule3D:
 	{
@@ -278,7 +288,7 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		SetSpecular( Vertices, Data.Specular );
-		return Vertices.IsEmpty() || Submitter.Submit( Vertices, bFill ? EGeometryTopology::Triangles : EGeometryTopology::Lines, Bright, ShapeAlpha, bAlphaBlend, -1, bFill ) ? EGeometryCommandResult::Executed : EGeometryCommandResult::Rejected;
+		return Vertices.IsEmpty() ? EGeometryCommandResult::Executed : SubmitSolid( Vertices, bFill, Bright, ShapeAlpha, bAlphaBlend );
 	}
 	case EDrawCommand::Quad3D:
 	{
