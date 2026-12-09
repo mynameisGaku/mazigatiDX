@@ -1591,6 +1591,9 @@
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryShapeCommands.cpp">
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\Render\Geometry\GeometryViewCulling.cpp">
+      <Filter>Library\Platform\Render\Geometry</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\Render\Geometry\GeometryModelCommands.cpp">
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClCompile>
@@ -4369,6 +4372,9 @@
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryShapeCommands.h">
+      <Filter>Library\Platform\Render\Geometry</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\Render\Geometry\GeometryViewCulling.h">
       <Filter>Library\Platform\Render\Geometry</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Render\Geometry\GeometryModelCommands.h">

@@ -40,6 +40,13 @@ struct FGeometryExecution
 	bool bSolidShapeAlphaSquared = false; // 立体図形（立方体・球・カプセル・円錐）の半透明のアルファを、2 乗で効かせるか（DxLib と同じ見た目にするとき）。
 	bool bWideLines = false; // 3D の線を、DxLib と同じ太さ（幅約 1.37 画素の長方形）で描くか（DxLib と同じ見た目にするとき。しないと、幅 1 画素のふつうの線）。
 	bool bUseForwardPath = true; // GPU が変換と光を計算する経路を使うか（比べるためと、検査のために切れる）。
+	bool bViewCulling = true; // 視野の完全に外にある図形を、描かずに省くか（比べるためと、検査のために切れる。--no-view-culling でも切れる）。
+	int32 NumCulledDraws = 0; // 視野の外で、描かずに省いた図形の数（検査と測定のため）。
+	bool bViewProjectionValid = false; // ViewProjection が、いまのカメラと描画先の大きさのものか（カメラの命令で false に戻る）。
+	bool bViewProjectionUsable = false; // いまのカメラが使えるか（使えないとき、視野の判定はしない）。
+	int32 ViewProjectionWidth = 0; // ViewProjection を作ったときの、描画先の幅。
+	int32 ViewProjectionHeight = 0; // ViewProjection を作ったときの、描画先の高さ。
+	FMatrix4x4 ViewProjection; // 視野の判定に使う、ビュー・射影・画面のずれをまとめた行列。
 	bool bShadowCasting = false; // 影の絵を描いているか。
 	FMatrix4x4 LightViewProjection; // 影の絵を描くときの、光から見た行列。
 	int32 ShadowSlotMaps[3] = { -1, -1, -1 }; // スロットごとの、使っている影の絵。

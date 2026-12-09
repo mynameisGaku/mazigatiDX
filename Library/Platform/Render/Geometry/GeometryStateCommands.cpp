@@ -64,6 +64,7 @@ EGeometryCommandResult CGeometryStateCommands::Execute( const FDrawCommandView& 
 		}
 		CameraStack.Add( Camera );
 		Camera = Next;
+		Run.bViewProjectionValid = false; // 視野の判定の行列は、新しいカメラで作り直す。
 		return EGeometryCommandResult::Executed;
 	}
 	case EDrawCommand::PopCamera:
@@ -77,6 +78,7 @@ EGeometryCommandResult CGeometryStateCommands::Execute( const FDrawCommandView& 
 		if ( !CameraStack.IsEmpty() )
 		{
 			Camera = CameraStack.Pop();
+			Run.bViewProjectionValid = false; // 視野の判定の行列は、戻したカメラで作り直す。
 		}
 		return EGeometryCommandResult::Executed;
 	}

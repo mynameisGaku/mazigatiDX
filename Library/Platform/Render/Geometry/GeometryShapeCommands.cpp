@@ -68,10 +68,17 @@ namespace
 
 	// 登録したバッファの三角形を、GPU の共有メッシュとして描く、最小の添字の数（これより小さいと、頂点を展開して送るほうが、同じか速い）。
 	constexpr int32 MinIndicesForSharedMesh = 512;
+
+	// 命令の 3 つの値を、ベクトルにする。
+	FVector3 ToVector( const float32 ( &Values )[3] )
+	{
+		return FVector3( Values[0], Values[1], Values[2] );
+	}
 }
 
 CGeometryShapeCommands::CGeometryShapeCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter )
 	: Run( InRun )
+	, Culling( InRun )
 	, Submitter( InSubmitter )
 	, Textures( Run.Textures )
 	, Buffers( Run.Buffers )
@@ -80,6 +87,27 @@ CGeometryShapeCommands::CGeometryShapeCommands( FGeometryExecution& InRun, CGeom
 	, Camera( Run.Camera )
 	, State( Run.State )
 {
+}
+
+bool CGeometryShapeCommands::IsCulledBox( const FVector3& Min, const FVector3& Max ) const
+{
+	if ( !Culling.IsOutsideView( Min, Max ) )
+	{
+		return false;
+	}
+	++Run.NumCulledDraws;
+	return true;
+}
+
+bool CGeometryShapeCommands::IsCulledRound( const float32 ( &A )[3], const float32 ( &B )[3], float32 Radius, int32 Div ) const
+{
+	// 図形の作り手（CGeometryShapeBuilder）が断る値は、省かずに作り手へ渡す（断られ方を変えない）。
+	if ( !Finite( A ) || !Finite( B ) || !NMath::IsFinite( Radius ) || Radius < 0 || Div < 3 || Div > 128 )
+	{
+		return false;
+	}
+	const FVector3 Pad( Radius, Radius, Radius ); // 球・円の広がり。
+	return IsCulledBox( FVector3::Min( ToVector( A ), ToVector( B ) ) - Pad, FVector3::Max( ToVector( A ), ToVector( B ) ) + Pad );
 }
 
 EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& View, FDrawRgb Bright, int32 Alpha, bool bAlphaBlend )
@@ -107,6 +135,10 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawCone3DData>(); // 頂点と、底面の中心。
+		if ( IsCulledRound( Data.Top, Data.Bottom, Data.Radius, Data.Div ) )
+		{
+			return EGeometryCommandResult::Executed; // 視野の外なので、頂点を作らずに省く。
+		}
 		TArray<FDrawVertex3D> Vertices; // 面または線。
 		const bool bFill = View.Has( FDrawFlag::Fill ); // 塗りつぶしを選ぶ。
 		if ( !CGeometryShapeBuilder::BuildCone( FVector3( Data.Top[0], Data.Top[1], Data.Top[2] ), FVector3( Data.Bottom[0], Data.Bottom[1], Data.Bottom[2] ), Data.Radius, Data.Div, bFill, FColor32( Data.Diffuse.R, Data.Diffuse.G, Data.Diffuse.B ), Vertices ) )
@@ -123,6 +155,10 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawLine3DData>(); // 検査後の固定部。
+		if ( Finite( Data.P0 ) && Finite( Data.P1 ) && IsCulledBox( FVector3::Min( ToVector( Data.P0 ), ToVector( Data.P1 ) ), FVector3::Max( ToVector( Data.P0 ), ToVector( Data.P1 ) ) ) )
+		{
+			return EGeometryCommandResult::Executed; // 視野の外なので省く（有限でない値は、これまでどおり提出が断る）。
+		}
 		const FScopedNoFog NoFog( Run ); // 線には、フォグを掛けない（DxLib と同じ）。
 		TArray<FDrawVertex3D> Vertices; // この命令の点列。
 		Vertices.Add( Vertex( Data.P0, Data.Color ) );
@@ -136,6 +172,15 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawTriangle3DData>(); // 検査後の固定部。
+		if ( Finite( Data.P0 ) && Finite( Data.P1 ) && Finite( Data.P2 ) )
+		{
+			const FVector3 Low = FVector3::Min( FVector3::Min( ToVector( Data.P0 ), ToVector( Data.P1 ) ), ToVector( Data.P2 ) ); // 3 点を囲む箱。
+			const FVector3 High = FVector3::Max( FVector3::Max( ToVector( Data.P0 ), ToVector( Data.P1 ) ), ToVector( Data.P2 ) );
+			if ( IsCulledBox( Low, High ) )
+			{
+				return EGeometryCommandResult::Executed; // 視野の外なので省く（有限でない値は、これまでどおり提出が断る）。
+			}
+		}
 		const FScopedNoFog NoFog( Run ); // 三角形には、フォグを掛けない（DxLib と同じ）。
 		TArray<FDrawVertex3D> Vertices; // この命令の点列。
 		if ( View.Has( FDrawFlag::Fill ) )
@@ -165,6 +210,10 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 		if ( !Finite( Data.Min ) || !Finite( Data.Max ) )
 		{
 			return EGeometryCommandResult::Rejected;
+		}
+		if ( IsCulledBox( ToVector( Data.Min ), ToVector( Data.Max ) ) )
+		{
+			return EGeometryCommandResult::Executed; // 視野の外なので、頂点を作らずに省く。
 		}
 		FDrawVertex3D Corners[8]; // XYZ各軸をbitで選んだ箱の角。
 		for ( int32 Index = 0; Index < 8; ++Index )
@@ -198,6 +247,10 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawSphere3DData>(); // ローカルの球。
+		if ( IsCulledRound( Data.Center, Data.Center, Data.Radius, Data.Div ) )
+		{
+			return EGeometryCommandResult::Executed; // 視野の外なので、頂点を作らずに省く。
+		}
 		TArray<FDrawVertex3D> Vertices; // 面または緯線・経線。
 		const bool bFill = View.Has( FDrawFlag::Fill ); // 塗りつぶしを選ぶ。
 		if ( !CGeometryShapeBuilder::BuildSphere( FVector3( Data.Center[0], Data.Center[1], Data.Center[2] ), Data.Radius, Data.Div, bFill, FColor32( Data.Diffuse.R, Data.Diffuse.G, Data.Diffuse.B ), Vertices ) )
@@ -214,6 +267,10 @@ EGeometryCommandResult CGeometryShapeCommands::Execute( const FDrawCommandView& 
 			return EGeometryCommandResult::Rejected;
 		}
 		const auto Data = View.Read<FDrawCapsule3DData>(); // 両端は半球の中心。
+		if ( IsCulledRound( Data.P0, Data.P1, Data.Radius, Data.Div ) )
+		{
+			return EGeometryCommandResult::Executed; // 視野の外なので、頂点を作らずに省く。
+		}
 		TArray<FDrawVertex3D> Vertices; // GPUによらない展開結果。
 		const bool bFill = View.Has( FDrawFlag::Fill ); // 塗りつぶしを選ぶ。
 		if ( !CGeometryShapeBuilder::BuildCapsule( FVector3( Data.P0[0], Data.P0[1], Data.P0[2] ), FVector3( Data.P1[0], Data.P1[1], Data.P1[2] ), Data.Radius, Data.Div, bFill, FColor32( Data.Diffuse.R, Data.Diffuse.G, Data.Diffuse.B ), Vertices ) )

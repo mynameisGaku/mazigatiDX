@@ -70,6 +70,10 @@ public:
 	void SetSolidShapeAlphaSquared( bool bEnable ) { Run.bSolidShapeAlphaSquared = bEnable; }
 	// 3D の線（Line3D・図形の線・線のリスト）を、DxLib と同じく、幅約 1.37 画素の長方形で描くか（実測: DxLib は、画素の中心が、線から 0.686 画素以内の画素を塗る）。線の頂点バッファの描画は、そのまま。
 	void SetWideLines( bool bEnable ) { Run.bWideLines = bEnable; }
+	// 視野の完全に外にある図形（立方体・球・カプセル・円錐・三角形・線）を、描かずに省くか（既定は省く。--no-view-culling でも切れる）。影の絵を描く間は、省かない。
+	void SetViewCulling( bool bEnable ) { Run.bViewCulling = bEnable; }
+	// 視野の外で、描かずに省いた図形の数（検査と測定のため）。
+	int32 GetNumCulledDraws() const { return Run.NumCulledDraws; }
 	// 画像番号から描画用の矩形を取得する窓口（無ければ nullptr）。
 	ITextureDrawSource* GetTextures() const { return Run.Textures; }
 	// 借用している静的モデルの窓口（無ければ nullptr）。
