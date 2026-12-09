@@ -16,6 +16,22 @@ bool NDX12TextureKind::IsR32Float( EDX12TextureKind Kind )
 	return Kind == EDX12TextureKind::DepthD32 || Kind == EDX12TextureKind::RenderTargetR32Float;
 }
 
+bool FDX12TextureRecord::AreRGBA8PixelsOpaque( const FColor32 *Pixels, usize Count )
+{
+	if ( !Pixels || Count == 0 )
+	{
+		return false;
+	}
+	for ( usize Index = 0; Index < Count; ++Index )
+	{
+		if ( Pixels[Index].a != 255 )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 FDX12TextureBinding FDX12TextureRecord::MakeBinding( EComputeTextureFormat Format ) const
 {
 	FDX12TextureBinding Binding;

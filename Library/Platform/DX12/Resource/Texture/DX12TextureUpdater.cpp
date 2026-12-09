@@ -128,6 +128,8 @@ bool CDX12TextureUpdater::Update( int32 Width, int32 Height, const FColor32 *Pix
 		GiveBack( Version, bRecycled );
 		return false;
 	}
+	// 再利用した資源でも、以前の画素の不透明性を引き継がない。
+	Version.bFullyOpaque = FDX12TextureRecord::AreRGBA8PixelsOpaque( Pixels, static_cast<usize>( Width ) * Height );
 	Out = MoveTemp( Version );
 	return true;
 }

@@ -433,6 +433,17 @@ bool CDX12TextureStore::AcquireGraphicsTexture( FTextureResourceHandle Texture, 
 	return true;
 }
 
+bool CDX12TextureStore::AcquireColorCopyDestination( FTextureResourceHandle Texture, FDX12TextureBinding &Out )
+{
+	if ( !AcquireGraphicsTexture( Texture, EComputeTextureFormat::RGBA8, Out ) )
+	{
+		return false;
+	}
+	// 貸した実体へ描画結果を書き込めるので、転送元のアルファによる確認は使えない。
+	Textures.Find( Texture.Value )->bFullyOpaque = false;
+	return true;
+}
+
 bool CDX12TextureStore::BeginRenderTargetPass( TArrayView<const FTextureResourceHandle> ColorTargets, FTextureResourceHandle DepthTarget, TArray<FDX12TextureBinding> &OutColors, FDX12TextureBinding &OutDepth )
 {
 	const int32 TargetCount = ColorTargets.Num(); // 同時束縛する色描画先の枚数。
@@ -586,17 +597,18 @@ bool CDX12TextureStore::GetTextureResourceView( FTextureResourceHandle Texture, 
 		return false;
 	}
 	Out = { Found->Descriptor.Gpu.ptr, Found->Width, Found->Height };
+	Out.bFullyOpaque = Found->Kind == EDX12TextureKind::StandardRGBA8 && Found->bFullyOpaque;
 	return true;
 }
 
-bool CDX12TextureStore::FindTextureCopyPair( FTextureResourceHandle Source, FTextureResourceHandle Destination, const FDX12TextureRecord *&OutSource, const FDX12TextureRecord *&OutDestination ) const
+bool CDX12TextureStore::FindTextureCopyPair( FTextureResourceHandle Source, FTextureResourceHandle Destination, const FDX12TextureRecord *&OutSource, FDX12TextureRecord *&OutDestination )
 {
 	if ( !Submitter.IsHealthy() || !Device || FAILED( Device->GetDeviceRemovedReason() ) || !Source.IsValid() || !Destination.IsValid() || Source == Destination || IsActiveTarget( Source ) || IsActiveTarget( Destination ) )
 	{
 		return false;
 	}
 	const FDX12TextureRecord *Src = Textures.Find( Source.Value ); // コピー元の定常状態の画像。
-	const FDX12TextureRecord *Dst = Textures.Find( Destination.Value ); // 同じ寸法と色形式の書き込み先。
+	FDX12TextureRecord *Dst = Textures.Find( Destination.Value ); // 同じ寸法と色形式の書き込み先。
 	if ( !Src || !Dst || !Src->Resource || !Dst->Resource || Src->Kind == EDX12TextureKind::DepthD32 || Dst->Kind == EDX12TextureKind::DepthD32 || Src->Kind == EDX12TextureKind::ComputeR32UInt || Dst->Kind == EDX12TextureKind::ComputeR32UInt || Src->Width != Dst->Width || Src->Height != Dst->Height || Src->Resource->GetDesc().Format != Dst->Resource->GetDesc().Format )
 	{
 		return false;
@@ -606,16 +618,23 @@ bool CDX12TextureStore::FindTextureCopyPair( FTextureResourceHandle Source, FTex
 	return true;
 }
 
-bool CDX12TextureStore::RecordTextureCopy( ID3D12GraphicsCommandList *FrameCommands, FTextureResourceHandle Source, FTextureResourceHandle Destination ) const
+bool CDX12TextureStore::RecordTextureCopy( ID3D12GraphicsCommandList *FrameCommands, FTextureResourceHandle Source, FTextureResourceHandle Destination )
 {
-	const FDX12TextureRecord *Src = nullptr, *Dst = nullptr; // 解除された後もフレーム完了まではStoreの遅延解放が保持する。
+	const FDX12TextureRecord *Src = nullptr; // コピー元はフレーム完了まで遅延解放が保持する。
+	FDX12TextureRecord *Dst = nullptr; // コピー先の以前の全ミップの不透明性は使わない。
 	constexpr D3D12_RESOURCE_STATES ShaderResource = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE; // パス間の定常状態。
-	return FrameCommands && FindTextureCopyPair( Source, Destination, Src, Dst ) && NDX12TextureCopy::RecordRegionCopy( FrameCommands, Src->Resource.Get(), ShaderResource, Dst->Resource.Get(), 0, 0, Src->Width, Src->Height );
+	if ( !FrameCommands || !FindTextureCopyPair( Source, Destination, Src, Dst ) || !NDX12TextureCopy::RecordRegionCopy( FrameCommands, Src->Resource.Get(), ShaderResource, Dst->Resource.Get(), 0, 0, Src->Width, Src->Height ) )
+	{
+		return false;
+	}
+	Dst->bFullyOpaque = false;
+	return true;
 }
 
 bool CDX12TextureStore::CopyTexture( FTextureResourceHandle Source, FTextureResourceHandle Destination )
 {
-	const FDX12TextureRecord *Src = nullptr, *Dst = nullptr; // 同期提出が終わるまで保持する組。
+	const FDX12TextureRecord *Src = nullptr; // コピー元は同期提出の完了まで保持する。
+	FDX12TextureRecord *Dst = nullptr; // 提出に失敗した場合も安全のため不透明とは扱わない。
 	if ( !FindTextureCopyPair( Source, Destination, Src, Dst ) )
 	{
 		return false;
@@ -631,6 +650,7 @@ bool CDX12TextureStore::CopyTexture( FTextureResourceHandle Source, FTextureReso
 		Submitter.Abort();
 		return false;
 	}
+	Dst->bFullyOpaque = false;
 	return Submitter.Submit( Src->Resource.Get(), Dst->Resource.Get() );
 }
 

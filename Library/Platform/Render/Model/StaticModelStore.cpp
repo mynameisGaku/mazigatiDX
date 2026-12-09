@@ -116,7 +116,8 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 		Error = "Static model geometry memory limit exceeded";
 		return -1;
 	}
-	TMap<int32, int32> LoadedTextures; // 同じ元画像を一度だけ読み込む。
+	TMap<int32, int32> LoadedTextures; // 同じ取り込み画像番号を一度だけ処理する。
+	TMap<FString, int32> LoadedTextureFiles; // 同じファイルから同じ用途で読む拡散画像を共有する。
 	for ( const auto& Section : Surface.Sections )
 	{
 		if ( Section.MaterialIndex >= Scene.Materials.Num() )
@@ -141,6 +142,7 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 		else
 		{
 			const auto& Input = Scene.Textures[TextureIndex]; // 埋め込み画像か外部参照。
+			bool bOwnNewTexture = true; // この範囲で読み込んだ画像だけを解放対象に足す。
 			if ( !Input.EmbeddedData.IsEmpty() )
 			{
 				Texture = Textures.CreateTextureFromMemory( Input.EmbeddedData.GetData(), Input.EmbeddedData.Num() );
@@ -153,14 +155,29 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 					const int32 Separator = NMath::Max( SourcePath.FindLast( "/" ), SourcePath.FindLast( "\\" ) ); // 元ファイルのフォルダー。
 					Path = ( Separator >= 0 ? SourcePath.Left( Separator + 1 ) : FString() ) + Path;
 				}
-				Texture = Textures.LoadTexture( Path, false );
+				if ( const int32* ExistingFile = LoadedTextureFiles.Find( Path ) )
+				{
+					Texture = *ExistingFile;
+					bOwnNewTexture = false;
+				}
+				else
+				{
+					Texture = Textures.LoadTexture( Path, false );
+					if ( Texture >= 0 )
+					{
+						LoadedTextureFiles.Add( MoveTemp( Path ), Texture );
+					}
+				}
 			}
 			if ( Texture < 0 )
 			{
 				Error = FString( "Cannot load static model texture: " ) + Input.File;
 				return -1;
 			}
-			Resource->OwnedTextures.Add( Texture );
+			if ( bOwnNewTexture )
+			{
+				Resource->OwnedTextures.Add( Texture );
+			}
 			LoadedTextures.Add( TextureIndex, Texture );
 		}
 		Surface.Materials[Section.MaterialIndex].BorrowedDiffuseTexture = Texture;
@@ -564,11 +581,14 @@ void CStaticModelStore::CollectVisibleSections( const FInstance& Instance, TArra
 	}
 }
 
-TSharedPtr<const CStaticModelStore::FSkinGeometry> CStaticModelStore::MakeSkinGeometry( const FInstance& Instance ) const
+TSharedPtr<const CStaticModelStore::FSkinGeometry> CStaticModelStore::MakeSkinGeometry( const FInstance& Instance, bool bKeepModelAlive ) const
 {
-	const FResource& Resource = *Instance.Resource;
+	const FResource& Resource = *Instance.Resource; // 骨の重みと材質範囲の元データ。
 	auto Geometry = MakeShared<FSkinGeometry>(); // 完成してから公開する。
-	Geometry->Resource = Instance.Resource;
+	if ( bKeepModelAlive )
+	{
+		Geometry->Resource = Instance.Resource; // 個体専用の形状と一緒に元の骨と画像を保持する。
+	}
 	Geometry->Vertices = Resource.RestVertices;
 	const TArray<TArray<FVector3>>& Morphed = Instance.Rig->Morphed;
 	bool bAnyShape = false;
@@ -616,11 +636,12 @@ bool CStaticModelStore::GetStaticModelSkinnedDrawView( int32 Handle, FStaticMode
 	TSharedPtr<const FSkinGeometry> Geometry;
 	uint64 Key = 0;
 	uint64 Version = 1;
-	if ( IsDefaultGeometry( *Instance ) )
+	const bool bDefaultGeometry = IsDefaultGeometry( *Instance ); // 元モデルが形状を所有する場合は、その所有権を描画へ渡す。
+	if ( bDefaultGeometry )
 	{
 		if ( !Resource.DefaultSkinGeometry )
 		{
-			Resource.DefaultSkinGeometry = MakeSkinGeometry( *Instance ); // 非表示も形状も無いので、同じモデルの個体は、同じ形状を共有する。
+			Resource.DefaultSkinGeometry = MakeSkinGeometry( *Instance, false ); // 元の資源が形状を所有するため、形状側は所有権を持たない。
 		}
 		Geometry = Resource.DefaultSkinGeometry;
 		Key = ( 3ull << 62 ) | ( Resource.Id << 1 );
@@ -629,7 +650,7 @@ bool CStaticModelStore::GetStaticModelSkinnedDrawView( int32 Handle, FStaticMode
 	{
 		if ( !Rig.SkinGeometry || Rig.SkinGeometryVersion != Rig.Pose.GeometryVersion )
 		{
-			Rig.SkinGeometry = MakeSkinGeometry( *Instance );
+			Rig.SkinGeometry = MakeSkinGeometry( *Instance, true );
 			Rig.SkinGeometryVersion = Rig.Pose.GeometryVersion;
 		}
 		Geometry = Rig.SkinGeometry;
@@ -644,7 +665,8 @@ bool CStaticModelStore::GetStaticModelSkinnedDrawView( int32 Handle, FStaticMode
 		Rig.SkinPaletteVersion = Rig.Pose.Version;
 	}
 	Out = { Geometry->Vertices.GetData(), Geometry->Vertices.Num(), Geometry->Indices.GetData(), Geometry->Indices.Num(), Geometry->Sections.GetData(), Geometry->Sections.Num(), Instance->Opacity, Key, Version };
-	Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Geometry, Out.Vertices );
+	// 既定形状は元の資源が保持する。個体専用の形状は、元の資源を保持する形状と一緒に貸す。
+	Out.VertexOwner = bDefaultGeometry ? TSharedPtr<const FDrawVertex3D>( Instance->Resource, Out.Vertices ) : TSharedPtr<const FDrawVertex3D>( Geometry, Out.Vertices );
 	Out.SkinVertices = Resource.SkinVertices.GetData();
 	Out.BoneMatrices = Rig.SkinPalette->GetData();
 	Out.NumBones = Resource.NumPaletteBones;

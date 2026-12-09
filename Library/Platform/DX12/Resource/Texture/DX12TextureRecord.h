@@ -49,7 +49,10 @@ struct FDX12TextureRecord
 	FColor InitialClearColorF = FColor( 0.0f, 0.0f, 0.0f, 1.0f ); // RGBA16F作成時に設定したHDR初期消去色。
 	float32 InitialClearDepth = 1.0f; // 作成時に設定した初期深度。
 	EDX12TextureKind Kind = EDX12TextureKind::StandardRGBA8; // 用途の区別。
+	bool bFullyOpaque = false; // GPU へ転送した全ミップのアルファが 255 と確認できたときだけ保持する。
 
+	// 転送する RGBA8 の全画素が不透明か調べる。空の場合は false。
+	static bool AreRGBA8PixelsOpaque( const FColor32 *Pixels, usize Count );
 	// 提出や描画先パスが、更新・登録解除のあとも保持する参照を作る（検査は呼び出し側が済ませる）。
 	FDX12TextureBinding MakeBinding( EComputeTextureFormat Format ) const;
 };

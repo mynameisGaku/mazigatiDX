@@ -53,6 +53,24 @@ Claude の未コミット実装を引き継ぎ、CPU の遮蔽記録を DX12 の
 - Forward の契約検査は Debug／Release 各530項目が合格し、結合した添字範囲、画像付き範囲の除外、GPU が断った後の材質順、成功済みの範囲の二重描画がないことを確かめた。両構成で既存・追加のインスタンシング画像検査7項目と、ソース書式・互換台帳・DX12 構成の検査も合格。撮影は別デスクトップで行い、記録は `D:/CodexVerification/r9-multi-material-instancing-20261210/`。
 - 共有できる結び付けと個体ごとの値を分ける考え方、添字つきインスタンス描画の契約を参照した。 [Epic の Draw Call Merging](https://dev.epicgames.com/documentation/en-us/unreal-engine/mesh-drawing-pipeline-in-unreal-engine#drawcallmerging)・[Microsoft の DrawIndexedInstanced](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-drawindexedinstanced)
 
+## R9 同じ不透明テクスチャを使う固定モデルのインスタンシング（2026-12-10）
+
+- `--forward-mesh-instancing` は、すべての材質範囲が同じ不透明な RGBA8 テクスチャを使う固定モデルにも対応する。頂点の色と添字順を保ち、画像付きの個別描画と同じアルファ合成を使う。別の画像を使う材質、画像あり・なしの混在、透明な境界色を使うサンプラー、通常と異なる合成は個別に描く。
+- DX12 の画像資源が、CPU から受け取った元の段と縮小段の全画素でアルファが 255 だと確認する。全画素の更新で確認をやり直し、GPU の書き込み先や画像のコピー先では確認を無効にする。描画をまとめるときと記録するときに確認し、条件が変わったときは元の個体・材質順で描く。 [同じシェーダー設定の描画をまとめる構成](https://dev.epicgames.com/documentation/en-us/unreal-engine/mesh-drawing-pipeline-in-unreal-engine#drawcallmerging)・[D3D12 の透明な境界色](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_static_border_color)
+- モデルを取り込むとき、別の材質番号が同じ外部の拡散画像ファイルを参照していれば、そのモデル内で読み込みと画像番号を共有する。材質番号と元の描画範囲は保つ。画像はモデルの共有資源が所有し、複製したモデルと借用中の描画ビューがすべて手放した時点で解放する。
+- 既定の GPU スキニング形状が元モデルを保持し続ける循環参照を解消した。既定形状を貸すビューは、その形状を所有する元モデルを保持する。非表示などを反映した個体専用の形状では、形状が元モデルを保持する。モデルを削除したあともビューを使え、最後のビューを手放すと画像も解放する。
+- ModelRig は Debug／Release の各299項目が合格した。同じ外部ファイル、同名の別ファイル、読み込み失敗、複製モデル、既定と個体専用のスキニング形状で、描画ビューと画像の解放順を検査した。RenderTarget は両構成で実機と WARP 各75項目が合格し、CPU 更新や GPU コピー時の確認結果を読み戻した画素と照合した。ログは `D:/CodexVerification/r9-textured-instancing-20261210/`。
+- Forward は Debug／Release の各537項目が合格した。透明な境界色や加算合成の個別描画、まとめたあとで画像の不透明の確認が無効になったときの再提出も検査した。
+- RTX 4070 SUPER と WARP を使い、別デスクトップで Debug／Release 各16項目を確認した。標準・互換表示とも、不透明な同じ画像を使う2個体では4回から1回にまとまった。透明部分のある画像と別々の不透明画像は4回のまま描き、どの条件でも有効・無効の画像は完全に一致した。2材質の固定モデル1,024個を実機の Release で描いたときは、1フレーム2,048回の描画を16回にまとめ、比較した4枚の画像がすべて一致した。ログは `PublishedCandidateDebug/Validation.log`、`PublishedCandidateRelease/Validation.log`、`WARP/`、`Performance.log`。
+- 全体検査の終了後に、同じ1,024個の場面を 1280×720・互換表示・垂直同期なしで、オフ・オン・オン・オフの順に測り直した。各回の後半120フレームでは、CPU のフレーム処理区間が 4.33〜4.34 ms から 0.60〜0.61 ms、GPU 計測区間が 9.00〜9.07 ms から 0.11〜0.12 ms、フレーム間隔が 13.45〜13.54 ms から 2.94 ms に短縮した。GPU 計測の欠落は0だった。
+- Debug／Release とも、ライブラリ、ゲーム、サンプルを警告・エラーなしでビルドした。Release 配布物の起動と同梱内容の検査も合格した（`Package.log`）。
+- `RunAllChecks.ps1 -SkipBuild -Quick` の全85手順が合格した。DX12 サンプル画像は Debug 290項目、Release 277項目。ウィンドウを使う検査は別デスクトップで実行した（`QuickSuite.log`）。
+
+### 次の R9 項目に向けた静的 meshlet の接続方針
+
+- 固定形状の所有先で、元の材質範囲と添字順を保ったまま、少数の三角形ごとに meshlet（可視判定する小さなまとまり）を作る。最初に、元の添字を欠落なく復元できることと、各まとまりの境界が頂点をすべて含むことを検査する。
+- GPU で可視判定を行う場合は、既存の描画と同じコマンド列で計算し、結果のバッファを `ExecuteIndirect` へ渡す。同じ深度の三角形でも結果を保つため、まず元の順序で命令を並べ、見えない範囲の添字数を 0 にする。共有するバッファと転送領域は既存のフレームの寿命管理を使う。 [Direct3D 12 の間接描画と GPU カリング](https://learn.microsoft.com/en-us/windows/win32/direct3d12/indirect-drawing-and-gpu-culling-)
+
 ## DX12 の整数画像をミップごとに読み書き
 
 `CreateComputeTextureR32UInt` で `R32_UINT` 画像を確保し、`FComputeDispatch::TextureViews` で計算シェーダーに見せる先頭ミップと段数を設定できる。同じ画像の重ならない範囲は同じ dispatch で使え、書き込み前後の遷移は対象の1段に限る。実機と WARP で 7×5・3×2・1×1 の全画素をCPU参照と照合した。CORTAO の次の作業は、サンプラー、R16UInt の3D LUT、R8Unorm 出力の接続。[API と検査](R1_COMPUTE_TEXTURE_RESOURCES.md#整数画像とミップ範囲)

@@ -628,12 +628,14 @@ bool CDX12PlatformSubsystem::EndRenderTargetPass()
 bool CDX12PlatformSubsystem::CopyColorRegion( int32 X0, int32 Y0, int32 X1, int32 Y1, FTextureResourceHandle Dest )
 {
 	GAME_THREAD_ONLY( false );
+	TextureViews.Remove( Dest ); // 描画を写すと、この画像の不透明性が変わりうる。
 	return bInFrame && ThreadedSurface && ThreadedSurface->CopyColorRegion( X0, Y0, X1, Y1, Dest );
 }
 
 bool CDX12PlatformSubsystem::RecordTextureCopy( FTextureResourceHandle Source, FTextureResourceHandle Destination )
 {
 	GAME_THREAD_ONLY( false );
+	TextureViews.Remove( Destination ); // コピー後に現在の不透明性を問い合わせる。
 	return bInFrame && ThreadedSurface && ThreadedSurface->RecordTextureCopy( Source, Destination );
 }
 

@@ -525,14 +525,25 @@ bool CDX12ForwardMeshRenderer::Draw( const FForwardMeshDraw& Draw, IRenderGeomet
 	return DrawInternal( Draw, Geometry, nullptr, 1, 0 );
 }
 
+bool CDX12ForwardMeshRenderer::IsTextureOpaque( int32 Texture ) const
+{
+	FTextureDrawView View; // GPU 資源の現在の版に対応する確認だけを使う。
+	return Texture >= 0 && Textures && Textures->GetTextureDrawView( Texture, View ) && View.Binding != 0 && View.bFullyOpaque;
+}
+
 bool CDX12ForwardMeshRenderer::DrawInstances( const FForwardMeshDraw& Draw, TArrayView<const FForwardMeshInstance> Instances, IRenderGeometry3D& Geometry )
 {
 	const int32 NumInstances = Instances.Num(); // ハードウェアに描かせる個体数。
 	const FGeometryDrawState& State = Draw.State; // 個体全体が共有する深度、面、合成の条件。
-	if ( !Instances.GetData() || NumInstances < 2 || NumInstances > FForwardMeshInstance::MaxInstances || Draw.bTransient || Draw.bDepthOnly || Draw.SkinVertices || Draw.Texture >= 0 || Draw.ShadowMap >= 0
-		|| Draw.AlphaScale != 1.0f || State.bAlphaBlend || !State.bTestDepth || !State.bWriteDepth || ( State.Compare != EGeometryCompare::Less && State.Compare != EGeometryCompare::LessEqual ) )
+	if ( !Instances.GetData() || NumInstances < 2 || NumInstances > FForwardMeshInstance::MaxInstances || Draw.bTransient || Draw.bDepthOnly || Draw.SkinVertices || Draw.ShadowMap >= 0 || Draw.AlphaScale != 1.0f || !State.bTestDepth || !State.bWriteDepth || ( State.Compare != EGeometryCompare::Less && State.Compare != EGeometryCompare::LessEqual ) )
 	{
 		return false; // 登録済みの不透明範囲だけをまとめる。失敗時は呼び出し側が順番に描く。
+	}
+	// 画像付きの通常描画と同じアルファ合成を使う。透明な境界色と更新後の画像もここで確かめる。
+	const bool bOpaqueDraw = Draw.Texture < 0 ? !State.bAlphaBlend : State.bAlphaBlend && State.Blend == EGeometryBlend::Alpha && State.AddressU != EGeometryTextureAddress::Border && State.AddressV != EGeometryTextureAddress::Border && IsTextureOpaque( Draw.Texture );
+	if ( !bOpaqueDraw )
+	{
+		return false;
 	}
 	for ( const FForwardMeshInstance& Instance : Instances )
 	{

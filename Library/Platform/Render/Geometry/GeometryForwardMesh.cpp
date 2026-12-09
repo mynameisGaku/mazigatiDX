@@ -225,10 +225,10 @@ void CGeometryForwardMesh::PrepareRigidInstanceDraw( const FStaticModelDrawView&
 	PrepareMeshDraw( Draw, Model, 255, FDrawRgb(), true, false );
 	Draw.FirstIndex = 0; // 検証済みの連続した材質範囲を、添字の順序を保ってつなぐ。
 	Draw.IndexCount = Model.NumIndices;
-	Draw.Texture = -1; // 画像なしの範囲は、頂点に保存された材質色で描く。
+	Draw.Texture = NMath::Max( -1, Model.Sections[0].Texture ); // 確認済みの共通画像。画像なしの値は -1 にそろえる。
 	Draw.State = State;
 	Draw.State.Topology = EGeometryTopology::Triangles;
-	Draw.State.bAlphaBlend = false;
+	Draw.State.bAlphaBlend = Draw.Texture >= 0; // 画像付きの個別描画と同じ合成設定を保つ。
 }
 
 // まとめて描けない場合も、最初に計算した行列をそのまま提出する。

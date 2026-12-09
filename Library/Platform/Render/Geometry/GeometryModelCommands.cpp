@@ -17,6 +17,7 @@ namespace
 {
 	using NGeometryCommand::Finite;
 	using NGeometryCommand::ToMatrix;
+	constexpr int32 MaxModelSections = 4096; // 1 モデルで検査して描ける材質範囲の上限。
 }
 
 CGeometryModelCommands::CGeometryModelCommands( FGeometryExecution& InRun, CGeometryVertexSubmitter& InSubmitter, CGeometryForwardMesh& InForward )
@@ -239,9 +240,7 @@ EGeometryCommandResult CGeometryModelCommands::DrawModel( const FDrawModelData& 
 // 形状と範囲が同じ間は、個体行列だけを追加する。深度に依存する CPU 遮蔽との併用時は個別に記録する。
 bool CGeometryModelCommands::TryQueueForwardMeshInstance( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend )
 {
-	if ( !bForwardMeshInstancing || ( Run.Occlusion && Run.bOcclusionCulling ) || Alpha != 255 || bAlphaBlend || Model.Opacity != 1.0f
-		|| !Model.bRigidSharedGeometry || !Model.VertexOwner || Model.SkinVertices || Model.BoneMatrices || Model.NumBones != 0
-		|| Model.NumSections <= 0 || !Model.Sections || Model.Sections[0].Texture >= 0 || !Forward.CanDrawRigidInstances( Model ) )
+	if ( !bForwardMeshInstancing || ( Run.Occlusion && Run.bOcclusionCulling ) || Alpha != 255 || bAlphaBlend || Model.Opacity != 1.0f || !Model.bRigidSharedGeometry || !Model.VertexOwner || Model.SkinVertices || Model.BoneMatrices || Model.NumBones != 0 || Model.NumSections <= 0 || Model.NumSections > MaxModelSections || !Model.Sections || !Forward.CanDrawRigidInstances( Model ) )
 	{
 		return false;
 	}
@@ -254,16 +253,24 @@ bool CGeometryModelCommands::TryQueueForwardMeshInstance( const FStaticModelDraw
 	}
 	if ( PendingInstances.IsEmpty() )
 	{
-		if ( !ValidateModelView( Model ) )
+		const int32 Texture = Model.Sections[0].Texture; // 全範囲に共通で使う画像。負の値は画像なし。
+		FTextureDrawView Image; // 現在の内容と不透明の確認結果を同じ画像から読む。
+		if ( Texture >= 0 && ( State.Blend != EGeometryBlend::Alpha || State.AddressU == EGeometryTextureAddress::Border || !Textures || !Textures->GetTextureDrawView( Texture, Image ) || !Image.bFullyOpaque ) )
 		{
-			return false;
+			return false; // 透明な外周を含む設定や、不透明を確認できない画像は個別に描く。
 		}
 		for ( int32 Index = 1; Index < Model.NumSections; ++Index )
 		{
-			if ( Model.Sections[Index].Texture >= 0 )
+			const int32 SectionTexture = Model.Sections[Index].Texture; // 比較する材質範囲の画像。
+			if ( Texture >= 0 ? SectionTexture != Texture : SectionTexture >= 0 )
 			{
-				return false; // 画像がある範囲は、それぞれの描画設定で提出する。
+				return false; // GPU に渡す画像が異なる範囲を、1 回の描画にはまとめない。
 			}
+		}
+		// 材質で個別描画に決まる場合は先に戻り、通常経路でだけ頂点と添字を検査する。
+		if ( !ValidateModelView( Model ) )
+		{
+			return false;
 		}
 		for ( int32 Index = 0; Index < Model.NumVertices; ++Index )
 		{
@@ -414,7 +421,7 @@ EGeometryCommandResult CGeometryModelCommands::DrawSkinnedView( const FStaticMod
 	}
 	// 頂点・添字・骨と重みの中身は、個体の所有先が、作るときに検査してある（有限・範囲の中）。ここでは、毎フレーム変わる骨の行列と、材質範囲だけを検査する。
 	if ( !Model.Vertices || !Model.Indices || !Model.Sections || !Model.SkinVertices || !Model.BoneMatrices || Model.NumBones <= 0 || Model.NumBones > MaxStaticModelSkinBones
-		|| Model.NumVertices <= 0 || Model.NumIndices <= 0 || Model.NumSections <= 0 || Model.NumSections > 4096
+		|| Model.NumVertices <= 0 || Model.NumIndices <= 0 || Model.NumSections <= 0 || Model.NumSections > MaxModelSections
 		|| !NMath::IsFinite( Model.Opacity ) || Model.Opacity < 0 || Model.Opacity > 1 || !AreSectionsValid( Model ) )
 	{
 		return EGeometryCommandResult::Rejected;
@@ -524,7 +531,7 @@ bool CGeometryModelCommands::ValidateModelView( const FStaticModelDrawView& Mode
 		return true;
 	}
 	if ( !Model.Vertices || !Model.Indices || !Model.Sections
-		|| Model.NumVertices <= 0 || Model.NumVertices > 786432 || Model.NumIndices <= 0 || Model.NumIndices > 786432 || Model.NumSections <= 0 || Model.NumSections > 4096
+		|| Model.NumVertices <= 0 || Model.NumVertices > 786432 || Model.NumIndices <= 0 || Model.NumIndices > 786432 || Model.NumSections <= 0 || Model.NumSections > MaxModelSections
 		|| !NMath::IsFinite( Model.Opacity ) || Model.Opacity < 0 || Model.Opacity > 1 )
 	{
 		return false;

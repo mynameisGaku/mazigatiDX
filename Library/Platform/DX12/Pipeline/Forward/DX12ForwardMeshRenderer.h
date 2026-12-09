@@ -69,6 +69,8 @@ private:
 	bool BuildShaders();
 	// 個体の上限が 2 の Tier 乗の版を、初めて使うときに作る。色空間の版ごとに持つ。
 	bool BuildInstancedShader( int32 Tier, bool bLinear );
+	// 現在の画像が全ミップで不透明と確認できる場合だけ true。無効な番号や未確認の画像は false。
+	bool IsTextureOpaque( int32 Texture ) const;
 	// 通常の個体または同じ範囲の個体群を事前検査し、一度に記録する。
 	bool DrawInternal( const FForwardMeshDraw& Draw, IRenderGeometry3D& Geometry, const FForwardMeshInstance* Instances, int32 NumInstances, int32 InstanceTier );
 	// GPU スキニングの頂点シェーダー（骨の数の段階 Tier = 1〜NumSkinBoneTiers。bDepth なら、影の絵へ深度だけを書く方）を、初めて使うときに作る（作るのに時間がかかるので、使う分だけ）。

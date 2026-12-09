@@ -174,6 +174,12 @@ bool CDX12TextureCreator::CreateRGBA8( int32 Width, int32 Height, const FColor32
 	Created.MipLevels = static_cast<int32>( NumLevels );
 	Created.MipMode = MipMode;
 	Created.Kind = bWritable ? EDX12TextureKind::ComputeRGBA8 : EDX12TextureKind::StandardRGBA8;
+	// 元の段と縮小した各段について、実際に転送するアルファ値を調べる。
+	Created.bFullyOpaque = !bWritable && FDX12TextureRecord::AreRGBA8PixelsOpaque( Pixels, static_cast<usize>( Width ) * Height );
+	for ( int32 Level = 0; Created.bFullyOpaque && Level < MipLevels.Num(); ++Level )
+	{
+		Created.bFullyOpaque = FDX12TextureRecord::AreRGBA8PixelsOpaque( MipLevels[Level].Pixels.GetData(), MipLevels[Level].Pixels.Num() );
+	}
 	Out = MoveTemp( Created );
 	return true;
 }

@@ -72,7 +72,7 @@ bool CDX12GameSurface::CopyColorRegion( int32 X0, int32 Y0, int32 X1, int32 Y1, 
 {
 	CDX12TextureStore *Store = Device.GetTextureResources(); // 写し先の画像を調べる所有先。
 	FDX12TextureBinding Binding; // 描画中の描画先・深度・形式違いの画像は、ここで外れる。
-	if ( !Device.IsRecording() || Capture.IsActive() || !Store || !Store->AcquireGraphicsTexture( Dest, EComputeTextureFormat::RGBA8, Binding ) )
+	if ( !Device.IsRecording() || Capture.IsActive() || !Store || !Store->AcquireColorCopyDestination( Dest, Binding ) )
 	{
 		return false;
 	}

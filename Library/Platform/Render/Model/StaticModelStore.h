@@ -126,7 +126,7 @@ private:
 	// GPU スキニングの共有メッシュ（骨の変形の前の頂点と、見えている範囲の添字・材質範囲）。公開後は変更しない。
 	struct FSkinGeometry
 	{
-		TSharedPtr<const FResource> Resource; // 骨と重み（Resource->SkinVertices）の寿命を、形状と揃える。
+		TSharedPtr<const FResource> Resource; // 個体専用の形状から、元の骨と画像を保持する。元の資源が所有する既定形状では空。
 		TArray<FDrawVertex3D> Vertices; // 骨の変形の前の頂点（形状を足したもの）。
 		TArray<uint32> Indices; // 見えている範囲の添字。
 		TArray<FStaticModelDrawSection> Sections; // 見えている範囲。
@@ -219,8 +219,8 @@ private:
 	bool IsDefaultGeometry( const FInstance& Instance ) const;
 	// 見えている材質範囲の添字と範囲を作る（非表示の範囲は、除く）。
 	void CollectVisibleSections( const FInstance& Instance, TArray<uint32>& OutIndices, TArray<FStaticModelDrawSection>& OutSections ) const;
-	// GPU スキニングの形状（基準の姿の頂点に、形状を足す）を作る。
-	TSharedPtr<const FSkinGeometry> MakeSkinGeometry( const FInstance& Instance ) const;
+	// GPU スキニングの形状を作る。bKeepModelAlive は、元の資源がこの形状を所有しない個体専用の場合に指定する。
+	TSharedPtr<const FSkinGeometry> MakeSkinGeometry( const FInstance& Instance, bool bKeepModelAlive ) const;
 	void BuildDeformed( FInstance& Instance );
 	// 頂点の箱を求める。頂点が無い・有限でない値があるときは、無効の箱。
 	static FBounds MakeBounds( const FDrawVertex3D* Vertices, int32 NumVertices );

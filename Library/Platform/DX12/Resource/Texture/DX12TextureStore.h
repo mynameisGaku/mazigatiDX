@@ -64,10 +64,10 @@ class CDX12TextureStore : public IRenderTextureResources
 	FTextureResourceHandle CreateRenderTargetR32Float( int32 Width, int32 Height, float32 ClearValue = 1.0f ) override;
 	// 初期深度で消去した読み取れるD32深度を作る。描画パスの深度とcomputeのR32Float Read入力に使える。
 	FTextureResourceHandle CreateDepthTextureD32( int32 Width, int32 Height, float32 ClearDepth = 1.0f ) override;
-	// 同一寸法・同色グループ形式の画像全領域を同じDIRECTキューでコピーする。
+	// 同一寸法・同色グループ形式の画像の最初のミップを同じ DIRECT キューでコピーする。
 	bool CopyTexture( FTextureResourceHandle Source, FTextureResourceHandle Destination ) override;
-	// 検査済みの色画像全体を、同じGPUのフレームコマンド列へ複写する。フレーム完了まではStoreが元と先を保持する。
-	bool RecordTextureCopy( ID3D12GraphicsCommandList *FrameCommands, FTextureResourceHandle Source, FTextureResourceHandle Destination ) const;
+	// 色画像の最初のミップをフレームコマンド列へ複写する。フレーム完了まで元と先を保持する。
+	bool RecordTextureCopy( ID3D12GraphicsCommandList *FrameCommands, FTextureResourceHandle Source, FTextureResourceHandle Destination );
 	// RGBA8画像の全画素をCPUへ読み戻す。失敗時は出力を変更しない。
 	bool ReadTextureRGBA8( FTextureResourceHandle Texture, TArray<FColor32> &OutPixels, int32 &OutWidth, int32 &OutHeight ) override;
 	// RGBA16F画像の全画素をFColor配列へ読み戻す。失敗時は出力を変更しない。
@@ -80,6 +80,8 @@ class CDX12TextureStore : public IRenderTextureResources
 	bool AcquireComputeTexture( const FComputeTextureView &View, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format, EComputeTextureDimension Dimension = EComputeTextureDimension::Texture2D ) const;
 	// グラフィックス描画から読む画像実体を返す。深度・形式違い・パス書き込み中のターゲット競合はOutを保ってfalse。
 	bool AcquireGraphicsTexture( FTextureResourceHandle Texture, EComputeTextureFormat Format, FDX12TextureBinding &Out ) const;
+	// RGBA8 の色コピー先を貸し、書き込み前に不透明の確認を破棄する。不適合なら Out を保って false。
+	bool AcquireColorCopyDestination( FTextureResourceHandle Texture, FDX12TextureBinding &Out );
 	// 複数または単一のオフスクリーン描画パス先を検証して固定する。重複・競合・寸法不一致・用途違いはfalse。
 	bool BeginRenderTargetPass( TArrayView<const FTextureResourceHandle> ColorTargets, FTextureResourceHandle DepthTarget, TArray<FDX12TextureBinding> &OutColors, FDX12TextureBinding &OutDepth );
 	// 単一のオフスクリーン描画パス先を検証して固定する。競合・用途違いはfalse。
@@ -101,7 +103,7 @@ class CDX12TextureStore : public IRenderTextureResources
 	// 画像・描画先・深度を新しく作れる状態か（健全・寸法・同時に持つ数の上限）。
 	bool CanCreate( int32 Width, int32 Height ) const;
 	// コピー可能な組を貸す。寸法・色形式の相違、書き込み中、解放済みの画像はfalse。
-	bool FindTextureCopyPair( FTextureResourceHandle Source, FTextureResourceHandle Destination, const FDX12TextureRecord *&OutSource, const FDX12TextureRecord *&OutDestination ) const;
+	bool FindTextureCopyPair( FTextureResourceHandle Source, FTextureResourceHandle Destination, const FDX12TextureRecord *&OutSource, FDX12TextureRecord *&OutDestination );
 	// 完了を待った新規画像を作る。失敗時はOutを変えない。bMipsなら、ミップマップの全部の段も転送する（作れない大きさ・UAV書き込み可の画像は、段なし）。
 	bool Upload( int32 Width, int32 Height, const FColor32 *Pixels, bool bWritable, FDX12TextureRecord &Out, bool bMips = false, ETextureMipMode MipMode = ETextureMipMode::Color );
 	// 完了を待った新規RGBA16F compute画像を作る。失敗時はOutを変えない。
