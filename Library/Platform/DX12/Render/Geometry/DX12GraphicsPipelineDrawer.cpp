@@ -66,6 +66,7 @@ void CDX12GraphicsPipelineDrawer::Initialize( ID3D12Device *InDevice, ID3D12Comm
 	Buffers = InBuffers;
 	TextureStore = InTextureStore;
 	UploadArena = InUploadArena;
+	MeshletDrawer.Initialize( InDevice );
 }
 
 void CDX12GraphicsPipelineDrawer::BeginUploadTicket( uint64 Ticket )
@@ -493,6 +494,12 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 		NDX12BufferBarriers::AccumulateReadState( Barriers, SlotBuffers[i].Resource.Get(), RoleState );
 	}
 	ID3D12GraphicsCommandList *Commands = Target.Commands;
+	CDX12MeshletDraw::FPrepared Meshlets; // 間接描画を準備できなければ、元の添字範囲を一度で描く。
+	const bool bIndirect = bIndexed && Pipeline.Topology == EGeometryTopology::Triangles && !Draw.Meshlets.IsEmpty() && MeshletDrawer.Prepare( Draw, IndexStride, UploadArena, Ledger.UploadTicket, MaxUploadBytesPerFrame, *Ledger.UploadBytes, Meshlets );
+	if ( bIndirect )
+	{
+		MeshletDrawer.RecordCulling( Commands, Meshlets );
+	}
 	Commands->ResourceBarrier( static_cast<UINT>( Barriers.Num() ), Barriers.GetData() );
 
 	if ( Target.SrvHeap )
@@ -535,7 +542,14 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	{
 		const D3D12_INDEX_BUFFER_VIEW Ibv = { Indices.Resource->GetGPUVirtualAddress() + Draw.IndexOffset, static_cast<UINT>( IndexBytes ), Draw.IndexFormat == EGeometryIndexFormat::UInt16 ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT };
 		Commands->IASetIndexBuffer( &Ibv );
-		Commands->DrawIndexedInstanced( Draw.IndexCount, Draw.InstanceCount, 0, 0, 0 );
+		if ( bIndirect )
+		{
+			MeshletDrawer.RecordDraw( Commands, Meshlets );
+		}
+		else
+		{
+			Commands->DrawIndexedInstanced( Draw.IndexCount, Draw.InstanceCount, 0, 0, 0 );
+		}
 	}
 	else
 	{

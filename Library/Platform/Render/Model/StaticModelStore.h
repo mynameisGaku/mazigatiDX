@@ -3,6 +3,7 @@
 #include "Library/Core/Interfaces/Render/IStaticModelSource.h"
 #include "Library/Core/Interfaces/Asset/TextureBackend.h"
 #include "Library/Core/Memory/SharedPtr.h"
+#include "Library/Core/Memory/UniquePtr.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Thread/Mutex.h"
 #include "Library/Framework/Asset/Model/Import/StaticModelDefinition.h"
@@ -28,8 +29,9 @@ public:
 	CStaticModelStore& operator=( const CStaticModelStore& ) = delete;
 	// 左手系のSceneを登録する。Texturesは全個体の解放まで生存させる。
 	// bAllowRigがtrueなら、スキン・アニメーション・メッシュの無い（アニメーションだけの）シーンも受け付ける。
+	// bBuildMeshlets が true なら、既存の形状の予算内で固定形状の三角形を小分けにする。
 	// 失敗時は-1と理由を返し、読み込み途中の画像を残さない。
-	int32 Create( const FImportedScene& Scene, const FString& SourcePath, ITextureBackend& Textures, FString& Error, bool bAllowRig = false );
+	int32 Create( const FImportedScene& Scene, const FString& SourcePath, ITextureBackend& Textures, FString& Error, bool bAllowRig = false, bool bBuildMeshlets = false );
 	// 登録できる個体の数の上限（作った個体と、複製の合計。超えると Create / Duplicate は -1）。群衆や多数の敵を置けるように大きく（以前は 128 だった）。個体は、形状と画像を共有するので、1 体のコストは、骨の姿勢と状態だけ。
 	static constexpr int32 MaxInstances = 4096;
 	// 形状と画像を共有し、不透明度と骨の上書きを値でコピーした個体を作る（付けたアニメーションは引き継がない）。
@@ -142,6 +144,7 @@ private:
 		TArray<FDrawVertex3D> Vertices; // 共通描画向けの頂点（基準の姿。スキンつきは、基準の姿に変形した値）。
 		FBounds Bounds; // Vertices の箱（視野の外の判定に使う）。
 		TArray<FStaticModelDrawSection> Sections; // 共通描画向けの材質範囲。
+		TUniquePtr<FStaticModelMeshletData> MeshletData; // 固定形状を借りるビューと同じ所有権で保持する小分けデータ。
 		TArray<int32> OwnedTextures; // 最後の個体まで所有する画像。
 		ITextureBackend* TextureBackend = nullptr; // 所有画像の解放先。
 		int64 Bytes = 0; // 形状のメモリ推定。

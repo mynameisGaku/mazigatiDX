@@ -3,6 +3,8 @@
 #include "Library/Core/Render/DrawVertex3D.h"
 #include "Library/Core/Memory/SharedPtr.h"
 
+struct FStaticModelMeshletData;
+
 // 静的モデルの連続した材質範囲。画像の番号はモデルが所有する借用値。
 struct FStaticModelDrawSection
 {
@@ -46,4 +48,5 @@ struct FStaticModelDrawView
 	float32 BoundsMin[3] = { 0.0f, 0.0f, 0.0f };          // この姿（骨の変形のあと）のすべての頂点を包む、軸に平行な箱の小さい側。モデルの手元の座標（配置の前）。包むだけで、ぴったりとは限らない。
 	float32 BoundsMax[3] = { 0.0f, 0.0f, 0.0f };          // 同じ箱の大きい側。
 	bool bRigidSharedGeometry = false; // VertexOwner と一緒に保持できる、有効期間中に変形しない共有形状。
+	const FStaticModelMeshletData* MeshletData = nullptr; // VertexOwner が保持する固定形状の分割。変形後のビューでは空。
 };

@@ -66,10 +66,17 @@ Claude の未コミット実装を引き継ぎ、CPU の遮蔽記録を DX12 の
 - Debug／Release とも、ライブラリ、ゲーム、サンプルを警告・エラーなしでビルドした。Release 配布物の起動と同梱内容の検査も合格した（`Package.log`）。
 - `RunAllChecks.ps1 -SkipBuild -Quick` の全85手順が合格した。DX12 サンプル画像は Debug 290項目、Release 277項目。ウィンドウを使う検査は別デスクトップで実行した（`QuickSuite.log`）。
 
-### 次の R9 項目に向けた静的 meshlet の接続方針
+## R9 固定モデルの meshlet と DX12 の間接描画（2026-12-10）
 
-- 固定形状の所有先で、元の材質範囲と添字順を保ったまま、少数の三角形ごとに meshlet（可視判定する小さなまとまり）を作る。最初に、元の添字を欠落なく復元できることと、各まとまりの境界が頂点をすべて含むことを検査する。
-- GPU で可視判定を行う場合は、既存の描画と同じコマンド列で計算し、結果のバッファを `ExecuteIndirect` へ渡す。同じ深度の三角形でも結果を保つため、まず元の順序で命令を並べ、見えない範囲の添字数を 0 にする。共有するバッファと転送領域は既存のフレームの寿命管理を使う。 [Direct3D 12 の間接描画と GPU カリング](https://learn.microsoft.com/en-us/windows/win32/direct3d12/indirect-drawing-and-gpu-culling-)
+- `--meshlet-indirect` で、固定モデルの材質範囲を meshlet（三角形の小さなまとまり）に分け、Forward で元の順にまとめて間接描画する。`--meshlet-frustum-culling` は同じ間接描画を使い、視錐台の外にあるまとまりを GPU で省く。`--no-view-culling` を併用すると可視判定なしの間接描画になる。`--meshlet-indirect-stats` で提出した引数の件数と GPU 判定の有無を確認できる。
+- 取り込み時に、元の添字範囲、局所添字、元の頂点番号、材質と詳細度、外へ丸めた境界球を作る。既定は異なる頂点64個・三角形126個まで。片面材質で面の向きが半球に収まる場合は、法線の円錐も保持する。データは複製モデル間で共有し、固定形状のビューと一緒に保持する。変形・非表示で形状を作り直したビューには元の分割を渡さない。資産の予算に入らないときは通常の形状を使う。 [Microsoft DirectXMesh の構成](https://github.com/microsoft/DirectXMesh/wiki/ComputeMeshlets)
+- GPU は通常の描画と同じ命令列で、モデルの座標へ移した視錐台の各面と境界球を比べる。見えない範囲の添字数だけを0にし、同じ深度でも元の描画順を保つ。間接描画には既存の頂点・添字と転送領域を使う。範囲の不整合や引数領域・転送予算の超過、パイプラインの準備失敗では、元の添字範囲を一度に描く。
+- 対象は2個以上のまとまりがある不透明な Forward 材質範囲。透過、変形、影の深度、CPU 遮蔽カリングを個別に処理し、インスタンシングが成立する場合は既存のまとめ描画を使う。法線コーン・Hi-Z・詳細度の切り替え、Deferred 系への接続はこのあとの R9 項目。 [Direct3D 12 の間接描画と GPU カリング](https://learn.microsoft.com/en-us/windows/win32/direct3d12/indirect-drawing-and-gpu-culling-)
+- ModelRig の Debug／Release 各326項目で、元の添字の完全な復元、材質境界、設定と容量の上限、境界球、所有権と変形時の分離を確認した。GraphicsPipeline の実機・WARP 各126項目では GPU が書いた引数を読み戻した。視錐台外の引数だけ添字数が0になり、境界と交差する範囲、極小の法線を持つ平面、反転・非一様拡大で見える範囲を保持した。SDK のデバッグ層は両構成とも有効。
+- RTX 4070 SUPER と WARP の Debug／Release 各8項目で、直接描画・間接描画・GPU カリングありの PNG が、標準・互換表示それぞれで完全に一致した。同じ深度で金と青の材質が重なる部分では、後から送った青を保持した。各材質範囲の6件の間接引数と、GPU カリングを記録したことも確認した。ログは `D:/CodexVerification/r9-meshlet-fixture-20261210/`。
+- 描画スレッドは Debug／Release とワーカー数0・1・4・15の各144項目が合格した。借用した分割と行列を待ち行列へ残さないことを含む。新しい `MeshletCull.hlsl` は Visual Studio のシェーダー一覧と Release 配布物に含み、配布物の内容と起動の検査も合格した。ライブラリ・ゲーム・サンプルは両構成で警告とエラーなし。ログは `D:/CodexVerification/r9-static-meshlets-20261210/`。
+- 同じ形状を直接・間接・視錐台判定ありで各2回描いた。1280×720 の RTX 4070 SUPER で、2材質・計226,272三角形の場面では、各材質の間接引数が1,831件だった。6枚の画像は完全一致。後半120フレームの GPU 計測は各回で直接0.04 ms、視錐台判定あり0.04〜0.07 msだった。この場面では高速化を確認できず、通常起動は直接描画を使う。転送データの GPU 常駐と、元の順序を保つ可視引数の詰め直しは次の計測対象。ログは `Performance/Timing.log` と `Performance/ArgumentCounts.log`。
+- `RunAllChecks.ps1 -SkipBuild -Quick` は85手順中84手順が初回合格。Release のサンプル画像は285項目が合格した。Debug のサンプル画像は、Materials の1回の撮影で画像と描画先の作成に失敗し、露出と未対応警告の2項目が失敗した（全298項目）。meshlet の比較は通過。別デスクトップで同じ HDR 検査を単独実行し、露出を含む19項目が合格した。初回のログは `QuickSuite.log`、再実行は `MaterialsExposureReplay/Debug-default/Validation.log`。
 
 ## DX12 の整数画像をミップごとに読み書き
 

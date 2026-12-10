@@ -296,7 +296,8 @@ int32 CDX12AssetBackendSubsystem::LoadModel( const FString& Path, bool /*bAsync*
 		return NAsset::InvalidHandle;
 	}
 	NImportedScene::ConvertToLeftHanded( Scene );
-	const int32 Handle = Models.Create( Scene, Path, *this, Error, true ); // 失敗時は途中の画像も片付ける。
+	const bool bMeshlets = NCommandLine::HasFlag( "meshlet-indirect" ) || NCommandLine::HasFlag( "meshlet-frustum-culling" ); // 間接描画が要求されたときだけ、追加の形状を用意する。
+	const int32 Handle = Models.Create( Scene, Path, *this, Error, true, bMeshlets ); // 失敗時は途中の画像も片付ける。
 	if ( Handle < 0 )
 	{
 		LOG( LogDX12, Error, "Cannot prepare model '%s': %s", *Path, *Error );

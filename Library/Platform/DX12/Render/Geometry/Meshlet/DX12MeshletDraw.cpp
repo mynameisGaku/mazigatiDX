@@ -1,0 +1,226 @@
+﻿// SPDX-License-Identifier: MIT
+#include "DX12MeshletDraw.h"
+#include "Library/Core/Log/Log.h"
+#include "Library/Core/Memory/Memory.h"
+#include "Library/Core/Render/GraphicsPipelineDraw.h"
+#include "Library/Math/MathUtils.h"
+#include "Library/Platform/DX12/DX12Log.h"
+#include "Library/Platform/DX12/Resource/Upload/DX12UploadArena.h"
+#include "Library/Platform/System/CommandLine.h"
+#include "MazigatiEngineShaderSources.generated.h"
+#include <d3dcompiler.h>
+
+namespace
+{
+	constexpr uint32 MaxCommands = 16 * 1024; // 1 材質範囲の引数領域の上限。超えた場合は通常描画に戻す。
+	constexpr uint32 CullGroupSize = 64; // MeshletCull.hlsl の 1 グループが調べる範囲数。
+	static_assert( sizeof( D3D12_DRAW_INDEXED_ARGUMENTS ) == 20 ); // HLSL が書く引数 1 件のバイト数。
+
+	// 計算シェーダーが ByteAddressBuffer から読む 1 件の値。
+	struct FMeshletCullInput
+	{
+		float32 Sphere[4]; // ローカルの中心 xyz と半径。
+		uint32 FirstIndex; // この描画の添字ビュー内の先頭。
+		uint32 NumIndices; // 見える場合に描く添字数。
+	};
+	static_assert( sizeof( FMeshletCullInput ) == 24 ); // MeshletCull.hlsl とそろえる。
+
+	// 判定用 root constants の配置。定数バッファの行を 16 バイトでそろえる。
+	struct FMeshletCullConstants
+	{
+		float32 ClipColumns[4][4]; // ローカルからクリップへの変換を列ごとに渡す。
+		uint32 Settings[4]; // 先頭に判定する範囲数を入れる。
+	};
+
+	// 同じ命令列内での計算と描画に合わせ、一時バッファの用途を切り替える。
+	void TransitionArguments( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Arguments, D3D12_RESOURCE_STATES Before, D3D12_RESOURCE_STATES After )
+	{
+		D3D12_RESOURCE_BARRIER Barrier = {}; // 引数バッファ 1 本の遷移。
+		Barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+		Barrier.Transition = { Arguments, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, Before, After };
+		Commands->ResourceBarrier( 1, &Barrier );
+	}
+}
+
+void CDX12MeshletDraw::Initialize( ID3D12Device *InDevice )
+{
+	Device = InDevice;
+}
+
+bool CDX12MeshletDraw::EnsureSignature() const
+{
+	if ( bTriedSignature )
+	{
+		return Signature != nullptr;
+	}
+	bTriedSignature = true;
+	D3D12_INDIRECT_ARGUMENT_DESC Argument = {}; // 頂点・添字・ルートの束縛を変えない。
+	Argument.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+	D3D12_COMMAND_SIGNATURE_DESC Desc = {}; // D3D12 の添字付き引数を隙間なく並べる。
+	Desc.ByteStride = sizeof( D3D12_DRAW_INDEXED_ARGUMENTS );
+	Desc.NumArgumentDescs = 1;
+	Desc.pArgumentDescs = &Argument;
+	return SUCCEEDED( Device->CreateCommandSignature( &Desc, nullptr, IID_PPV_ARGS( &Signature ) ) );
+}
+
+bool CDX12MeshletDraw::EnsureCullPipeline() const
+{
+	if ( bTriedCullPipeline )
+	{
+		return CullArguments != nullptr;
+	}
+	bTriedCullPipeline = true;
+	const auto &Source = NEngineShaderSources::DX12_MeshletCull; // 配布物にも含まれる判定の式。
+	Microsoft::WRL::ComPtr<ID3DBlob> Shader; // パイプライン作成に渡すシェーダー。
+	if ( FAILED( D3DCompile( Source, sizeof( Source ) - 1, "MeshletCull.hlsl", nullptr, nullptr, "CullMeshletsCS", "cs_5_0", 0, 0, &Shader, nullptr ) ) )
+	{
+		return false;
+	}
+	D3D12_ROOT_PARAMETER Parameters[3] = {}; // 入力 t0、出力 u0、定数 b0 の順。
+	Parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+	Parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
+	Parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+	Parameters[2].Constants.Num32BitValues = sizeof( FMeshletCullConstants ) / sizeof( uint32 );
+	D3D12_ROOT_SIGNATURE_DESC Desc = {}; // 描画の記述子ヒープを切り替えずに計算する。
+	Desc.NumParameters = 3;
+	Desc.pParameters = Parameters;
+	Microsoft::WRL::ComPtr<ID3DBlob> Serialized; // ルート署名を作るためのバイト列。
+	if ( FAILED( D3D12SerializeRootSignature( &Desc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( Device->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &CullRoot ) ) ) )
+	{
+		return false;
+	}
+	D3D12_COMPUTE_PIPELINE_STATE_DESC Pipeline = {}; // 同じ描画命令列から使う判定用の状態。
+	Pipeline.pRootSignature = CullRoot.Get();
+	Pipeline.CS = { Shader->GetBufferPointer(), Shader->GetBufferSize() };
+	if ( FAILED( Device->CreateComputePipelineState( &Pipeline, IID_PPV_ARGS( &CullPipeline ) ) ) )
+	{
+		return false;
+	}
+	D3D12_HEAP_PROPERTIES Heap = {}; // GPU が書いて、そのまま間接描画で読む。
+	Heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+	Heap.CreationNodeMask = 1;
+	Heap.VisibleNodeMask = 1;
+	D3D12_RESOURCE_DESC Buffer = {}; // 同じ DIRECT キューで順番に使う固定容量の引数領域。
+	Buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+	Buffer.Width = MaxCommands * sizeof( D3D12_DRAW_INDEXED_ARGUMENTS );
+	Buffer.Height = 1;
+	Buffer.DepthOrArraySize = 1;
+	Buffer.MipLevels = 1;
+	Buffer.SampleDesc.Count = 1;
+	Buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+	Buffer.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+	return SUCCEEDED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Buffer, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS( &CullArguments ) ) );
+}
+
+bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out ) const
+{
+	const uint32 Count = static_cast<uint32>( Draw.Meshlets.Num() ); // 材質範囲を覆うまとまりの数。
+	const bool bCull = Draw.MeshletClipMatrix != nullptr; // 視錐台判定を指定されたか。
+	const uint64 UploadStride = bCull ? sizeof( FMeshletCullInput ) : sizeof( D3D12_DRAW_INDEXED_ARGUMENTS ); // 転送する 1 件の大きさ。
+	const uint64 UploadAlignment = bCull ? D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT : 4; // GPU の生バイト入力と、間接描画の引数に必要な境界。
+	const uint64 RequiredBytes = Count * UploadStride; // この 1 回で転送する引数または境界球の総量。
+	if ( !Device || !UploadArena || Ticket == 0 || Count == 0 || Count > MaxCommands || !Draw.Meshlets.GetData() || Draw.InstanceCount != 1 || ( IndexStride != 2 && IndexStride != 4 ) || Draw.IndexOffset % IndexStride != 0 || UsedUploadBytes > MaxUploadBytes || RequiredBytes + UploadAlignment > MaxUploadBytes - UsedUploadBytes )
+	{
+		return false;
+	}
+	const uint64 FirstIndex = Draw.IndexOffset / IndexStride; // 材質範囲だけを束縛した添字ビューの先頭。
+	uint32 Covered = 0; // 元の添字順で確認済みの範囲。
+	for ( const FStaticModelMeshlet &Meshlet : Draw.Meshlets )
+	{
+		if ( Meshlet.FirstIndex != FirstIndex + Covered || Meshlet.NumIndices == 0 || Meshlet.NumIndices % 3 != 0 || Meshlet.NumIndices > Draw.IndexCount - Covered )
+		{
+			return false;
+		}
+		if ( bCull && ( !NMath::IsFinite( Meshlet.BoundsCenter[0] ) || !NMath::IsFinite( Meshlet.BoundsCenter[1] ) || !NMath::IsFinite( Meshlet.BoundsCenter[2] ) || !NMath::IsFinite( Meshlet.BoundsRadius ) || Meshlet.BoundsRadius < 0.0f ) )
+		{
+			return false;
+		}
+		Covered += Meshlet.NumIndices;
+	}
+	if ( Covered != Draw.IndexCount )
+	{
+		return false;
+	}
+	FPrepared Batch; // 全体を確認し終えた時点で呼び出し元へ渡す。
+	if ( bCull )
+	{
+		for ( int32 Column = 0; Column < 4; ++Column )
+		{
+			for ( int32 Row = 0; Row < 4; ++Row )
+			{
+				const float32 Value = Draw.MeshletClipMatrix[Row * 4 + Column]; // Forward と同じローカルからクリップへの行列要素。
+				if ( !NMath::IsFinite( Value ) )
+				{
+					return false;
+				}
+				Batch.ClipColumns[Column][Row] = Value;
+			}
+		}
+	}
+	if ( !EnsureSignature() || ( bCull && !EnsureCullPipeline() ) )
+	{
+		return false;
+	}
+	CDX12UploadArena::FAllocation Upload = {}; // GPU が読み終えるまで転送チケットが実体を保持する。
+	if ( !UploadArena->Allocate( Ticket, RequiredBytes, UploadAlignment, Upload ) )
+	{
+		return false;
+	}
+	UsedUploadBytes += RequiredBytes + UploadAlignment;
+	Batch.CommandCount = Count;
+	Batch.Arguments = bCull ? CullArguments.Get() : Upload.Resource;
+	Batch.ArgumentOffset = bCull ? 0 : Upload.Offset;
+	Batch.CullInput = bCull ? Upload.GpuAddress : 0;
+	for ( uint32 Order = 0; Order < Count; ++Order )
+	{
+		const FStaticModelMeshlet &Meshlet = Draw.Meshlets[static_cast<int32>( Order )]; // 元の並びと同じ位置へ書く。
+		const uint32 Start = static_cast<uint32>( Meshlet.FirstIndex - FirstIndex ); // 材質範囲の先頭を基準に戻す。
+		uint8 *Destination = Upload.CpuAddress + Order * UploadStride; // このまとまりの転送先。
+		if ( bCull )
+		{
+			const FMeshletCullInput Input = { { Meshlet.BoundsCenter[0], Meshlet.BoundsCenter[1], Meshlet.BoundsCenter[2], Meshlet.BoundsRadius }, Start, Meshlet.NumIndices }; // GPU の判定に必要な値だけ渡す。
+			FMemory::Memcpy( Destination, &Input, sizeof( Input ) );
+		}
+		else
+		{
+			const D3D12_DRAW_INDEXED_ARGUMENTS Arguments = { Meshlet.NumIndices, 1, Start, 0, 0 }; // カリングなしの比較時は、そのまま全範囲を描く。
+			FMemory::Memcpy( Destination, &Arguments, sizeof( Arguments ) );
+		}
+	}
+	Out = Batch;
+	return true;
+}
+
+void CDX12MeshletDraw::RecordCulling( ID3D12GraphicsCommandList *Commands, const FPrepared &Batch ) const
+{
+	if ( Batch.CullInput == 0 )
+	{
+		return;
+	}
+	FMeshletCullConstants Constants = {}; // 定数を束縛した命令の記録時に値が複写される。
+	FMemory::Memcpy( Constants.ClipColumns, Batch.ClipColumns, sizeof( Batch.ClipColumns ) );
+	Constants.Settings[0] = Batch.CommandCount;
+	TransitionArguments( Commands, Batch.Arguments, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS );
+	Commands->SetComputeRootSignature( CullRoot.Get() );
+	Commands->SetPipelineState( CullPipeline.Get() );
+	Commands->SetComputeRootShaderResourceView( 0, Batch.CullInput );
+	Commands->SetComputeRootUnorderedAccessView( 1, Batch.Arguments->GetGPUVirtualAddress() );
+	Commands->SetComputeRoot32BitConstants( 2, sizeof( Constants ) / sizeof( uint32 ), &Constants, 0 );
+	Commands->Dispatch( ( Batch.CommandCount + CullGroupSize - 1 ) / CullGroupSize, 1, 1 );
+	TransitionArguments( Commands, Batch.Arguments, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT );
+}
+
+void CDX12MeshletDraw::RecordDraw( ID3D12GraphicsCommandList *Commands, const FPrepared &Batch ) const
+{
+	Commands->ExecuteIndirect( Signature.Get(), Batch.CommandCount, Batch.Arguments, Batch.ArgumentOffset, nullptr, 0 );
+	const bool bCull = Batch.CullInput != 0; // GPU が書いた場合だけ、次の利用に備えて状態を戻す。
+	if ( bCull )
+	{
+		TransitionArguments( Commands, Batch.Arguments, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, D3D12_RESOURCE_STATE_COMMON );
+	}
+	static const bool bReportStats = NCommandLine::HasFlag( "meshlet-indirect-stats" ); // 実際に間接描画を記録した場合だけ計測する。
+	if ( bReportStats )
+	{
+		LOG( LogDX12, Display, "DX12 meshlet indirect: %u commands, GPU frustum %s", Batch.CommandCount, bCull ? "enabled" : "disabled" );
+	}
+}

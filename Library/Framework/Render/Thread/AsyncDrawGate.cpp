@@ -214,6 +214,10 @@ void CAsyncDrawGate::Remember( const FUse &Use )
 
 CAsyncDrawGate::EAdmission CAsyncDrawGate::Admit( const FGraphicsPipelineDraw &Draw )
 {
+	if ( !Draw.Meshlets.IsEmpty() || Draw.MeshletClipMatrix )
+	{
+		return EAdmission::Verify; // 分割データと行列は借用するため、呼び出しの途中で記録する。
+	}
 	const FUse Use = Inspect( Draw );
 	if ( !Use.bValid || Use.bTouchesWrittenTexture || !Verified.Contains( Use.Key ) || !FitsBudget( Use ) )
 	{
@@ -242,7 +246,7 @@ void CAsyncDrawGate::NoteExecuted( const FGraphicsPipelineDraw &Draw, bool bAcce
 		return;
 	}
 	Count( Use );
-	if ( !Use.bTouchesWrittenTexture )
+	if ( !Use.bTouchesWrittenTexture && Draw.Meshlets.IsEmpty() && !Draw.MeshletClipMatrix )
 	{
 		Remember( Use );
 	}

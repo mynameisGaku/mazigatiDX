@@ -5,6 +5,7 @@
 #include "Library/Core/Render/BufferResourceHandle.h"
 #include "Library/Core/Render/GeometryIndexFormat.h"
 #include "Library/Core/Render/GraphicsPipelineHandle.h"
+#include "Library/Core/Render/StaticModelMeshlet.h"
 #include "Library/Core/Render/TextureResourceHandle.h"
 
 // 定数バッファ 1 つの中身。所有者を添えると、不変の値を複数の描画で共有できる。
@@ -76,6 +77,11 @@ struct FGraphicsPipelineDraw
 	uint64 PinnedBytes = 0;
 	// 頂点または添字の範囲を描く個体数。シェーダーからは SV_InstanceID で区別できる。
 	uint32 InstanceCount = 1;
+	// 任意。添字の範囲をすべて元の順番で小分けにする。各まとまりの先頭は添字バッファ全体を基準にする。呼び出し中だけ借りる。
+	// 間接描画の準備ができないときは、元の添字範囲をそのまま描く。
+	TArrayView<const FStaticModelMeshlet> Meshlets;
+	// 任意。ローカルからクリップへ変換する 4×4 行列（行を順に並べた値）。空なら可視判定をせず全範囲を描く。
+	const float32* MeshletClipMatrix = nullptr;
 };
 
 // カスタムグラフィックスパイプラインを使った、1 回限りの描画。頂点・添字・定数を、GPU のバッファとして登録せず、フレームごとの転送領域へ載せて渡す

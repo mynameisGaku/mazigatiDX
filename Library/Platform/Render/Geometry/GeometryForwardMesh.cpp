@@ -4,6 +4,7 @@
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Render/GraphicsPipelineDraw.h"
+#include "Library/Core/Render/StaticModelMeshletData.h"
 #include "Library/Core/Interfaces/Asset/ModelBackend.h"
 #include "Library/Framework/Render/Draw/DrawModelFrameOverrideScope.h"
 #include "Library/Framework/Render/Draw/DrawModelFramePoseData.h"
@@ -97,6 +98,11 @@ int32 CGeometryForwardMesh::DrawMeshForward( const FStaticModelDrawView& Model, 
 	{
 		bAnyTranslucent = Model.Vertices[Index].Diffuse[3] < 255;
 	}
+	const bool bUseMeshlets = Model.MeshletData && Model.bRigidSharedGeometry && Model.VertexOwner && !bTransient && !bAlphaBlend && !bAnyTranslucent && ModelAlpha == 255 && State.bTestDepth && State.bWriteDepth && !( Run.Occlusion && Run.bOcclusionCulling ); // 固定した不透明描画で、小分けした添字を使えるか。
+	const TArrayView<const FStaticModelMeshlet> Meshlets = bUseMeshlets ? TArrayView<const FStaticModelMeshlet>( Model.MeshletData->Meshlets ) : TArrayView<const FStaticModelMeshlet>(); // 元の材質順に並んだまとまり。
+	static const bool bMeshletFrustum = NCommandLine::HasFlag( "meshlet-frustum-culling" ); // 間接描画だけの結果とも比較する。
+	Draw.bCullMeshlets = bMeshletFrustum && Run.bViewCulling;
+	int32 MeshletIndex = 0; // 次の材質のまとまりの先頭。材質ごとに最初から探さない。
 	int32 NumDrawn = 0;
 	for ( int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex )
 	{
@@ -107,6 +113,20 @@ int32 CGeometryForwardMesh::DrawMeshForward( const FStaticModelDrawView& Model, 
 		Draw.State = State;
 		Draw.State.Topology = EGeometryTopology::Triangles;
 		Draw.State.bAlphaBlend = bAlphaBlend || ( bInferAlpha && ( ModelAlpha < 255 || Section.Texture >= 0 || bAnyTranslucent ) );
+		const int32 FirstMeshlet = MeshletIndex; // 現在の材質のまとまりの先頭。
+		while ( MeshletIndex < Meshlets.Num() && Meshlets[MeshletIndex].SectionIndex == SectionIndex )
+		{
+			++MeshletIndex;
+		}
+		Draw.Meshlets = {};
+		if ( MeshletIndex - FirstMeshlet > 1 )
+		{
+			FTextureDrawView Image; // 画像がある材質では、現在の全画素が不透明かも確かめる。
+			if ( Section.Texture < 0 || ( State.Blend == EGeometryBlend::Alpha && State.AddressU != EGeometryTextureAddress::Border && State.AddressV != EGeometryTextureAddress::Border && Run.Textures && Run.Textures->GetTextureDrawView( Section.Texture, Image ) && Image.bFullyOpaque ) )
+			{
+				Draw.Meshlets = Meshlets.Slice( FirstMeshlet, MeshletIndex - FirstMeshlet );
+			}
+		}
 		if ( !ShaderSource->DrawForwardMesh( Draw, *Geometry ) )
 		{
 			break; // 描けなかった範囲から先は、CPU の経路で描く。

@@ -1,9 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Render/DrawVertex3D.h"
 #include "Library/Core/Render/GeometryDrawState.h"
 #include "Library/Core/Render/StaticModelDrawView.h"
+#include "Library/Core/Render/StaticModelMeshlet.h"
 
 //=============================================================================
 // FForwardMeshDraw
@@ -49,4 +51,6 @@ struct FForwardMeshDraw
 	float32 LightViewProjection[16] = {};    // ワールドから、光のクリップ座標へ（FMatrix4x4 と同じ並び）。
 	float32 ShadowParams[4] = {};            // 影の絵の幅・高さ・補正の深さ・0。
 	TSharedPtr<const float32> BoneMatricesOwner; // 不変な姿勢の行列を保持する。空なら配列は呼び出しの間だけ借りる。
+	TArrayView<const FStaticModelMeshlet> Meshlets; // 固定形状の現在の材質範囲だけを、呼び出し中に借りる。
+	bool bCullMeshlets = false; // 同じ ClipMatrix で三角形のまとまりを GPU で可視判定する。
 };

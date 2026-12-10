@@ -1,12 +1,16 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "StaticModelStore.h"
 #include "Library/Framework/Asset/Model/Import/StaticModelBuilder.h"
+#include "Library/Framework/Asset/Model/Import/StaticModelMeshletBuilder.h"
 #include "Library/Core/Collection/Set.h"
 #include "Library/Core/Memory/Memory.h"
+#include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Core/Types/Numeric.h"
 
 namespace
 {
+	constexpr int64 MaxGeometryBytes = 64ll * 1024 * 1024; // 読み込み済みの共有形状を保持する総量。
+
 	uint8 ColorByte( float32 Value )
 	{
 		return static_cast<uint8>( NMath::Clamp( Value, 0.0f, 1.0f ) * 255 + 0.5f );
@@ -69,7 +73,7 @@ CStaticModelStore::FResource::~FResource()
 	}
 }
 
-int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& SourcePath, ITextureBackend& Textures, FString& Error, bool bAllowRig )
+int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& SourcePath, ITextureBackend& Textures, FString& Error, bool bAllowRig, bool bBuildMeshlets )
 {
 	FScopedLock Guard( Lock );
 	if ( Instances.Num() >= MaxInstances || NextHandle == TNumericLimits<int32>::Max() || NextResourceId >= ( 1ull << 62 ) )
@@ -111,10 +115,25 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 			TotalBytes += Existing->Bytes;
 		}
 	}
-	if ( TotalBytes > 64 * 1024 * 1024 )
+	if ( TotalBytes > MaxGeometryBytes )
 	{
 		Error = "Static model geometry memory limit exceeded";
 		return -1;
+	}
+	const int64 MeshletBudget = MaxGeometryBytes - TotalBytes - static_cast<int64>( sizeof( FStaticModelMeshletData ) ); // 他の登録済み形状まで含めた残量。
+	if ( bBuildMeshlets && !Resource->bHasSkin && MeshletBudget > 0 && !Surface.Indices.IsEmpty() )
+	{
+		PROFILE_SCOPE_OWNER( NProfileCategory::Asset, "StaticModel", "BuildMeshlets" );
+		FStaticModelMeshletBuildSettings Settings; // 読み込み時の分割条件。確保済みの容量も予算に入れる。
+		Settings.MaxBytes = static_cast<uint64>( MeshletBudget );
+		auto Data = MakeUnique<FStaticModelMeshletData>(); // 完成したデータだけをモデルから参照できるようにする。
+		if ( NStaticModelMeshletBuilder::Build( Surface, Settings, *Data ) )
+		{
+			Resource->Bytes += static_cast<int64>( sizeof( FStaticModelMeshletData ) + Data->GetAllocatedBytes() );
+			PROFILE_COUNTER( "Asset.StaticModel.Meshlets", Data->Meshlets.Num() );
+			PROFILE_COUNTER_BYTES( "Asset.StaticModel.MeshletBytes", Data->GetAllocatedBytes() );
+			Resource->MeshletData = MoveTemp( Data );
+		}
 	}
 	TMap<int32, int32> LoadedTextures; // 同じ取り込み画像番号を一度だけ処理する。
 	TMap<FString, int32> LoadedTextureFiles; // 同じファイルから同じ用途で読む拡散画像を共有する。
@@ -766,6 +785,7 @@ bool CStaticModelStore::GetStaticModelDrawView( int32 Handle, FStaticModelDrawVi
 	Out = { Data.Vertices.GetData(), Data.Vertices.Num(), Data.Definition.Surface.Indices.GetData(), Data.Definition.Surface.Indices.Num(), Data.Sections.GetData(), Data.Sections.Num(), Instance->Opacity, Data.Id, 1 }; // 共有の形状は、変わらないので、GPU に置いて使い回せる。
 	Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Instance->Resource, Out.Vertices );
 	Out.bRigidSharedGeometry = true; // 個体の配置とは独立した、所有権付きの不変メッシュ。
+	Out.MeshletData = Data.MeshletData.Get();
 	WriteBounds( Data.Bounds, Out );
 	return true;
 }

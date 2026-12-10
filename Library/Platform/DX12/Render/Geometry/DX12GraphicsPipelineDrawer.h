@@ -7,6 +7,7 @@
 #include "Library/Core/Render/RenderTargetFormat.h"
 #include "Library/Platform/DX12/Pipeline/Graphics/DX12GraphicsPipelineBinding.h"
 #include "Library/Platform/DX12/Render/Geometry/DX12FramePins.h"
+#include "Library/Platform/DX12/Render/Geometry/Meshlet/DX12MeshletDraw.h"
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureBinding.h"
 #include "Library/Platform/System/WindowsInclude.h"
 class CDX12BufferStore;
@@ -138,4 +139,5 @@ class CDX12GraphicsPipelineDrawer
 	mutable TMap<FSharedConstantKey, FSharedConstant> SharedConstants; // 今の予約の中に置いた不変定数。
 	mutable FConstantStats ConstantStats; // 今の予約の定数転送の計測値。
 	mutable FDX12GraphicsDrawScratch Scratch; // 描画 1 回の記録で使う入れ物（記録の const を保ったまま使い回す）。
+	CDX12MeshletDraw MeshletDrawer; // 小さな範囲に分けた固定形状の間接描画を記録する。
 };

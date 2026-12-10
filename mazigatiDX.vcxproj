@@ -285,6 +285,7 @@
     <ClCompile Include="Library\Framework\Asset\Model\Import\ModelImporter.cpp" />
     <ClCompile Include="Library\Framework\Asset\Model\Import\PmxImporter.cpp" />
     <ClCompile Include="Library\Framework\Asset\Model\Import\StaticModelBuilder.cpp" />
+    <ClCompile Include="Library\Framework\Asset\Model\Import\StaticModelMeshletBuilder.cpp" />
     <ClCompile Include="Library\Framework\Asset\Model\Import\XFileWriter.cpp" />
     <ClCompile Include="Library\Framework\Asset\Sound\PcmEdit.cpp" />
     <ClCompile Include="Library\Framework\Asset\Sound\PcmSoundLoader.cpp" />
@@ -575,6 +576,7 @@
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12FramePins.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12Topology.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GraphicsPipelineDrawer.cpp" />
+    <ClCompile Include="Library\Platform\DX12\Render\Geometry\Meshlet\DX12MeshletDraw.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.cpp" />
@@ -1012,6 +1014,9 @@
     <ClInclude Include="Library\Core\Render\RenderTargetPassDesc.h" />
     <ClInclude Include="Library\Core\Render\RenderTextFont.h" />
     <ClInclude Include="Library\Core\Render\StaticModelDrawView.h" />
+    <ClInclude Include="Library\Core\Render\StaticModelMeshlet.h" />
+    <ClInclude Include="Library\Core\Render\StaticModelMeshletBuildSettings.h" />
+    <ClInclude Include="Library\Core\Render\StaticModelMeshletData.h" />
     <ClInclude Include="Library\Core\Render\TextureDrawView.h" />
     <ClInclude Include="Library\Core\Render\TextureResourceHandle.h" />
     <ClInclude Include="Library\Core\Thread\Atomic.h" />
@@ -1163,6 +1168,7 @@
     <ClInclude Include="Library\Framework\Asset\Model\Import\ModelImporter.h" />
     <ClInclude Include="Library\Framework\Asset\Model\Import\PmxImporter.h" />
     <ClInclude Include="Library\Framework\Asset\Model\Import\StaticModelBuilder.h" />
+    <ClInclude Include="Library\Framework\Asset\Model\Import\StaticModelMeshletBuilder.h" />
     <ClInclude Include="Library\Framework\Asset\Model\Import\StaticModelDefinition.h" />
     <ClInclude Include="Library\Framework\Asset\Model\Import\XFileWriter.h" />
     <ClInclude Include="Library\Framework\Asset\Sound\PcmEdit.h" />
@@ -1509,6 +1515,7 @@
     <ClInclude Include="Library\Platform\DX12\Render\Game\DX12SceneDrawRoutes.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12FramePins.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12GraphicsPipelineDrawer.h" />
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\Meshlet\DX12MeshletDraw.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12Topology.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.h" />
@@ -2139,6 +2146,7 @@
     <None Include="EngineContent\Shaders\DX12\ColorClear.hlsl" />
     <None Include="EngineContent\Shaders\DX12\DepthClear.hlsl" />
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl" />
+    <None Include="EngineContent\Shaders\DX12\MeshletCull.hlsl" />
     <None Include="EngineContent\Shaders\DX12\Geometry.hlsl" />
     <None Include="EngineContent\Shaders\DX12\LightModel.hlsli" />
     <None Include="EngineContent\Shaders\DX12\Fxaa.hlsl" />

@@ -777,6 +777,11 @@ bool CDX12ForwardMeshRenderer::DrawInternal( const FForwardMeshDraw& Draw, IRend
 	Command.Buffers = TArrayView<const FBufferResourceHandle>( SkinBuffers, bSkinnedDraw ? 1 : 0 );
 	Command.Textures = TArrayView<const FTextureResourceHandle>( SlotTextures, NumSlotTextures );
 	Command.PinnedBytes = Mesh->Bytes; // 結果を待たずに積むときの、保持量の見積もり。
+	if ( InstanceTier == 0 && !bSkinnedDraw && !bDepth && !Draw.Meshlets.IsEmpty() )
+	{
+		Command.Meshlets = Draw.Meshlets;
+		Command.MeshletClipMatrix = Draw.bCullMeshlets ? Draw.ClipMatrix : nullptr;
+	}
 	if ( InstanceTier > 0 )
 	{
 		return Geometry.DrawGraphicsPipeline( Command ); // 実行の成功を待つ。失敗時は個体ごとの描画へ戻せる。
