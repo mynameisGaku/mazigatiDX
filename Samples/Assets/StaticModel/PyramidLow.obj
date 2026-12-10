@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+mtllib Pyramid.mtl
+o PyramidLow
+v -1 0 -1
+v 1 0 -1
+v 0 0 1
+v 0 2 0
+usemtl Gold
+f 1 4 2
+f 2 4 3
+usemtl Blue
+f 3 4 1
+usemtl Gold
+f 3 1 2

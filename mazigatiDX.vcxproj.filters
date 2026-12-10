@@ -991,6 +991,9 @@
     <ClCompile Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Render\Mesh\StaticModelLod.cpp">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\Render\State\Lighting.cpp">
       <Filter>Library\Framework\Render\State</Filter>
     </ClCompile>
@@ -2673,6 +2676,12 @@
     <ClInclude Include="Library\Core\Render\StaticModelDrawView.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Render\StaticModelLodBinding.h">
+      <Filter>Library\Core\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Render\StaticModelLodLevel.h">
+      <Filter>Library\Core\Render</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Render\StaticModelMeshlet.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
@@ -3107,6 +3116,9 @@
     </ClInclude>
     <ClInclude Include="Library\Framework\Asset\Model\StaticModelSurfaceData.h">
       <Filter>Library\Framework\Asset\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Asset\Model\Lod\StaticModelLodSource.h">
+      <Filter>Library\Framework\Asset\Model\Lod</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Asset\Model\StaticModelSurfaceMaterial.h">
       <Filter>Library\Framework\Asset\Model</Filter>
@@ -3721,6 +3733,9 @@
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.h">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Render\Mesh\StaticModelLod.h">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.h">
@@ -6157,6 +6172,9 @@
     </Filter>
     <Filter Include="Library\Framework\Asset\Model">
       <UniqueIdentifier>{8FEB4C7F-09CD-474E-D942-85C2B783045E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library\Framework\Asset\Model\Lod">
+      <UniqueIdentifier>{FCA8DD81-77E4-CFF4-5EC8-AD889694BD0F}</UniqueIdentifier>
     </Filter>
     <Filter Include="Library\Framework\Asset\Model\Import">
       <UniqueIdentifier>{F5046B95-2621-E116-E50D-EA170C48A8B8}</UniqueIdentifier>

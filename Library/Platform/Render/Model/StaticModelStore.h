@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Interfaces/Render/IStaticModelSource.h"
+#include "Library/Core/Collection/ArrayView.h"
+#include "Library/Core/Render/StaticModelLodBinding.h"
 #include "Library/Core/Interfaces/Asset/TextureBackend.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Memory/UniquePtr.h"
@@ -36,7 +38,9 @@ public:
 	static constexpr int32 MaxInstances = 4096;
 	// 形状と画像を共有し、不透明度と骨の上書きを値でコピーした個体を作る（付けたアニメーションは引き継がない）。
 	int32 Duplicate( int32 Source );
-	// 最後の共有個体を削除したとき画像も解放する。
+	// 固定形状の下位段を一括で登録する。重複・不正な段では変更せず、空なら解除する。
+	bool SetStaticModelLods( int32 Handle, TArrayView<const FStaticModelLodBinding> Levels );
+	// 最後の共有個体と描画ビューがなくなると画像も解放する。
 	void Delete( int32 Handle );
 	// 全個体を解放する。登録番号は再利用しない。
 	void Reset();
@@ -209,12 +213,17 @@ private:
 	{
 		TSharedPtr<FResource> Resource; // 個体間で共有する不変形状。
 		float32 Opacity = 1; // この個体だけの不透明度。
+		TSharedPtr<const TArray<FStaticModelLodLevel>> LodLevels; // 複製間で共有し、差し替え後も取得済みのビューは古い段を保持する。
 		TSharedPtr<FInstanceRig> Rig; // この個体だけのポーズ（共有しない）。
 		TSharedPtr<FCollision> Collision; // 準備した当たり判定（共有しない）。
 	};
 	// 以下は、排他を取った中でだけ呼ぶ。
 	FInstance* FindInstance( int32 Handle );
 	const FInstance* FindInstance( int32 Handle ) const;
+	// 個体の現在の描画が、変形・非表示・材質の上書きのない共有形状を使えるか。
+	bool UsesRigidGeometry( const FInstance& Instance ) const;
+	// 個体の不透明度と固定形状を所有付きのビューに格納する。下位段は含めない。
+	static FStaticModelDrawView MakeRigidView( const FInstance& Instance );
 	void EnsurePose( FInstance& Instance );
 	bool IsHidden( const FInstance& Instance, int32 SourceMesh, int32 SourceFrame ) const;
 	bool NeedsDeform( const FInstance& Instance ) const;
@@ -240,6 +249,13 @@ private:
 	IJobSystem* Jobs = nullptr; // 多い頂点の変形を、並列にするためのワーカー（なければ、呼んだスレッドだけで変形する）。
 	mutable FMutex Lock; // 描画の実行スレッドとゲームのスレッドの両方から呼ばれる。
 	TMap<int32, FInstance> Instances; // 登録番号から個体への表。
+	// 形状の寿命を延ばさずに、登録時に確定した容量を追跡する。
+	struct FResourceBudget
+	{
+		TWeakPtr<const FResource> Resource; // 実体を参照せず、生存しているかだけを調べる。
+		int64 Bytes = 0; // 固定形状と任意の meshlet に割り当てた量。
+	};
+	TArray<FResourceBudget> RegisteredResources; // 下位段・描画ビューからだけ参照される形状も解放まで予算に数える。
 	int32 NextHandle = 0; // 解放後も再利用しない登録番号。
 	uint64 NextResourceId = 1; // 解放後も再利用しない形状の識別。
 };

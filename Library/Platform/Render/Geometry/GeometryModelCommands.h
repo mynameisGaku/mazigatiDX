@@ -37,6 +37,8 @@ public:
 	int32 GetNumInstancedModels() const { return NumInstancedModels; }
 
 private:
+	// 現在の表示カメラで固定モデルの詳細度を選ぶ。下位段は Out に基準個体の不透明度を引き継ぎ、それ以外は Base を返す。
+	const FStaticModelDrawView& GetLodView( const FStaticModelDrawView& Base, FStaticModelDrawView& Out );
 	// いまの配置をグループへ足せるか調べる。別のメッシュや非対応の描画は順序を保つため分ける。
 	bool TryQueueForwardMeshInstance( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend );
 	// GPU スキニングのビュー（骨の変形の前の頂点と骨の行列）を、GPU で描く。描けなかった範囲から先は、Handle の変形済みの頂点（Handle が負なら、ビューを CPU で変形した頂点）で、CPU の経路が描く。
@@ -54,6 +56,8 @@ private:
 
 	FGeometryExecution& Run; // このSpanだけの3Dの状態と、借りた実行先。
 	CGeometryViewCulling Culling; // 視野の外のモデル・メッシュを省く判定。
+	uint64 LodCameraSerial = 0; // 詳細度の投影を作った時点の表示カメラの更新番号。
+	FMatrix4x4 LodViewProjection; // 長さを画面高さにそろえ、画面上の平行移動を除いた表示カメラの行列。
 	CGeometryOcclusionCulling Occlusion; // 先に描いた面に隠れるモデル・メッシュを省く判定と、面を覚える役割。
 	CGeometryVertexSubmitter& Submitter; // 連携する役割。
 	CGeometryForwardMesh& Forward; // 連携する役割。

@@ -2,7 +2,7 @@
 #include "StaticModelStore.h"
 #include "Library/Framework/Asset/Model/Import/StaticModelBuilder.h"
 #include "Library/Framework/Asset/Model/Import/StaticModelMeshletBuilder.h"
-#include "Library/Core/Collection/Set.h"
+#include "Library/Core/Render/StaticModelLodLevel.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Core/Types/Numeric.h"
@@ -104,15 +104,17 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 	auto& Surface = Resource->Definition.Surface; // 成功前は公開しない面データ。
 	Resource->Bytes = static_cast<int64>( Surface.Vertices.Num() ) * ( sizeof( FMeshVertex ) + sizeof( FDrawVertex3D ) )
 		+ static_cast<int64>( Surface.Indices.Num() ) * sizeof( uint32 ) + static_cast<int64>( Surface.Sections.Num() ) * ( sizeof( FStaticModelSurfaceSection ) + sizeof( FStaticModelDrawSection ) );
-	int64 TotalBytes = Resource->Bytes; // 同じ共有形状は一度だけ数える。
-	TSet<const FResource*> Seen; // 複製分を重複加算しない。
-	for ( const auto& Pair : Instances )
+	int64 TotalBytes = Resource->Bytes; // 個体・下位段・描画ビューが保持している共有形状を各一度だけ数える。
+	for ( int32 Index = RegisteredResources.Num() - 1; Index >= 0; --Index )
 	{
-		const FResource* Existing = Pair.Value.Resource.Get(); // 登録済みの共有形状。
-		if ( !Seen.Contains( Existing ) )
+		const FResourceBudget& Existing = RegisteredResources[Index]; // 生存確認の直後に解放されても、保存した容量の加算は安全。
+		if ( Existing.Resource.IsValid() )
 		{
-			Seen.Add( Existing );
-			TotalBytes += Existing->Bytes;
+			TotalBytes += Existing.Bytes;
+		}
+		else
+		{
+			RegisteredResources.RemoveAtSwap( Index );
 		}
 	}
 	if ( TotalBytes > MaxGeometryBytes )
@@ -277,6 +279,7 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 		Instance.Rig = MakeShared<FInstanceRig>();
 		NModelRig::InitPose( *Resource->Rig, Instance.Rig->Pose );
 	}
+	RegisteredResources.Add( { Resource, Resource->Bytes } );
 	Instances.Add( Handle, Instance );
 	Error = FString();
 	return Handle;
@@ -444,6 +447,49 @@ int32 CStaticModelStore::Duplicate( int32 Source )
 	const int32 Handle = NextHandle++; // 別個体の番号。
 	Instances.Add( Handle, Copy );
 	return Handle;
+}
+
+bool CStaticModelStore::SetStaticModelLods( int32 Handle, TArrayView<const FStaticModelLodBinding> Levels )
+{
+	FScopedLock Guard( Lock ); // 検証から差し替えまで、削除・複製・別の登録と同時に実行しない。
+	FInstance* Base = FindInstance( Handle ); // 基準形状を持つ個体。
+	if ( !Base || Levels.Num() < 0 || Levels.Num() > FStaticModelLodBinding::MaxLevels || ( Levels.Num() > 0 && !Levels.GetData() ) )
+	{
+		return false;
+	}
+	if ( Levels.IsEmpty() )
+	{
+		Base->LodLevels.Reset();
+		return true;
+	}
+	if ( !UsesRigidGeometry( *Base ) || !Base->Resource->Bounds.bValid || Base->Resource->Sections.IsEmpty() )
+	{
+		return false;
+	}
+	auto Prepared = MakeShared<TArray<FStaticModelLodLevel>>(); // 全段を検証してから一括で公開する。
+	Prepared->Reserve( Levels.Num() );
+	for ( const FStaticModelLodBinding& Binding : Levels )
+	{
+		const FInstance* Candidate = FindInstance( Binding.Handle ); // 下位段として使う別の固定形状。
+		if ( !Candidate || Candidate->Resource == Base->Resource || Candidate->LodLevels || !UsesRigidGeometry( *Candidate ) || !Candidate->Resource->Bounds.bValid || Candidate->Resource->Sections.IsEmpty() )
+		{
+			return false;
+		}
+		if ( !NMath::IsFinite( Binding.BelowScreenHeight ) || Binding.BelowScreenHeight <= 0.0f || Binding.BelowScreenHeight > 1.0f || ( !Prepared->IsEmpty() && Binding.BelowScreenHeight >= Prepared->Last().BelowScreenHeight ) )
+		{
+			return false;
+		}
+		for ( const FStaticModelLodLevel& Existing : *Prepared )
+		{
+			if ( Existing.View.MeshKey == Candidate->Resource->Id )
+			{
+				return false; // 同じ形状の複製番号も重複とする。
+			}
+		}
+		Prepared->Add( { Binding.BelowScreenHeight, MakeRigidView( *Candidate ) } );
+	}
+	Base->LodLevels = MoveTemp( Prepared );
+	return true;
 }
 
 void CStaticModelStore::Delete( int32 Handle )
@@ -756,38 +802,38 @@ bool CStaticModelStore::GetStaticModelDrawView( int32 Handle, FStaticModelDrawVi
 	{
 		return false;
 	}
-	const auto& Data = *Instance->Resource; // 書き換えない共有形状。
-	if ( Instance->Rig )
+	if ( UsesRigidGeometry( *Instance ) )
 	{
-		bool bAnyHidden = false;
-		for ( uint8 Flag : Instance->Rig->Pose.MeshHidden )
-		{
-			bAnyHidden = bAnyHidden || Flag != 0;
-		}
-		for ( uint8 Flag : Instance->Rig->Pose.FrameHidden )
-		{
-			bAnyHidden = bAnyHidden || Flag != 0;
-		}
-		if ( Data.bHasSkin || bAnyHidden || NeedsDeform( *Instance ) )
-		{
-			FInstanceRig& Rig = *Instance->Rig;
-			if ( Rig.BuiltVersion != Rig.Pose.Version || !Rig.DrawSnapshot )
-			{
-				BuildDeformed( *Instance );
-			}
-			const auto& Snapshot = *Rig.DrawSnapshot; // 保持中のビューは次のポーズの構築でも変わらない。
-			Out = { Snapshot.Vertices.GetData(), Snapshot.Vertices.Num(), Snapshot.Indices.GetData(), Snapshot.Indices.Num(), Snapshot.Sections.GetData(), Snapshot.Sections.Num(), Instance->Opacity, ( 1ull << 63 ) | static_cast<uint64>( Handle ), Rig.BuiltVersion + 1 };
-			Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Rig.DrawSnapshot, Out.Vertices );
-			WriteBounds( Snapshot.Bounds, Out );
-			return true;
-		}
+		Out = MakeRigidView( *Instance );
+		Out.LodLevels = Instance->LodLevels;
+		return true;
 	}
-	Out = { Data.Vertices.GetData(), Data.Vertices.Num(), Data.Definition.Surface.Indices.GetData(), Data.Definition.Surface.Indices.Num(), Data.Sections.GetData(), Data.Sections.Num(), Instance->Opacity, Data.Id, 1 }; // 共有の形状は、変わらないので、GPU に置いて使い回せる。
-	Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Instance->Resource, Out.Vertices );
-	Out.bRigidSharedGeometry = true; // 個体の配置とは独立した、所有権付きの不変メッシュ。
-	Out.MeshletData = Data.MeshletData.Get();
-	WriteBounds( Data.Bounds, Out );
+	FInstanceRig& Rig = *Instance->Rig; // スキン・ポーズ・表示・材質の変更を反映した形状。
+	if ( Rig.BuiltVersion != Rig.Pose.Version || !Rig.DrawSnapshot )
+	{
+		BuildDeformed( *Instance );
+	}
+	const auto& Snapshot = *Rig.DrawSnapshot; // 保持中のビューは次のポーズの構築でも変わらない。
+	Out = { Snapshot.Vertices.GetData(), Snapshot.Vertices.Num(), Snapshot.Indices.GetData(), Snapshot.Indices.Num(), Snapshot.Sections.GetData(), Snapshot.Sections.Num(), Instance->Opacity, ( 1ull << 63 ) | static_cast<uint64>( Handle ), Rig.BuiltVersion + 1 };
+	Out.VertexOwner = TSharedPtr<const FDrawVertex3D>( Rig.DrawSnapshot, Out.Vertices );
+	WriteBounds( Snapshot.Bounds, Out );
 	return true;
+}
+
+bool CStaticModelStore::UsesRigidGeometry( const FInstance& Instance ) const
+{
+	return !Instance.Rig || ( !Instance.Resource->bHasSkin && IsDefaultGeometry( Instance ) && !NeedsDeform( Instance ) );
+}
+
+FStaticModelDrawView CStaticModelStore::MakeRigidView( const FInstance& Instance )
+{
+	const FResource& Data = *Instance.Resource; // 個体間で共有する頂点・添字・材質・画像。
+	FStaticModelDrawView Result = { Data.Vertices.GetData(), Data.Vertices.Num(), Data.Definition.Surface.Indices.GetData(), Data.Definition.Surface.Indices.Num(), Data.Sections.GetData(), Data.Sections.Num(), Instance.Opacity, Data.Id, 1 }; // 固定形状の識別と版は段を切り替えても変わらない。
+	Result.VertexOwner = TSharedPtr<const FDrawVertex3D>( Instance.Resource, Result.Vertices );
+	Result.bRigidSharedGeometry = true;
+	Result.MeshletData = Data.MeshletData.Get();
+	WriteBounds( Data.Bounds, Result );
+	return Result;
 }
 
 bool CStaticModelStore::SetStaticModelPlacement( int32 Handle, const float32 ( &Matrix )[12] )

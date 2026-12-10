@@ -1,10 +1,27 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "ModelPoseSnapshot.h"
 #include "Library/Core/Interfaces/Render/IStaticModelSource.h"
+#include "Library/Core/Render/StaticModelLodBinding.h"
+#include "Library/Core/Render/StaticModelLodLevel.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Framework/Asset/Model/Model.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Render/Draw/DrawCommand.h"
+
+namespace
+{
+	// 共有して描画スレッドへ渡すすべての下位段が、元の登録を解放しても再生できるか確認する。
+	bool HasOwnedLods( const FStaticModelDrawView& Base )
+	{
+		if ( !Base.LodLevels ) { return true; }
+		if ( !Base.bRigidSharedGeometry || Base.SkinVertices || Base.LodLevels->Num() > FStaticModelLodBinding::MaxLevels ) { return false; }
+		for ( const FStaticModelLodLevel& Level : *Base.LodLevels )
+		{
+			if ( !Level.IsOwnedRigidView() ) { return false; }
+		}
+		return true;
+	}
+}
 
 FModelPoseSnapshot FModelPoseSnapshot::Capture( const CModelInstance& Instance )
 {
@@ -29,7 +46,7 @@ FModelPoseSnapshot FModelPoseSnapshot::Capture( IStaticModelSource& Source, int3
 	{
 		View = {}; // 空の形状は画像や頂点を借りない。
 	}
-	else if ( !View.VertexOwner || View.VertexOwner.Get() != View.Vertices || !View.Indices || !View.Sections || View.NumVertices <= 0 || View.NumIndices <= 0 || View.NumSections <= 0 )
+	else if ( !View.HasOwnedGeometry() || !HasOwnedLods( View ) )
 	{
 		return Result;
 	}

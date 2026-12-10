@@ -131,6 +131,8 @@ public:
 	bool GetModelFrameMatrix( int32 Model, int32 Frame, EModelFrameSpace Space, FMatrix4x4& Out ) override;
 	// 不変形状と画像を共有する別の個体を作る。
 	int32 DuplicateModel( int32 Source ) override;
+	// 固定モデルで使用する手作りの下位形状を、個体の複製へ引き継げる形で登録する。
+	bool SetStaticModelLods( int32 Model, TArrayView<const FStaticModelLodBinding> Levels ) override;
 	// 個体を解放する。最後の共有個体が画像も解放する。
 	void DeleteModel( int32 Model ) override;
 	// GetModelAnimCountの未対応時の既定値。出力引数と外部状態は変更しない。
@@ -223,7 +225,7 @@ private:
 	class CWindowsSoundStoreSubsystem* SoundStore = nullptr; // 音の登録（借用）。
 	class IGpuMemoryInfo* GpuMemory = nullptr; // GPUメモリの問い合わせ先（借用）。
 	CGeometryBufferStore Buffers; // APIに依存しない登録形状。
-	CTextureAssetStore Textures; // API共通の画像登録。所有先の寿命までに解放する。
+	TSharedPtr<CTextureAssetStore> Textures = MakeShared<CTextureAssetStore>(); // この登録元を弱参照し、ワーカーの解放要求もゲームスレッドへ戻す。
 	CStaticModelStore Models; // 画像の所有先より先に解放する共有モデル。
 	FMutex ModelMaterialLock; // 形状の表は、ゲームのスレッドと描画の実行スレッドの両方から使う。
 	TMap<int32, TSharedPtr<const FModelMaterialGeometry>> ModelMaterialGeometries; // モデル材質効果の形状（番号から）。

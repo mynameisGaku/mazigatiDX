@@ -230,6 +230,30 @@ int32 CModel::FindShape( const FString& Name ) const
 	return -1;
 }
 
+bool CModel::SetStaticModelLods( TArrayView<const FStaticModelLodSource> Levels )
+{
+	if ( !NAssetService::IsMainThread() || !IsReady() || Levels.Num() < 0 || Levels.Num() > FStaticModelLodBinding::MaxLevels || ( Levels.Num() > 0 && !Levels.GetData() ) )
+	{
+		return false;
+	}
+	IAssetBackend* Backend = NAssetService::GetBackend(); // 基準と下位形状の両方を登録した資産の窓口。
+	if ( !Backend )
+	{
+		return false;
+	}
+	FStaticModelLodBinding Bindings[FStaticModelLodBinding::MaxLevels]; // 登録呼び出しの間だけ下位モデルを番号で伝える。
+	for ( int32 Index = 0; Index < Levels.Num(); ++Index )
+	{
+		const FStaticModelLodSource& Level = Levels[Index]; // この段の形状と切り替えの割合。
+		if ( !Level.Model || !Level.Model->IsReady() )
+		{
+			return false;
+		}
+		Bindings[Index] = { Level.Model->GetHandle(), Level.BelowScreenHeight };
+	}
+	return Backend->SetStaticModelLods( Handle, TArrayView<const FStaticModelLodBinding>( Bindings, Levels.Num() ) );
+}
+
 TSharedPtr<CModelInstance> CModel::CreateInstance()
 {
 	IAssetBackend* Backend = NAssetService::GetBackend();

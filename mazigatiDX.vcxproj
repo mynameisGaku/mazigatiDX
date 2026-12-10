@@ -459,6 +459,7 @@
     <ClCompile Include="Library\Framework\Render\Mesh\MeshGeometryChunk.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\MeshRender.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp" />
+    <ClCompile Include="Library\Framework\Render\Mesh\StaticModelLod.cpp" />
     <ClCompile Include="Library\Framework\Render\State\Lighting.cpp" />
     <ClCompile Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.cpp" />
     <ClCompile Include="Library\Framework\Render\State\ShadowMapView.cpp" />
@@ -1016,6 +1017,8 @@
     <ClInclude Include="Library\Core\Render\RenderTargetPassDesc.h" />
     <ClInclude Include="Library\Core\Render\RenderTextFont.h" />
     <ClInclude Include="Library\Core\Render\StaticModelDrawView.h" />
+    <ClInclude Include="Library\Core\Render\StaticModelLodBinding.h" />
+    <ClInclude Include="Library\Core\Render\StaticModelLodLevel.h" />
     <ClInclude Include="Library\Core\Render\StaticModelMeshlet.h" />
     <ClInclude Include="Library\Core\Render\StaticModelMeshletBuildSettings.h" />
     <ClInclude Include="Library\Core\Render\StaticModelMeshletData.h" />
@@ -1161,6 +1164,7 @@
     <ClInclude Include="Library\Framework\Asset\Model\ModelStructureTypes.h" />
     <ClInclude Include="Library\Framework\Asset\Model\StaticModelSurface.h" />
     <ClInclude Include="Library\Framework\Asset\Model\StaticModelSurfaceData.h" />
+    <ClInclude Include="Library\Framework\Asset\Model\Lod\StaticModelLodSource.h" />
     <ClInclude Include="Library\Framework\Asset\Model\StaticModelSurfaceMaterial.h" />
     <ClInclude Include="Library\Framework\Asset\Model\StaticModelSurfaceSection.h" />
     <ClInclude Include="Library\Framework\Asset\Model\Import\FbxImporter.h" />
@@ -1366,6 +1370,7 @@
     <ClInclude Include="Library\Framework\Render\Mesh\MeshGeometryChunk.h" />
     <ClInclude Include="Library\Framework\Render\Mesh\MeshRender.h" />
     <ClInclude Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.h" />
+    <ClInclude Include="Library\Framework\Render\Mesh\StaticModelLod.h" />
     <ClInclude Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.h" />
     <ClInclude Include="Library\Framework\Render\State\GraphFilter.h" />
     <ClInclude Include="Library\Framework\Render\State\Lighting.h" />

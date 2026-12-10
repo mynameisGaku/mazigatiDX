@@ -2,7 +2,9 @@
 #include "StaticModelGallery.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
+#include "Library/Core/Log/Log.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Model/Lod/StaticModelLodSource.h"
 #include "Library/Framework/Asset/Texture/DynamicTexture.h"
 #include "Library/Framework/Asset/Model/ModelAppearance.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
@@ -16,6 +18,15 @@ void CStaticModelGallery::OnSpawn()
 	if ( CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
 	{
 		Source = Assets->LoadModel( "StaticModel/Pyramid.obj" );
+		if ( Source.IsValid() && NCommandLine::HasFlag( "static-model-lod" ) )
+		{
+			const TSharedPtr<CModel> Coarse = Assets->LoadModel( "StaticModel/PyramidLow.obj" ); // 遠景で使う四面体。通常の個体と同じ位置・大きさで作ってある。
+			// 投影した箱の長辺が画面高さの22%未満なら下位形状を使う。
+			if ( !Coarse.IsValid() || !Source->SetStaticModelLods( { { Coarse, 0.22f } } ) )
+			{
+				LOG( LogTemp, Warning, "StaticModel: could not register PyramidLow.obj as LOD1. Drawing the base model" );
+			}
+		}
 	}
 	if ( Source.IsValid() )
 	{
@@ -63,7 +74,18 @@ void CStaticModelGallery::Draw( FDrawContext& Draw )
 		DrawInstanceComparison( Draw );
 		return;
 	}
-	const FCamera Camera = FCamera::MakePerspective( FVector3( 5, 4, -9 ), FVector3( 0, 0.6f, 0 ) ); // 二つの個体を同じ視点で比べる。
+	const FVector3 Target( 0, 0.6f, 0 ); // 二つの個体の中心。
+	FVector3 Eye( 5, 4, -9 ); // 距離を指定しないときの通常の視点。
+	static const TOptional<FString> Distance = NCommandLine::GetValue( "static-model-distance" ); // 同じ視線のまま近景と遠景を比較する。
+	if ( Distance.IsSet() )
+	{
+		const float32 Units = static_cast<float32>( Distance.GetValue().ToFloat( 0.0 ) ); // モデルの中心からカメラまでの距離。
+		if ( NMath::IsFinite( Units ) && Units > 0.0f )
+		{
+			Eye = Target + ( Eye - Target ).Normalized() * Units;
+		}
+	}
+	const FCamera Camera = FCamera::MakePerspective( Eye, Target ); // 両方の個体に同じ画角を使う。
 	if ( Draw.PushCamera( Camera ) )
 	{
 		static const bool bLit = NCommandLine::HasFlag( "model-lit" ); // 検査用: 光を使う（既定は、光なし）。

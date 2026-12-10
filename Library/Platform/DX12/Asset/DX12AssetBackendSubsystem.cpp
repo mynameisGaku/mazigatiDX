@@ -46,15 +46,15 @@ void CDX12AssetBackendSubsystem::Initialize( FSubsystemCollection& Collection )
 {
 	if ( auto* Resources = Collection.InitializeDependency<IRenderTextureResources>() )
 	{
-		Textures.Initialize( *Resources );
+		Textures->Initialize( *Resources );
 	}
 	GpuMemory = Collection.InitializeDependency<IGpuMemoryInfo>();
 	Models.SetJobSystem( Collection.InitializeDependency<IJobSystem>() ); // スキンつきモデルの頂点の変形を、並列にする。
 	SoundStore = Collection.InitializeDependency<CWindowsSoundStoreSubsystem>(); // 音の登録（DX12のとき作られる）。
 	IGraphicsPipelineResources* GraphicsPipelines = Collection.InitializeDependency<IGraphicsPipelineResources>();
 	IRenderBufferResources* BufferResources = Collection.InitializeDependency<IRenderBufferResources>();
-	ShaderService.Initialize( GraphicsPipelines, BufferResources, &Textures );
-	ForwardMeshes.Initialize( GraphicsPipelines, BufferResources, &Textures );
+	ShaderService.Initialize( GraphicsPipelines, BufferResources, Textures.Get() );
+	ForwardMeshes.Initialize( GraphicsPipelines, BufferResources, Textures.Get() );
 	// 標準見た目では、3D のシェーダー（組み込み・模型・区間用の版を持つシェーダー）も、3D の区間（線形の光の HDR）へ描く（Docs/R7_COLOR_SPACE.md）
 	const bool bSceneLinear = NDX12RenderLook::GetRequested() == ERenderLook::Standard;
 	ShaderService.SetSceneLinear( bSceneLinear );
@@ -80,7 +80,7 @@ void CDX12AssetBackendSubsystem::Deinitialize()
 		ModelMaterialGeometries.Empty();
 		NextModelMaterialGeometry = 1;
 	}
-	Textures.Shutdown(); // 資源の所有者がGPUの完了と解放を行う。
+	Textures->Shutdown(); // 資源の所有者がGPUの完了と解放を行う。
 	Buffers.Reset();
 }
 
@@ -95,7 +95,7 @@ int32 CDX12AssetBackendSubsystem::LoadTextureData( const FString& Path, bool )
 	TArray<uint8> Bytes; // 元の画像ファイル。
 	int32 Width = 0, Height = 0; // 展開した画像の寸法。
 	TArray<FColor32> Pixels; // 展開した線形データ。
-	return NFile::ReadAllBytes( Path, Bytes ) && DecodeImage( Bytes.GetData(), Bytes.Num(), Width, Height, Pixels ) ? Textures.Create( Width, Height, Pixels.GetData(), true, ETextureMipMode::LinearData ) : NAsset::InvalidHandle;
+	return NFile::ReadAllBytes( Path, Bytes ) && DecodeImage( Bytes.GetData(), Bytes.Num(), Width, Height, Pixels ) ? Textures->Create( Width, Height, Pixels.GetData(), true, ETextureMipMode::LinearData ) : NAsset::InvalidHandle;
 }
 
 int32 CDX12AssetBackendSubsystem::CreateTextureFromMemory( const void* FileImage, usize Size )
@@ -103,17 +103,17 @@ int32 CDX12AssetBackendSubsystem::CreateTextureFromMemory( const void* FileImage
 	int32 Width = 0, Height = 0; // 展開した大きさ。
 	TArray<FColor32> Pixels; // 展開したRGBA。
 	// 画像のファイルから読んだ画像は、ミップマップつきで作る（標準見た目のとき。互換見た目では、ふつうの画像と同じ）
-	return DecodeImage( FileImage, Size, Width, Height, Pixels ) ? Textures.Create( Width, Height, Pixels.GetData(), true ) : NAsset::InvalidHandle;
+	return DecodeImage( FileImage, Size, Width, Height, Pixels ) ? Textures->Create( Width, Height, Pixels.GetData(), true ) : NAsset::InvalidHandle;
 }
 
 int32 CDX12AssetBackendSubsystem::CreateTextureFromPixels( int32 Width, int32 Height, const FColor32* Pixels )
 {
-	return Textures.Create( Width, Height, Pixels );
+	return Textures->Create( Width, Height, Pixels );
 }
 
 int32 CDX12AssetBackendSubsystem::CreateComputeTexture( int32 Width, int32 Height )
 {
-	return Textures.CreateComputeTexture( Width, Height );
+	return Textures->CreateComputeTexture( Width, Height );
 }
 
 int32 CDX12AssetBackendSubsystem::CreateRenderTarget( const FRenderTargetDesc& Desc )
@@ -142,14 +142,14 @@ int32 CDX12AssetBackendSubsystem::CreateRenderTarget( const FRenderTargetDesc& D
 		NBackendSupport::ReportUnsupported( "DX12", "CreateRenderTarget (multisampling)", "The render target is created without multisampling" );
 	}
 	// 透明度を持たない描画先は、不透明な黒から始める（描いていない所も、不透明）。
-	return Textures.CreateRenderTarget( Desc.Width, Desc.Height, Desc.bDepth, Format, Desc.bAlpha ? FColor32( 0, 0, 0, 0 ) : FColor32( 0, 0, 0, 255 ) );
+	return Textures->CreateRenderTarget( Desc.Width, Desc.Height, Desc.bDepth, Format, Desc.bAlpha ? FColor32( 0, 0, 0, 0 ) : FColor32( 0, 0, 0, 255 ) );
 }
 
 bool CDX12AssetBackendSubsystem::ReadRenderTargetPixels( int32 Target, int32 X, int32 Y, int32 Width, int32 Height, TArray<FColor32>& OutPixels )
 {
 	TArray<FColor32> All; // 描画先の全体。
 	int32 FullWidth = 0, FullHeight = 0; // 描画先の大きさ。
-	if ( X < 0 || Y < 0 || Width <= 0 || Height <= 0 || !Textures.ReadRenderTarget( Target, All, FullWidth, FullHeight ) || static_cast<int64>( X ) + Width > FullWidth || static_cast<int64>( Y ) + Height > FullHeight )
+	if ( X < 0 || Y < 0 || Width <= 0 || Height <= 0 || !Textures->ReadRenderTarget( Target, All, FullWidth, FullHeight ) || static_cast<int64>( X ) + Width > FullWidth || static_cast<int64>( Y ) + Height > FullHeight )
 	{
 		return false;
 	}
@@ -174,47 +174,47 @@ bool CDX12AssetBackendSubsystem::SaveRenderTarget( int32 Target, int32 X, int32 
 
 bool CDX12AssetBackendSubsystem::GetRenderTargetDrawView( int32 Handle, FRenderTargetDrawView& Out )
 {
-	return Textures.GetRenderTargetDrawView( Handle, Out );
+	return Textures->GetRenderTargetDrawView( Handle, Out );
 }
 
 bool CDX12AssetBackendSubsystem::AcquireScratchTarget( int32 Width, int32 Height, int32& OutHandle )
 {
-	return Textures.AcquireScratchTarget( Width, Height, OutHandle );
+	return Textures->AcquireScratchTarget( Width, Height, OutHandle );
 }
 
 bool CDX12AssetBackendSubsystem::UpdateTexturePixels( int32 Texture, int32 Width, int32 Height, const FColor32* Pixels )
 {
-	return Textures.Update( Texture, Width, Height, Pixels );
+	return Textures->Update( Texture, Width, Height, Pixels );
 }
 
 bool CDX12AssetBackendSubsystem::GetTextureDrawView( int32 Handle, FTextureDrawView& Out )
 {
-	return Textures.GetTextureDrawView( Handle, Out );
+	return Textures->GetTextureDrawView( Handle, Out );
 }
 
 bool CDX12AssetBackendSubsystem::GetTextureResource( int32 Handle, FTextureResourceHandle& Out )
 {
-	return Textures.GetTextureResource( Handle, Out );
+	return Textures->GetTextureResource( Handle, Out );
 }
 
 int32 CDX12AssetBackendSubsystem::CreateTextureRegion( int32 Source, int32 X, int32 Y, int32 Width, int32 Height )
 {
-	return Textures.CreateRegion( Source, X, Y, Width, Height );
+	return Textures->CreateRegion( Source, X, Y, Width, Height );
 }
 
 bool CDX12AssetBackendSubsystem::GetTextureUvBounds( int32 Texture, float32 ( &OutUV )[4] )
 {
-	return Textures.GetRegionUvBounds( Texture, OutUV );
+	return Textures->GetRegionUvBounds( Texture, OutUV );
 }
 
 bool CDX12AssetBackendSubsystem::GetTextureSize( int32 Texture, int32& OutWidth, int32& OutHeight )
 {
-	return Textures.GetSize( Texture, OutWidth, OutHeight );
+	return Textures->GetSize( Texture, OutWidth, OutHeight );
 }
 
 void CDX12AssetBackendSubsystem::DeleteTexture( int32 Texture )
 {
-	Textures.Delete( Texture );
+	CTextureAssetStore::DeleteOnGameThread( Textures, Texture );
 }
 
 bool CDX12AssetBackendSubsystem::DecodeImageFile( const FString& Path, int32& OutWidth, int32& OutHeight, TArray<FColor32>& OutPixels )
@@ -238,7 +238,7 @@ FBackendMemoryInfo CDX12AssetBackendSubsystem::GetMemoryInfo()
 	{
 		Info.ProcessWorkingSet = static_cast<int64>( Counters.WorkingSetSize );
 	}
-	Info.NumTextureHandles = Textures.Num();
+	Info.NumTextureHandles = Textures->Num();
 	Info.NumModelHandles = Models.Num();
 	int64 Used = 0;
 	int64 Budget = 0;
@@ -303,6 +303,11 @@ int32 CDX12AssetBackendSubsystem::LoadModel( const FString& Path, bool /*bAsync*
 		LOG( LogDX12, Error, "Cannot prepare model '%s': %s", *Path, *Error );
 	}
 	return Handle;
+}
+
+bool CDX12AssetBackendSubsystem::SetStaticModelLods( int32 Model, TArrayView<const FStaticModelLodBinding> Levels )
+{
+	return Models.SetStaticModelLods( Model, Levels );
 }
 
 int32 CDX12AssetBackendSubsystem::DuplicateModel( int32 Source )
@@ -527,13 +532,13 @@ int32 CDX12AssetBackendSubsystem::MakeShadowMap( int32 Width, int32 Height )
 		return NAsset::InvalidHandle;
 	}
 	// 深度（光から見た距離）を、R32Floatの色として書く。いちばん遠い（1）で始める。
-	return Textures.CreateRenderTarget( Width, Height, true, ERenderTargetColorFormat::R32Float, FColor32( 255, 255, 255, 255 ) );
+	return Textures->CreateRenderTarget( Width, Height, true, ERenderTargetColorFormat::R32Float, FColor32( 255, 255, 255, 255 ) );
 }
 
 void CDX12AssetBackendSubsystem::DeleteShadowMap( int32 ShadowMap )
 {
 	ShaderService.ForgetShadowMap( ShadowMap );
-	Textures.Delete( ShadowMap );
+	Textures->Delete( ShadowMap );
 }
 
 bool CDX12AssetBackendSubsystem::GetShadowMapViewProjection( int32 ShadowMap, float32 ( &OutMatrix )[16] )
@@ -608,7 +613,7 @@ void CDX12AssetBackendSubsystem::RemoveFontFile( const FString& Path )
 bool CDX12AssetBackendSubsystem::AddFontCharImage( int32 Font, const char* Character, int32 Image, int32 DrawX, int32 DrawY, int32 Advance )
 {
 	int32 Width = 0, Height = 0;
-	return Textures.GetSize( Image, Width, Height ) && Fonts.AddCharImage( Font, Character, Image, DrawX, DrawY, Advance );
+	return Textures->GetSize( Image, Width, Height ) && Fonts.AddCharImage( Font, Character, Image, DrawX, DrawY, Advance );
 }
 
 void CDX12AssetBackendSubsystem::RemoveFontCharImage( int32 Font, const char* Character )

@@ -3,6 +3,8 @@
 #include "Library/Core/Render/DrawVertex3D.h"
 #include "Library/Core/Memory/SharedPtr.h"
 
+template<typename T> class TArray;
+struct FStaticModelLodLevel;
 struct FStaticModelMeshletData;
 
 // 静的モデルの連続した材質範囲。画像の番号はモデルが所有する借用値。
@@ -49,4 +51,8 @@ struct FStaticModelDrawView
 	float32 BoundsMax[3] = { 0.0f, 0.0f, 0.0f };          // 同じ箱の大きい側。
 	bool bRigidSharedGeometry = false; // VertexOwner と一緒に保持できる、有効期間中に変形しない共有形状。
 	const FStaticModelMeshletData* MeshletData = nullptr; // VertexOwner が保持する固定形状の分割。変形後のビューでは空。
+	TSharedPtr<const TArray<FStaticModelLodLevel>> LodLevels; // 基準形状の下位段を保持する。単一段・変形中・下位段自身のビューでは空。
+
+	// 非空の描画範囲が、頂点と一緒に添字・材質の寿命を保持するか確認する。
+	bool HasOwnedGeometry() const { return VertexOwner && VertexOwner.Get() == Vertices && Indices && Sections && NumVertices > 0 && NumIndices > 0 && NumSections > 0; }
 };

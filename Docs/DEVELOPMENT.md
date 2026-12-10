@@ -1058,6 +1058,8 @@ CPU形状の合計上限は64MiB、登録数は頂点・indexを合わせて1024
 
 `StaticModel`サンプルはOBJ／MTLのピラミッドから二つの個体を作り、一方だけを半透明にします。描画・読み込みは共通窓口だけを使います。Samplesを作業フォルダーにして起動してください。
 
+DX12 では、読み込み済みの `CModel` に `SetStaticModelLods( { { Coarse, 0.22f } } )` を設定してから `CreateInstance()` を呼ぶと、投影した外接箱の長辺が画面高さの 22% を下回ったときに `Coarse` の形状と材質を使います。各段は同じローカル座標系で制作し、割合の大きい順に最大7段を渡します。登録するときは戻り値で成功を確認できます。`StaticModel` サンプルでは `--static-model-lod --static-model-distance=7` が近景、`--static-model-lod --static-model-distance=34` が遠景です。
+
 ```powershell
 Push-Location Samples
 ..\x64\Debug\Samples.exe --backend=dx12 --sample=StaticModel --max-frames=120

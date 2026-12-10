@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "TextureAssetStore.h"
+#include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Math/MathUtils.h"
 
@@ -260,6 +261,29 @@ bool CTextureAssetStore::Update( int32 Handle, int32 Width, int32 Height, const 
 {
 	const auto* Resource = Textures.Find( Handle ); // 有効な登録だけを更新する。
 	return Resource && Resources && Pixels && Resources->UpdateTextureRGBA8( *Resource, Width, Height, Pixels );
+}
+
+void CTextureAssetStore::DeleteOnGameThread( const TSharedPtr<CTextureAssetStore>& Owner, int32 Handle )
+{
+	if ( !Owner || Handle < 0 )
+	{
+		return;
+	}
+	if ( IsInGameThread() )
+	{
+		Owner->Delete( Handle );
+		return;
+	}
+	// この登録元だけを弱く参照する。終了時の Shutdown が先行したら、古い番号はすでに解放されている。
+	TWeakPtr<CTextureAssetStore> Target = Owner;
+	auto Release = [Target, Handle]()
+	{
+		if ( const auto Source = Target.Pin() )
+		{
+			Source->Delete( Handle );
+		}
+	};
+	NGameThread::Enqueue( MoveTemp( Release ), "DeleteTexture" );
 }
 
 void CTextureAssetStore::Delete( int32 Handle )

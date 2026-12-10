@@ -6,6 +6,7 @@
 #include "Library/Core/Render/ComputeTextureFormat.h"
 #include "Library/Core/Render/TextureMipMode.h"
 #include "Library/Core/Collection/Map.h"
+#include "Library/Core/Memory/SharedPtr.h"
 
 // アセット番号と画像資源番号の対応を所有する。codec・GPU・ImGuiを知らない。
 class CTextureAssetStore : public ITextureDrawSource, public IRenderTargetDrawSource
@@ -44,6 +45,8 @@ public:
 	bool GetRegionUvBounds( int32 Handle, float32 ( &OutUV )[4] );
 	// 登録を外す。GPU完了待ちと実体の解放は資源の所有者が行う。
 	void Delete( int32 Handle );
+	// 所有付きモデルの最後の参照はどのスレッドでも手放せる。登録元の画像だけをゲームスレッドで解放する。
+	static void DeleteOnGameThread( const TSharedPtr<CTextureAssetStore>& Owner, int32 Handle );
 	// すべて登録から外す。次の番号は巻き戻さない。
 	void Reset();
 	// 有効な登録数。UIのフォント等、別の所有者の画像は数えない。

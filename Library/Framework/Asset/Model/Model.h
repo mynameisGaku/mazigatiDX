@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/ArrayView.h"
+#include "Library/Framework/Asset/Model/Lod/StaticModelLodSource.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Framework/Asset/Model/ModelStructureTypes.h"
 #include "Library/Framework/Asset/Asset.h"
@@ -82,6 +84,10 @@ public:
 	int32 FindFrame( const FString& Name ) const;
 	int32 FindMaterial( const FString& Name ) const;
 	int32 FindShape( const FString& Name ) const;
+
+	// 基準モデルに画面高さ比の降順で下位段を登録する。今後の複製へ引き継ぎ、空なら解除する。
+	// メインスレッドで呼ぶ。未準備・未対応・不正な組なら false で元の設定を保つ。
+	bool SetStaticModelLods( TArrayView<const FStaticModelLodSource> Levels );
 
 	// 自分用のインスタンスを作る（元のデータを共有する）。失敗したら nullptr
 	TSharedPtr<CModelInstance> CreateInstance();

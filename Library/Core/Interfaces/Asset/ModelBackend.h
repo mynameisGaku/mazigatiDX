@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Interfaces/Asset/AssetBackendTypes.h"
+#include "Library/Core/Collection/ArrayView.h"
+#include "Library/Core/Render/StaticModelLodBinding.h"
 
 //=============================================================================
 // IModelBackend
@@ -18,6 +20,8 @@ public:
 	virtual int32 LoadModel( const FString& Path, bool bAsync ) = 0;
 	// 元形式を直接読める場合だけtrue。既定falseで既存の変換経路を保つ。
 	virtual bool CanLoadModelSource( const FString& /*Path*/ ) const { return false; }
+	// 固定モデルの下位段を一括で設定する。空で解除。非対応や不正な入力では false を返し、以前の段を保つ。
+	virtual bool SetStaticModelLods( int32 /*Model*/, TArrayView<const FStaticModelLodBinding> /*Levels*/ ) { return false; }
 	// 同じデータを共有する、別の状態（位置・アニメーション）を持つモデルを作る
 	virtual int32 DuplicateModel( int32 Source ) = 0;
 	virtual void DeleteModel( int32 Model ) = 0;
