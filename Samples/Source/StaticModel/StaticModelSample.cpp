@@ -10,37 +10,42 @@
 namespace
 {
 	// ゲーム側は読み込み・描画・見た目の共通窓口だけを使う。
-	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights.", 17 } );
+	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models.", 17 } );
 }
 
 void CStaticModelSample::OnEnter()
 {
 	PathError.Reset();
-	const FString Name( "--model-scene-path" ); // 値なし・空・重複を明示指定の誤りとして報告する。
-	const FString Prefix = Name + "="; // 値つきの引数名。
 	TOptional<FString> Request; // 未指定なら従来の見本を開く。
+	TOptional<FString> Transparency; // 指定された場合は不透明な板にガラスを重ねる。
 	for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
 	{
-		if ( Argument != Name && !Argument.StartsWith( Prefix ) )
+		// 値なしと重複は明示指定の誤りとして画面に出す。
+		const auto ReadOption = [&]( const FString& Name, TOptional<FString>& Value )
 		{
-			continue;
-		}
-		if ( Request.IsSet() )
-		{
-			PathError = "Specify --model-scene-path only once.";
-			break;
-		}
-		Request = Argument.Mid( Prefix.Len() );
+			const FString Prefix = Name + "="; // 値に先行する区切りを含む名前。
+			if ( Argument != Name && !Argument.StartsWith( Prefix ) ) { return; }
+			if ( Value.IsSet() ) { PathError = FString::Printf( "Specify %s only once.", *Name ); return; }
+			Value = Argument.Mid( Prefix.Len() );
+		};
+		ReadOption( "--model-scene-path", Request );
+		ReadOption( "--model-scene-transparency", Transparency );
+		if ( !PathError.IsEmpty() ) { break; }
+	}
+	if ( Transparency.IsSet() && ( !Request.IsSet() || Transparency.GetValue().IsEmpty() ) )
+	{
+		PathError = "--model-scene-transparency needs a layout and --model-scene-path.";
 	}
 	if ( !Request.IsSet() )
 	{
-		SpawnObject<CStaticModelGallery>();
+		if ( PathError.IsEmpty() ) { SpawnObject<CStaticModelGallery>(); }
+		else { LOG( LogTemp, Error, "StaticModel: %s", *PathError ); }
 		return;
 	}
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		if ( !ModelView.Open( *this, Path, PathError ) )
+		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), PathError ) )
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}

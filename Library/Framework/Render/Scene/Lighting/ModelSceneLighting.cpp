@@ -59,14 +59,11 @@ bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Na
 		Next.DeferredPixel = CShader::Compile( EShaderStage::Pixel, Source, "main", OutMessage );
 		if ( !Next.DeferredPixel ) { return false; }
 	}
-	else
-	{
-		const FString Source = Common + "\n" + NDeferredShaders::GetStaticModelInterfaceSource() + "\n" + NEngineShaderSources::ModelScene_ModelForward; // 拡散画像の有無だけが異なる。
-		Next.ForwardSolid = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 0\n" ) + Source, "main", OutMessage );
-		if ( !Next.ForwardSolid ) { return false; }
-		Next.ForwardTextured = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + Source, "main", OutMessage );
-		if ( !Next.ForwardTextured ) { return false; }
-	}
+	const FString Surface = FString::Printf( "#define MODEL_SCENE_GBUFFER_DEPTH %d\n", bDeferred ? 1 : 0 ) + Common + "\n" + NDeferredShaders::GetStaticModelInterfaceSource() + "\n" + NEngineShaderSources::ModelScene_ModelForward; // 半透明面もこのビューの光の一覧で照らす。
+	Next.ForwardSolid = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 0\n" ) + Surface, "main", OutMessage );
+	if ( !Next.ForwardSolid ) { return false; }
+	Next.ForwardTextured = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + Surface, "main", OutMessage );
+	if ( !Next.ForwardTextured ) { return false; }
 	if ( bClustered && !Next.Builder.Create( Assets, Name, InViewport, Next.Grid ) )
 	{
 		if ( OutMessage ) { *OutMessage = "Could not create the clustered model light list or its shader."; }
@@ -76,8 +73,9 @@ bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Na
 	return true;
 }
 
-FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured ) const
+FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured, bool bTranslucent ) const
 {
+	if ( DeferredPixel && !bTranslucent ) { return FShaderHandle(); }
 	const auto& Pixel = bTextured ? ForwardTextured : ForwardSolid; // この材質範囲の入口。
 	return Pixel ? Pixel->GetShaderHandle() : FShaderHandle();
 }

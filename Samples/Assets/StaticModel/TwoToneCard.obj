@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+mtllib Pyramid.mtl
+o TwoToneCard
+v -1 -1 0
+v -1 1 0
+v 0 1 0
+v 0 -1 0
+v 1 1 0
+v 1 -1 0
+vn 0 0 -1
+usemtl Gold
+f 1//1 2//1 3//1 4//1
+usemtl Blue
+f 4//1 3//1 5//1 6//1

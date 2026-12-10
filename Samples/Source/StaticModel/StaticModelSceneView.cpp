@@ -42,36 +42,14 @@ namespace
 	};
 }
 
-bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, FString& OutError )
+bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, FString& OutError )
 {
-	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 元モデルを読み込む窓口。
-	const TSharedPtr<CModel> Source = Assets ? Assets->LoadModel( "StaticModel/Pyramid.obj" ) : nullptr; // 左右で共有する元形状。
-	const TSharedPtr<CModelInstance> Left = Source ? Source->CreateInstance() : nullptr; // 通常オブジェクト側の個体。
-	const TSharedPtr<CModelInstance> Right = Source ? Source->CreateInstance() : nullptr; // ECS 側の個体。
-	if ( !Left || !Right )
-	{
-		OutError = "Could not create two model instances from StaticModel/Pyramid.obj.";
-		return false;
-	}
 	Path = InPath;
-	Camera = FCamera::MakePerspective( FVector3( 1.0f, 3.0f, -7.0f ), FVector3( 0.0f, 0.9f, 0.0f ) );
-	Camera.Near = 0.1f;
-	Camera.Far = 30.0f;
-	Warm = FLight::MakePoint( FVector3( -1.8f, 2.4f, -2.0f ), 4.2f, FColor( 2.5f, 0.58f, 0.12f ) );
-	Warm.QuadraticAttenuation = 0.20f;
-	const FVector3 SpotPosition( 1.5f, 2.5f, -2.5f ); // 模型とカメラの間に置く。
-	const FVector3 SpotTarget( 1.5f, 0.9f, 0.0f ); // 青い斜面の中心を狙う。
-	Cool = FLight::MakeSpot( SpotPosition, SpotTarget - SpotPosition, 1.6f, 1.05f, 5.5f, FColor( 0.12f, 0.65f, 2.5f ) );
-	Cool.QuadraticAttenuation = 0.18f;
-
-	const FTransform LeftPose( FVector3( -1.5f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Up, 1.95f ) ); // 金色の面をカメラへ向ける。
-	GameScene.SpawnObject<CStaticModelSceneObject>( *this, Left )->AddComponent<CTransformComponent>()->SetLocalTransform( LeftPose );
-	const FTransform RightPose( FVector3( 1.5f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Up, -0.79f ) ); // 青い面をカメラへ向ける。
-	GameScene.SpawnEntityTransform( RightPose, FStaticModelPlacement { Right } );
-	GameScene.AddDrawSystem( "StaticModel.Draw", [this]( FDrawContext& Draw, const FTransformView& Transform, const FStaticModelPlacement& Placement )
-	{
-		RecordModel( Draw, Placement.Model->GetHandle(), Transform.GetWorldMatrix() );
-	} );
+	bReportedReady = false;
+	DrawError.Reset();
+	Ambient = FColor( 0.12f, 0.12f, 0.12f );
+	const bool bReady = Transparency.IsEmpty() ? AddPyramids( GameScene, OutError ) : AddTransparencyCards( GameScene, Transparency, OutError ); // 資源と配置が揃った時だけビューを差し替える。
+	if ( !bReady ) { return false; }
 	GameScene.SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
 	{
 		FString Reason; // 今のフレームで通常の描画へ戻る理由。
@@ -94,12 +72,90 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, FS
 	return true;
 }
 
+bool CStaticModelSceneView::AddPyramids( CScene& GameScene, FString& OutError )
+{
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 元モデルを読み込む窓口。
+	const TSharedPtr<CModel> Source = Assets ? Assets->LoadModel( "StaticModel/Pyramid.obj" ) : nullptr; // 左右で共有する元形状。
+	const TSharedPtr<CModelInstance> Left = Source ? Source->CreateInstance() : nullptr; // 通常オブジェクト側の個体。
+	const TSharedPtr<CModelInstance> Right = Source ? Source->CreateInstance() : nullptr; // ECS 側の個体。
+	if ( !Left || !Right )
+	{
+		OutError = "Could not create two model instances from StaticModel/Pyramid.obj.";
+		return false;
+	}
+	Camera = FCamera::MakePerspective( FVector3( 1.0f, 3.0f, -7.0f ), FVector3( 0.0f, 0.9f, 0.0f ) );
+	Camera.Near = 0.1f;
+	Camera.Far = 30.0f;
+	Warm = FLight::MakePoint( FVector3( -1.8f, 2.4f, -2.0f ), 4.2f, FColor( 2.5f, 0.58f, 0.12f ) );
+	Warm.QuadraticAttenuation = 0.20f;
+	const FVector3 SpotPosition( 1.5f, 2.5f, -2.5f ); // 模型とカメラの間に置く。
+	const FVector3 SpotTarget( 1.5f, 0.9f, 0.0f ); // 青い斜面の中心を狙う。
+	Cool = FLight::MakeSpot( SpotPosition, SpotTarget - SpotPosition, 1.6f, 1.05f, 5.5f, FColor( 0.12f, 0.65f, 2.5f ) );
+	Cool.QuadraticAttenuation = 0.18f;
+
+	const FTransform LeftPose( FVector3( -1.5f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Up, 1.95f ) ); // 金色の面をカメラへ向ける。
+	GameScene.SpawnObject<CStaticModelSceneObject>( *this, Left )->AddComponent<CTransformComponent>()->SetLocalTransform( LeftPose );
+	const FTransform RightPose( FVector3( 1.5f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Up, -0.79f ) ); // 青い面をカメラへ向ける。
+	GameScene.SpawnEntityTransform( RightPose, FStaticModelPlacement { Right } );
+	GameScene.AddDrawSystem( "StaticModel.Draw", [this]( FDrawContext& Draw, const FTransformView& Transform, const FStaticModelPlacement& Placement )
+	{
+		RecordModel( Draw, Placement.Model->GetHandle(), Transform.GetWorldMatrix() );
+	} );
+	return true;
+}
+
+bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FString& Layout, FString& OutError )
+{
+	const bool bLayers = Layout == "layers" || Layout == "reversed"; // 同じ二枚を登録順だけ入れ替えて比較する。
+	const bool bCoplanar = Layout == "coplanar" || Layout == "gold-coplanar"; // 不透明な面と同じ奥行きを比べる。
+	const bool bReference = Layout == "gold" || Layout == "blue" || Layout == "gold-coplanar"; // 各層の元の色を、合成前の照明で表示する。
+	if ( !bLayers && !bCoplanar && !bReference && Layout != "opaque" && Layout != "front" && Layout != "behind" && Layout != "zero" )
+	{
+		OutError = "Unknown transparency layout. Use opaque, front, behind, layers, reversed, zero, gold, blue, coplanar or gold-coplanar.";
+		return false;
+	}
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 板の元形状を一度読み込む。
+	const auto Source = Assets ? Assets->LoadModel( "StaticModel/TwoToneCard.obj" ) : nullptr; // 三枚とも同じ二色の板を使う。
+	const auto Backing = Source ? Source->CreateInstance() : nullptr; // 奥行きを書く小さい板。
+	const auto Gold = Source ? Source->CreateInstance() : nullptr; // 左半分が金色の板。
+	const auto Blue = Source ? Source->CreateInstance() : nullptr; // 半回転させて左半分を青にした板。
+	const float32 Opacity = bReference ? 1.0f : 0.5f; // 元の色を示す場合以外は半透明で合成する。
+	if ( !Backing || !Gold || !Blue || !Gold->GetAppearance().SetOpacity( Layout == "zero" ? 0.0f : Opacity ) || !Blue->GetAppearance().SetOpacity( Opacity ) )
+	{
+		OutError = "Could not prepare StaticModel/TwoToneCard.obj and its instance opacities.";
+		return false;
+	}
+	Camera = FCamera::MakePerspective( FVector3( 0.0f, 0.0f, -6.0f ), FVector3::Zero );
+	Camera.Near = 0.1f;
+	Camera.Far = 30.0f;
+	Ambient = FColor( 0.50f, 0.50f, 0.50f );
+	Warm = FLight::MakePoint( FVector3( -1.6f, 1.3f, -3.0f ), 6.0f, FColor( 0.30f, 0.22f, 0.16f ) );
+	const FVector3 SpotPosition( 1.4f, 0.8f, -3.0f ); // 二枚の板にかかる局所光。
+	Cool = FLight::MakeSpot( SpotPosition, -SpotPosition, 1.25f, 0.7f, 6.0f, FColor( 0.16f, 0.22f, 0.30f ) );
+	// 通常のゲームオブジェクトとして一枚ずつ登録し、透明な二枚を別々の描画範囲に置く。
+	const auto Place = [&]( const TSharedPtr<CModelInstance>& Model, float32 Depth, float32 Size, float32 Rotation )
+	{
+		const FTransform Pose( FVector3( 0.0f, 0.0f, Depth ), FQuaternion::FromAxisAngle( FVector3::Forward, Rotation ), FVector3( Size, Size, Size ) ); // カメラの前に板を正対させる。
+		GameScene.SpawnObject<CStaticModelSceneObject>( *this, Model )->AddComponent<CTransformComponent>()->SetLocalTransform( Pose );
+	};
+	if ( !bReference ) { Place( Backing, 0.0f, 0.8f, NMath::PI * 0.5f ); }
+	if ( Layout == "reversed" ) { Place( Blue, -0.5f, 1.8f, NMath::PI ); }
+	if ( Layout != "opaque" && Layout != "blue" )
+	{
+		const float32 Depth = Layout == "behind" ? 1.0f : -1.0f; // 小さい板の奥か手前に置く。
+		Place( Gold, bCoplanar ? 0.0f : Depth, 1.8f, 0.0f );
+	}
+	if ( Layout == "layers" || Layout == "blue" ) { Place( Blue, -0.5f, 1.8f, NMath::PI ); }
+	return true;
+}
+
+
 void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const FMatrix4x4& World ) const
 {
 	// オブジェクトだけを撮影する場合も、ほかのオブジェクトのカメラや照明には依存しない。
 	const FCameraScope CameraScope( Draw, Camera );
 	Draw.DefaultLight( false );
-	Draw.AmbientLight( FColor( 0.12f, 0.12f, 0.12f ) );
+	Draw.AmbientLight( Ambient );
 	const FLightScope WarmScope( Draw, Warm );
 	const FLightScope CoolScope( Draw, Cool );
 	Draw.Model( Handle, World );

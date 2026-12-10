@@ -21,8 +21,8 @@ public:
 	const TSharedPtr<CRenderTarget>& GetColor() const { return Color; }
 
 private:
-	// 面情報または照明済みの色を、選択した描画先へ記録する。
-	bool RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene ) const;
+	// 不透明面は元の順に深度を書き、半透明面は遠い個体から順に照明済みの色を重ねる。
+	bool RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene, bool bTranslucent ) const;
 	TSharedPtr<CRenderTarget> Color; // このビューの最終色。Forward では深度も持つ。
 	CGBuffer GBuffer; // Deferred でのみ作る四枚の面情報。
 	CStaticModelGBufferPass Models; // 頂点変換、詳細度選択と材質の描き分け。

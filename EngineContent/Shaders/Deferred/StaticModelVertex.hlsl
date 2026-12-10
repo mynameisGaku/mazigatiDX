@@ -5,7 +5,7 @@ cbuffer StaticModelConstants : register( b5 )
 	row_major float4x4 WorldMatrix; // モデルから世界への変換。
 	row_major float4x4 LocalToClip; // モデルからクリップ座標への変換。
 	row_major float4x4 NormalMatrix; // ワールド行列の逆転置。
-	float4 DepthParameters; // x: 遠い面の距離の逆数、yz: 光軸の画面上のずれ（正規化座標）。
+	float4 DepthParameters; // x: 遠い面の距離の逆数、yz: 光軸の画面上のずれ（正規化座標）、w: 個体の不透明度。
 };
 
 // 共通のシェーダー頂点形式。入力の宣言順はFShaderVertex3Dに合わせる。
@@ -35,7 +35,7 @@ StaticModelPixelInput main( StaticModelVertexInput input )
 	output.Normal = normalLength > 1.0e-4 ? normal / normalLength : float3( 0.0, 1.0, 0.0 );
 	output.ViewDepth = output.Position.w;
 	output.NormalizedDepth = output.ViewDepth * DepthParameters.x;
-	output.Diffuse = input.Diffuse;
+	output.Diffuse = float4( input.Diffuse.rgb, input.Diffuse.a * DepthParameters.w );
 	output.Uv = input.Uv;
 	return output;
 }

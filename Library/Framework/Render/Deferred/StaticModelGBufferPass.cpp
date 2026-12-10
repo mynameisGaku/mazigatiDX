@@ -14,7 +14,7 @@ namespace
 		FMatrix4x4 World; // モデルから世界への変換。
 		FMatrix4x4 LocalToClip; // モデルからカメラのクリップ座標への変換。
 		FMatrix4x4 NormalMatrix; // 面に垂直な方向を保つ逆転置。
-		FVector4 DepthParameters; // 遠い面の距離の逆数と光軸のずれ。
+		FVector4 DepthParameters; // 遠い面の距離の逆数、光軸のずれ、個体の不透明度。
 	};
 
 	// 非有限な変換を GPU へ渡す前に検出する。
@@ -55,12 +55,12 @@ bool CStaticModelGBufferPass::Initialize( FString* OutMessage )
 	return true;
 }
 
-bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage ) const
+bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, float32 Opacity ) const
 {
-	if ( !Vertex || !Mesh.IsValid() || !Camera.IsValid() || !Viewport.IsValid() || Camera.Projection != ECameraProjection::Perspective ) { return false; }
+	if ( !Vertex || !Mesh.IsValid() || !Camera.IsValid() || !Viewport.IsValid() || Camera.Projection != ECameraProjection::Perspective || !NMath::IsFinite( Opacity ) || Opacity < 0.0f || Opacity > 1.0f ) { return false; }
 	if ( !SolidPixel.IsValid() && !TexturedPixel.IsValid() )
 	{
-		if ( TextureStage != 0 || !Solid || !Textured ) { return false; }
+		if ( TextureStage != 0 || Opacity != 1.0f || !Solid || !Textured ) { return false; }
 		SolidPixel = Solid->GetShaderHandle();
 		TexturedPixel = Textured->GetShaderHandle();
 	}
@@ -70,7 +70,7 @@ bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPass
 	Constants.World = World;
 	Constants.LocalToClip = World * Camera.GetViewMatrix() * Camera.GetProjectionMatrix( Viewport );
 	Constants.NormalMatrix = World.TryInverse( Inverse ) ? Inverse.Transposed() : World;
-	Constants.DepthParameters = FVector4( 1.0f / Camera.Far, 2.0f * Camera.ScreenOffset.x / Viewport.Width, -2.0f * Camera.ScreenOffset.y / Viewport.Height, 0.0f );
+	Constants.DepthParameters = FVector4( 1.0f / Camera.Far, 2.0f * Camera.ScreenOffset.x / Viewport.Width, -2.0f * Camera.ScreenOffset.y / Viewport.Height, Opacity );
 	if ( !IsFiniteMatrix( Constants.LocalToClip ) || !IsFiniteMatrix( Constants.NormalMatrix ) || !NMath::IsFinite( Constants.DepthParameters.x ) || !NMath::IsFinite( Constants.DepthParameters.y ) || !NMath::IsFinite( Constants.DepthParameters.z ) ) { return false; }
 	const int32 Level = Mesh.SelectLevel( World, Camera ); // 主画面・副画面それぞれの表示カメラで選び直す。
 	constexpr int32 SetupWords = 2 + ( sizeof( FDrawUseShaderData ) + sizeof( FDrawShaderConstantsData ) + sizeof( FStaticModelVertexConstants ) ) / sizeof( uint32 ); // 頂点シェーダーと定数の命令。

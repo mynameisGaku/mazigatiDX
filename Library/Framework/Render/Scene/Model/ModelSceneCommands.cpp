@@ -18,12 +18,15 @@ struct FModelSceneCommandsData
 	{
 		FStaticModelPassMesh Mesh; // 同じ形状の個体が共有する準備済みデータ。
 		FMatrix4x4 World; // この描画が指定したワールド変換。
+		float32 Opacity; // 全材質に一度掛ける個体の不透明度。
+		float32 SortDepth; // 半透明の描画順を決める、同じカメラでの奥行き。
 	};
 	FCamera Camera; // 描画中に共通の視点。
 	FCameraViewport Viewport; // 射影を合わせる描画先の寸法。
 	TArray<FLight> Lights; // 全描画に共通する光。通常描画の6灯制限は使わない。
 	FColor Ambient = FColor::Black; // 全体の環境光。
 	TArray<FInstance> Instances; // 命令順の個体。
+	TArray<int32> TranslucentOrder; // 完全透明と不透明を除いた個体番号。全範囲を読み終えてから遠い順に並べる。
 	TMap<const FDrawVertex3D*, FStaticModelPassMesh> ByGeometry; // この版で使う不変形状だけを次の取り込みで再利用する。
 	const IStaticModelSource* ModelSource = nullptr; // モデル番号を発行した登録元の同一性。
 	const ITextureDrawSource* TextureSource = nullptr; // 材質の画像を登録した窓口の同一性。
@@ -129,7 +132,7 @@ namespace
 	{
 	public:
 		CModelSceneReader( FModelSceneCommandsData& InNext, const FModelSceneCommandsData* InPrevious, IStaticModelSource& InModels, ITextureDrawSource* InTextures )
-			: Next( InNext ), Previous( InPrevious ), Models( InModels ), Textures( InTextures ) {}
+			: Next( InNext ), Previous( InPrevious ), Models( InModels ), Textures( InTextures ), CameraForward( InNext.Camera.GetForward() ) {}
 
 		// 全命令・照明・範囲を検査する。失敗時に作業中の一覧は公開しない。
 		bool Read( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, FString* Out )
@@ -149,9 +152,15 @@ namespace
 				bInScene = bEnded = bPendingKey = false;
 				SpanFirstInstance = Next.Instances.Num();
 				if ( !ReadSpan( Span, false, Out ) ) { return false; }
-				if ( bInScene || bPendingKey ) { return Reject( Out, "3Dシーンまたは不透明キーが閉じていません。" ); }
+				if ( bInScene || bPendingKey ) { return Reject( Out, "3Dシーンまたは描画キーが閉じていません。" ); }
 			}
 			if ( Next.Instances.IsEmpty() ) { return Reject( Out, "固定モデルの描画がありません。" ); }
+			Next.TranslucentOrder.Sort( [this]( int32 A, int32 B )
+			{
+				const float32 DepthA = Next.Instances[A].SortDepth; // 有限性を検査済みの奥行き。
+				const float32 DepthB = Next.Instances[B].SortDepth; // 同じ奥行きなら元の命令順を保つ。
+				return DepthA == DepthB ? A < B : DepthA > DepthB;
+			} );
 			FirstLights.Store( Next );
 			return true;
 		}
@@ -182,22 +191,38 @@ namespace
 			return true;
 		}
 
-		// モデルの所有付きビューを照会し、形状・画像が同じ前回の準備結果を使う。
-		FStaticModelPassMesh Resolve( int32 Handle )
+		// 同じ個体を複数の場所へ描く場合に共有する、一回の取り込み限りの値。
+		struct FResolvedModel
 		{
-			if ( const auto* Existing = ByHandle.Find( Handle ) ) { return *Existing; }
+			FStaticModelPassMesh Mesh; // 個体の不透明度に依存しない不変形状。
+			FVector3 LocalCenter; // 配置前の基準形状の中心。境界がないときは原点。
+			float32 Opacity; // 今回この個体の登録から読み取った値。
+		};
+
+		// モデルの所有付きビューから個体の不透明度を取り分け、形状・画像が同じ前回の準備結果を使う。
+		const FResolvedModel* Resolve( int32 Handle )
+		{
+			if ( const auto* Existing = ByHandle.Find( Handle ) ) { return Existing; }
 			const FModelPoseSnapshot Pose = FModelPoseSnapshot::Capture( Models, Handle ); // ゲーム側で個体から参照を切り離す。
 			const FStaticModelDrawView* View = Pose.GetView( &Models ); // 既定姿勢を持つ固定モデルだけを受ける。
-			if ( !View ) { return {}; }
+			if ( !View || !NMath::IsFinite( View->Opacity ) || View->Opacity < 0.0f || View->Opacity > 1.0f ) { return nullptr; }
+			FStaticModelDrawView Geometry = *View; // 形状の共有相手の不透明度を、この個体に引き継がない。
+			Geometry.Opacity = 1.0f;
 			const auto* Cached = Next.ByGeometry.Find( View->Vertices ); // 今回の別個体が先に準備した共有形状。
 			if ( !Cached && Previous ) { Cached = Previous->ByGeometry.Find( View->Vertices ); }
-			FStaticModelPassMesh Mesh = Cached && Cached->CanReuse( *View, Textures ) ? *Cached : FStaticModelPassMesh::Create( *View, Textures ); // 版や画像・段構成が変わった場合だけ変換する。
-			if ( Mesh.IsValid() )
+			FStaticModelPassMesh Mesh = Cached && Cached->CanReuse( Geometry, Textures ) ? *Cached : FStaticModelPassMesh::Create( Geometry, Textures ); // 各段の頂点・画像は全て不透明なものだけを使う。
+			if ( !Mesh.IsValid() ) { return nullptr; }
+			FVector3 LocalCenter = FVector3::Zero; // LODの切り替えに左右されない基準形状の中心。
+			if ( View->bHasBounds && View->Opacity > 0.0f && View->Opacity < 1.0f )
 			{
-				ByHandle.Add( Handle, Mesh );
-				Next.ByGeometry.Add( View->Vertices, Mesh );
+				for ( int32 Axis = 0; Axis < 3; ++Axis )
+				{
+					if ( !NMath::IsFinite( View->BoundsMin[Axis] ) || !NMath::IsFinite( View->BoundsMax[Axis] ) || View->BoundsMin[Axis] > View->BoundsMax[Axis] ) { return nullptr; }
+					LocalCenter[Axis] = 0.5f * View->BoundsMin[Axis] + 0.5f * View->BoundsMax[Axis];
+				}
 			}
-			return Mesh;
+			Next.ByGeometry.Add( View->Vertices, Mesh );
+			return &ByHandle.Add( Handle, FResolvedModel{ MoveTemp( Mesh ), LocalCenter, View->Opacity } );
 		}
 
 		// 一つの個体の配置を復元し、全体で共通の照明と一緒に保持する。
@@ -214,9 +239,18 @@ namespace
 				if ( !NMath::IsFinite( Data.M[Index] ) ) { return "モデルの配置に有限でない値があります。"; }
 				World.m[Index / 3][Index % 3] = Data.M[Index];
 			}
-			FStaticModelPassMesh Mesh = Resolve( Data.Handle ); // 同一個体の複数配置は準備結果を共有する。
-			if ( !Mesh.IsValid() ) { return "所有付きの不透明な固定モデルを取得できません（変形・半透明・切り出し画像・無効な登録を含む）。"; }
-			Next.Instances.Add( FModelSceneCommandsData::FInstance{ MoveTemp( Mesh ), World } );
+			const FResolvedModel* Model = Resolve( Data.Handle ); // 同一個体の複数配置は準備結果を共有する。
+			if ( !Model ) { return "固定モデルを取得できません。所有付きの固定形状、全域不透明な頂点と画像、有効な個体不透明度と境界が必要です。"; }
+			const ESceneDrawClass Class = Model->Opacity == 1.0f ? ESceneDrawClass::Opaque : ESceneDrawClass::Translucent; // 画像の透過用途を推測せず、個体の係数だけで分類する。
+			if ( bPendingKey && PendingKey.Class != Class ) { return "3D描画キーの分類が個体の不透明度と一致しません。"; }
+			float32 Depth = 0.0f; // 全く寄与しない個体と不透明な個体は並べ替えない。
+			if ( Model->Opacity > 0.0f && Model->Opacity < 1.0f )
+			{
+				Depth = bPendingKey ? PendingKey.Depth : FVector3::Dot( World.TransformPoint( Model->LocalCenter ) - Next.Camera.Position, CameraForward );
+				if ( !NMath::IsFinite( Depth ) ) { return "半透明モデルの奥行きが有限ではありません。"; }
+				Next.TranslucentOrder.Add( Next.Instances.Num() );
+			}
+			Next.Instances.Add( FModelSceneCommandsData::FInstance{ Model->Mesh, World, Model->Opacity, Depth } );
 			bPendingKey = false;
 			return nullptr;
 		}
@@ -224,7 +258,7 @@ namespace
 		// 命令を現在の読み取り状態に反映する。対応外の意味を失う場合は理由を返す。
 		const char* Apply( const FDrawCommandView& Cmd )
 		{
-			if ( bPendingKey && Cmd.Type != EDrawCommand::Model3D ) { return "不透明キーの直後にModelがありません。"; }
+			if ( bPendingKey && Cmd.Type != EDrawCommand::Model3D ) { return "3D描画キーの直後にModelがありません。"; }
 			switch ( Cmd.Type )
 			{
 			case EDrawCommand::Model3D: return AddModel( Cmd.Read<FDrawModelData>() );
@@ -239,8 +273,8 @@ namespace
 				break;
 			case EDrawCommand::SceneDrawKey3D:
 			{
-				const auto Key = Cmd.Read<FDrawSceneKeyData>(); // 不透明モデル同士は元の順に描く。
-				if ( !bInScene || Key.Class != ESceneDrawClass::Opaque || !NMath::IsFinite( Key.Depth ) ) { return "不透明モデル用の3Dシーンキーだけを受け付けます。"; }
+				PendingKey = Cmd.Read<FDrawSceneKeyData>();
+				if ( !bInScene || ( PendingKey.Class != ESceneDrawClass::Opaque && PendingKey.Class != ESceneDrawClass::Translucent ) || !NMath::IsFinite( PendingKey.Depth ) ) { return "シーン内で不透明または半透明の分類と有限な奥行きを指定してください。"; }
 				bPendingKey = true;
 				break;
 			}
@@ -288,7 +322,8 @@ namespace
 		const FModelSceneCommandsData* Previous; // 同じ登録元の前回の結果。初回は空。
 		IStaticModelSource& Models; // 現在の個体をゲームスレッドで照会する窓口。
 		ITextureDrawSource* Textures; // 画像の不透明度を確認する窓口。
-		TMap<int32, FStaticModelPassMesh> ByHandle; // 命令列の中で同じ個体を再度変換しないための一覧。
+		FVector3 CameraForward; // 配置の奥行きを同じ単位で比較するカメラの前方。
+		TMap<int32, FResolvedModel> ByHandle; // 同じ形状の別個体でも、不透明度は個体ごとに保持する。
 		FSceneLightState CurrentLights; // 現在の照明状態。
 		FSceneLightState FirstLights; // 最初のモデルに適用された照明状態。
 		bool bRestoreLights = false; // 個体側が光を変えた場合だけ、次の範囲の前にビューの照明を複写する。
@@ -296,7 +331,8 @@ namespace
 		int32 SpanFirstInstance = 0; // 今の範囲に入る前に収集済みだった個体数。
 		bool bInScene = false; // BeginScene3D から EndScene3D の間。
 		bool bEnded = false; // 記録済みの範囲の後にモデル・二番目の範囲を追加させない。
-		bool bPendingKey = false; // 次の不透明なモデルだけに対応するキー。
+		bool bPendingKey = false; // 次のモデルだけに適用するキーがある。
+		FDrawSceneKeyData PendingKey; // 次のモデルの明示分類と、半透明時の並べ替えに使う奥行き。
 	};
 }
 
@@ -330,3 +366,9 @@ const FColor& CModelSceneCommands::GetAmbient() const { return Data->Ambient; }
 int32 CModelSceneCommands::GetNumModels() const { return Data ? Data->Instances.Num() : 0; }
 const FStaticModelPassMesh& CModelSceneCommands::GetMesh( int32 Index ) const { return Data->Instances[Index].Mesh; }
 const FMatrix4x4& CModelSceneCommands::GetWorld( int32 Index ) const { return Data->Instances[Index].World; }
+float32 CModelSceneCommands::GetOpacity( int32 Index ) const { return Data->Instances[Index].Opacity; }
+const TArray<int32>& CModelSceneCommands::GetTranslucentOrder() const
+{
+	static const TArray<int32> Empty; // 初回取り込み前には描く個体がない。
+	return Data ? Data->TranslucentOrder : Empty;
+}

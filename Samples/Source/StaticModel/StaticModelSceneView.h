@@ -13,18 +13,23 @@ class CStaticModelSceneView
 {
 public:
 	// 通常のオブジェクトと ECS の個体を生成し、描画をまとめる処理をシーンに登録する。
-	bool Open( CScene& GameScene, ESceneRenderPath InPath, FString& OutError );
+	bool Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, FString& OutError );
 	// オブジェクトまたは ECS の記録先へ、単独でも同じ視点で描けるカメラ・照明・モデルを積む。
 	void RecordModel( FDrawContext& Draw, int32 Handle, const FMatrix4x4& World ) const;
 	// 指定方式で描けず通常の描画へ戻った直近の理由。回復すると空になる。
 	const FString& GetDrawError() const { return DrawError; }
 
 private:
+	// ゲームオブジェクトと ECS から一つずつ模型を追加する。読み込み失敗時は理由を返す。
+	bool AddPyramids( CScene& GameScene, FString& OutError );
+	// 指定の前後関係で二色の板を配置する。不明な配置やモデル取得失敗は理由を返す。
+	bool AddTransparencyCards( CScene& GameScene, const FString& Layout, FString& OutError );
 	// 現在の画面サイズに合わせて必要なときだけ描画先を作り、成功時に完成画像を貼る。
 	bool RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError );
 
 	ESceneRenderPath Path = ESceneRenderPath::Forward; // このビューで使う描画方式。
 	FCamera Camera; // 左右の模型を一緒に映す視点。
+	FColor Ambient; // 局所光の当たらない部分の明るさ。
 	FLight Warm; // 左の金色の面へ当てる点光源。
 	FLight Cool; // 右の青い面を照らすスポットライト。
 	CModelSceneCommands Commands; // 前回使った形状を次フレームの取り込みでも共有する。

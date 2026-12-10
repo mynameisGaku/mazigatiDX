@@ -48,24 +48,39 @@ bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Na
 	return true;
 }
 
-bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene ) const
+bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene, bool bTranslucent ) const
 {
-	Draw.Depth( FDepthState::Normal() );
+	if ( bTranslucent )
+	{
+		Draw.Blend( EDrawBlend::Alpha );
+		if ( GBuffer.IsValid() )
+		{
+			Draw.Depth( FDepthState::Disabled() ); // HDR 描画先には深度がないため、先に描いた G-buffer の画素と比較する。
+			if ( !Draw.ShaderTexture( 1, GBuffer.GetTarget( EGBufferTarget::Normal ) ) || !Draw.ShaderTexture( 2, GBuffer.GetTarget( EGBufferTarget::Depth ) ) ) { return false; }
+		}
+		else { Draw.Depth( FDepthState::ReadOnly() ); }
+	}
+	else { Draw.Depth( FDepthState::Normal() ); }
 	Draw.Culling( EDrawCulling::None );
 	Draw.Filter( EDrawFilter::Bilinear );
 	Draw.TextureAddress( EDrawTextureAddress::Clamp );
-	const FShaderHandle Solid = Lighting.GetForwardPixel( false ); // Deferred では無効値を渡し標準の面情報を書かせる。
-	const FShaderHandle Textured = Lighting.GetForwardPixel( true ); // 拡散画像を持つ材質用。
-	for ( int32 Index = 0; Index < Scene.GetNumModels(); ++Index )
+	const FShaderHandle Solid = Lighting.GetForwardPixel( false, bTranslucent ); // Deferred の不透明面は既定の G-buffer 出力を使う。
+	const FShaderHandle Textured = Lighting.GetForwardPixel( true, bTranslucent ); // 拡散画像を持つ材質用。
+	const auto& Order = Scene.GetTranslucentOrder(); // 同じ奥行きの個体は入力順を保つ。
+	const int32 Count = bTranslucent ? Order.Num() : Scene.GetNumModels(); // 半透明の順には不透明と完全透明の個体を含まない。
+	for ( int32 Position = 0; Position < Count; ++Position )
 	{
-		if ( !Models.Record( Draw, Scene.GetMesh( Index ), Scene.GetWorld( Index ), Scene.GetCamera(), Scene.GetViewport(), Solid, Textured ) ) { return false; }
+		const int32 Index = bTranslucent ? Order[Position] : Position; // 取り込み時の個体番号。
+		const float32 Opacity = Scene.GetOpacity( Index ); // カメラや共有形状から独立した個体の不透明度。
+		if ( !bTranslucent && Opacity != 1.0f ) { continue; }
+		if ( !Models.Record( Draw, Scene.GetMesh( Index ), Scene.GetWorld( Index ), Scene.GetCamera(), Scene.GetViewport(), Solid, Textured, 0, Opacity ) ) { return false; }
 	}
 	return true;
 }
 
 bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage ) const
 {
-	if ( !Color || Scene.GetNumModels() == 0 ) { return Fail( OutMessage, "Initialize the renderer and capture an opaque model scene before recording." ); }
+	if ( !Color || Scene.GetNumModels() == 0 ) { return Fail( OutMessage, "Initialize the renderer and capture a model scene before recording." ); }
 	const FCameraViewport& Viewport = Scene.GetViewport(); // カメラによる描画と全画面照明は同じ解像度で記録する。
 	if ( Viewport.Width != Color->GetDesc().Width || Viewport.Height != Color->GetDesc().Height ) { return Fail( OutMessage, "The captured view size differs from the model scene target." ); }
 	if ( Scene.GetLights().Num() > CModelSceneLighting::MaxLights ) { return Fail( OutMessage, "A model scene supports at most 254 active lights, including directional lights." ); }
@@ -76,7 +91,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		if ( !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient() ) ) { return Fail( OutMessage, "Invalid model scene lights, camera or light count." ); }
 		if ( GBuffer.IsValid() )
 		{
-			if ( !GBuffer.BeginGeometryPass( Draw ) || !RecordModels( Draw, Scene ) ) { return Fail( OutMessage, "Could not record model geometry into the G-buffer." ); }
+			if ( !GBuffer.BeginGeometryPass( Draw ) || !RecordModels( Draw, Scene, false ) ) { return Fail( OutMessage, "Could not record model geometry into the G-buffer." ); }
 			GBuffer.EndGeometryPass( Draw );
 		}
 		if ( !Draw.PushTarget( Color ) ) { return Fail( OutMessage, "Invalid model scene color target." ); }
@@ -89,10 +104,22 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		else
 		{
 			Draw.ClearDepth();
-			if ( !RecordModels( Draw, Scene ) ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
-			Draw.StopUsingVertexShader();
-			Draw.StopUsingPixelShader();
+			if ( !RecordModels( Draw, Scene, false ) ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
 		}
+		if ( !Scene.GetTranslucentOrder().IsEmpty() )
+		{
+			if ( !RecordModels( Draw, Scene, true ) ) { return Fail( OutMessage, "Could not record translucent model geometry." ); }
+			Draw.Blend( EDrawBlend::Opaque );
+			if ( GBuffer.IsValid() )
+			{
+				Draw.StopUsingShaderTexture( 1 );
+				Draw.StopUsingShaderTexture( 2 );
+				Draw.Filter( EDrawFilter::Nearest ); // 全画面照明を終えたときの設定へ戻す。
+			}
+			else { Draw.Depth( FDepthState::Normal() ); }
+		}
+		Draw.StopUsingVertexShader();
+		Draw.StopUsingPixelShader();
 		Draw.StopUsingShaderTexture( 4 ); // 次のパスが再びこの画像へ一覧を書けるようにする。
 		Draw.PopTarget();
 		return true;

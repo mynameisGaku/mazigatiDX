@@ -19,8 +19,9 @@ public:
 	// 透視カメラに対するライトとシーン環境色を記録する。上限超過、不正な入力または未初期化なら失敗する。
 	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient ) const;
 
-	// 材質の拡散画像（t0）の有無に対応する Forward シェーダー。未初期化・Deferred 指定なら無効。
-	FShaderHandle GetForwardPixel( bool bTextured ) const;
+	// 材質の拡散画像（t0）の有無に対応する照明シェーダー。Deferred の不透明面は無効を返し、標準の G-buffer 出力を選ぶ。
+	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。
+	FShaderHandle GetForwardPixel( bool bTextured, bool bTranslucent = false ) const;
 
 	// 同じカメラで先に RecordLights を記録したあと、現在の描画先で G-buffer の面だけを照らす。
 	bool RecordDeferred( FDrawContext& Draw, const CGBuffer& GBuffer, const FCamera& Camera ) const;
