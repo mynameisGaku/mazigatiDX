@@ -499,6 +499,9 @@
     <ClCompile Include="Source\StaticModel\StaticModelSample.cpp">
       <Filter>Source\StaticModel</Filter>
     </ClCompile>
+    <ClCompile Include="Source\StaticModel\StaticModelSceneView.cpp">
+      <Filter>Source\StaticModel</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Text\FontShowcase.cpp">
       <Filter>Source\Text</Filter>
     </ClCompile>
@@ -1111,6 +1114,9 @@
       <Filter>Source\StaticModel</Filter>
     </ClInclude>
     <ClInclude Include="Source\StaticModel\StaticModelSample.h">
+      <Filter>Source\StaticModel</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\StaticModel\StaticModelSceneView.h">
       <Filter>Source\StaticModel</Filter>
     </ClInclude>
     <ClInclude Include="Source\Text\FontShowcase.h">

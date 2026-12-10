@@ -16,6 +16,8 @@ struct FMatrix4x4;
 class CStaticModelGBufferPass
 {
 public:
+	// ゲームスレッドで固定モデルの頂点変換を準備する。画素シェーダーを明示する Forward パスで使う。
+	bool InitializeVertex( FString* OutMessage = nullptr );
 	// ゲームスレッドで全シェーダーを一度だけ作る。失敗時は指定先に理由を返し、次の呼び出しで再試行できる。
 	bool Initialize( FString* OutMessage = nullptr );
 	// 透視カメラに対応する段の全範囲を記録する。不出力時はfalseで記録先を変更しない。

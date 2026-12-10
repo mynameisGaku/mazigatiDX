@@ -19,7 +19,9 @@ GBufferOutput PackGBuffer( float3 albedo, float3 normal, float3 emission, float 
 {
 	GBufferOutput output;
 	output.Albedo = float4( albedo, 1.0 );
-	output.Normal = float4( normalize( normal ), 1.0 );
+	float squaredLength = dot( normal, normal ); // 補間で法線が打ち消されても、面を示す単位法線を必ず残す。
+	float3 unitNormal = squaredLength > 1.0e-16 ? normal * rsqrt( max( squaredLength, 1.0e-16 ) ) : float3( 0.0, 1.0, 0.0 );
+	output.Normal = float4( unitNormal, 1.0 );
 	output.Depth = float4( normalizedDepth, 0.0, 0.0, 1.0 );
 	output.Emission = float4( emission, 1.0 );
 	return output;

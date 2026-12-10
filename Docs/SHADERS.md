@@ -13,6 +13,7 @@
 |`DX12/DepthClear.hlsl`・`ColorClear.hlsl`・`CaptureClear.hlsl`|描画先・撮影先を塗る小さなシェーダー|
 |`DxLib/EffectMaterial.hlsl`|DxLib の材質効果|
 |`Material/*.hlsli`|材質の共通宣言、ノイズ、深度、表面の頂点、照明、影、Substrate の関数など10個のテンプレート|
+|`ModelScene/ModelLighting.hlsli`・`ModelForward.hlsl`・`ModelDeferred.hlsl`|ゲームが記録した固定モデルの拡散・環境光。四方式で同じ照明関数を使い、クラスタ一覧は t4 に置く。|
 |`Deferred/StaticModelInterface.hlsli`・`StaticModelVertex.hlsl`・`StaticModelGBuffer.hlsl`|不透明な固定モデルの頂点属性と材質色を選択した段から G-buffer に書く。比較用の直接照明は `SampleShaders/Deferred/SampleForwardModel.hlsl`。|
 |`Deferred/GBufferWrite.hlsli`・`GBufferRead.hlsli`|G-buffer へ書く（`PackGBuffer`）部品と、読んで深度から世界の位置を求める（`LoadGBuffer`・`ReconstructWorldPosition`）部品。[R3 G-buffer と Deferred 照明](R3_DEFERRED.md)|
 |`LightCulling/TileLightBuild.hlsli`|クラスタごとの光の一覧を、GPU（ピクセルシェーダー）で作る部品（`BuildTileLightTexel`。`CTileLightGrid::Build` と同じ判定）。`CTileLightBuilder` が使う。[R4 ライトカリング](R4_LIGHT_CULLING.md)|

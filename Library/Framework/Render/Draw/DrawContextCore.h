@@ -56,6 +56,18 @@ public:
 
 	// これまでに記録したワード数（システムの実行機構が、オブジェクトごとの範囲を決めるのに使う）
 	FORCEINLINE int32 GetNumWords() const { return Buffer->Words.Num(); }
+	// 現在の記録を読み取り専用で借りる。この記録先を次に変更するまで有効。
+	FDrawSpan GetCommands() const { return { Buffer->Words.GetData(), Buffer->Words.Num() }; }
+
+	// 一連の命令を末尾へ記録する。処理が false を返したときは今回追加した命令だけを取り消す。
+	template<typename TRecord>
+	bool TryRecord( TRecord&& Record )
+	{
+		const int32 Begin = GetNumWords(); // 呼び出し前からある命令の終端。
+		if ( Record() ) { return true; }
+		Buffer->Words.SetNum( Begin );
+		return false;
+	}
 
 	// 並べ替え可能な3D範囲を開始する。同じSpan内で閉じる。入れ子や影生成内は実行時に並べ替えを無効にする。
 	void BeginScene3D();

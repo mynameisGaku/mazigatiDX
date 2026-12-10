@@ -225,6 +225,7 @@
     <ClCompile Include="Source\Shapes3D\Shapes3DView.cpp" />
     <ClCompile Include="Source\StaticModel\StaticModelGallery.cpp" />
     <ClCompile Include="Source\StaticModel\StaticModelSample.cpp" />
+    <ClCompile Include="Source\StaticModel\StaticModelSceneView.cpp" />
     <ClCompile Include="Source\Text\FontShowcase.cpp" />
     <ClCompile Include="Source\Text\StyledShowcase.cpp" />
     <ClCompile Include="Source\Text\TextSample.cpp" />
@@ -432,6 +433,7 @@
     <ClInclude Include="Source\Shapes3D\Shapes3DView.h" />
     <ClInclude Include="Source\StaticModel\StaticModelGallery.h" />
     <ClInclude Include="Source\StaticModel\StaticModelSample.h" />
+    <ClInclude Include="Source\StaticModel\StaticModelSceneView.h" />
     <ClInclude Include="Source\Text\FontShowcase.h" />
     <ClInclude Include="Source\Text\StyledShowcase.h" />
     <ClInclude Include="Source\Text\TextSample.h" />

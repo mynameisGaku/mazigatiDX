@@ -42,6 +42,27 @@ namespace
 		return Vertex;
 	}
 
+	// 全画素が不透明な元画像だけを許す。準備後に画像の内容が変わったときも再確認する。
+	bool IsOpaqueTexture( int32 Handle, ITextureDrawSource* Textures )
+	{
+		if ( Handle < 0 ) { return true; }
+		FTextureDrawView Image; // 現在登録されている全ミップの不透明判定と画像範囲。
+		return Textures && Textures->GetTextureDrawView( Handle, Image ) && Image.bFullyOpaque && Image.Binding && Image.Width > 0 && Image.Height > 0 && Image.UvRect[0] == 0.0f && Image.UvRect[1] == 0.0f && Image.UvRect[2] == 1.0f && Image.UvRect[3] == 1.0f;
+	}
+
+	// 同じ不変形状・版を保持し、前回と同じ画像を現在も描けるか確かめる。
+	bool MatchesLevel( const FStaticModelDrawView& Old, const FStaticModelDrawView& View, const FStaticModelPassMeshData::FLevel& Level, ITextureDrawSource* Textures )
+	{
+		if ( !View.bRigidSharedGeometry || !View.HasOwnedGeometry() || View.SkinVertices || View.BoneMatrices || View.NumBones != 0 || Old.Vertices != View.Vertices || Old.Indices != View.Indices || Old.Sections != View.Sections || Old.MeshKey != View.MeshKey || Old.MeshVersion != View.MeshVersion || Old.NumVertices != View.NumVertices || Old.NumIndices != View.NumIndices || Level.Sections.Num() != View.NumSections || Old.bHasBounds != View.bHasBounds ) { return false; }
+		if ( View.bHasBounds && ( FMemory::Memcmp( Old.BoundsMin, View.BoundsMin, sizeof( Old.BoundsMin ) ) || FMemory::Memcmp( Old.BoundsMax, View.BoundsMax, sizeof( Old.BoundsMax ) ) ) ) { return false; }
+		for ( int32 Index = 0; Index < View.NumSections; ++Index )
+		{
+			const int32 Texture = View.Sections[Index].Texture; // 画像は形状の頂点版が同じまま更新されることがある。
+			if ( Texture != Level.Sections[Index].Texture.Value || !IsOpaqueTexture( Texture, Textures ) ) { return false; }
+		}
+		return true;
+	}
+
 	// 一段の材質と、各範囲が参照する頂点だけを変換する。失敗時は作成元が段全体を破棄する。
 	bool BuildLevel( const FStaticModelDrawView& View, ITextureDrawSource* Textures, FStaticModelPassMeshData::FLevel& Out )
 	{
@@ -57,13 +78,7 @@ namespace
 			if ( Source.FirstIndex != First || Source.NumIndices <= 0 || Source.NumIndices % 3 != 0 || Source.NumIndices > View.NumIndices - First ) { return false; }
 			FStaticModelPassMeshData::FSection Section; // 完成した範囲だけを段に追加する。
 			Section.Texture = FImageHandle( Source.Texture );
-			if ( Section.Texture.IsValid() )
-			{
-				FTextureDrawView Image; // 半透明画像を不透明の深度に書かないよう、全画素を確認した画像だけを使う。
-				if ( !Textures || !Textures->GetTextureDrawView( Source.Texture, Image ) || !Image.bFullyOpaque || !Image.Binding || Image.Width < 1 || Image.Height < 1 ) { return false; }
-				// ユーザーシェーダーは元の画像を直接読むので、切り出した画像の番号を通常の材質画像として扱わない。
-				if ( Image.UvRect[0] != 0.0f || Image.UvRect[1] != 0.0f || Image.UvRect[2] != 1.0f || Image.UvRect[3] != 1.0f ) { return false; }
-			}
+			if ( !IsOpaqueTexture( Source.Texture, Textures ) ) { return false; }
 			const int32 End = First + Source.NumIndices; // 検査済みの範囲終端。
 			Out.NumWords += ShaderWords + TextureWords;
 			while ( First < End )
@@ -120,6 +135,19 @@ FStaticModelPassMesh FStaticModelPassMesh::Create( const FStaticModelDrawView& B
 	FStaticModelPassMesh Result; // 完成した値は読み取り専用で共有する。
 	Result.Data = MoveTemp( Prepared );
 	return Result;
+}
+
+bool FStaticModelPassMesh::CanReuse( const FStaticModelDrawView& Base, ITextureDrawSource* Textures ) const
+{
+	const int32 NumLods = Base.LodLevels ? Base.LodLevels->Num() : 0; // 新しい登録の下位段の数。
+	if ( !Data || Base.Opacity != 1.0f || NumLods != Data->Levels.Num() - 1 || !MatchesLevel( Data->Base, Base, Data->Levels[0], Textures ) ) { return false; }
+	for ( int32 Index = 0; Index < NumLods; ++Index )
+	{
+		const FStaticModelLodLevel& NewLod = ( *Base.LodLevels )[Index]; // 登録元が再設定した現在の段。
+		const FStaticModelLodLevel& OldLod = ( *Data->Base.LodLevels )[Index]; // 準備時に保持した独立した段の一覧。
+		if ( !NewLod.IsOwnedRigidView() || OldLod.BelowScreenHeight != NewLod.BelowScreenHeight || !MatchesLevel( OldLod.View, NewLod.View, Data->Levels[Index + 1], Textures ) ) { return false; }
+	}
+	return true;
 }
 
 int32 FStaticModelPassMesh::GetNumLevels() const

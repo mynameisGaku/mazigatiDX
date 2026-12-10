@@ -28,23 +28,28 @@ namespace
 	}
 }
 
-bool CStaticModelGBufferPass::Initialize( FString* OutMessage )
+bool CStaticModelGBufferPass::InitializeVertex( FString* OutMessage )
 {
 	if ( Vertex )
 	{
-		// 再初期化で、実行待ちの命令が参照しているシェーダー番号を入れ替えない。
 		if ( OutMessage ) { *OutMessage = FString(); }
 		return true;
 	}
-	const FString Interface = NDeferredShaders::GetStaticModelInterfaceSource(); // 頂点出力と画素入力を一つの定義にそろえる。
-	auto NewVertex = CShader::Compile( EShaderStage::Vertex, Interface + "\n" + NEngineShaderSources::Deferred_StaticModelVertex, "main", OutMessage );
-	if ( !NewVertex ) { return false; }
+	const FString Interface = NDeferredShaders::GetStaticModelInterfaceSource(); // 頂点と画素の間の共通入力。
+	Vertex = CShader::Compile( EShaderStage::Vertex, Interface + "\n" + NEngineShaderSources::Deferred_StaticModelVertex, "main", OutMessage );
+	return Vertex.IsValid();
+}
+
+bool CStaticModelGBufferPass::Initialize( FString* OutMessage )
+{
+	if ( !InitializeVertex( OutMessage ) ) { return false; }
+	if ( Solid ) { return true; }
+	const FString Interface = NDeferredShaders::GetStaticModelInterfaceSource(); // 面情報の画素シェーダーと共有する入力。
 	const FString PixelSource = FString( NDeferredShaders::GetGBufferWriteSource() ) + "\n" + Interface + "\n" + NEngineShaderSources::Deferred_StaticModelGBuffer; // 画像の有無によらず同じ配置に書く。
 	auto NewSolid = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 0\n" ) + PixelSource, "main", OutMessage );
 	if ( !NewSolid ) { return false; }
 	auto NewTextured = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + PixelSource, "main", OutMessage );
 	if ( !NewTextured ) { return false; }
-	Vertex = MoveTemp( NewVertex );
 	Solid = MoveTemp( NewSolid );
 	Textured = MoveTemp( NewTextured );
 	return true;
@@ -55,7 +60,7 @@ bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPass
 	if ( !Vertex || !Mesh.IsValid() || !Camera.IsValid() || !Viewport.IsValid() || Camera.Projection != ECameraProjection::Perspective ) { return false; }
 	if ( !SolidPixel.IsValid() && !TexturedPixel.IsValid() )
 	{
-		if ( TextureStage != 0 ) { return false; }
+		if ( TextureStage != 0 || !Solid || !Textured ) { return false; }
 		SolidPixel = Solid->GetShaderHandle();
 		TexturedPixel = Textured->GetShaderHandle();
 	}

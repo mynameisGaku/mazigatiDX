@@ -19,11 +19,12 @@ cbuffer cbGBufferView : register( b6 )
 // 1 画素ぶんの面の情報
 struct GBufferSample
 {
-	bool bCovered;    // 何かが描かれた画素か（深度が 1 より小さい）。false なら、ほかの値は使わない
+	bool bCovered;    // 面の法線が書かれた画素。Far 上の面も含む。
 	float3 Albedo;
 	float3 Normal;    // 世界の法線（長さ 1）
 	float3 Emission;
 	float3 World;     // 世界の位置（深度から求めたもの）
+	float NormalizedDepth; // カメラ前方の奥行き / Far。同じ深度で区画を選ぶ。
 };
 
 // 画面の位置 uv（左上が 0, 0）を通る、カメラから Far の面の点までのベクトル
@@ -41,11 +42,14 @@ float3 ReconstructWorldPosition( float2 uv, float normalizedDepth )
 GBufferSample LoadGBuffer( float2 uv )
 {
 	GBufferSample gbuffer;
-	float normalizedDepth = g_GBufferDepth.Sample( g_GBufferSampler, uv ).r;
-	gbuffer.bCovered = normalizedDepth < 1.0;
-	gbuffer.Albedo = g_GBufferAlbedo.Sample( g_GBufferSampler, uv ).rgb;
-	gbuffer.Normal = normalize( g_GBufferNormal.Sample( g_GBufferSampler, uv ).xyz );
-	gbuffer.Emission = g_GBufferEmission.Sample( g_GBufferSampler, uv ).rgb;
+	float normalizedDepth = g_GBufferDepth.SampleLevel( g_GBufferSampler, uv, 0 ).r;
+	gbuffer.NormalizedDepth = normalizedDepth;
+	float3 normal = g_GBufferNormal.SampleLevel( g_GBufferSampler, uv, 0 ).xyz; // 空だけがゼロ。Far 上の面も有効な法線を持つ。
+	float squaredLength = dot( normal, normal );
+	gbuffer.bCovered = squaredLength > 0.0;
+	gbuffer.Normal = gbuffer.bCovered ? normal * rsqrt( max( squaredLength, 1.0e-16 ) ) : float3( 0.0, 0.0, 0.0 );
+	gbuffer.Albedo = g_GBufferAlbedo.SampleLevel( g_GBufferSampler, uv, 0 ).rgb;
+	gbuffer.Emission = g_GBufferEmission.SampleLevel( g_GBufferSampler, uv, 0 ).rgb;
 	gbuffer.World = ReconstructWorldPosition( uv, normalizedDepth );
 	return gbuffer;
 }

@@ -19,6 +19,8 @@ public:
 	// 画像を持つ材質には同じ実行先の照会先が必要。準備後も不透明である元画像を使う。切り出した画像や不正な範囲では無効値を返す。
 	// 個体の不透明度・段構成・画像の内容が変わったときは、新しいビューで作り直す。
 	static FStaticModelPassMesh Create( const FStaticModelDrawView& Base, ITextureDrawSource* Textures = nullptr );
+	// 全段の形状・材質・境界が同じで、現在も全画像が不透明なら、準備済みの値を再利用できる。
+	bool CanReuse( const FStaticModelDrawView& Base, ITextureDrawSource* Textures ) const;
 	// 全段が正しく準備されたかを返す。
 	bool IsValid() const { return Data.IsValid(); }
 	// 基準形状を含む段の数を返す。未作成は0。

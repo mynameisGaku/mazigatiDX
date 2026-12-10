@@ -1,8 +1,10 @@
 # DX12 の未対応・未確認の事項
 
-DX12（`--backend=dx12`）で、まだ動かないもの・動くが確認できていないものの一覧です。作業のたびに更新します（最終更新: 2026-12-10）。
+DX12（`--backend=dx12`）で、まだ動かないもの・動くが確認できていないものの一覧です。作業のたびに更新します（最終更新: 2026-12-11）。
 項目ごとの細かい状態は [BACKEND_COMPATIBILITY.md](BACKEND_COMPATIBILITY.md)（台帳 `BackendCompatibility.csv`）にあります。ここは「次に何をするか」を見つけやすくするための要約です。
 経緯と詳細は [DX12_HANDOFF.md](DX12_HANDOFF.md)。
+
+四方式の明示選択は透視ビューの不透明な固定モデルで利用できます。シーン内の全オブジェクトの自動収集、切り抜き・半透明・変形モデルの振り分け、ゲーム全体の自動選択は残っています。[モデル描画の範囲](R3_DEFERRED.md#ゲームのモデルとライトを四方式で描く)
 
 DX12 で動いているかどうかを、コードで分けたいときは `NBackendInfo`（`Library/Framework/Engine/BackendInfo.h`）、プリプロセッサで分けたいときは `Library/Core/Types/BackendMacros.h` のマクロを使います。
 
