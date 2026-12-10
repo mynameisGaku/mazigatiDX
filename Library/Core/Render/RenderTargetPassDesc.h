@@ -29,4 +29,6 @@ struct FRenderTargetPassDesc
 	bool bClearDepth = true;
 	// 複数描画先（MRT、1〜8枚）を明示指定する列。非空時はColorTargetを同時に指定しない。
 	TArrayView<const FRenderTargetColorAttachment> ColorTargets;
+	// 同フレームに初期化して保持した明示深度を、まとまり単位の遮蔽判定に使う。
+	bool bUseHierarchicalDepth = false;
 };

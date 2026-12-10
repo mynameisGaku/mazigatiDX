@@ -1351,6 +1351,9 @@
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\Meshlet\DX12MeshletDraw.cpp">
       <Filter>Library\Platform\DX12\Render\Geometry\Meshlet</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.cpp">
+      <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.cpp">
       <Filter>Library\Platform\DX12\Render\Geometry</Filter>
     </ClCompile>
@@ -4176,6 +4179,12 @@
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\Meshlet\DX12MeshletDraw.h">
       <Filter>Library\Platform\DX12\Render\Geometry\Meshlet</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepthSnapshot.h">
+      <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.h">
+      <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12Topology.h">
       <Filter>Library\Platform\DX12\Render\Geometry</Filter>
     </ClInclude>
@@ -6407,6 +6416,9 @@
     <Filter Include="Library\Platform\DX12\Render\Geometry\Meshlet">
       <UniqueIdentifier>{7E56221A-50C5-43D8-B2F5-6EA654163208}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Library\Platform\DX12\Render\Geometry\Occlusion">
+      <UniqueIdentifier>{222F65B0-6E8F-4541-80D8-6457E4FCD7B1}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Library\Platform\DX12\Render\Look">
       <UniqueIdentifier>{F38919CE-AD28-409A-BF97-B2E04E3991D4}</UniqueIdentifier>
     </Filter>
@@ -6660,6 +6672,7 @@
     <None Include="EngineContent\Shaders\DX12\DepthClear.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\MeshletCull.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
+    <None Include="EngineContent\Shaders\DX12\HierarchicalDepth.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\Geometry.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\LightModel.hlsli"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\DX12\Fxaa.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>

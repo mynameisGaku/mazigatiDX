@@ -782,6 +782,7 @@ bool CDX12ForwardMeshRenderer::DrawInternal( const FForwardMeshDraw& Draw, IRend
 		Command.Meshlets = Draw.Meshlets;
 		Command.MeshletClipMatrix = Draw.bCullMeshlets ? Draw.ClipMatrix : nullptr;
 		Command.bCullMeshletNormalCones = Draw.bCullMeshlets && Draw.bCullMeshletNormalCones;
+		Command.bCullMeshletsWithDepth = Draw.bCullMeshlets && Draw.bCullMeshletsWithDepth;
 	}
 	if ( InstanceTier > 0 )
 	{

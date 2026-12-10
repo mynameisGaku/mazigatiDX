@@ -27,6 +27,10 @@ class CDX12GameRenderer
 	bool BeginFrame( ID3D12GraphicsCommandList *Commands, TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE> ColorViews, ID3D12DescriptorHeap *Images, float32 Scale = 1, bool bClearDepth = true, float32 ClearDepth = 1.0f, TArrayView<const uint64> ForbiddenTextureBindings = {}, TArrayView<const ERenderTargetColorFormat> ColorFormats = {} );
 	// 一時画像の番号を返し、記録先を外す。文字・頂点・消去の記録失敗や自己参照競合はfalse。GPU実体は保持する。
 	bool EndFrame();
+	// 次の描画からパスの深度階層を使う。所有と GPU の完了管理は提出側が受け持つ。
+	void SetHierarchicalDepth( const FDX12HierarchicalDepthSnapshot *Snapshot ) { Geometry.SetHierarchicalDepth( Snapshot ); }
+	// 今回のパス内で全深度を消去したか。提出成功後に同じ深度を引き継ぐために使う。
+	bool DidClearDepth() const { return Geometry.DidClearDepth(); }
 	// フレーム外で、記録した頂点とGPUバッファ参照を提出レコードへ移動する。
 	void MoveFrameResources( TArray<FDX12BufferBinding> &OutBuffers, TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> &OutUploads );
 	// フレーム外で、記録した頂点・GPUバッファ・画像・パイプライン参照を提出レコードへ移動する。

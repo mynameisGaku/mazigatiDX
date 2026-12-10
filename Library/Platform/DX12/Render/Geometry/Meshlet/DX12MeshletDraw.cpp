@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12MeshletDraw.h"
+#include "Library/Platform/DX12/Render/Geometry/Occlusion/DX12HierarchicalDepthSnapshot.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Render/GraphicsPipelineDraw.h"
@@ -44,6 +45,20 @@ namespace
 		float32 RasterError; // この viewport の正規化座標で、各頂点の画素格子への丸めを覆う量。
 	};
 
+	// 表裏・遮蔽の判定で、頂点シェーダーと異なる行列として扱われうる値を除く。
+	bool HasStableClipCoefficients( const float32 *Clip )
+	{
+		for ( int32 Index = 0; Index < 16; ++Index )
+		{
+			const float32 Coefficient = Clip[Index]; // シェーダーの演算で 0 に丸められる係数は使わない。
+			if ( !NMath::IsFinite( Coefficient ) || ( Coefficient != 0.0f && NMath::Abs( Coefficient ) < TNumericLimits<float32>::Min() ) )
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	// クリップの x, y, w を作る 3 列の小行列式から、表裏を決める係数を求める。
 	// ローカルの面法線 N と Facing.xyz + P * Facing.w の内積の符号が、透視除算後の三角形の向きに一致する。
 	bool PrepareConeProjection( const float32 *Clip, EGeometryCulling Culling, const D3D12_VIEWPORT *Viewport, CDX12MeshletDraw::FPrepared &Batch )
@@ -52,13 +67,9 @@ namespace
 		{
 			return false;
 		}
-		for ( int32 Index = 0; Index < 16; ++Index )
+		if ( !HasStableClipCoefficients( Clip ) )
 		{
-			const float32 Coefficient = Clip[Index]; // シェーダーの演算で 0 に丸められる係数は使わない。
-			if ( !NMath::IsFinite( Coefficient ) || ( Coefficient != 0.0f && NMath::Abs( Coefficient ) < TNumericLimits<float32>::Min() ) )
-			{
-				return false;
-			}
+			return false;
 		}
 		const float64 Sign = Culling == EGeometryCulling::BackFaces ? 1.0 : -1.0; // この PSO は画面上の時計回りを表とする。
 		constexpr int32 Rows[4][3] = { { 1, 2, 3 }, { 2, 0, 3 }, { 0, 1, 3 }, { 0, 1, 2 } }; // 定数 3 成分と、位置に掛ける係数の各行。
@@ -92,6 +103,44 @@ namespace
 		}
 		Batch.RasterError = Error;
 		return true;
+	}
+
+	// 深度を作った描画面が、現在の viewport の全画素・深度範囲に対応しているかを返す。
+	bool MatchesDepthViewport( const FDX12HierarchicalDepthSnapshot &Depth, const D3D12_VIEWPORT &Viewport )
+	{
+		const bool bValidSize = Depth.Width && Depth.Height && Depth.Width <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION && Depth.Height <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; // シェーダーが走査できる元画像の大きさ。
+		return bValidSize && Viewport.TopLeftX == 0.0f && Viewport.TopLeftY == 0.0f && Viewport.Width == static_cast<float32>( Depth.Width ) && Viewport.Height == static_cast<float32>( Depth.Height ) && Viewport.MinDepth == 0.0f && Viewport.MaxDepth == 1.0f;
+	}
+
+	// 同じソースから必要な束縛だけを持つ判定用シェーダーとパイプラインを作る。
+	bool CreateCullPipeline( ID3D12Device *Device, bool bDepth, Microsoft::WRL::ComPtr<ID3D12RootSignature> &OutRoot, Microsoft::WRL::ComPtr<ID3D12PipelineState> &OutPipeline )
+	{
+		const auto &Source = NEngineShaderSources::DX12_MeshletCull; // 配布物にも含まれる判定の式。
+		const D3D_SHADER_MACRO DepthVariant[] = { { "USE_HIERARCHICAL_DEPTH", "1" }, { nullptr, nullptr } }; // 既定版には階層深度の読み取りを含めない。
+		Microsoft::WRL::ComPtr<ID3DBlob> Shader; // パイプライン作成に渡すシェーダー。
+		if ( FAILED( D3DCompile( Source, sizeof( Source ) - 1, "MeshletCull.hlsl", bDepth ? DepthVariant : nullptr, nullptr, "CullMeshletsCS", "cs_5_0", 0, 0, &Shader, nullptr ) ) )
+		{
+			return false;
+		}
+		D3D12_ROOT_PARAMETER Parameters[4] = {}; // 入力 t0、出力 u0、定数 b0、遮蔽を調べる場合は深度 t1。
+		Parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+		Parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
+		Parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+		Parameters[2].Constants.Num32BitValues = sizeof( FMeshletCullConstants ) / sizeof( uint32 );
+		Parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+		Parameters[3].Descriptor.ShaderRegister = 1; // 生バッファに詰めた最遠深度を t1 から読む。
+		D3D12_ROOT_SIGNATURE_DESC Desc = {}; // 描画の記述子ヒープを切り替えずに計算する。
+		Desc.NumParameters = bDepth ? 4 : 3;
+		Desc.pParameters = Parameters;
+		Microsoft::WRL::ComPtr<ID3DBlob> Serialized; // ルート署名を作るためのバイト列。
+		if ( FAILED( D3D12SerializeRootSignature( &Desc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( Device->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &OutRoot ) ) ) )
+		{
+			return false;
+		}
+		D3D12_COMPUTE_PIPELINE_STATE_DESC Pipeline = {}; // 同じ描画命令列から使う判定用の状態。
+		Pipeline.pRootSignature = OutRoot.Get();
+		Pipeline.CS = { Shader->GetBufferPointer(), Shader->GetBufferSize() };
+		return SUCCEEDED( Device->CreateComputePipelineState( &Pipeline, IID_PPV_ARGS( &OutPipeline ) ) );
 	}
 
 	// 同じ命令列内での計算と描画に合わせ、一時バッファの用途を切り替える。
@@ -132,29 +181,7 @@ bool CDX12MeshletDraw::EnsureCullPipeline() const
 		return CullArguments != nullptr;
 	}
 	bTriedCullPipeline = true;
-	const auto &Source = NEngineShaderSources::DX12_MeshletCull; // 配布物にも含まれる判定の式。
-	Microsoft::WRL::ComPtr<ID3DBlob> Shader; // パイプライン作成に渡すシェーダー。
-	if ( FAILED( D3DCompile( Source, sizeof( Source ) - 1, "MeshletCull.hlsl", nullptr, nullptr, "CullMeshletsCS", "cs_5_0", 0, 0, &Shader, nullptr ) ) )
-	{
-		return false;
-	}
-	D3D12_ROOT_PARAMETER Parameters[3] = {}; // 入力 t0、出力 u0、定数 b0 の順。
-	Parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
-	Parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
-	Parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-	Parameters[2].Constants.Num32BitValues = sizeof( FMeshletCullConstants ) / sizeof( uint32 );
-	D3D12_ROOT_SIGNATURE_DESC Desc = {}; // 描画の記述子ヒープを切り替えずに計算する。
-	Desc.NumParameters = 3;
-	Desc.pParameters = Parameters;
-	Microsoft::WRL::ComPtr<ID3DBlob> Serialized; // ルート署名を作るためのバイト列。
-	if ( FAILED( D3D12SerializeRootSignature( &Desc, D3D_ROOT_SIGNATURE_VERSION_1, &Serialized, nullptr ) ) || FAILED( Device->CreateRootSignature( 0, Serialized->GetBufferPointer(), Serialized->GetBufferSize(), IID_PPV_ARGS( &CullRoot ) ) ) )
-	{
-		return false;
-	}
-	D3D12_COMPUTE_PIPELINE_STATE_DESC Pipeline = {}; // 同じ描画命令列から使う判定用の状態。
-	Pipeline.pRootSignature = CullRoot.Get();
-	Pipeline.CS = { Shader->GetBufferPointer(), Shader->GetBufferSize() };
-	if ( FAILED( Device->CreateComputePipelineState( &Pipeline, IID_PPV_ARGS( &CullPipeline ) ) ) )
+	if ( !CreateCullPipeline( Device, false, CullRoot, CullPipeline ) )
 	{
 		return false;
 	}
@@ -174,7 +201,17 @@ bool CDX12MeshletDraw::EnsureCullPipeline() const
 	return SUCCEEDED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Buffer, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS( &CullArguments ) ) );
 }
 
-bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out, EGeometryCulling Culling, const D3D12_VIEWPORT *Viewport ) const
+bool CDX12MeshletDraw::EnsureDepthCullPipeline() const
+{
+	if ( !bTriedDepthCullPipeline )
+	{
+		bTriedDepthCullPipeline = true;
+		CreateCullPipeline( Device, true, DepthCullRoot, DepthCullPipeline );
+	}
+	return DepthCullPipeline != nullptr;
+}
+
+bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out, EGeometryCulling Culling, const D3D12_VIEWPORT *Viewport, const FDX12HierarchicalDepthSnapshot *HierarchicalDepth ) const
 {
 	const uint32 Count = static_cast<uint32>( Draw.Meshlets.Num() ); // 材質範囲を覆うまとまりの数。
 	const bool bCull = Draw.MeshletClipMatrix != nullptr; // 視錐台判定を指定されたか。
@@ -224,6 +261,13 @@ bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexS
 	{
 		return false;
 	}
+	// 深度の縮小元と現在の描画範囲・深度範囲が一致する場合だけ、座標をそのまま照合できる。
+	if ( bCull && Draw.bCullMeshletsWithDepth && HierarchicalDepth && Viewport && HierarchicalDepth->GetGpuAddress() && MatchesDepthViewport( *HierarchicalDepth, *Viewport ) && HasStableClipCoefficients( Draw.MeshletClipMatrix ) && EnsureDepthCullPipeline() )
+	{
+		Batch.HierarchicalDepth = HierarchicalDepth->GetGpuAddress();
+		Batch.DepthWidth = HierarchicalDepth->Width;
+		Batch.DepthHeight = HierarchicalDepth->Height;
+	}
 	CDX12UploadArena::FAllocation Upload = {}; // GPU が読み終えるまで転送チケットが実体を保持する。
 	if ( !UploadArena->Allocate( Ticket, RequiredBytes, UploadAlignment, Upload ) )
 	{
@@ -272,9 +316,16 @@ void CDX12MeshletDraw::RecordCulling( ID3D12GraphicsCommandList *Commands, const
 	FMemory::Memcpy( Constants.Facing, Batch.Facing, sizeof( Batch.Facing ) );
 	FMemory::Memcpy( Constants.FacingMagnitude, Batch.FacingMagnitude, sizeof( Batch.FacingMagnitude ) );
 	Constants.RasterError = Batch.RasterError;
+	Constants.Settings[2] = Batch.DepthWidth;
+	Constants.Settings[3] = Batch.DepthHeight;
 	TransitionArguments( Commands, Batch.Arguments, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS );
-	Commands->SetComputeRootSignature( CullRoot.Get() );
-	Commands->SetPipelineState( CullPipeline.Get() );
+	const bool bDepth = Batch.HierarchicalDepth != 0; // 縮小した深度を読む場合は追加の SRV を束縛する。
+	Commands->SetComputeRootSignature( bDepth ? DepthCullRoot.Get() : CullRoot.Get() );
+	Commands->SetPipelineState( bDepth ? DepthCullPipeline.Get() : CullPipeline.Get() );
+	if ( bDepth )
+	{
+		Commands->SetComputeRootShaderResourceView( 3, Batch.HierarchicalDepth );
+	}
 	Commands->SetComputeRootShaderResourceView( 0, Batch.CullInput );
 	Commands->SetComputeRootUnorderedAccessView( 1, Batch.Arguments->GetGPUVirtualAddress() );
 	Commands->SetComputeRoot32BitConstants( 2, sizeof( Constants ) / sizeof( uint32 ), &Constants, 0 );
@@ -293,6 +344,6 @@ void CDX12MeshletDraw::RecordDraw( ID3D12GraphicsCommandList *Commands, const FP
 	static const bool bReportStats = NCommandLine::HasFlag( "meshlet-indirect-stats" ); // 実際に間接描画を記録した場合だけ計測する。
 	if ( bReportStats )
 	{
-		LOG( LogDX12, Display, "DX12 meshlet indirect: %u commands, GPU frustum %s, normal cone %s", Batch.CommandCount, bCull ? "enabled" : "disabled", Batch.RasterError > 0.0f ? "enabled" : "disabled" );
+		LOG( LogDX12, Display, "DX12 meshlet indirect: %u commands, GPU frustum %s, normal cone %s, hierarchical depth %s", Batch.CommandCount, bCull ? "enabled" : "disabled", Batch.RasterError > 0.0f ? "enabled" : "disabled", Batch.HierarchicalDepth ? "enabled" : "disabled" );
 	}
 }

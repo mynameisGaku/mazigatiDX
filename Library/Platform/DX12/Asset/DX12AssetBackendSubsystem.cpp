@@ -296,7 +296,7 @@ int32 CDX12AssetBackendSubsystem::LoadModel( const FString& Path, bool /*bAsync*
 		return NAsset::InvalidHandle;
 	}
 	NImportedScene::ConvertToLeftHanded( Scene );
-	static const bool bMeshlets = NCommandLine::HasFlag( "meshlet-indirect" ) || NCommandLine::HasFlag( "meshlet-frustum-culling" ) || NCommandLine::HasFlag( "meshlet-cone-culling" ); // 間接描画が要求されたときだけ、追加の形状を用意する。
+	static const bool bMeshlets = NCommandLine::HasFlag( "meshlet-indirect" ) || NCommandLine::HasFlag( "meshlet-frustum-culling" ) || NCommandLine::HasFlag( "meshlet-cone-culling" ) || NCommandLine::HasFlag( "meshlet-hiz-culling" ); // 間接描画が要求されたときだけ、追加の形状を用意する。
 	const int32 Handle = Models.Create( Scene, Path, *this, Error, true, bMeshlets ); // 失敗時は途中の画像も片付ける。
 	if ( Handle < 0 )
 	{

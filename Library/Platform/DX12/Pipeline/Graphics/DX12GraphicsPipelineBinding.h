@@ -26,5 +26,7 @@ struct FDX12GraphicsPipelineBinding
 	}; // 各色描画先の必須画素形式。
 	EGraphicsDepthFormat DepthFormat = EGraphicsDepthFormat::D32Float; // 結合すべきDSV形式の有無。
 	EGeometryCulling Culling = EGeometryCulling::None; // この PSO が除く面。両面描画では法線コーンを使わない。
+	bool bCanCullWithHierarchicalDepth = false; // 通常の深度比較で、最遠深度より奥の不透明面を省いてよい。
+	bool bMayIncreaseDepth = false; // この描画が現在より遠い深度を書き込みうる。
 	EGeometryTopology Topology = EGeometryTopology::Triangles; // IASetPrimitiveTopologyへ渡す接続形式。
 };

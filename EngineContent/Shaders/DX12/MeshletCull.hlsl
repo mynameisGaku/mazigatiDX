@@ -2,13 +2,17 @@
 
 // 元の添字順の境界球と添字範囲。通常は 1 件 6 DWORD。法線コーン使用時は続く 5 DWORD に軸、内積、面積を置く。
 ByteAddressBuffer Meshlets : register(t0);
+#if defined(USE_HIERARCHICAL_DEPTH)
+// 各段は縦横を半分に切り上げた寸法。元の画素のうち最も遠い通常深度をビットのまま詰める。
+ByteAddressBuffer HierarchicalDepth : register(t1);
+#endif
 // DrawIndexedInstanced の引数を元の順番のまま書く。1 件は 5 DWORD。
 RWByteAddressBuffer Arguments : register(u0);
 
 cbuffer MeshletCull : register(b0)
 {
 	float4 ClipColumns[4]; // ローカルからクリップ座標への行列を列として受け取る。
-	uint4 Settings; // x が候補の範囲数、y が入力 1 件のバイト数。
+	uint4 Settings; // x が候補数、y が入力の間隔、zw が縮小前の深度画像の幅と高さ。
 	float4 Facing; // P を含む三角形の法線と xyz + w * P の内積が、省く側で正になる。
 	float4 FacingMagnitude; // 上の係数を作る積の絶対値の和。
 	float RasterError; // 画素格子と viewport の丸めによる頂点ごとの正規化座標誤差。
@@ -108,6 +112,78 @@ bool IsFacingCulledSide(float4 sphere, float4 cone, float minArea)
 	return isfinite(projectedArea) && isfinite(areaError) && projectedArea > areaError * 1.0001f;
 }
 
+#if defined(USE_HIERARCHICAL_DEPTH)
+// 球内の全頂点を包む投影範囲を求める。w の符号・近い面・丸めが不確かなときは描画を残す。
+bool IsHiddenByDepth(float4 sphere)
+{
+	float4 center; // 球の中心をクリップ座標に移した値。
+	float4 error; // 各クリップ成分の丸め誤差。大きな値の打ち消しと非正規化数を含める。
+	[unroll]
+	for (uint i = 0; i < 4; ++i)
+	{
+		float4 column = ClipColumns[i];
+		center[i] = dot(float4(sphere.xyz, 1.0f), column);
+		error[i] = 1.0e-5f * dot(float4(abs(sphere.xyz) + sphere.w, 1.0f), abs(column)) + 1.2e-38f * dot(abs(column.xyz), 1.0f) + 1.0e-30f;
+	}
+	float4 w = ClipColumns[3];
+	float wMin = center.w - (sphere.w * dot(abs(w.xyz), 1.0f) + error.w); // 頂点が取りうる透視除数の下限。
+	if (!all(isfinite(center)) || !all(isfinite(error)) || !isfinite(wMin) || wMin <= 1.0e-12f)
+	{
+		return false;
+	}
+
+	float3 ndc = center.xyz / center.w; // 投影した球の中心。球全体の幅をこの値から測る。
+	float3 spread; // 投影された中心から各成分が変動しうる片側の最大幅。
+	[unroll]
+	for (uint component = 0; component < 3; ++component)
+	{
+		// 任意の点で (c/w − q) = (c − q*w)/w。投影後の z と w の相関を保ち、遠い球の深度を手前に見積もり過ぎない。
+		float3 residual = ClipColumns[component].xyz - ndc[component] * w.xyz;
+		float variation = sphere.w * dot(abs(residual), 1.0f); // 球を外接箱で覆い、分子の最大変化を求める。
+		float roundoff = 2.0f * (error[component] + abs(ndc[component]) * error.w); // 分子の二項と中心座標の丸めを広い方に含める。
+		spread[component] = (variation + roundoff) / wMin + (1.0f + abs(ndc[component])) * 4.0e-6f;
+	}
+	float closest = ndc.z - spread.z - 1.0e-4f; // 深度補間・D32 の丸めでも同じ深度の面は省かない。
+	if (!all(isfinite(ndc)) || !all(isfinite(spread)) || !isfinite(closest) || closest <= 0.0f || closest > 1.0f)
+	{
+		return false;
+	}
+
+	uint2 size = Settings.zw; // 単一サンプルの D32 の全画素。描画の viewport と一致する。
+	float2 screen = float2(ndc.x, -ndc.y); // 上から下へ y が増える画素に合わせる。
+	float2 uvMin = saturate((screen - spread.xy) * 0.5f + 0.5f); // 描画面内で最も左上に届く点。
+	float2 uvMax = saturate((screen + spread.xy) * 0.5f + 0.5f); // 描画面内で最も右下に届く点。
+	// ラスタライザーが座標を画素格子に丸めても取りこぼさないよう両端を 1 画素広げる。
+	uint2 first = (uint2)clamp(floor(uvMin * size - 1.0f), 0.0f, (float2)(size - 1)) >> 1;
+	uint2 last = (uint2)clamp(floor(uvMax * size + 1.0f), 0.0f, (float2)(size - 1)) >> 1;
+	uint offset = 0; // 先頭の段は元の 2×2 画素を 1 セルにまとめている。
+	size = (size + 1) >> 1;
+	[loop]
+	while (any(last - first > 1))
+	{
+		offset += size.x * size.y;
+		size = (size + 1) >> 1;
+		first >>= 1;
+		last >>= 1;
+	}
+	// 矩形が覆う最大 2×2 セルを全て見る。背景、同一深度、不正な深度が一つでもあれば描く。
+	[loop]
+	for (uint y = first.y; y <= last.y; ++y)
+	{
+		[loop]
+		for (uint x = first.x; x <= last.x; ++x)
+		{
+			uint farthest = HierarchicalDepth.Load((offset + y * size.x + x) * 4);
+			if (farthest >= asuint(closest))
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+#endif
+
 [numthreads(64, 1, 1)]
 void CullMeshletsCS(uint3 threadId : SV_DispatchThreadID)
 {
@@ -127,6 +203,12 @@ void CullMeshletsCS(uint3 threadId : SV_DispatchThreadID)
 		float minArea = asfloat(Meshlets.Load(source + 40)); // 最も小さい面の外積長の下限。
 		visible = !IsFacingCulledSide(sphere, cone, minArea);
 	}
+#if defined(USE_HIERARCHICAL_DEPTH)
+	if (visible)
+	{
+		visible = !IsHiddenByDepth(sphere);
+	}
+#endif
 	uint count = visible ? range.y : 0; // 見えない範囲も引数の位置を保ち、描く添字数だけを 0 にする。
 	Arguments.Store4(destination, uint4(count, 1, range.x, 0));
 	Arguments.Store(destination + 16, 0);

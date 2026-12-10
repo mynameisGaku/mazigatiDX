@@ -162,6 +162,7 @@ bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 		Target.DepthTarget = Desc.Depth;
 		Target.ClearDepth = Desc.ClearDepth;
 		Target.bClearDepth = Desc.bClearDepth;
+		Target.bUseHierarchicalDepth = Desc.bUseHierarchicalDepth;
 		if ( !Surface.BeginRenderTargetPass( Target ) )
 		{
 			bSuccess = Fail( OutError, Desc.Name, "begin render target pass failed" );

@@ -132,4 +132,10 @@ struct FGeometryDrawState
 	int32 DepthBias = 0; // GPUの整数深度偏り。
 	FGeometryMask Mask; // 2Dの描画を薄めるマスク。3Dは使わない。
 	uint8 MaxAnisotropy = 1; // 異方性補間の最大の強さ（1 〜 16。1 はなし）。画像の補間を線形で使うときだけ効く。
+
+	// 保存した深度より奥の値を書き込める設定か。遮蔽判定の失効に使う。
+	bool MayRaiseDepth() const
+	{
+		return bWriteDepth && ( !bTestDepth || ( Compare != EGeometryCompare::Never && Compare != EGeometryCompare::Less && Compare != EGeometryCompare::Equal && Compare != EGeometryCompare::LessEqual ) );
+	}
 };

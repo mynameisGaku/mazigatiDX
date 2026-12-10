@@ -14,6 +14,7 @@ class CDX12BufferStore;
 class CDX12TextureStore;
 class CDX12GraphicsPipelineStore;
 class CDX12UploadArena;
+struct FDX12HierarchicalDepthSnapshot;
 #include <d3d12.h>
 #include <wrl/client.h>
 
@@ -31,6 +32,7 @@ struct FDX12GraphicsDrawTarget
 	D3D12_CPU_DESCRIPTOR_HANDLE DepthView = {}; // 深度の記述子。
 	bool bHasArea = false; // 描く範囲（クリップ）が空でないか。空なら、何も描かずに成功として戻る。
 	D3D12_VIEWPORT Viewport = {}; // 描く範囲の viewport。
+	const FDX12HierarchicalDepthSnapshot *HierarchicalDepth = nullptr; // 現在の深度に有効な、同一フレームの最遠深度の表。
 	D3D12_RECT Scissor = {}; // 描く範囲の scissor。
 };
 
@@ -41,6 +43,7 @@ struct FDX12GraphicsDrawLedger
 	int32 *NumGraphicsDraws = nullptr; // 今フレームのカスタム描画の数。
 	uint64 *UploadBytes = nullptr; // 今フレームに転送領域へ載せた量。
 	uint64 UploadTicket = 0; // 転送領域の今フレームの予約番号。
+	const FDX12HierarchicalDepthSnapshot **ActiveHierarchicalDepth = nullptr; // 深度が遠くなりうる命令を記録したら、次の描画に貸す表を外す。
 	bool *bHazardRejected = nullptr; // 書き込み先と入力の競合を検出した印。
 };
 

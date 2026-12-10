@@ -54,4 +54,5 @@ struct FForwardMeshDraw
 	TArrayView<const FStaticModelMeshlet> Meshlets; // 固定形状の現在の材質範囲だけを、呼び出し中に借りる。
 	bool bCullMeshlets = false; // 同じ ClipMatrix で三角形のまとまりを視錐台と比べる。
 	bool bCullMeshletNormalCones = false; // 片面描画で、全三角形が除去される向きのまとまりを省く。
+	bool bCullMeshletsWithDepth = false; // 同じ描画先の最遠深度を使い、奥に隠れるまとまりを省く。
 };

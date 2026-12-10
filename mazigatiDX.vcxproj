@@ -577,6 +577,7 @@
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12Topology.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GraphicsPipelineDrawer.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\Meshlet\DX12MeshletDraw.cpp" />
+    <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.cpp" />
@@ -1516,6 +1517,8 @@
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12FramePins.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12GraphicsPipelineDrawer.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\Meshlet\DX12MeshletDraw.h" />
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepthSnapshot.h" />
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12Topology.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.h" />
@@ -2147,6 +2150,7 @@
     <None Include="EngineContent\Shaders\DX12\DepthClear.hlsl" />
     <None Include="EngineContent\Shaders\DX12\ForwardMesh.hlsl" />
     <None Include="EngineContent\Shaders\DX12\MeshletCull.hlsl" />
+    <None Include="EngineContent\Shaders\DX12\HierarchicalDepth.hlsl" />
     <None Include="EngineContent\Shaders\DX12\Geometry.hlsl" />
     <None Include="EngineContent\Shaders\DX12\LightModel.hlsli" />
     <None Include="EngineContent\Shaders\DX12\Fxaa.hlsl" />

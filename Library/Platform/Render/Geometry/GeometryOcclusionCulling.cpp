@@ -20,20 +20,6 @@ namespace
 	constexpr float64 MinOccluderArea = 1024.0; // 覚える描画の、画面での広さの下限（画素の数）。小さい面は、ほかの物をほとんど隠さない。
 	constexpr float64 MinAreaPerTriangle = 64.0; // 覚える描画の、三角形 1 つあたりの画面での広さの下限（画素の数）。細かい形は、手間に見合わない。
 
-	// 状態が、深度を上げうる書き方か（比べずに書く・Less・LessEqual・Equal・Never 以外の比較で書く）。
-	bool MayRaiseDepth( const FGeometryDrawState& State )
-	{
-		if ( !State.bWriteDepth )
-		{
-			return false;
-		}
-		if ( !State.bTestDepth )
-		{
-			return true; // 比べずに書く経路がある（DX12 の CPU の経路は、比べずに通して書く）。
-		}
-		return !( State.Compare == EGeometryCompare::Never || State.Compare == EGeometryCompare::Less || State.Compare == EGeometryCompare::Equal || State.Compare == EGeometryCompare::LessEqual );
-	}
-
 	// 状態が、描いた面を覚えてよい書き方か: 深度を比べて（Less・LessEqual）書き、偏りが 0 以下（書く深度は、面の深度以下）。
 	// このとき、描いたあとの深度は、面が塗った画素で、面の深度以下になる（比べに通れば面の深度、通らなければ、それより小さい値のまま）。
 	bool CanOccludeWith( const FGeometryDrawState& State )
@@ -79,7 +65,7 @@ void CGeometryOcclusionCulling::EndTracked() const
 		return;
 	}
 	const uint64 Version = Run.Geometry != nullptr ? Run.Geometry->GetDepthVersion() : 0; // 追跡の間の描画で、進んだバージョン。
-	if ( Version != Run.Occlusion->GetVersion() && MayRaiseDepth( Run.State ) )
+	if ( Version != Run.Occlusion->GetVersion() && Run.State.MayRaiseDepth() )
 	{
 		Run.Occlusion->Forget(); // 念のため: 描画の前の NoteDraw が、すでに忘れている。
 	}
@@ -88,7 +74,7 @@ void CGeometryOcclusionCulling::EndTracked() const
 
 void CGeometryOcclusionCulling::NoteDraw() const
 {
-	if ( Run.Occlusion != nullptr && MayRaiseDepth( Run.State ) )
+	if ( Run.Occlusion != nullptr && Run.State.MayRaiseDepth() )
 	{
 		Run.Occlusion->Forget();
 	}

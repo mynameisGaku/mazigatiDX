@@ -10,7 +10,7 @@
 |`Library/Core/Render/ComputeTextureCapabilities.h`|`FComputeTextureCapabilities` に `bR32FloatRead` を追加|
 |`Library/Core/Render/ComputeTextureSlot.h`|`FComputeTextureSlot` の末尾へ `Format = EComputeTextureFormat::RGBA8` を追加し、既存の2要素初期化とのソース互換を維持|
 |`Library/Core/Render/RenderTargetCapabilities.h`|`FRenderTargetCapabilities`（`bRGBA8RenderTarget`、`bReadableDepthD32`、`IsSupported()`）|
-|`Library/Core/Render/RenderTargetPassDesc.h`|`FRenderTargetPassDesc`（`ColorTarget`、`DepthTarget`、`Scale`、`ClearColor`、`ClearDepth`、`bClearColor`、`bClearDepth`）|
+|`Library/Core/Render/RenderTargetPassDesc.h`|`FRenderTargetPassDesc`（`ColorTarget`、`DepthTarget`、`Scale`、`ClearColor`、`ClearDepth`、`bClearColor`、`bClearDepth`、`ColorTargets`、`bUseHierarchicalDepth`）。保持した明示深度による遮蔽判定は[描画グラフの例](R3_RENDER_GRAPH.md#dx12-で同じフレームの深度を使って遮蔽を判定する)を参照|
 |`Library/Core/Interfaces/Render/IRenderTextureResources.h`|`GetRenderTargetCapabilities`、`CreateRenderTargetRGBA8`、`CreateDepthTextureD32` を追加。既定実装は出力を保持して `false`／無効ハンドルを返す|
 |`Library/Core/Interfaces/Render/IRenderSurface.h`|`BeginRenderTargetPass` と `EndRenderTargetPass` を追加。既定実装は `false` を返す|
 |`Library/Platform/DX12/Resource/Texture/DX12TextureFormat.*`|`NDX12TextureFormat::GetComputeCapabilities`（`R32_FLOAT` 読み取りを含む）と `GetRenderTargetCapabilities` による形式能力照会|

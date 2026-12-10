@@ -245,6 +245,7 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 	}
 	Commands = InCommands;
 	SrvHeap = InSrvHeap;
+	bClearedDepth = false;
 	Clip = InClip;
 	bHazardRejected = false;
 	// 標準見た目の 3D の区間: 1 枚の RGBA8 の描画先のときだけ使う（HDR の画像は、最初に 3D を描くときに用意する）
@@ -259,6 +260,7 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 
 void CDX12GeometryRenderer::EndFrame()
 {
+	ActiveHierarchicalDepth = nullptr;
 	if ( Commands && !EndSceneSegment() )
 	{
 		bHazardRejected = true; // 書き戻せなければ、フレームを失敗にする
@@ -503,17 +505,21 @@ bool CDX12GeometryRenderer::DrawInternal( const FGeometryVertex *Vertices, int32
 					   : State.Topology == EGeometryTopology::Lines ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
 																	: D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 	UploadBytes += ByteWidth;
-	DrawPrepared( Pending );
+	DrawPrepared( Pending, State );
 	return true;
 }
 
-void CDX12GeometryRenderer::DrawPrepared( const FPendingDraw &Pending )
+void CDX12GeometryRenderer::DrawPrepared( const FPendingDraw &Pending, const FGeometryDrawState &State )
 {
 	D3D12_VIEWPORT Viewport = {};
 	D3D12_RECT Scissor = {};
 	if ( !ResolveViewportAndScissor( Viewport, Scissor ) )
 	{
 		return;
+	}
+	if ( ActiveHierarchicalDepth && State.MayRaiseDepth() )
+	{
+		ActiveHierarchicalDepth = nullptr;
 	}
 	const auto Dsv = DsvHeap->GetCPUDescriptorHandleForHeapStart(); // 所有する深度。
 	const D3D12_CPU_DESCRIPTOR_HANDLE Target = bSceneSegment ? SceneColor.GetRtv() : Rtvs[0]; // 3D の区間は、HDR の画像へ
@@ -562,6 +568,8 @@ bool CDX12GeometryRenderer::ClearDepthValue( float32 DepthValue )
 	{
 		return false;
 	}
+	bClearedDepth = true;
+	ActiveHierarchicalDepth = nullptr;
 	Commands->ClearDepthStencilView( DsvHeap->GetCPUDescriptorHandleForHeapStart(), D3D12_CLEAR_FLAG_DEPTH, DepthValue, 0, 0, nullptr );
 	return true;
 }
@@ -667,7 +675,7 @@ bool CDX12GeometryRenderer::DrawBufferGeometry( const FGeometryBufferDraw &Draw,
 		NDX12BufferBarriers::AccumulateReadState( Barriers, Indices.Resource.Get(), D3D12_RESOURCE_STATE_INDEX_BUFFER );
 	}
 	Commands->ResourceBarrier( static_cast<UINT>( Barriers.Num() ), Barriers.GetData() );
-	DrawPrepared( Pending );
+	DrawPrepared( Pending, State );
 	for ( D3D12_RESOURCE_BARRIER &Barrier : Barriers )
 	{
 		Barrier.Transition.StateBefore = Barrier.Transition.StateAfter;
@@ -690,6 +698,8 @@ void CDX12GeometryRenderer::MakeGraphicsDrawContext( FDX12GraphicsDrawTarget &Ou
 	OutTarget.DepthView = DsvHeap ? DsvHeap->GetCPUDescriptorHandleForHeapStart() : D3D12_CPU_DESCRIPTOR_HANDLE{};
 	OutTarget.bHasArea = Commands && ResolveViewportAndScissor( OutTarget.Viewport, OutTarget.Scissor );
 	OutLedger.Pins = &Pins;
+	OutTarget.HierarchicalDepth = ActiveHierarchicalDepth;
+	OutLedger.ActiveHierarchicalDepth = &ActiveHierarchicalDepth;
 	OutLedger.NumGraphicsDraws = &GraphicsDrawCount;
 	OutLedger.UploadBytes = &UploadBytes;
 	OutLedger.UploadTicket = UploadTicket;

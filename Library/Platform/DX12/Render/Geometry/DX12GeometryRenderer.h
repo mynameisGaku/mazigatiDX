@@ -14,6 +14,7 @@
 #include "Library/Platform/DX12/Resource/Buffer/DX12BufferBinding.h"
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureBinding.h"
 class CDX12BufferStore;
+struct FDX12HierarchicalDepthSnapshot;
 class CDX12TextureStore;
 class CDX12GraphicsPipelineStore;
 class CDX12UploadArena;
@@ -43,6 +44,10 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	bool BeginFrame( ID3D12GraphicsCommandList *InCommands, TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE> InColorViews, ID3D12DescriptorHeap *InSrvHeap = nullptr, const FRenderClipRect *InClip = nullptr, bool bInClearDepth = true, float32 InClearDepth = 1.0f, TArrayView<const uint64> InForbiddenTextureBindings = {}, TArrayView<const ERenderTargetColorFormat> InColorFormats = {} );
 	// 記録先を外す。GPU上で使用中の頂点は保持する。
 	void EndFrame();
+	// このパスの深度を借り、消去・深度の増加・パス終了時に手放す。
+	void SetHierarchicalDepth( const FDX12HierarchicalDepthSnapshot *Snapshot ) { ActiveHierarchicalDepth = Snapshot; }
+	// 今回の記録中に深度の全画素を消去したか。次の BeginFrame まで結果を保持する。
+	bool DidClearDepth() const { return bClearedDepth; }
 	// 書き込み先を入力へ束縛する競合が起きなかったか。
 	bool DidFrameSucceed() const;
 	// フレーム外で、記録した頂点とGPUバッファ参照を提出レコードへ移動する。
@@ -122,7 +127,9 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	// GPUアイドル確認済みの寸法で専用のD32深度資源とDSVを構築する。
 	bool CreateOwnedDepth( int32 InWidth, int32 InHeight, Microsoft::WRL::ComPtr<ID3D12Resource> &OutDepth, Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> &OutHeap ) const;
 	// 検査と所有コピーを終えた描画を、現在のクリップでGPUへ記録する。
-	void DrawPrepared( const FPendingDraw &Pending );
+	void DrawPrepared( const FPendingDraw &Pending, const FGeometryDrawState &State );
+	const FDX12HierarchicalDepthSnapshot *ActiveHierarchicalDepth = nullptr; // 現在の深度判定に使える、提出側が所有する階層。
+	bool bClearedDepth = false; // パス内の明示消去で深度全体が初期化されたか。
 	// 頂点バッファの所有参照。コンテナ自体はCOMの取得窓口を扱わない。
 	struct FUploadRecord
 	{

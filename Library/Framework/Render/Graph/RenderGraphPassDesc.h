@@ -14,4 +14,5 @@ struct FRenderGraphPassDesc
 	FTextureResourceHandle Depth; // 任意の明示的な深度描画先。
 	float32 ClearDepth = 1.0f; // 深度を消去するときに書く値。
 	bool bClearDepth = true; // falseなら既存の深度を保持する。
+	bool bUseHierarchicalDepth = false; // 保持した明示深度から遮蔽判定用の最遠深度を用意する。
 };

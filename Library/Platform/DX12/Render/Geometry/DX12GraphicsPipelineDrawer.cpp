@@ -359,6 +359,10 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 		Commands->IASetIndexBuffer( nullptr );
 		Commands->DrawInstanced( Draw.VertexCount, 1, 0, 0 );
 	}
+	if ( Pipeline.bMayIncreaseDepth && Ledger.ActiveHierarchicalDepth )
+	{
+		*Ledger.ActiveHierarchicalDepth = nullptr; // 古い壁の深度を、このあとに描く物の遮蔽に使わない。
+	}
 	Commands->OMSetRenderTargets( Target.NumColorViews, Target.ColorViews, FALSE, nullptr );
 	return true;
 }
@@ -495,7 +499,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	}
 	ID3D12GraphicsCommandList *Commands = Target.Commands;
 	CDX12MeshletDraw::FPrepared Meshlets; // 間接描画を準備できなければ、元の添字範囲を一度で描く。
-	const bool bIndirect = bIndexed && Pipeline.Topology == EGeometryTopology::Triangles && !Draw.Meshlets.IsEmpty() && MeshletDrawer.Prepare( Draw, IndexStride, UploadArena, Ledger.UploadTicket, MaxUploadBytesPerFrame, *Ledger.UploadBytes, Meshlets, Pipeline.Culling, &Target.Viewport );
+	const bool bIndirect = bIndexed && Pipeline.Topology == EGeometryTopology::Triangles && !Draw.Meshlets.IsEmpty() && MeshletDrawer.Prepare( Draw, IndexStride, UploadArena, Ledger.UploadTicket, MaxUploadBytesPerFrame, *Ledger.UploadBytes, Meshlets, Pipeline.Culling, &Target.Viewport, Pipeline.bCanCullWithHierarchicalDepth ? Target.HierarchicalDepth : nullptr );
 	if ( bIndirect )
 	{
 		MeshletDrawer.RecordCulling( Commands, Meshlets );
@@ -555,6 +559,10 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	{
 		Commands->IASetIndexBuffer( nullptr );
 		Commands->DrawInstanced( Draw.VertexCount, Draw.InstanceCount, 0, 0 );
+	}
+	if ( Pipeline.bMayIncreaseDepth && Ledger.ActiveHierarchicalDepth )
+	{
+		*Ledger.ActiveHierarchicalDepth = nullptr; // 古い壁の深度を、このあとに描く物の遮蔽に使わない。
 	}
 	Commands->OMSetRenderTargets( Target.NumColorViews, Target.ColorViews, FALSE, nullptr );
 	for ( D3D12_RESOURCE_BARRIER &Barrier : Barriers )

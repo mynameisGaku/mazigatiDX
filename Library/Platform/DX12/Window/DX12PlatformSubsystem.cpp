@@ -323,7 +323,7 @@ bool CDX12PlatformSubsystem::BeginFrame()
 			// ResizeがGPU完了を確認した後だけ、別パスの提出参照と主画面の深度を戻す。
 			if ( TargetPassRenderer )
 			{
-				TargetPassRenderer->CollectAfterGPUIdle();
+				TargetPassRenderer->BeginFrameAfterGPUIdle();
 			}
 			bResized = GameRenderer->Resize( NewWidth, NewHeight );
 		};
@@ -368,7 +368,7 @@ bool CDX12PlatformSubsystem::BeginFrame()
 		bStarted = bStarted && GameRenderer->BeginFrame( Device->GetFrameCommands(), Device->GetFrameColorView(), Device->GetImageDescriptorHeap() ) && ( !ImGuiFrameRenderer || ImGuiFrameRenderer->BeginFrame() );
 		if ( bStarted && TargetPassRenderer )
 		{
-			TargetPassRenderer->CollectAfterGPUIdle();
+			TargetPassRenderer->BeginFrameAfterGPUIdle();
 		}
 	};
 	// フレームの境目は、資源の作成・解放ではない（番号が使い回される前には、必ず作成・解放の呼び出しがあり、そこで捨てる）。待たずに積んでよい組み合わせの確かめ済みと、画像の view の覚えは、フレームをまたいで使う。

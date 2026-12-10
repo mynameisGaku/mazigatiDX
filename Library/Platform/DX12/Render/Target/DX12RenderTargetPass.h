@@ -1,9 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Interfaces/Render/IRenderSurface.h"
+#include "Library/Core/Collection/Set.h"
 #include "Library/Core/Render/RenderLook.h"
 #include "Library/Platform/DX12/Device/DX12QueueCompletion.h"
 #include "Library/Platform/DX12/Render/Game/DX12GameRenderer.h"
+#include "Library/Platform/DX12/Render/Geometry/Occlusion/DX12HierarchicalDepth.h"
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureStore.h"
 class CDX12TimestampStore;
 class CDX12GpuSegmentTimer;
@@ -23,6 +25,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	bool Initialize( ID3D12Device *InDevice, ID3D12CommandQueue *InQueue, CDX12TextureStore &InTextures, IRenderTextRasterizer &InText, ID3D12DescriptorHeap *InImageHeap = nullptr, CDX12BufferStore *InBuffers = nullptr, CDX12GraphicsPipelineStore *InGraphicsPipelines = nullptr, CDX12TimestampStore *InTimestamps = nullptr, CDX12UploadArena *InUploadArena = nullptr, CDX12GpuSegmentTimer *InSegmentTimer = nullptr );
 	// 同じキューのGPU完了後に、完了済みの提出参照を回収する。
 	void CollectAfterGPUIdle();
+	// 新しいフレームまたはリサイズの直前に、完了した提出を回収し、前の深度の初期化記録を破棄する。
+	void BeginFrameAfterGPUIdle();
 	// GPU完了または喪失後に全資源を解放する。
 	void ResetAfterGPUIdle();
 	// 最大60000msの範囲で完了を待って終了を試す。
@@ -68,6 +72,7 @@ class CDX12RenderTargetPass : public IRenderSurface
 		Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> Commands; // 提出済みの描画命令列。
 		TArray<FDX12TextureBinding> Colors; // 登録解除後も完了まで保持する1〜8枚の色描画先。
 		FDX12TextureBinding Depth; // 登録解除後も完了まで保持する深度描画先。
+		FDX12HierarchicalDepthSnapshot HierarchicalDepth; // 最遠深度の画像参照とバッファをフェンス完了まで保つ。
 		TArray<FDX12BufferBinding> Buffers; // パス内で描画したGPU頂点・indexバッファ参照。
 		TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> Uploads; // パス内で作成した一時頂点アップロード領域。
 		TArray<FDX12TextureBinding> Textures; // カスタム描画が参照した画像・読み取り深度。
@@ -129,6 +134,12 @@ class CDX12RenderTargetPass : public IRenderSurface
 	CDX12GameRenderer *Renderer = nullptr; // 2D/3D共通の描画記録器。
 	TArray<FDX12TextureBinding> ActiveColors; // 現在記録中の1〜8枚の色描画先。
 	FDX12TextureBinding ActiveDepth; // 現在記録中の深度描画先。
+	CDX12HierarchicalDepth HierarchicalDepthBuilder; // このデバイスの深度縮小パイプライン。
+	FDX12HierarchicalDepthSnapshot ActiveHierarchicalDepth; // 記録中のパスに貸した深度階層。
+	FDX12HierarchicalDepthSnapshot ReusableHierarchicalDepth; // GPU 完了後に次の生成へ回せる一組。
+	TSet<uint64> InitializedDepths; // このフレーム中に全面を消去した外部深度。解放後に番号が再利用されることはない。
+	FTextureResourceHandle ActiveDepthHandle; // このパスが使う外部深度。内部深度のときは無効。
+	bool bClearDepthOnBegin = false; // 高速消去とシェーダー消去を含め、開始時に全深度を消去したか。
 	TArray<FSubmissionRecord> Pending; // GPU未完了の提出レコード列。
 	TArray<FRecordingSet> FreeRecordings; // GPU完了後に再利用できる記録領域と命令列。
 	TArray<FFallbackDepthEntry> FallbackDepths; // 寸法ごとに覚えた内部D32深度（古い順）。
@@ -151,6 +162,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	FSceneBloom Bloom = MakeNeutralSceneBloom(); // 主画面と同じ bloom。
 	bool bClosing = false; // 終了処理中の印。
 	static constexpr int32 MaxPending = 16; // 同時保持する未完了パス提出の上限。
+	static constexpr int32 MaxTrackedDepths = 1024; // フレーム中に追跡する異なる深度番号の上限。超えた分も通常どおり描く。
+	static constexpr uint64 MaxHierarchicalDepthBytes = 64ull * 1024 * 1024; // 未完了分を含む深度階層バッファの割当上限。
 	static constexpr int32 MaxFreeRecordings = 16; // 再利用のために持っておく記録領域と命令列の組の上限。
 	static constexpr int32 MaxFallbackDepths = 32; // 覚えておく内部深度の数の上限。
 	static constexpr int64 MaxFallbackDepthBytes = 128ll * 1024 * 1024; // 覚えておく内部深度の合計の大きさの上限。

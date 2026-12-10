@@ -8,6 +8,7 @@
 #include "Library/Platform/DX12/Resource/Timestamp/DX12TimestampStore.h"
 #include "Library/Platform/DX12/Resource/Upload/DX12UploadArena.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/Platform/System/CommandLine.h"
 #include <d3dcompiler.h>
 #include <memory>
 
@@ -75,6 +76,11 @@ void CDX12RenderTargetPass::RecycleRecordings( uint64 Completed )
 {
 	for ( FSubmissionRecord &Record : Pending )
 	{
+		if ( Record.Value <= Completed && Record.HierarchicalDepth.Buffer )
+		{
+			ReusableHierarchicalDepth = MoveTemp( Record.HierarchicalDepth );
+			ReusableHierarchicalDepth.SourceDepth.Reset(); // 登録解除後の深度画像を再利用の置き場に残さない。
+		}
 		if ( Record.Value <= Completed && Record.Allocator && Record.Commands && FreeRecordings.Num() < MaxFreeRecordings )
 		{
 			FRecordingSet Free; // 完了したので、Resetして使い回せる。
@@ -98,6 +104,12 @@ bool CDX12RenderTargetPass::AcquireRecording( Microsoft::WRL::ComPtr<ID3D12Comma
 		}
 	}
 	return SUCCEEDED( Device->CreateCommandAllocator( D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS( &OutAllocator ) ) ) && SUCCEEDED( Device->CreateCommandList( 0, D3D12_COMMAND_LIST_TYPE_DIRECT, OutAllocator.Get(), nullptr, IID_PPV_ARGS( &OutCommands ) ) );
+}
+
+void CDX12RenderTargetPass::BeginFrameAfterGPUIdle()
+{
+	InitializedDepths.Reset();
+	CollectAfterGPUIdle();
 }
 
 void CDX12RenderTargetPass::CollectAfterGPUIdle()
@@ -125,6 +137,12 @@ void CDX12RenderTargetPass::ResetAfterGPUIdle()
 	delete Renderer;
 	Renderer = nullptr;
 	Pending.Reset();
+	ActiveHierarchicalDepth = {};
+	ReusableHierarchicalDepth = {};
+	InitializedDepths.Empty();
+	ActiveDepthHandle = {};
+	bClearDepthOnBegin = false;
+	HierarchicalDepthBuilder.ResetAfterGPUIdle();
 	FreeRecordings.Reset();
 	FallbackDepths.Reset();
 	CurrentCommands.Reset();
@@ -490,6 +508,25 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 		bHealthy = false;
 		return false;
 	}
+	static const bool bRequestMeshletDepth = NCommandLine::HasFlag( "meshlet-hiz-culling" ) && !NCommandLine::HasFlag( "no-view-culling" ); // 固定モデルの試験経路も同じ深度を使う。
+	FDX12HierarchicalDepthSnapshot Snapshot; // 生成に失敗しても通常の描画パスを開始できる。
+	if ( ( Desc.bUseHierarchicalDepth || bRequestMeshletDepth ) && bExternalDepth && !Desc.bClearDepth && InitializedDepths.Contains( Desc.DepthTarget.Value ) )
+	{
+		uint64 Available = MaxHierarchicalDepthBytes; // GPU が使用中の階層の割当分を先に取り分ける。
+		for ( const FSubmissionRecord &Record : Pending )
+		{
+			Available -= Record.HierarchicalDepth.AllocationBytes;
+		}
+		if ( ReusableHierarchicalDepth.Width == static_cast<uint32>( PassWidth ) && ReusableHierarchicalDepth.Height == static_cast<uint32>( PassHeight ) )
+		{
+			Snapshot = MoveTemp( ReusableHierarchicalDepth );
+		}
+		ReusableHierarchicalDepth = {};
+		if ( !HierarchicalDepthBuilder.Record( Device.Get(), Commands.Get(), DepthBinding.Resource.Get(), Available, Snapshot ) )
+		{
+			Snapshot = {};
+		}
+	}
 	TArray<D3D12_RESOURCE_BARRIER> Barriers; // 定常のSRV状態から描画書き込み状態へ遷移する。
 	Barriers.SetNum( ColorBindings.Num() + ( bExternalDepth ? 1 : 0 ) );
 	for ( int32 i = 0; i < ColorBindings.Num(); ++i )
@@ -603,6 +640,10 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 		Label.bDepth = ActiveDepth.Resource != nullptr;
 		SegmentTimer->OpenSegment( CDX12GpuSegmentTimer::ESegment::Pass, CurrentCommands.Get(), ActiveTimestampBatchId, Label );
 	}
+	ActiveDepthHandle = Desc.DepthTarget;
+	bClearDepthOnBegin = Desc.bClearDepth;
+	ActiveHierarchicalDepth = MoveTemp( Snapshot );
+	Renderer->SetHierarchicalDepth( ActiveHierarchicalDepth.Buffer ? &ActiveHierarchicalDepth : nullptr );
 	bActive = true;
 	return true;
 }
@@ -625,6 +666,7 @@ bool CDX12RenderTargetPass::End()
 	bActive = false;
 	bRecordClearFailed = false;
 	FSubmissionRecord Created; // 完了まで保持する提出レコード。
+	Created.HierarchicalDepth = MoveTemp( ActiveHierarchicalDepth );
 	Renderer->MoveFrameResources( Created.Buffers, Created.Uploads, Created.Textures, Created.Pipelines );
 	if ( !bRendered )
 	{
@@ -696,6 +738,10 @@ bool CDX12RenderTargetPass::End()
 	FSubmissionRecord &Submitted = Pending.Last(); // Signal失敗時もGPU完了まで保持する。
 	ID3D12CommandList *Lists[] = { Submitted.Commands.Get() }; // 後続のSubmitComputeより先に同じDIRECTキューへ提出する。
 	Queue->ExecuteCommandLists( 1, Lists );
+	if ( ActiveDepthHandle.IsValid() && ( bClearDepthOnBegin || Renderer->DidClearDepth() ) && InitializedDepths.Num() < MaxTrackedDepths )
+	{
+		InitializedDepths.Add( ActiveDepthHandle.Value );
+	}
 	if ( Submitted.Depth.Resource.Get() == FallbackDepth.Get() )
 	{
 		// 記録失敗で破棄したパスは初期化済みにせず、実際の提出位置で更新する。
