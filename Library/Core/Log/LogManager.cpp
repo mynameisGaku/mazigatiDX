@@ -294,3 +294,8 @@ void CLogManager::UnregisterCategory( FLogCategory* Category )
 }
 
 #pragma endregion
+
+// 即時に出力するシンクの既定処理。UI を使わないログの受け手からも利用できる。
+void ILogSink::Flush()
+{
+}

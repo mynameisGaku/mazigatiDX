@@ -268,13 +268,3 @@ void CImGuiLogSink::Draw( const char* Title, bool* pOpen )
 }
 
 #pragma endregion
-
-#pragma region VirtualDefaults
-
-// 仮想関数は vtable 経由で呼ばれインライン展開できないので、ヘッダーではなくここで定義する
-
-void ILogSink::Flush()
-{
-}
-
-#pragma endregion
