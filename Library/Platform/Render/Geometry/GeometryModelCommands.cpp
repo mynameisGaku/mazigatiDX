@@ -3,7 +3,7 @@
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Types/Numeric.h"
-#include "Library/Core/Render/StaticModelLodLevel.h"
+#include "Library/Core/Render/StaticModelDrawView.h"
 #include "Library/Core/Interfaces/Asset/ModelBackend.h"
 #include "Library/Framework/Render/Draw/DrawModelFrameOverrideScope.h"
 #include "Library/Framework/Render/Draw/DrawModelFramePoseData.h"
@@ -202,25 +202,16 @@ EGeometryCommandResult CGeometryModelCommands::Execute( const FDrawCommandView& 
 
 const FStaticModelDrawView& CGeometryModelCommands::GetLodView( const FStaticModelDrawView& Base, FStaticModelDrawView& Out )
 {
-	if ( !Base.LodLevels || !Base.bRigidSharedGeometry || Base.SkinVertices || !Culling.PrepareViewProjection() )
+	if ( !Base.LodLevels || !Culling.PrepareViewProjection() )
 	{
 		return Base;
 	}
-	constexpr FCameraViewport HeightUnits = { 1, 1 }; // 縦横とも画面高さを単位にすると、描画先の縦横比を掛け戻す際の丸めが生じない。
 	if ( LodCameraSerial != Run.ViewProjectionSerial )
 	{
-		LodViewProjection = Run.Camera.GetViewMatrix() * Run.Camera.GetProjectionMatrix( HeightUnits ); // 影を描く場合も表示カメラのレンズを使う。
+		LodViewProjection = NStaticModelLod::BuildViewProjection( Run.Camera );
 		LodCameraSerial = Run.ViewProjectionSerial;
 	}
-	const int32 Level = NStaticModelLod::SelectLevel( Base, World * LodViewProjection, HeightUnits ); // カリング前に基準の箱で選ぶ。
-	if ( Level == 0 || !( *Base.LodLevels )[Level - 1].IsOwnedRigidView() )
-	{
-		return Base;
-	}
-	FStaticModelDrawView Selected = ( *Base.LodLevels )[Level - 1].View; // Base と Out が同じ場合も、段の所有を先に引き継ぐ。
-	Selected.Opacity = Base.Opacity; // 形状と材質だけを替え、描画中の個体の不透明度を保つ。
-	Out = MoveTemp( Selected );
-	return Out;
+	return NStaticModelLod::ResolveView( Base, World, LodViewProjection, Out );
 }
 
 EGeometryCommandResult CGeometryModelCommands::DrawModel( const FDrawModelData& Data, int32 Alpha, bool bAlphaBlend )

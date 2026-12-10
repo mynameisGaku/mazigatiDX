@@ -1,0 +1,153 @@
+﻿// SPDX-License-Identifier: MIT
+#include "StaticModelPassMesh.h"
+#include "Library/Core/Interfaces/Render/ITextureDrawSource.h"
+#include "Library/Core/Render/GraphicsPipelineDraw.h"
+#include "Library/Core/Render/StaticModelLodBinding.h"
+#include "Library/Core/Render/StaticModelLodLevel.h"
+#include "Library/Framework/Render/Draw/DrawContext.h"
+#include "Library/Framework/Render/Mesh/ShaderMeshSnapshot.h"
+#include "Library/Framework/Render/Mesh/StaticModelLod.h"
+
+// 各パスで共有する、登録順の材質と固定形状。
+struct FStaticModelPassMeshData
+{
+	// 同じ画像を使う連続した三角形と、命令サイズに合わせた分割。
+	struct FSection
+	{
+		FImageHandle Texture; // 元モデルが所有する画像。未指定は頂点色だけで描く。
+		TArray<FShaderMeshSnapshot> Meshes; // この範囲を覆う三角形。元の順を保つ。
+	};
+	// 同じ詳細度の全材質を一緒に記録するための情報。
+	struct FLevel
+	{
+		TArray<FSection> Sections; // 登録順の材質範囲。
+		int64 NumWords = 0; // 画像・シェーダーの切り替えを含む命令全体の容量。
+	};
+	FStaticModelDrawView Base; // 選択に使う境界と、全段の画像の寿命。
+	TArray<FLevel> Levels; // 段0は元の形状。
+};
+
+namespace
+{
+	constexpr int32 ShaderWords = 1 + sizeof( FDrawUseShaderData ) / sizeof( uint32 ); // 画素シェーダーを切り替える命令。
+	constexpr int32 TextureWords = 1 + sizeof( FDrawShaderTextureData ) / sizeof( uint32 ); // 一つの画像段を設定・解除する命令。
+
+	// モデルの材質色・法線・画像座標を、両方のパスが同じ意味で読む頂点へ写す。
+	FShaderVertex3D MakeVertex( const FDrawVertex3D& Input )
+	{
+		FShaderVertex3D Vertex = FShaderVertex3D::Make( FVector3( Input.Position[0], Input.Position[1], Input.Position[2] ), FVector3( Input.Normal[0], Input.Normal[1], Input.Normal[2] ), FColor32( Input.Diffuse[0], Input.Diffuse[1], Input.Diffuse[2], Input.Diffuse[3] ), Input.U, Input.V ); // 基本の頂点属性。
+		Vertex.Specular = FColor32( Input.Specular[0], Input.Specular[1], Input.Specular[2], Input.Specular[3] );
+		Vertex.SubU = Input.SubU;
+		Vertex.SubV = Input.SubV;
+		return Vertex;
+	}
+
+	// 一段の材質と、各範囲が参照する頂点だけを変換する。失敗時は作成元が段全体を破棄する。
+	bool BuildLevel( const FStaticModelDrawView& View, ITextureDrawSource* Textures, FStaticModelPassMeshData::FLevel& Out )
+	{
+		if ( !View.bRigidSharedGeometry || !View.HasOwnedGeometry() || View.SkinVertices || View.BoneMatrices || View.NumBones != 0 || View.NumVertices > static_cast<int32>( NGraphicsPipelineLimits::MaxRegisteredVertices ) || View.NumIndices > static_cast<int32>( NGraphicsPipelineLimits::MaxRegisteredIndices ) || View.NumSections > View.NumIndices / 3 ) { return false; }
+		TArray<int32> LocalBySource; // 参照元の頂点番号から、今回の部分に詰めた番号を引く。
+		LocalBySource.SetNum( View.NumVertices, INDEX_NONE );
+		TArray<uint32> UsedSources; // 部分の変換後に番号を解除する頂点。
+		TArray<FShaderVertex3D> Vertices; // 現在の部分に必要な頂点だけを保持する。
+		TArray<uint32> Indices; // 元の三角形の順で並べた部分内の添字。
+		int32 First = 0; // 次の材質範囲が始まるべき位置。
+		for ( const FStaticModelDrawSection& Source : TArrayView<const FStaticModelDrawSection>( View.Sections, View.NumSections ) )
+		{
+			if ( Source.FirstIndex != First || Source.NumIndices <= 0 || Source.NumIndices % 3 != 0 || Source.NumIndices > View.NumIndices - First ) { return false; }
+			FStaticModelPassMeshData::FSection Section; // 完成した範囲だけを段に追加する。
+			Section.Texture = FImageHandle( Source.Texture );
+			if ( Section.Texture.IsValid() )
+			{
+				FTextureDrawView Image; // 半透明画像を不透明の深度に書かないよう、全画素を確認した画像だけを使う。
+				if ( !Textures || !Textures->GetTextureDrawView( Source.Texture, Image ) || !Image.bFullyOpaque || !Image.Binding || Image.Width < 1 || Image.Height < 1 ) { return false; }
+				// ユーザーシェーダーは元の画像を直接読むので、切り出した画像の番号を通常の材質画像として扱わない。
+				if ( Image.UvRect[0] != 0.0f || Image.UvRect[1] != 0.0f || Image.UvRect[2] != 1.0f || Image.UvRect[3] != 1.0f ) { return false; }
+			}
+			const int32 End = First + Source.NumIndices; // 検査済みの範囲終端。
+			Out.NumWords += ShaderWords + TextureWords;
+			while ( First < End )
+			{
+				const int32 Count = NMath::Min( End - First, static_cast<int32>( NGraphicsPipelineLimits::MaxTransientIndices ) ); // 三角形境界で準備時の一時配列を制限する。
+				for ( const uint32 Index : TArrayView<const uint32>( View.Indices + First, Count ) )
+				{
+					if ( Index >= static_cast<uint32>( View.NumVertices ) ) { return false; }
+					int32& Local = LocalBySource[Index]; // 範囲をまたいで共有する頂点も、各部分で一度だけ変換する。
+					if ( Local == INDEX_NONE )
+					{
+						if ( View.Vertices[Index].Diffuse[3] != 255 ) { return false; }
+						Local = Vertices.Add( MakeVertex( View.Vertices[Index] ) );
+						UsedSources.Add( Index );
+					}
+					Indices.Add( static_cast<uint32>( Local ) );
+				}
+				FShaderMeshSnapshot Mesh = FShaderMeshSnapshot::Create( Vertices, Indices ); // 32bitの元添字を、描画命令が受け取れるサイズへ分ける。
+				if ( !Mesh.IsValid() ) { return false; }
+				Out.NumWords += Mesh.GetNumWords();
+				Section.Meshes.Add( MoveTemp( Mesh ) );
+				for ( const uint32 Used : UsedSources ) { LocalBySource[Used] = INDEX_NONE; }
+				UsedSources.Reset();
+				Vertices.Reset();
+				Indices.Reset();
+				First += Count;
+			}
+			Out.Sections.Add( MoveTemp( Section ) );
+		}
+		Out.NumWords += TextureWords; // 最後の画像を次の描画へ持ち越さない。
+		return First == View.NumIndices && Out.NumWords <= TNumericLimits<int32>::Max();
+	}
+}
+
+FStaticModelPassMesh FStaticModelPassMesh::Create( const FStaticModelDrawView& Base, ITextureDrawSource* Textures )
+{
+	if ( Base.Opacity != 1.0f || ( Base.LodLevels && Base.LodLevels->Num() > FStaticModelLodBinding::MaxLevels ) ) { return {}; }
+	auto Prepared = MakeShared<FStaticModelPassMeshData>(); // 全段の検査が終わるまで公開しない。
+	Prepared->Base = Base;
+	if ( Base.LodLevels )
+	{
+		// 登録元が段を組み直しても、準備済みの材質命令・切り替え境界・画像の所有を同じ版に保つ。
+		Prepared->Base.LodLevels = MakeShared<TArray<FStaticModelLodLevel>>( *Base.LodLevels );
+	}
+	Prepared->Levels.SetNum( 1 + ( Base.LodLevels ? Base.LodLevels->Num() : 0 ) );
+	if ( !BuildLevel( Base, Textures, Prepared->Levels[0] ) ) { return {}; }
+	float32 Previous = 0.0f; // 直前の切り替え境界。登録と同じく厳密に降順にする。
+	for ( int32 Index = 1; Index < Prepared->Levels.Num(); ++Index )
+	{
+		const FStaticModelLodLevel& Lod = ( *Prepared->Base.LodLevels )[Index - 1]; // 下位段の個体不透明度は基準個体から引き継ぐ。
+		if ( !Lod.IsOwnedRigidView() || !( Lod.BelowScreenHeight > 0.0f && Lod.BelowScreenHeight <= 1.0f ) || ( Index > 1 && Lod.BelowScreenHeight >= Previous ) || !BuildLevel( Lod.View, Textures, Prepared->Levels[Index] ) ) { return {}; }
+		Previous = Lod.BelowScreenHeight;
+	}
+	FStaticModelPassMesh Result; // 完成した値は読み取り専用で共有する。
+	Result.Data = MoveTemp( Prepared );
+	return Result;
+}
+
+int32 FStaticModelPassMesh::GetNumLevels() const
+{
+	return Data ? Data->Levels.Num() : 0;
+}
+
+int32 FStaticModelPassMesh::SelectLevel( const FMatrix4x4& World, const FCamera& Camera ) const
+{
+	if ( !Data || Data->Levels.Num() < 2 ) { return 0; }
+	return NStaticModelLod::ResolveLevel( Data->Base, World, NStaticModelLod::BuildViewProjection( Camera ) );
+}
+
+bool FStaticModelPassMesh::CanRecord( int64 UsedWords, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level ) const
+{
+	return Data && Data->Levels.IsValidIndex( Level ) && SolidPixel.IsValid() && SolidPixel.Stage == EShaderStage::Pixel && TexturedPixel.IsValid() && TexturedPixel.Stage == EShaderStage::Pixel && TextureStage >= 0 && TextureStage < NDrawShader::NumTextureStages && UsedWords + Data->Levels[Level].NumWords <= TNumericLimits<int32>::Max();
+}
+
+bool FStaticModelPassMesh::Record( FDrawContext& Draw, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level ) const
+{
+	if ( !CanRecord( Draw.GetNumWords(), SolidPixel, TexturedPixel, TextureStage, Level ) ) { return false; }
+	for ( const auto& Section : Data->Levels[Level].Sections )
+	{
+		if ( Section.Texture.IsValid() ) { Draw.ShaderTexture( TextureStage, Section.Texture ); }
+		else { Draw.StopUsingShaderTexture( TextureStage ); }
+		Draw.UsePixelShader( Section.Texture.IsValid() ? TexturedPixel : SolidPixel );
+		for ( const FShaderMeshSnapshot& Mesh : Section.Meshes ) { Draw.PrimitiveShader3D( Mesh ); }
+	}
+	Draw.StopUsingShaderTexture( TextureStage );
+	return true;
+}

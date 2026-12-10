@@ -5,6 +5,40 @@
 #include "Library/Core/Render/StaticModelLodLevel.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 
+namespace
+{
+	constexpr FCameraViewport HeightUnits = { 1, 1 }; // 画面高さを縦横共通の単位にする仮想の描画先。
+}
+
+FMatrix4x4 NStaticModelLod::BuildViewProjection( const FCamera& Camera )
+{
+	// 画面上の平行移動は箱の幅・高さを変えない。影も表示カメラのレンズで判定する。
+	return Camera.IsValid() ? Camera.GetViewMatrix() * Camera.GetProjectionMatrix( HeightUnits ) : FMatrix4x4::Zero;
+}
+
+int32 NStaticModelLod::ResolveLevel( const FStaticModelDrawView& Base, const FMatrix4x4& World, const FMatrix4x4& LodViewProjection )
+{
+	if ( !Base.LodLevels || !Base.bRigidSharedGeometry || Base.SkinVertices || Base.BoneMatrices || Base.NumBones != 0 )
+	{
+		return 0;
+	}
+	const int32 Level = SelectLevel( Base, World * LodViewProjection, HeightUnits ); // カリング前に基準の箱で選ぶ。
+	return Level > 0 && ( *Base.LodLevels )[Level - 1].IsOwnedRigidView() ? Level : 0;
+}
+
+const FStaticModelDrawView& NStaticModelLod::ResolveView( const FStaticModelDrawView& Base, const FMatrix4x4& World, const FMatrix4x4& LodViewProjection, FStaticModelDrawView& Out )
+{
+	const int32 Level = ResolveLevel( Base, World, LodViewProjection ); // 基準段では元のビューをそのまま借りる。
+	if ( Level == 0 )
+	{
+		return Base;
+	}
+	FStaticModelDrawView Selected = ( *Base.LodLevels )[Level - 1].View; // Base と Out が同じ場合も、段の所有を先に引き継ぐ。
+	Selected.Opacity = Base.Opacity;
+	Out = MoveTemp( Selected );
+	return Out;
+}
+
 int32 NStaticModelLod::SelectLevel( const FStaticModelDrawView& Model, const FMatrix4x4& LocalToClip, const FCameraViewport& Viewport )
 {
 	if ( !Model.LodLevels || Model.LodLevels->IsEmpty() || Model.LodLevels->Num() > FStaticModelLodBinding::MaxLevels || !Model.bHasBounds || !Viewport.IsValid() )

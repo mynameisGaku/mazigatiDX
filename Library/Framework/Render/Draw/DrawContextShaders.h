@@ -2,6 +2,8 @@
 #pragma once
 #include "Library/Framework/Render/Draw/DrawContextLighting.h"
 
+class FShaderMeshSnapshot;
+
 // 自分で書いたシェーダー（頂点と画素の計算）
 class FDrawContextShaders : public FDrawContextLighting
 {
@@ -90,6 +92,9 @@ public:
 	// 1 つの命令に入る大きさに上限がある（頂点 88 バイト。FDrawPrimitiveShader3DData::GetCommandWords が 65,535 ワード以下。頂点だけなら 2,978 個まで）。
 	// 数が合わない・大きすぎる・数値が有限でないときは、何も記録せず false を返す
 	bool PrimitiveShader3D( const FShaderVertex3D* Vertices, int32 NumVertices, EDrawPrimitive Type );
+
+	// 準備済みの全三角形を記録先へ複写する。無効な形状・容量不足なら何も記録しない。
+	bool PrimitiveShader3D( const FShaderMeshSnapshot& Mesh );
 
 	// インデックスで頂点を選んで、シェーダーで描く（DrawPrimitiveIndexed3DToShader）。Indices の数（NumIndices）が、つなぎ方に合う数であること。インデックスは、すべて NumVertices 未満であること
 	bool PrimitiveIndexedShader3D( const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, EDrawPrimitive Type );

@@ -110,11 +110,13 @@
     <ClCompile Include="Library\Framework\Render\Deferred\DeferredShaders.cpp" />
     <ClCompile Include="Library\Framework\Render\Deferred\GBuffer.cpp" />
     <ClCompile Include="Library\Framework\Render\Deferred\GBufferView.cpp" />
+    <ClCompile Include="Library\Framework\Render\Deferred\StaticModelGBufferPass.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Library\Framework\Render\Deferred\DeferredShaders.h" />
     <ClInclude Include="Library\Framework\Render\Deferred\GBuffer.h" />
     <ClInclude Include="Library\Framework\Render\Deferred\GBufferView.h" />
+    <ClInclude Include="Library\Framework\Render\Deferred\StaticModelGBufferPass.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Library\Framework\Render\LightCulling\LightCullingShaders.cpp" />
@@ -460,6 +462,7 @@
     <ClCompile Include="Library\Framework\Render\Mesh\MeshRender.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp" />
     <ClCompile Include="Library\Framework\Render\Mesh\StaticModelLod.cpp" />
+    <ClCompile Include="Library\Framework\Render\Mesh\StaticModelPassMesh.cpp" />
     <ClCompile Include="Library\Framework\Render\State\Lighting.cpp" />
     <ClCompile Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.cpp" />
     <ClCompile Include="Library\Framework\Render\State\ShadowMapView.cpp" />
@@ -1371,6 +1374,7 @@
     <ClInclude Include="Library\Framework\Render\Mesh\MeshRender.h" />
     <ClInclude Include="Library\Framework\Render\Mesh\ModelMaterialGeometry.h" />
     <ClInclude Include="Library\Framework\Render\Mesh\StaticModelLod.h" />
+    <ClInclude Include="Library\Framework\Render\Mesh\StaticModelPassMesh.h" />
     <ClInclude Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.h" />
     <ClInclude Include="Library\Framework\Render\State\GraphFilter.h" />
     <ClInclude Include="Library\Framework\Render\State\Lighting.h" />
@@ -2142,6 +2146,7 @@
     <None Include="EngineContent\SampleShaders\Deferred\SampleCommon.hlsli" />
     <None Include="EngineContent\SampleShaders\Deferred\SampleComposite.hlsl" />
     <None Include="EngineContent\SampleShaders\Deferred\SampleForwardGround.hlsl" />
+    <None Include="EngineContent\SampleShaders\Deferred\SampleForwardModel.hlsl" />
     <None Include="EngineContent\SampleShaders\Deferred\SampleForwardObject.hlsl" />
     <None Include="EngineContent\SampleShaders\Deferred\SampleGeometry.hlsli" />
     <None Include="EngineContent\SampleShaders\Deferred\SampleGeometryGround.hlsl" />
@@ -2164,6 +2169,9 @@
     <None Include="EngineContent\Shaders\DX12\SceneColor.hlsl" />
     <None Include="EngineContent\Shaders\Deferred\GBufferRead.hlsli" />
     <None Include="EngineContent\Shaders\Deferred\GBufferWrite.hlsli" />
+    <None Include="EngineContent\Shaders\Deferred\StaticModelGBuffer.hlsl" />
+    <None Include="EngineContent\Shaders\Deferred\StaticModelInterface.hlsli" />
+    <None Include="EngineContent\Shaders\Deferred\StaticModelVertex.hlsl" />
     <None Include="EngineContent\Shaders\DxLib\EffectMaterial.hlsl" />
     <None Include="EngineContent\Shaders\LightCulling\TileLightBuild.hlsli" />
     <None Include="EngineContent\Shaders\LightCulling\TileLightList.hlsli" />

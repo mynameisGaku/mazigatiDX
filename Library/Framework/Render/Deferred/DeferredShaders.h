@@ -10,6 +10,9 @@
 //=============================================================================
 namespace NDeferredShaders
 {
+	// 固定モデル用の頂点出力 StaticModelPixelInput。比較用Forwardなど独自の画素シェーダーに加える。
+	const char* GetStaticModelInterfaceSource();
+
 	// G-buffer へ書く（GBufferOutput と PackGBuffer）。ジオメトリのパスのピクセルシェーダーの先頭へ足す
 	const char* GetGBufferWriteSource();
 

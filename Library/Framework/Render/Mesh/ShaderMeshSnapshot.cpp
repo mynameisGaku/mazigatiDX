@@ -99,3 +99,20 @@ bool FShaderMeshSnapshot::Resolve( const FDrawSpan& Span, FDrawCommandView& InOu
 	InOut = { EDrawCommand::PrimitiveShader3D, 0, MeshWords.GetData() + 1, MeshWords.Num() - 1 };
 	return true;
 }
+
+int32 FShaderMeshSnapshot::GetNumWords() const
+{
+	int32 NumWords = 0; // 作成時の頂点・添字の上限内で分割した命令の合計。
+	if ( Parts )
+	{
+		for ( const TArray<uint32>& Part : *Parts ) { NumWords += Part.Num(); }
+	}
+	return NumWords;
+}
+
+bool FDrawContextShaders::PrimitiveShader3D( const FShaderMeshSnapshot& Mesh )
+{
+	if ( !Mesh.IsValid() || Mesh.GetNumWords() > TNumericLimits<int32>::Max() - GetNumWords() ) { return false; }
+	for ( const TArray<uint32>& Part : *Mesh.Parts ) { Buffer->Words.Append( Part ); }
+	return true;
+}

@@ -1,0 +1,30 @@
+﻿// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "Library/Core/Interfaces/Render/IShader.h"
+#include "Library/Core/Memory/SharedPtr.h"
+
+class CShader;
+class FDrawContext;
+class FStaticModelPassMesh;
+class FString;
+struct FCamera;
+struct FCameraViewport;
+struct FMatrix4x4;
+
+// 準備済みの固定モデルを、現在のビューに合う形状と材質で G-buffer へ書く。
+class CStaticModelGBufferPass
+{
+public:
+	// ゲームスレッドで全シェーダーを一度だけ作る。失敗時は指定先に理由を返し、次の呼び出しで再試行できる。
+	bool Initialize( FString* OutMessage = nullptr );
+	// 透視カメラに対応する段の全範囲を記録する。不出力時はfalseで記録先を変更しない。
+	// G-buffer・深度・カリング・合成・貼り方は呼び出し側が設定する。両画素シェーダーを渡すと同じ形状を別のパスへ描ける。
+	// 記録した命令の実行完了まで、パス・メッシュ・差し替えシェーダーを保持する。
+	bool Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel = {}, FShaderHandle TexturedPixel = {}, int32 TextureStage = 0 ) const;
+
+private:
+	TSharedPtr<CShader> Vertex; // 詳細度と材質によらず共通のモデル頂点変換。
+	TSharedPtr<CShader> Solid; // 頂点色だけを書く画素シェーダー。
+	TSharedPtr<CShader> Textured; // 画像と頂点色を掛け合わせる画素シェーダー。
+};

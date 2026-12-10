@@ -55,9 +55,17 @@ FModelPoseSnapshot FModelPoseSnapshot::Capture( IStaticModelSource& Source, int3
 	return Result;
 }
 
+const FStaticModelDrawView* FModelPoseSnapshot::GetView( const IStaticModelSource* ExpectedSource ) const
+{
+	return !ExpectedSource || ExpectedSource == Owner ? Data.Get() : nullptr;
+}
+
 const FStaticModelDrawView* FModelPoseSnapshot::Resolve( const FDrawSpan& Span, const FDrawCommandView& Command, const IStaticModelSource* ExpectedSource )
 {
 	const FModelPoseSnapshot* Pose = Span.ModelPose; // 実行範囲に付いた唯一のモデル姿勢。
-	if ( Command.Type != EDrawCommand::ModelPoseSnapshot3D || Command.Flags != 0 || Command.NumDataWords != 0 || !Pose || ( ExpectedSource && ExpectedSource != Pose->Owner ) ) { return nullptr; }
-	return Pose->Data.Get();
+	if ( Command.Type != EDrawCommand::ModelPoseSnapshot3D || Command.Flags != 0 || Command.NumDataWords != 0 || !Pose )
+	{
+		return nullptr;
+	}
+	return Pose->GetView( ExpectedSource );
 }

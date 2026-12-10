@@ -20,9 +20,12 @@ public:
 	bool IsValid() const { return Parts.IsValid(); }
 	// 再生に必要な描画数を返す。未作成なら0。
 	int32 GetNumParts() const { return Parts ? Parts->Num() : 0; }
+	// 全ての部分を連続して記録するのに必要なワード数。未作成なら0。
+	int32 GetNumWords() const;
 	// 指定の部分を既存の頂点付き描画へ解決する。不正な参照や範囲ではInOutを変更しない。
 	static bool Resolve( const FDrawSpan& Span, FDrawCommandView& InOut, int32 PartIndex = 0 );
 
 private:
+	friend class FDrawContextShaders;
 	TSharedPtr<const TArray<TArray<uint32>>> Parts; // 順番に再生する検査済み命令の共有所有。
 };

@@ -994,6 +994,9 @@
     <ClCompile Include="Library\Framework\Render\Mesh\StaticModelLod.cpp">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Render\Mesh\StaticModelPassMesh.cpp">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\Render\State\Lighting.cpp">
       <Filter>Library\Framework\Render\State</Filter>
     </ClCompile>
@@ -3736,6 +3739,9 @@
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\Mesh\StaticModelLod.h">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Render\Mesh\StaticModelPassMesh.h">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Render\State\RenderLookSettingsSubsystem.h">
@@ -6681,6 +6687,7 @@
     <None Include="EngineContent\SampleShaders\Deferred\SampleCommon.hlsli"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
     <None Include="EngineContent\SampleShaders\Deferred\SampleComposite.hlsl"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
     <None Include="EngineContent\SampleShaders\Deferred\SampleForwardGround.hlsl"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
+    <None Include="EngineContent\SampleShaders\Deferred\SampleForwardModel.hlsl"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
     <None Include="EngineContent\SampleShaders\Deferred\SampleForwardObject.hlsl"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
     <None Include="EngineContent\SampleShaders\Deferred\SampleGeometry.hlsli"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
     <None Include="EngineContent\SampleShaders\Deferred\SampleGeometryGround.hlsl"><Filter>EngineContent\SampleShaders\Deferred</Filter></None>
@@ -6703,6 +6710,9 @@
     <None Include="EngineContent\Shaders\DX12\SceneColor.hlsl"><Filter>EngineContent\Shaders\DX12</Filter></None>
     <None Include="EngineContent\Shaders\Deferred\GBufferRead.hlsli"><Filter>EngineContent\Shaders\Deferred</Filter></None>
     <None Include="EngineContent\Shaders\Deferred\GBufferWrite.hlsli"><Filter>EngineContent\Shaders\Deferred</Filter></None>
+    <None Include="EngineContent\Shaders\Deferred\StaticModelGBuffer.hlsl"><Filter>EngineContent\Shaders\Deferred</Filter></None>
+    <None Include="EngineContent\Shaders\Deferred\StaticModelInterface.hlsli"><Filter>EngineContent\Shaders\Deferred</Filter></None>
+    <None Include="EngineContent\Shaders\Deferred\StaticModelVertex.hlsl"><Filter>EngineContent\Shaders\Deferred</Filter></None>
     <None Include="EngineContent\Shaders\DxLib\EffectMaterial.hlsl"><Filter>EngineContent\Shaders\DxLib</Filter></None>
     <None Include="EngineContent\Shaders\AmbientOcclusion\OcclusionInputs.hlsl"><Filter>EngineContent\Shaders\AmbientOcclusion</Filter></None>
     <None Include="EngineContent\AmbientOcclusion\OcclusionExpand.hlsl"><Filter>EngineContent\AmbientOcclusion</Filter></None>
@@ -6778,9 +6788,11 @@
     <ClInclude Include="Library\Framework\Render\Deferred\DeferredShaders.h"><Filter>Library\Framework\Render\Deferred</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Deferred\GBuffer.h"><Filter>Library\Framework\Render\Deferred</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Deferred\GBufferView.h"><Filter>Library\Framework\Render\Deferred</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Deferred\StaticModelGBufferPass.h"><Filter>Library\Framework\Render\Deferred</Filter></ClInclude>
     <ClCompile Include="Library\Framework\Render\Deferred\DeferredShaders.cpp"><Filter>Library\Framework\Render\Deferred</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Deferred\GBuffer.cpp"><Filter>Library\Framework\Render\Deferred</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Deferred\GBufferView.cpp"><Filter>Library\Framework\Render\Deferred</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Deferred\StaticModelGBufferPass.cpp"><Filter>Library\Framework\Render\Deferred</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Library\Framework\Render\AmbientOcclusion"><UniqueIdentifier>{D72671C9-A5EE-42B6-9D05-08931DC6AA86}</UniqueIdentifier></Filter>

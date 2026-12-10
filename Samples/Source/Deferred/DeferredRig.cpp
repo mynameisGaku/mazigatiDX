@@ -76,6 +76,13 @@ CDeferredRig::CDeferredRig( const TSharedPtr<FDeferredDemoState>& InState )
 			// 奥行きの層の数（1 は、画面だけを分けるタイル）
 			State->NumSlices = NMath::Clamp( static_cast<int32>( Slices.GetValue().ToFloat( 16.0 ) ), 1, CTileLightGrid::MaxDepthSlices );
 		}
+		// 同じ向きのままカメラを固定し、各段を画面上で比較できる。
+		const TOptional<FString> ViewDistance = NCommandLine::GetValue( "deferred-distance" );
+		if ( ViewDistance.IsSet() )
+		{
+			const float32 Requested = static_cast<float32>( ViewDistance.GetValue().ToFloat( Distance ) ); // 注視点からの距離。
+			if ( NMath::IsFinite( Requested ) ) { Distance = NMath::Clamp( Requested, MinDistance, MaxDistance ); }
+		}
 		const TOptional<FString> FixedTime = NCommandLine::GetValue( "deferred-time" );
 		if ( FixedTime.IsSet() )
 		{

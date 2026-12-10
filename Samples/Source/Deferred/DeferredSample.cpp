@@ -3,6 +3,11 @@
 #include "Library/Framework/Render/Types/RenderTargetTypes.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Core/Log/Log.h"
+#include "Library/Core/Interfaces/Render/ITextureDrawSource.h"
+#include "Library/Framework/Asset/Model/Model.h"
+#include "Library/Framework/Render/Mesh/ModelPoseSnapshot.h"
+#include "Library/Platform/System/CommandLine.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Source/Catalog/SampleCatalog.h"
 #include "Source/Deferred/DeferredRig.h"
@@ -12,12 +17,42 @@
 namespace
 {
 	// サンプル集への登録（一覧に出す名前・説明・順番）
-	const TSampleRegistrar<CDeferredSample> Registrar( FSampleInfo { "Deferred", "Deferred: G-buffer and deferred lighting", "Deferred rendering. A night square with 64 moving point and spot lights, neon grooves, spheres, pillars and glass is drawn in two ways that give the same picture. Forward lights every object while it is drawn. Deferred writes color, normal, depth and emission into a G-buffer of four render targets with one draw, then a lighting pass rebuilds the world position from the depth and lights each pixel once. The lights are culled per screen tile and depth slice into a light list (Forward+ and Deferred+). Keys switch the view, path, light culling and exposure; drag to orbit, wheel to zoom", 51 } );
+	const TSampleRegistrar<CDeferredSample> Registrar( FSampleInfo { "Deferred", "Deferred: G-buffer and deferred lighting", "Deferred rendering. A night square with 64 moving point and spot lights, neon grooves, spheres, pillars and glass is drawn in two ways that give the same picture. Forward lights every object while it is drawn. Deferred writes color, normal, depth and emission into a G-buffer of four render targets with one draw, then a lighting pass rebuilds the world position from the depth and lights each pixel once. The lights are culled per screen tile and depth slice into a light list (Forward+ and Deferred+). Keys switch the view, path, light culling and exposure; drag to orbit, wheel to zoom. On DX12, --deferred-model=lod adds an imported pyramid with two levels of detail", 51 } );
 
 	// 場面の色の描画先の名前
 	constexpr const char* SceneColorName = "deferred-scene-color";
 	constexpr const char* GBufferName = "deferred-gbuffer";
 	constexpr const char* OcclusionName = "deferred-ambient-occlusion";
+
+	// 指定されたピラミッドを一度だけ準備する。lod は画面高さの 22% を境に二つの形状を切り替える。
+	bool PrepareModel( FDeferredDemoState& State, CAssetSubsystem& Assets, const FString& Mode )
+	{
+		if ( Mode != "lod" && Mode != "base" && Mode != "coarse" ) { return false; }
+		// base と coarse は同じ視点で各段を単独表示する参照用。
+		const TSharedPtr<CModel> Source = Assets.LoadModel( Mode == "coarse" ? "StaticModel/PyramidLow.obj" : "StaticModel/Pyramid.obj" );
+		if ( !Source.IsValid() ) { return false; }
+		if ( Mode == "lod" )
+		{
+			// 下位段も基準モデルと同じ位置・大きさで制作してある。
+			const TSharedPtr<CModel> Coarse = Assets.LoadModel( "StaticModel/PyramidLow.obj" );
+			if ( !Coarse.IsValid() || !Source->SetStaticModelLods( { { Coarse, 0.22f } } ) ) { return false; }
+		}
+		// この個体の所有付き形状から、描画時に繰り返し使用する材質範囲を準備する。
+		const TSharedPtr<CModelInstance> Instance = Source->CreateInstance();
+		if ( !Instance.IsValid() ) { return false; }
+		const FModelPoseSnapshot Pose = FModelPoseSnapshot::Capture( *Instance ); // 準備中の各段を保持する。
+		if ( !Pose.GetView() ) { return false; }
+		State.ModelMesh = FStaticModelPassMesh::Create( *Pose.GetView(), GetAppSubsystem<ITextureDrawSource>() );
+		if ( !State.ModelMesh.IsValid() ) { return false; }
+		FString Message; // 標準シェーダーの準備に失敗した理由。
+		if ( !State.ModelPass.Initialize( &Message ) )
+		{
+			State.ModelMesh = {};
+			LOG( LogTemp, Warning, "Deferred static model pass: %s", *Message );
+			return false;
+		}
+		return true;
+	}
 
 	const char* ToViewText( int32 Mode )
 	{
@@ -49,6 +84,13 @@ void CDeferredSample::OnEnter()
 		return;
 	}
 	State = MakeShared<FDeferredDemoState>();
+
+	// モデルを指定したときだけ、広場に固定形状を追加する。
+	const TOptional<FString> ModelMode = NCommandLine::GetValue( "deferred-model" );
+	if ( ModelMode.IsSet() && !PrepareModel( *State, *Assets, ModelMode.GetValue() ) )
+	{
+		LOG( LogTemp, Warning, "Could not prepare Deferred static model '%s' (lod, base or coarse).", *ModelMode.GetValue() );
+	}
 
 	// 場面の色は 16 ビットの浮動小数点（1 を超える明るさを残す）。Forward が直接描くので、奥行きバッファを持つ
 	FRenderTargetDesc SceneColorDesc;

@@ -282,6 +282,15 @@ void CDeferredView::RecordScene( FDrawContext& CommandList, bool bGeometryPass )
 		const FMatrix4x4 World = FMatrix4x4::Scale( FVector3( OrbSize, OrbSize, OrbSize ) ) * FMatrix4x4::Translate( GetLightPosition( Index, State->Time ) );
 		RecordMesh( CommandList, NShaderMeshes::GetSphere(), World, FVector3( 0.0f, 0.0f, 0.0f ), LightColors[Index % 6] * OrbGlow );
 	}
+	if ( State->ModelMesh.IsValid() && State->ModelForwardPixel.IsValid() )
+	{
+		// 広場の中心のピラミッドは、各描画先のカメラで段を決める。材質の金と青はモデルから引き継ぐ。
+		const FMatrix4x4 World = FMatrix4x4::Scale( FVector3( 2.2f, 2.6f, 1.8f ) );
+		const FShaderHandle Pixel = bGeometryPass ? FShaderHandle() : State->ModelForwardPixel->GetShaderHandle(); // G-buffer は製品側の標準シェーダー。
+		const FShaderHandle TexturedPixel = bGeometryPass ? FShaderHandle() : State->ModelForwardTexturedPixel->GetShaderHandle(); // 拡散画像を掛ける材質用。
+		// Forward+ は t0 でライト一覧を読むため、モデルの画像段を t1 に置く。
+		State->ModelPass.Record( CommandList, State->ModelMesh, World, State->Camera, State->GetSceneViewport(), Pixel, TexturedPixel, bGeometryPass ? 0 : 1 );
+	}
 }
 
 void CDeferredView::RecordTransparent( FDrawContext& CommandList, bool bDeferred ) const

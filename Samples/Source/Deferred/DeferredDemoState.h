@@ -9,6 +9,8 @@
 #include "Library/Framework/Render/AmbientOcclusion/AmbientOcclusion.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Deferred/GBuffer.h"
+#include "Library/Framework/Render/Deferred/StaticModelGBufferPass.h"
+#include "Library/Framework/Render/Mesh/StaticModelPassMesh.h"
 #include "Library/Framework/Render/LightCulling/TileLightBuilder.h"
 #include "Library/Framework/Render/LightCulling/TileLightGrid.h"
 #include "Library/Math/Math.h"
@@ -80,6 +82,14 @@ struct FDeferredDemoState
 	// Deferred 経路の半透明（ライティングのあとの場面の色へ、G-buffer の深度で奥の画素を捨てながら重ねる）。Forward 経路は、物のピクセルシェーダーに、不透明度を出させて重ねる
 	TSharedPtr<CShader> TransparentPixel;
 	TSharedPtr<CShader> CompositePixel;
+
+	// 固定モデルを表示するときに、各段の形状と両経路のシェーダーをシーン全体で共有する。
+	FStaticModelPassMesh ModelMesh;
+	CStaticModelGBufferPass ModelPass;
+	// 広場のライトを使って固定モデルを直接照らす、比較用の画素シェーダー。
+	TSharedPtr<CShader> ModelForwardPixel;
+	// 拡散画像がある材質は t1 でその色を読む。t0 はライト一覧。
+	TSharedPtr<CShader> ModelForwardTexturedPixel;
 
 	// 描画先
 	//   GBuffer: 地の色・法線・深度・自分で光る色（Deferred のジオメトリのパスが書く）

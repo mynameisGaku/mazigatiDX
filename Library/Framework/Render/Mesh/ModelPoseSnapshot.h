@@ -20,6 +20,8 @@ public:
 	static FModelPoseSnapshot Capture( IStaticModelSource& Source, int32 Handle );
 	// 姿勢を固定できたかを返す。非表示の形状も有効。
 	bool IsValid() const { return Data.IsValid(); }
+	// この値が保持する形状を借りる。捕捉失敗時、または指定した画像番号の所有先と異なる場合は空。
+	const FStaticModelDrawView* GetView( const IStaticModelSource* ExpectedSource = nullptr ) const;
 	// 命令に付いた形状を借りる。番号の所有先を指定した場合は同一性も確認する。
 	static const FStaticModelDrawView* Resolve( const FDrawSpan& Span, const FDrawCommandView& Command, const IStaticModelSource* ExpectedSource = nullptr );
 

@@ -10,8 +10,27 @@
 |`Library/Framework/Render/Deferred/GBufferView.*`|`FGBufferView`: 深度と画面の位置から世界の位置を求める基準。CPU の計算と、64 バイトのシェーダー定数を兼ねる|
 |`Library/Framework/Render/Deferred/DeferredShaders.*`|`NDeferredShaders`: 製品の HLSL の正本（G-buffer の書き出し・読み出し）を文字列で渡す|
 |`EngineContent/Shaders/Deferred/GBufferWrite.hlsli`・`GBufferRead.hlsli`|G-buffer へ書く（`PackGBuffer`）部品と、読んで位置を再構成する（`LoadGBuffer`・`ReconstructWorldPosition`）部品|
-|`EngineContent/SampleShaders/Deferred/Sample*.hlsl`・`Sample*.hlsli`|サンプルが実行時に読む8つのシェーダーと共通の部品。製品の G-buffer とライトカリングの部品と連ねてコンパイルする（[シェーダーの管理](SHADERS.md)）|
+|`EngineContent/SampleShaders/Deferred/Sample*.hlsl`・`Sample*.hlsli`|サンプルが実行時に読む照明・合成・固定モデル用シェーダーと共通の部品。製品の G-buffer とライトカリングの部品と連ねてコンパイルする（[シェーダーの管理](SHADERS.md)）|
 |`Samples/Source/Deferred`|サンプル `Deferred`: 夜の広場（動く光 64 個・光る溝・球と柱・半透明のガラス）を Forward と Deferred で描く。光は、タイルごとの一覧で絞れる（[R4 ライトカリング](R4_LIGHT_CULLING.md)）|
+
+## 固定モデルを描く
+
+ゲームスレッドでモデルの下位段を登録し、個体を作って `FModelPoseSnapshot::Capture(*Instance)` でその時点の形状・不透明度を取得する。固定形状を提供する DX12 バックエンドで利用できる。`Pose.GetView()` が有効なら、`FStaticModelPassMesh::Create(*Pose.GetView(), Textures)` が各段の三角形を材質順に一度だけ準備する。`Textures` には同じ描画先の `ITextureDrawSource` を使う。画像を持たないモデルでは省略できる。
+
+`CStaticModelGBufferPass::Initialize()` は、固定モデル用の頂点シェーダーと、単色・画像付きの画素シェーダーを準備する。次の順序で、不透明な面を現在の G-buffer に書き込める。
+
+```cpp
+if ( GBuffer.BeginGeometryPass( Draw ) )
+{
+    const bool bRecorded = ModelPass.Record( Draw, Mesh, World, Camera, Viewport );
+    GBuffer.EndGeometryPass( Draw );
+    // bRecorded が false なら、呼び出し側で別経路への振り分けを判断する。
+}
+```
+
+- 各ビューのカメラから段を選び、頂点色と拡散画像、ワールド行列の逆転置で変換した法線、カメラ前方の奥行き、発光ゼロを四枚に書く。下位段を持たないモデルは元の形状を使う。描画先とカメラの画面サイズを揃え、透視カメラを指定する。
+- 準備対象は不透明な個体、頂点、不透明性を確認できる全域の画像。切り出し画像や透過材質、スキニングのある個体では準備に失敗する。個体の外観を変えたときは再取得する。描画が実行されるまでパス、準備済みの形状、指定したシェーダーを保持する。
+- 直接照明を計算する場合は、単色・拡散画像用の二つの画素シェーダーと画像段を `Record` に渡す。サンプルの Forward+ はライト一覧を t0、モデルの画像を t1 で読み、Deferred+ は G-buffer を照らすときに同じ一覧を読む。`EngineContent/SampleShaders/Deferred/SampleForwardModel.hlsl` が差し替えの例。
 
 ## G-buffer の中身
 
@@ -85,11 +104,12 @@ G-buffer の深度と法線から、画面の空間の環境遮蔽（周りの�
 
 `Source/SelfTest/RunDeferredTests.ps1 -FrameworkRoot <ルート> -Configuration Debug|Release [-Platform]`
 
-- **契約（63 項目）**: `FGBufferView` が、6 種類のカメラ（既定・向きと正方形・横の拡大・レンズのずらし・広角・狭い視野）で、`WorldToScreen`（逆行列を使わない射影）で画面へ進めた点を、画素と深度から戻す誤差が、距離の 2e-6 倍未満（実測は 5e-8〜4e-7 倍）。深度が Far の面の隅でも 1 を超えず、距離なら 1.2 倍を超える点があること。作れない入力（正射影・使えないカメラ・空の大きさ）の拒否。`CGBuffer` の形式、`Adopt` が受け取れない 9 通りの拒否と状態の保持、ジオメトリのパス・終わり・ライティングで記録する命令の列。C++ と HLSL の取り決め（定数のスロット 6・画像の段・出力の並び）。
+- **契約（83 項目）**: `FGBufferView` が、6 種類のカメラ（既定・向きと正方形・横の拡大・レンズのずらし・広角・狭い視野）で、`WorldToScreen`（逆行列を使わない射影）で画面へ進めた点を、画素と深度から戻す誤差が、距離の 2e-6 倍未満（実測は 5e-8〜4e-7 倍）。深度が Far の面の隅でも 1 を超えず、距離なら 1.2 倍を超える点があること。作れない入力（正射影・使えないカメラ・空の大きさ）の拒否。`CGBuffer` の形式、`Adopt` が受け取れない 9 通りの拒否と状態の保持、ジオメトリのパス・終わり・ライティングで記録する命令の列。C++ と HLSL の取り決め（定数のスロット 6・画像の段・出力の並び）。
+- 固定モデルの20項目では、近景・遠景・別ビュー、配置と逆転置法線、材質範囲の添字と UV、画像・段の寿命、透過画像や不正な範囲の拒否を記録済みの命令で調べる。
 - **HLSL の計算を、WARP の D3D11 のコンピュートシェーダーで実際に走らせ**（`Source/SelfTest/DeferredContract.hlsl`）、C++ の再構成（位置・Far の面までのベクトル）と `PackGBuffer` の 4 つの出力を比べる。定数バッファは、`FGBufferView` のメモリをそのまま渡す。差は 0。
-- サンプルのシェーダー（8 つ）は、サンプルの実行で、実際にコンパイルして描くので、下の画像の比べで確かめる（コンパイルに失敗すると、ログの `Cannot compile` で検査が失敗する）。
+- サンプルのシェーダーは、サンプルの実行で、実際にコンパイルして描くので、下の画像の比べで確かめる（コンパイルに失敗すると、ログの `Cannot compile` で検査が失敗する）。
 - **`-Platform`**: `Deferred` サンプルを、DX12・WARP・DxLib の 3 つの実行先で、見せるもの 6 種類ずつ、Forward と Deferred で撮って、全画素を比べる（半透明のガラス 3 つを含む）。差が 3 を超える画素が 0（実測の最大差は 1）。場面が描かれていること（画面の 2 割以上）と、見せるものが実際に絵を変えることも確かめる。
-- **変異検査**: 下の「変異検査の結果」。C++ 側の 14 件は `RunDeferredMutationTests.ps1` として、`RunAllChecks.ps1` に登録している。
+- **変異検査**: 下の「変異検査の結果」。C++ 側の 17 件（固定モデルの段選択、材質の画素シェーダー、画像の透明判定を含む）は `RunDeferredMutationTests.ps1` として、`RunAllChecks.ps1` に登録している。
 
 ## 変異検査の結果
 
