@@ -161,6 +161,8 @@ enum class EDrawCommand : uint8
 	SharedShaderMesh3D, // 固定データなし。実行範囲が借りる不変のシェーダー形状を描く。
 	ModelPoseSnapshot3D, // 固定データなし。現在のWorldで実行範囲の不変モデル姿勢を描く。
 	Dispatch, // FDrawDispatchData + 計算ごとの中身（DrawDispatchData.h）。ここまでの描画を確定してから、計算シェーダーを順に実行する。
+	BeginGpuTimestamp, // FGpuTimestampHandle。同じ描画先の GPU 区間の始点。
+	EndGpuTimestamp, // FGpuTimestampHandle。対になる始点と同じ問い合わせの終点。
 };
 
 // Primitive3D の頂点のつなぎ方（DxLib の DX_PRIMTYPE_*）

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Framework/Render/Draw/DrawContext2DImages.h"
+#include "Library/Core/Render/GpuTimestampHandle.h"
 
 // 描画先（レンダーターゲット）の切り替え・画像の処理（フィルター・混ぜる）・マスク
 class FDrawContextTargets : public FDrawContext2DImages
@@ -11,6 +12,11 @@ public:
 	//-------------------------------------------------------------------------
 	// 描画先（レンダーターゲット）
 	//-------------------------------------------------------------------------
+	// 同じ描画範囲と描画先で対になる GPU 計時を開始する。問い合わせは実行・回収まで呼出側が所有し、無効な番号は記録しない。
+	bool BeginGpuTimestamp( FGpuTimestampHandle Query );
+	// 同じ番号で計時を閉じる。入れ子・計算の提出・描画先を替える操作をまたがず、未対応の実行先では両端を飛ばす。
+	bool EndGpuTimestamp( FGpuTimestampHandle Query );
+
 	// 描画先を、描き込める画像（CRenderTarget）に替える（SetDrawScreen）。PopTarget か FTargetScope で、1 つ前の描画先へ戻す（入れ子にできる）。
 	// 替えた先は、クリップ範囲なし・2D の変換なしから始まり、戻すと、替える前の範囲・変換に戻る。ブレンドなどの状態と、3D のカメラは、替えても変わらない。
 	// 画像が無効（nullptr・無効なハンドル）なら、何も記録せず false を返す（対の PopTarget も呼ばないこと）。

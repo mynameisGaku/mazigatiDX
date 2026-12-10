@@ -13,6 +13,8 @@ public:
 	bool ExecuteScope( const FDrawCommandView& View );
 	// 影の絵へ描いている間に使えない命令か、描かない範囲の中か。
 	bool ShouldSkip( EDrawCommand Type ) const;
+	// 計時命令の両端が現在の描画先に収まる場合だけ GPU に渡す。
+	void ExecuteTimestamp( const FDrawCommandView& View, int32 NextWord );
 	// 描画先への操作の命令（画面の写し・影の絵の表示・影を受ける設定）なら実行して true。
 	bool ExecuteTargetCommand( const FDrawCommandView& View );
 	// シェーダーで描く前に、描画先のパスを整える。書く描画先の数と形式を、Request に入れる。
@@ -25,6 +27,7 @@ public:
 private:
 	void Unsupported( const FDrawCommandView& View, const char* Reason );
 	void ApplyMask();
+	FGpuTimestampHandle ActiveTimestamp; // この範囲で開始に成功した問い合わせ。終了時に一度だけ閉じる。
 	FCanvasExecution& Run; // 1 回の実行の状態と、借りた実行先。
 	IRenderSurface& Surface; // Run.Surface の別名。
 	IRenderTargetDrawSource*& Targets; // Run.Targets の別名。

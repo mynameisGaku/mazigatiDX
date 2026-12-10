@@ -7,6 +7,20 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Render/Draw/DrawModelFramePoseData.h"
 
+bool FDrawContextTargets::BeginGpuTimestamp( FGpuTimestampHandle Query )
+{
+	if ( !Query.IsValid() ) { return false; }
+	Push( EDrawCommand::BeginGpuTimestamp, 0, Query );
+	return true;
+}
+
+bool FDrawContextTargets::EndGpuTimestamp( FGpuTimestampHandle Query )
+{
+	if ( !Query.IsValid() ) { return false; }
+	Push( EDrawCommand::EndGpuTimestamp, 0, Query );
+	return true;
+}
+
 bool FDrawContextTargets::PushTarget( FImageHandle Target )
 {
 	if ( !Target.IsValid() )

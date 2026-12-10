@@ -11,7 +11,7 @@
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
 |API|402|9|1|205|186|0|1|
-|Draw|107|0|0|63|40|4|0|
+|Draw|109|0|0|65|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
 
@@ -430,6 +430,7 @@
 |[Draw.AlphaTest](../Library/Framework/Render/Draw/DrawCommand.h#L89)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|平らな図形は、アルファが1つに決まるので、通らなければ丸ごと飛ばす。画像・文字は、通りうる画素が無いときだけ飛ばす（画素ごとの比べはまだ無い）。3Dには効かない||
 |[Draw.AmbientLight](../Library/Framework/Render/Draw/DrawCommand.h#L123)|Partial|R2|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|頂点ごとのCPU計算（CVertexLighting。DxLibの固定の光と同じ式）で対応。画素ごとの光（LightingOptionsのPixelLighting）は、同じ式を組み込みのシェーダー（PixelLit。定数b6）で画素ごとに計算する（画像つきも。フォグ・影を受ける描画と重なるときは、頂点ごと）。Lightingサンプルで、スポットライトの円・ランプの光だまりがDxLibと同じ形で出る（細かい画素の比較は未実施）。共有のモデル（Model3D）は、GPU が変換と光（頂点ごと、同じ式）を計算する Forward 経路で描く（CDX12ForwardMeshRenderer。従来の CPU の経路と、光あり・なしで画素が一致。GPU Forwardでも画素照明・距離／高さフォグ・UV変換に対応。影はCPU経路）||
 |[Draw.Anisotropy](../Library/Framework/Render/Draw/DrawCommand.h#L116)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|Filterが異方性のとき、サンプラーを異方性（最大の強さ 1〜16）にする。画像に縮小の段（mip）が無いので、見た目は線形補間とほぼ同じ（RenderStateサンプルの遠くの地面で、DxLibと差が見えない）||
+|[Draw.BeginGpuTimestamp](../Library/Framework/Render/Draw/DrawCommand.h#L164)|Partial|R4|実機・WARPのモデルで計時区間を確認し、番号・命令順・対の欠落・描画先をまたぐ場合を契約検査する|同じ独立した描画範囲・同じ描画先に属する対だけGPUキューへ記録する。DxLibでは計時を省く|Docs/R1_GPU_TIMESTAMPS.md; Source/SelfTest/DrawDispatchContractMain.cpp; Source/SelfTest/RunGpuTimingsTests.ps1|
 |[Draw.BeginScene3D](../Library/Framework/Render/Draw/DrawCommand.h#L158)|Verified|R2|明示的シーン内の分類・透明順序、状態と2Dの境界、不正入力時の記録順維持、両構成と実行先を比較|DX12 / DxLib / Nullで共通の順序処理。キーは直後の独立した固定長3D描画だけに適用し、姿勢変更や状態境界を越えない。R2全体は未完了|Source/SelfTest/RunSceneDrawOrderTests.ps1; Source/SelfTest/RunSceneDrawOrderMutationTests.ps1; Docs/R2_SCENE_DRAW_ORDER.md|
 |[Draw.BeginShadowMap](../Library/Framework/Render/Draw/DrawCommand.h#L140)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|影の絵へ、図形（三角形・不透明）を、光から見た深度として描く。範囲は、箱か、カメラの視錐台。入れ子は不可（飛ばす）||
 |[Draw.Billboard3D](../Library/Framework/Render/Draw/DrawCommand.h#L47)|Implemented|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|共通実行側の処理あり。Windows実機でのDxLib互換比較は未完了||
@@ -455,6 +456,7 @@
 |[Draw.Dispatch](../Library/Framework/Render/Draw/DrawCommand.h#L163)|Partial|R1|記録から取り出しまで全値の照合、箱の間での実行順、拒否された提出・壊れた命令の読み飛ばし、Nullの検査、実GPUとWARPでの描画との順序を確認|計算シェーダーを描画の途中で実行する（FDrawContext::Dispatch）。命令がバッファ・画像の番号を値で持つので、記録のあとに呼び出し側の配列を手放せる。DX12は主画面の記録を確定して同じキューへ提出する。DxLibは計算を持たないので、警告を出して飛ばす|Source/SelfTest/RunDrawDispatchTests.ps1; Library/Framework/Render/Draw/DrawDispatchData.cpp; Library/Platform/Render/Canvas/CanvasSceneCommands.cpp|
 |[Draw.DistortedMaterialQuad3D](../Library/Framework/Render/Draw/DrawCommand.h#L60)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|組み込みの材質シェーダー（EffectMaterial）で描く。消失・境界の発光・UVのゆがみ・帯の点ごとの値は、DxLibと並べて画素が一致した。合成は Alpha と Add だけ（DxLib と同じ。ほかは描かない）。画像の一部（派生画像）は、元の画像全体として読む||
 |[Draw.DistortedMaterialRibbon3D](../Library/Framework/Render/Draw/DrawCommand.h#L62)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|組み込みの材質シェーダー（EffectMaterial）で描く。消失・境界の発光・UVのゆがみ・帯の点ごとの値は、DxLibと並べて画素が一致した。合成は Alpha と Add だけ（DxLib と同じ。ほかは描かない）。画像の一部（派生画像）は、元の画像全体として読む||
+|[Draw.EndGpuTimestamp](../Library/Framework/Render/Draw/DrawCommand.h#L165)|Partial|R4|実機・WARPのモデルで計時区間を確認し、番号・命令順・対の欠落・描画先をまたぐ場合を契約検査する|同じ独立した描画範囲・同じ描画先に属する対だけGPUキューへ記録する。DxLibでは計時を省く|Docs/R1_GPU_TIMESTAMPS.md; Source/SelfTest/DrawDispatchContractMain.cpp; Source/SelfTest/RunGpuTimingsTests.ps1|
 |[Draw.EndScene3D](../Library/Framework/Render/Draw/DrawCommand.h#L159)|Verified|R2|明示的シーン内の分類・透明順序、状態と2Dの境界、不正入力時の記録順維持、両構成と実行先を比較|DX12 / DxLib / Nullで共通の順序処理。キーは直後の独立した固定長3D描画だけに適用し、姿勢変更や状態境界を越えない。R2全体は未完了|Source/SelfTest/RunSceneDrawOrderTests.ps1; Source/SelfTest/RunSceneDrawOrderMutationTests.ps1; Docs/R2_SCENE_DRAW_ORDER.md|
 |[Draw.EndShadowMap](../Library/Framework/Render/Draw/DrawCommand.h#L141)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|元の描画先へ戻す。パスの中では、描画先・カメラ・クリップ・消去の命令は無視する||
 |[Draw.Filter](../Library/Framework/Render/Draw/DrawCommand.h#L90)|Partial|R6|有効・不正payload、順序、状態復元、DxLibとの画素／深度比較|Nearest／Bilinearのみ。異方性は未対応||

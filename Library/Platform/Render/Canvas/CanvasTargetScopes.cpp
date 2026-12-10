@@ -9,6 +9,40 @@ namespace
 {
 	using FTargetScope = FCanvasTargetScope;
 	using FMaskState = FCanvasMaskState;
+
+	// 不正な対で描画先の提出を妨げないよう、現在の区間内に終点があるか先に調べる。
+	bool HasTimestampEnd( const FDrawSpan& Span, int32 Offset, FGpuTimestampHandle Query )
+	{
+		while ( Offset < Span.NumWords )
+		{
+			const uint32 Header = Span.Words[Offset]; // ヘッダーと残りの長さだけを先に読む。
+			const int32 Count = static_cast<int32>( Header >> 16 ); // ヘッダー込みの語数。
+			if ( Count < 1 || Count > Span.NumWords - Offset ) { return false; }
+			const EDrawCommand Type = static_cast<EDrawCommand>( Header & 255 ); // 描画先や提出先が変わる操作はまたがない。
+			switch ( Type )
+			{
+			case EDrawCommand::EndGpuTimestamp:
+			{
+				const FDrawCommandView End{ Type, static_cast<uint8>( Header >> 8 ), Span.Words + Offset + 1, Count - 1 }; // 同じ番号で閉じる対だけを有効にする。
+				return End.Flags == 0 && End.NumDataWords == sizeof( FGpuTimestampHandle ) / sizeof( uint32 ) && End.Read<FGpuTimestampHandle>() == Query;
+			}
+			case EDrawCommand::BeginGpuTimestamp:
+			case EDrawCommand::PushTarget:
+			case EDrawCommand::PopTarget:
+			case EDrawCommand::BeginShadowMap:
+			case EDrawCommand::EndShadowMap:
+			case EDrawCommand::ShaderOutputTarget:
+			case EDrawCommand::CopyScreen:
+			case EDrawCommand::ImageFilter:
+			case EDrawCommand::ImageBlend:
+			case EDrawCommand::Dispatch:
+				return false;
+			default: break;
+			}
+			Offset += Count;
+		}
+		return false;
+	}
 }
 
 CCanvasTargetScopes::CCanvasTargetScopes( FCanvasExecution& InRun )
@@ -375,6 +409,26 @@ bool CCanvasTargetScopes::ShouldSkip( EDrawCommand Type ) const
 	return false;
 }
 
+void CCanvasTargetScopes::ExecuteTimestamp( const FDrawCommandView& View, int32 NextWord )
+{
+	if ( View.Flags != 0 || View.NumDataWords != sizeof( FGpuTimestampHandle ) / sizeof( uint32 ) ) { return; }
+	const auto Query = View.Read<FGpuTimestampHandle>(); // 4バイト境界の命令列から、番号を値で読む。
+	if ( !Query.IsValid() ) { return; }
+	if ( View.Type == EDrawCommand::BeginGpuTimestamp )
+	{
+		if ( !HasTimestampEnd( Run.Span, NextWord, Query ) ) { return; }
+		// 複数の描画先は最初のシェーダー描画で確定する。始点も同じ GPU 命令列に置く。
+		FShaderDrawRequest Request; // 描画先の確定に必要な出力情報だけを使う。
+		if ( ShaderExecutor.HasOutputTargets() && !PrepareTargets( Request ) ) { return; }
+		if ( Surface.BeginGpuTimestamp( Query ) ) { ActiveTimestamp = Query; }
+	}
+	else if ( Query == ActiveTimestamp )
+	{
+		Surface.EndGpuTimestamp( Query );
+		ActiveTimestamp = {};
+	}
+}
+
 bool CCanvasTargetScopes::ExecuteTargetCommand( const FDrawCommandView& View )
 {
 	switch ( View.Type )
@@ -442,6 +496,8 @@ bool CCanvasTargetScopes::ExecuteTargetCommand( const FDrawCommandView& View )
 // 戻し忘れた描画先を、主画面まで戻す。
 void CCanvasTargetScopes::UnwindToScreen()
 {
+	// 描画途中で不正な入力を見つけた場合にも、提出前に開始済みの計時を閉じる。
+	if ( ActiveTimestamp.IsValid() ) { Surface.EndGpuTimestamp( ActiveTimestamp ); ActiveTimestamp = {}; }
 while ( !TargetStack.IsEmpty() && Canvas )
 {
 	while ( ClipDepth > 0 )

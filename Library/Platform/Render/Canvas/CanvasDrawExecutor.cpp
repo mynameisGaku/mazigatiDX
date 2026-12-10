@@ -90,6 +90,11 @@ void CCanvasDrawExecutor::Execute( const FDrawSpan& Input )
 		{
 			continue;
 		}
+		if ( View.Type == EDrawCommand::BeginGpuTimestamp || View.Type == EDrawCommand::EndGpuTimestamp )
+		{
+			TargetScopes.ExecuteTimestamp( View, Offset );
+			continue;
+		}
 		if ( StateCommands.ShouldSkipForAlphaTest( View ) )
 		{
 			continue;

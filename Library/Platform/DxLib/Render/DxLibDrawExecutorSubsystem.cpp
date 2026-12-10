@@ -655,6 +655,9 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 
 		switch ( Command.Type )
 		{
+		case EDrawCommand::BeginGpuTimestamp:
+		case EDrawCommand::EndGpuTimestamp:
+			break; // この実行先では計時を省き、前後の描画を続ける。
 		case EDrawCommand::Dispatch:
 		{
 			// DxLib には計算シェーダーがない。命令を飛ばして、続きを描く（計算の結果を読む描画は、結果が空のまま描かれる）。

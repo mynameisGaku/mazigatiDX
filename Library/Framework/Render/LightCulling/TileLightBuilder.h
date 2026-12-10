@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Library/Core/Collection/String.h"
+#include "Library/Core/Render/GpuTimestampHandle.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Framework/Asset/Gpu/Shader.h"
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
@@ -76,7 +77,8 @@ public:
 	const TSharedPtr<CRenderTarget>& GetTexture() const { return Texture; }
 
 	// 一覧を作る描画を、FDrawContext に記録する（描画先は、一覧の画像。ほかの描画の前に呼ぶ）。描画の状態は、変えない。カメラ・光が使えない（MakeData が false）・作れていないときは、何も記録せず false
-	bool Record( FDrawContext& CommandList, const FCamera& Camera, const FCullLight* Lights, int32 NumLights ) const;
+	// Query を渡すと、一覧用の描画先に対する全画面描画の時間を測る。
+	bool Record( FDrawContext& CommandList, const FCamera& Camera, const FCullLight* Lights, int32 NumLights, FGpuTimestampHandle Query = {} ) const;
 
 private:
 	TSharedPtr<CShader> Pixel;

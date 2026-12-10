@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "ModelSceneRenderer.h"
 #include "ModelSceneCommands.h"
+#include "Timing/ModelSceneGpuTimings.h"
 #include "Library/Core/Interfaces/Render/IRenderTextureResources.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
@@ -43,6 +44,7 @@ bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Na
 	Desc.bDepth = !bDeferred;
 	Prepared.Color = Assets.CreateRenderTarget( Name + ".ModelColor", Desc );
 	if ( !Prepared.Color ) { return Fail( OutMessage, "Could not allocate the model scene color target." ); }
+	Prepared.RenderPath = Path;
 	*this = MoveTemp( Prepared );
 	if ( OutMessage ) { *OutMessage = FString(); }
 	return true;
@@ -78,20 +80,28 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 	return true;
 }
 
-bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage ) const
+bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings ) const
 {
 	if ( !Color || Scene.GetNumModels() == 0 ) { return Fail( OutMessage, "Initialize the renderer and capture a model scene before recording." ); }
 	const FCameraViewport& Viewport = Scene.GetViewport(); // カメラによる描画と全画面照明は同じ解像度で記録する。
 	if ( Viewport.Width != Color->GetDesc().Width || Viewport.Height != Color->GetDesc().Height ) { return Fail( OutMessage, "The captured view size differs from the model scene target." ); }
 	if ( Scene.GetLights().Num() > CModelSceneLighting::MaxLights ) { return Fail( OutMessage, "A model scene supports at most 254 active lights, including directional lights." ); }
+	FModelSceneGpuTimingQueries Queries = Timings && IsInGameThread() ? Timings->Prepare( RenderPath, Scene ) : FModelSceneGpuTimingQueries(); // 通常描画とワーカー記録では問い合わせを作らない。
+	// 各時計は同じ描画先の中で閉じる。GPUの対応や取得結果に通常の描画は依存しない。
+	const auto Timed = [&]( FGpuTimestampHandle Query, auto&& RecordPass )
+	{
+		if ( !Query.IsValid() ) { return RecordPass(); }
+		return Draw.BeginGpuTimestamp( Query ) && RecordPass() && Draw.EndGpuTimestamp( Query );
+	};
+	const auto RecordOpaque = [&]() { return Timed( Queries.Opaque, [&]() { return RecordModels( Draw, Scene, false ); } ); }; // クリアや描画先の切り替えを除いた不透明個体の記録。
 	const auto RecordView = [&]() // 途中で失敗したときは描画先の切り替えやクリアも含めて戻す。
 	{
 		Draw.Blend( EDrawBlend::Opaque );
 		const auto& Lights = Scene.GetLights(); // 方向光を含む、このビューで共有する照明。
-		if ( !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient() ) ) { return Fail( OutMessage, "Invalid model scene lights, camera or light count." ); }
+		if ( !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), Queries.LightList ) ) { return Fail( OutMessage, "Invalid model scene lights, camera or light count." ); }
 		if ( GBuffer.IsValid() )
 		{
-			if ( !GBuffer.BeginGeometryPass( Draw ) || !RecordModels( Draw, Scene, false ) ) { return Fail( OutMessage, "Could not record model geometry into the G-buffer." ); }
+			if ( !GBuffer.BeginGeometryPass( Draw ) || !RecordOpaque() ) { return Fail( OutMessage, "Could not record model geometry into the G-buffer." ); }
 			GBuffer.EndGeometryPass( Draw );
 		}
 		if ( !Draw.PushTarget( Color ) ) { return Fail( OutMessage, "Invalid model scene color target." ); }
@@ -99,16 +109,16 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		if ( GBuffer.IsValid() )
 		{
 			Draw.Depth( FDepthState::Disabled() );
-			if ( !Lighting.RecordDeferred( Draw, GBuffer, Scene.GetCamera() ) ) { return Fail( OutMessage, "Could not record deferred lighting." ); }
+			if ( !Timed( Queries.DeferredLighting, [&]() { return Lighting.RecordDeferred( Draw, GBuffer, Scene.GetCamera() ); } ) ) { return Fail( OutMessage, "Could not record deferred lighting." ); }
 		}
 		else
 		{
 			Draw.ClearDepth();
-			if ( !RecordModels( Draw, Scene, false ) ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
+			if ( !RecordOpaque() ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
 		}
 		if ( !Scene.GetTranslucentOrder().IsEmpty() )
 		{
-			if ( !RecordModels( Draw, Scene, true ) ) { return Fail( OutMessage, "Could not record translucent model geometry." ); }
+			if ( !Timed( Queries.Translucency, [&]() { return RecordModels( Draw, Scene, true ); } ) ) { return Fail( OutMessage, "Could not record translucent model geometry." ); }
 			Draw.Blend( EDrawBlend::Opaque );
 			if ( GBuffer.IsValid() )
 			{
@@ -124,7 +134,14 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		Draw.PopTarget();
 		return true;
 	};
-	if ( !Draw.TryRecord( RecordView ) ) { return false; }
+	if ( !Draw.TryRecord( RecordView ) )
+	{
+		if ( !Queries.SampleId ) { return false; }
+		// 計測命令ぶんだけ容量を超えた場合も、元の描画の可否を変えない。
+		Timings->Cancel( Queries.SampleId );
+		Queries = {};
+		if ( !Draw.TryRecord( RecordView ) ) { return false; }
+	}
 	if ( OutMessage ) { *OutMessage = FString(); }
 	return true;
 }

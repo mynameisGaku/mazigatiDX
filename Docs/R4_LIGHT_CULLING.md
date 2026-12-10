@@ -90,4 +90,32 @@ CPU の `CTileLightGrid`（基準実装）と同じ判定を、ピクセルシ�
 - 一覧は、**CPU（`CTileLightGrid`。基準実装）でも、GPU（`CTileLightBuilder`。ピクセルシェーダー。サンプルの既定）でも作れる**。DX12 の公開 compute API は利用できる。ライト一覧の compute シェーダー版は未実装。compute 版ができたら、CPU の実装と、ピクセルシェーダー版を基準に、一覧を比べる。
 - クラスタは、タイル x 奥行きの層（対数の分け方）で、層の数は起動のときに決める（一覧の画像の大きさが変わる）。クラスタごとの奥行きの範囲（G-buffer の最小・最大の深度）は使わない（層の範囲は Near〜Far を分けたものだけ）。奥行きを分けない 1 層では、遠くのタイルが多くの光で溢れやすい（サンプルで、上限 24 は 62 枚溢れる）が、16 層では、上限 24 で溢れは 0。
 - 点光源とスポットライト（円錐の扇形）。光の範囲を描く方式（Deferred の光の体積）は、まだ。スポットライトの影・光の強さの式は、R7（サンプルのスポットライトは、サンプル専用の式で、円錐の縁で 0 になるように滑らかに弱める）。
-- 現在の一覧は 254 光源まで、サンプルは 64 灯。光の数と一覧の統計はサンプル画面に表示する。`--dx12-gpu-timings` で GPU のフレーム・パス時間をログとプロファイラーで確認できる。サンプル画面内への時間表示が残る。
+- 現在の一覧は 254 光源まで、サンプルは 64 灯。光の数と一覧の統計はサンプル画面に表示する。`--dx12-gpu-timings` で GPU のフレーム・パス時間をログとプロファイラーで確認できる。モデルビューの区間とライト数の画面表示は以下の手順で確認できる。
+
+## モデルビューの GPU 時間
+
+`Samples.exe --backend=dx12 --sample=StaticModel --model-scene-path=deferred+ --model-scene-transparency=layers --model-scene-timings` で、二枚の半透明な板と不透明な板に同じ二灯を当てて計測する。`forward`、`forward+`、`deferred`、`deferred+` の四方式を `--model-scene-path` で切り替える。
+
+|表示とログの欄|対象|
+|---|---|
+|Light list / `light-list`|Forward+、Deferred+ で区画ごとのライト一覧を作る GPU 描画|
+|Opaque / `opaque`|不透明な個体の Forward 描画、または Deferred の G-buffer 書き込み|
+|Deferred light / `deferred-light`|Deferred、Deferred+ の G-buffer を照らす全画面描画|
+|Translucent / `translucent`|半透明な個体を照明し、奥から手前へ合成する描画|
+
+単位はミリ秒。`-` はその入力で実行しなかった区間を示す。描画先の切り替えとクリア、CPU の描画命令準備、画面への最終転送は上の区間に含めない。画面は完了した最新の一回を表示し、ログは最初の結果と、その後少なくとも八記録分を空けた結果を残す。全灯数と局所光数は計測した記録に対応する。GPU が遅れて完了しても、別フレームの時間やライト数を一行に混ぜない。
+
+ゲーム側では、ビューが所有する `CModelSceneGpuTimings` をゲームスレッドで `Initialize(GetAppSubsystem<IGpuTimestampResources>())` し、`Renderer.Record` の最後の引数に渡す。新しい結果は `GetLatest()` から取得する。未指定なら計測命令は記録しない。計時中は既存の描画スレッドに問い合わせるが、GPU の完了待ちは行わない。最大四回の記録を保留できる。枠の不足や失効は取りこぼし数に反映し、描画を続ける。ビューを外す際は登録元が生存するうちに `Reset()` または破棄する。[Direct3D 12 の GPU 時計と周波数](https://learn.microsoft.com/en-us/windows/win32/direct3d12/timing)・[Unreal Engine の GPU 統計](https://dev.epicgames.com/documentation/en-us/unreal-engine/stat-commands-in-unreal-engine)
+
+### 実測例（2026-12-11）
+
+GeForce RTX 4070 SUPER、1280×720、Release で、同じカメラから三枚の板（計 12 三角形）を描いた。不透明な背板に二枚の半透明な板を重ね、点光源とスポットライトを一灯ずつ当てた。区画は 32×32 画素、奥行きは 16 層で、計 14,720 区画。上記の起動例に `--no-vsync --max-frames=360` を加え、各方式を別々に実行した。
+
+|描画方式|ライト一覧 (ms)|不透明 (ms)|Deferred 照明 (ms)|半透明 (ms)|
+|---|---:|---:|---:|---:|
+|Forward|—|0.0031|—|0.0143|
+|Forward+|0.0092|0.0031|—|0.0154|
+|Deferred|—|0.0041|0.0051|0.0143|
+|Deferred+|0.0092|0.0041|0.0061|0.0164|
+
+各欄は最初の 120 記録を除いたログ 30 件の中央値。四方式とも計測の取りこぼしは 0 件。二灯では一覧の生成に約 9 µs を使い、個別の描画区間は短縮しなかった。灯数を増やしたときの効果は別に測る必要がある。

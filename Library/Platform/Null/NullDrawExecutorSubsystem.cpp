@@ -3,6 +3,7 @@
 #include "Library/Framework/Render/Mesh/ShaderMeshSnapshot.h"
 #include "Library/Framework/Render/Mesh/ModelPoseSnapshot.h"
 #include "Library/Platform/Null/NullLog.h"
+#include "Library/Core/Render/GpuTimestampHandle.h"
 
 #include "Library/Framework/Render/Draw/DrawDistortedMaterialQuad.h"
 #include "Library/Framework/Render/Draw/DrawDistortedMaterialRibbon.h"
@@ -153,6 +154,8 @@ namespace
 		case EDrawCommand::ShaderQuad3D: return WordsOf<FDrawShaderQuad3DData>();
 		case EDrawCommand::ShaderOutputTarget: return WordsOf<FDrawShaderOutputTargetData>();
 		case EDrawCommand::ModelAnimFrame: return WordsOf<FDrawModelAnimFrameData>();
+		case EDrawCommand::BeginGpuTimestamp:
+		case EDrawCommand::EndGpuTimestamp: return WordsOf<FGpuTimestampHandle>();
 		case EDrawCommand::Dispatch: return WordsOf<FDrawDispatchData>();
 		}
 		return -1;

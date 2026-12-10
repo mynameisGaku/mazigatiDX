@@ -17,7 +17,7 @@ public:
 	bool Initialize( CAssetSubsystem& Assets, const FString& Name, const FCameraViewport& InViewport, bool bClustered, bool bDeferred, FString* OutMessage = nullptr );
 
 	// 透視カメラに対するライトとシーン環境色を記録する。上限超過、不正な入力または未初期化なら失敗する。
-	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient ) const;
+	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery = {} ) const;
 
 	// 材質の拡散画像（t0）の有無に対応する照明シェーダー。Deferred の不透明面は無効を返し、標準の G-buffer 出力を選ぶ。
 	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。

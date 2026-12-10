@@ -15,7 +15,7 @@ mazigatiDX の機能を、1 つずつ動かして見られるサンプル集で�
 |名前|内容|
 |---|---|
 |`Geometry3D`|箱・球・カプセル・基準点付きビルボード・画像付き四角形・メッシュと頂点／indexバッファ。カメラ・深度・輪郭・半透明を比較する|
-|`StaticModel`|静的OBJとMTLを読み、形状を共有する二つの個体を回転する。一方だけを半透明にする。DX12 で `--model-scene-path=forward`、`forward+`、`deferred`、`deferred+` のいずれかを指定すると、左のゲームオブジェクトと右の ECS 描画システムのモデルを一つのビューに集め、同じ点光源・スポットライトで各方式を比較できる。`--model-scene-transparency=layers` を併用すると、不透明な板に照明を受けた二枚の半透明面が重なる|
+|`StaticModel`|静的OBJとMTLを読み、形状を共有する二つの個体を回転する。一方だけを半透明にする。DX12 で `--model-scene-path=forward`、`forward+`、`deferred`、`deferred+` のいずれかを指定すると、左のゲームオブジェクトと右の ECS 描画システムのモデルを一つのビューに集め、同じ点光源・スポットライトで各方式を比較できる。`--model-scene-transparency=layers` を併用すると、不透明な板に照明を受けた二枚の半透明面が重なる。`--model-scene-timings` を加えると各方式のライト数と GPU 時間の内訳を表示する|
 |`Hello`|図形・文字を、オブジェクトの `Draw( FDrawContext& CommandList )`（コマンドリストへの記録）で描く。`DeltaTime` で動くオブジェクト|
 |`Shapes`|2D の図形を、整数の座標（ギザギザ）と、なめらかな `*AA`（float の座標）で、同じ動きで並べて比べる|
 |`Images`|1 枚の画像を、等倍・拡大・自由な四角形・一部分・基準点と回転・タイル・円グラフの 7 通りで描く（画像は、メモリの上で作る）|

@@ -2,6 +2,7 @@
 #include "StaticModelSceneView.h"
 
 #include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Core/Interfaces/Render/IGpuTimestampResources.h"
 #include "Library/Core/Interfaces/Render/IStaticModelSource.h"
 #include "Library/Core/Interfaces/Render/ITextureDrawSource.h"
 #include "Library/Core/Log/Log.h"
@@ -42,9 +43,11 @@ namespace
 	};
 }
 
-bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, FString& OutError )
+bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, bool bInShowTimings, FString& OutError )
 {
 	Path = InPath;
+	bShowTimings = bInShowTimings;
+	TimingText.Reset();
 	bReportedReady = false;
 	DrawError.Reset();
 	Ambient = FColor( 0.12f, 0.12f, 0.12f );
@@ -177,10 +180,58 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 	{
 		const FString ViewName = FString::Printf( "StaticModel.Scene.%p.%dx%d", static_cast<void*>( this ), Viewport.Width, Viewport.Height ); // 同じ見本を二つ開いた場合やサイズ変更時に描画先の名前が重ならないようにする。
 		if ( !Renderer.Initialize( *Assets, ViewName, Path, Viewport, &OutError ) ) { return false; }
+		if ( bShowTimings )
+		{
+			Timings.Initialize( GetAppSubsystem<IGpuTimestampResources>() );
+			DisplayedSample = 0;
+			DisplayedDrops = 0;
+			LoggedSample = 0;
+			TimingText = "GPU timings: waiting for a completed frame.";
+		}
 	}
 	// 通常経路用のカメラと光は各範囲に記録済みなので、ビューに追加する状態は空。
 	if ( !Commands.CaptureSpans( Spans, FDrawSpan{}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError ) ) { return false; }
-	if ( !Renderer.Record( Output, Commands, FColor32( 22, 27, 37 ), &OutError ) ) { return false; }
+	if ( !Renderer.Record( Output, Commands, FColor32( 22, 27, 37 ), &OutError, bShowTimings ? &Timings : nullptr ) ) { return false; }
+	if ( bShowTimings ) { UpdateTimingDisplay(); }
 	Output.Image( 0.0f, 0.0f, Renderer.GetColor() );
 	return true;
+}
+
+void CStaticModelSceneView::UpdateTimingDisplay()
+{
+	if ( !Timings.IsSupported() )
+	{
+		constexpr const char* Unavailable = "GPU timings unavailable on this view."; // GPU の計測を使えない状態を待機と区別する。
+		if ( TimingText != Unavailable )
+		{
+			TimingText = Unavailable;
+			LOG( LogTemp, Warning, "StaticModel: GPU timings unavailable for path=%s", NSceneRenderPath::GetName( Path ) );
+		}
+		return;
+	}
+	const FModelSceneGpuTimingResult& Result = Timings.GetLatest(); // GPU で全区間の計測が完了した最後の一回。
+	const uint64 Dropped = Timings.GetDroppedSamples(); // 資源不足や計測失敗で結果が得られなかった回数。
+	if ( Result.SampleId == DisplayedSample && Dropped == DisplayedDrops ) { return; }
+	DisplayedSample = Result.SampleId;
+	DisplayedDrops = Dropped;
+	if ( Result.SampleId == 0 )
+	{
+		TimingText = FString::Printf( "GPU timings: no completed sample (%llu skipped).", static_cast<unsigned long long>( Dropped ) );
+		return;
+	}
+	// この方式または入力に含まれない区間は、0 ミリ秒の実測と区別する。
+	const auto FormatMs = []( float64 Ms ) { return Ms < 0.0 ? FString( "-" ) : FString::Printf( "%.4f", Ms ); };
+	const FString List = FormatMs( Result.LightListMs ); // ライト一覧の構築。
+	const FString Opaque = FormatMs( Result.OpaqueMs ); // 不透明な形状の描画。
+	const FString Deferred = FormatMs( Result.DeferredLightingMs ); // G-buffer に対する照明。
+	const FString Translucent = FormatMs( Result.TranslucencyMs ); // 半透明面の合成。
+	const char* PathName = NSceneRenderPath::GetName( Result.Path ); // 完了した計測を記録したときの描画方式。
+	TimingText = FString::Printf( "GPU (ms) | %s | %d lights (%d local) | Light list %s | Opaque %s | Deferred light %s | Translucent %s", PathName, Result.NumLights, Result.NumLocalLights, *List, *Opaque, *Deferred, *Translucent );
+	if ( Dropped > 0 ) { TimingText += FString::Printf( " | Skipped %llu", static_cast<unsigned long long>( Dropped ) ); }
+	constexpr uint64 LogInterval = 8; // 初回の後は八回以上の間隔を空け、ログ自身の負荷を抑える。
+	if ( LoggedSample == 0 || Result.SampleId - LoggedSample >= LogInterval )
+	{
+		LOG( LogTemp, Log, "StaticModel: GPU path=%s lights=%d light-list=%s opaque=%s deferred-light=%s translucent=%s local-lights=%d sample=%llu dropped=%llu", PathName, Result.NumLights, *List, *Opaque, *Deferred, *Translucent, Result.NumLocalLights, static_cast<unsigned long long>( Result.SampleId ), static_cast<unsigned long long>( Dropped ) );
+		LoggedSample = Result.SampleId;
+	}
 }

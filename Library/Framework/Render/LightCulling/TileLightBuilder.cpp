@@ -118,25 +118,30 @@ void CTileLightBuilder::Release()
 	Desc = FTileLightGridDesc();
 }
 
-bool CTileLightBuilder::Record( FDrawContext& CommandList, const FCamera& Camera, const FCullLight* Lights, int32 NumLights ) const
+bool CTileLightBuilder::Record( FDrawContext& CommandList, const FCamera& Camera, const FCullLight* Lights, int32 NumLights, FGpuTimestampHandle Query ) const
 {
 	FTileLightBuildData Data;
 	if ( !IsValid() || !MakeData( Camera, Viewport, Lights, NumLights, Desc, Data ) )
 	{
 		return false;
 	}
-	if ( !CommandList.PushTarget( Texture ) )
+	return CommandList.TryRecord( [&]()
 	{
-		return false;
-	}
-	// 描画の状態（深度・合成・補間・画像の外側）は、変えない（続く描画の状態を乱さない）。ShaderRect は、奥行きを使わず、シェーダーは画像を読まず、出力のアルファは 1 なので、
-	// 呼び出し側の状態のままで、画素の値がそのまま書かれる
-	CommandList.UsePixelShader( Pixel );
-	CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot, &Data.View, static_cast<int32>( sizeof( Data.View ) ) );
-	CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot + 1, Data.Positions, static_cast<int32>( sizeof( Data.Positions ) ) );
-	CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot + 2, Data.Axes, static_cast<int32>( sizeof( Data.Axes ) ) );
-	CommandList.ShaderRect( 0.0f, 0.0f, static_cast<float32>( GetImageWidth( Viewport, Desc ) ), static_cast<float32>( GetImageHeight( Viewport, Desc ) ) );
-	CommandList.StopUsingPixelShader();
-	CommandList.PopTarget();
-	return true;
+		if ( !CommandList.PushTarget( Texture ) )
+		{
+			return false;
+		}
+		// 描画の状態（深度・合成・補間・画像の外側）は、変えない（続く描画の状態を乱さない）。ShaderRect は、奥行きを使わず、シェーダーは画像を読まず、出力のアルファは 1 なので、
+		// 呼び出し側の状態のままで、画素の値がそのまま書かれる
+		CommandList.UsePixelShader( Pixel );
+		CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot, &Data.View, static_cast<int32>( sizeof( Data.View ) ) );
+		CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot + 1, Data.Positions, static_cast<int32>( sizeof( Data.Positions ) ) );
+		CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot + 2, Data.Axes, static_cast<int32>( sizeof( Data.Axes ) ) );
+		if ( Query.IsValid() && !CommandList.BeginGpuTimestamp( Query ) ) { return false; }
+		CommandList.ShaderRect( 0.0f, 0.0f, static_cast<float32>( GetImageWidth( Viewport, Desc ) ), static_cast<float32>( GetImageHeight( Viewport, Desc ) ) );
+		if ( Query.IsValid() && !CommandList.EndGpuTimestamp( Query ) ) { return false; }
+		CommandList.StopUsingPixelShader();
+		CommandList.PopTarget();
+		return true;
+	} );
 }

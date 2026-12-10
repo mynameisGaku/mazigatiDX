@@ -80,7 +80,7 @@ FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured, bool bTransl
 	return Pixel ? Pixel->GetShaderHandle() : FShaderHandle();
 }
 
-bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient ) const
+bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery ) const
 {
 	if ( ( !ForwardSolid && !DeferredPixel ) || !Camera.IsValid() || Camera.Projection != ECameraProjection::Perspective || NumLights < 0 || NumLights > MaxLights || ( NumLights > 0 && !Lights ) ) { return false; }
 	if ( !NMath::IsFinite( Ambient.r ) || !NMath::IsFinite( Ambient.g ) || !NMath::IsFinite( Ambient.b ) ) { return false; }
@@ -111,7 +111,7 @@ bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camer
 	}
 	if ( Builder.IsValid() )
 	{
-		if ( !Builder.Record( Draw, Camera, LocalLights, LocalIndex ) || !Draw.ShaderTexture( ListTextureSlot, Builder.GetTexture() ) ) { return false; }
+		if ( !Builder.Record( Draw, Camera, LocalLights, LocalIndex, LightListQuery ) || !Draw.ShaderTexture( ListTextureSlot, Builder.GetTexture() ) ) { return false; }
 	}
 	FModelLightingView View; // ビューの境界は一覧生成と同じ値を使う。
 	View.Ambient = FVector4( Ambient.r, Ambient.g, Ambient.b, static_cast<float32>( NumDirectional ) );

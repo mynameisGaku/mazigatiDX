@@ -2,6 +2,10 @@
 
 2026-11-12（日本時間）。[ロードマップ](ROADMAP.md) R1 GPU基盤の未着手項目であった `timestamp` として、API非依存の能力照会・計測ハンドル作成・遅延スロット回収・Graphics範囲計測（主画面および `BeginRenderTargetPass`〜`EndRenderTargetPass` MRT/D32パス）・Compute一括提出計測（`SubmitComputeWithTimestamp`）・Fence連動非同期解決と読み取りを実装しました。既存の `CDX12Device`・`CDX12ComputeQueue`・`CDX12RenderTargetPass`・`CDX12GameSurface`・`CThreadedRenderSurface`・`CDX12PlatformSubsystem` へ接続し、新しいSubsystemやImGui依存は増やしていません。
 
+## 描画命令に計時を記録する
+
+ゲームスレッドで生成した `FGpuTimestampHandle` を `FDrawContext::BeginGpuTimestamp` と `EndGpuTimestamp` に渡すと、その間の描画を計時できる。両端は同じ番号を使い、一つの描画範囲・同じ描画先の中に置く。問い合わせは、記録した命令の実行と結果の回収まで呼び出し側が所有する。計時できない実行先では前後の描画を続ける。未閉じの対、番号違い、描画先の切り替え、画像のコピー・フィルターや計算の提出をまたぐ対は計測しない。区間は入れ子にしない。複数の出力を指定した場合は実際の描画先を始点で確定し、始点・描画・終点を同じ GPU 命令列に記録する。[固定モデルでの使用例](R4_LIGHT_CULLING.md#モデルビューの-gpu-時間)
+
 ## 共通の値・窓口とDX12実装の配置
 
 |配置・型|役割|
