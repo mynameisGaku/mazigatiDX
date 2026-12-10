@@ -6,12 +6,11 @@
 #include "Library/Platform/System/CommandLine.h"
 #include "Source/Catalog/SampleCatalog.h"
 #include "Source/StaticModel/StaticModelGallery.h"
-#include "Source/StaticModel/StaticModelSceneView.h"
 
 namespace
 {
 	// ゲーム側は読み込み・描画・見た目の共通窓口だけを使う。
-	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares the same models and lights.", 17 } );
+	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights.", 17 } );
 }
 
 void CStaticModelSample::OnEnter()
@@ -41,7 +40,10 @@ void CStaticModelSample::OnEnter()
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		SpawnObject<CStaticModelSceneView>( Path );
+		if ( !ModelView.Open( *this, Path, PathError ) )
+		{
+			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
+		}
 		return;
 	}
 	if ( PathError.IsEmpty() )
@@ -53,8 +55,9 @@ void CStaticModelSample::OnEnter()
 
 void CStaticModelSample::OnSampleDraw( FImmediateDraw& Screen )
 {
-	if ( !PathError.IsEmpty() )
+	const FString& Error = PathError.IsEmpty() ? ModelView.GetDrawError() : PathError; // 通常描画へ戻った場合も理由を表示する。
+	if ( !Error.IsEmpty() )
 	{
-		Screen.Text( 16, 64, *PathError, FColor32::White );
+		Screen.Text( 16, 64, *Error, FColor32::White );
 	}
 }

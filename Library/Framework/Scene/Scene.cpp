@@ -5,6 +5,8 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Core/Types/Utility.h"
+#include "Library/Core/Thread/GameThread.h"
+#include "Library/Framework/Scene/Rendering/SceneObjectDrawPass.h"
 #include "Library/Framework/Ecs/BuiltinSystems.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Scene/SceneManager.h"
@@ -17,7 +19,8 @@ CScene::CScene()
 
 CScene::~CScene()
 {
-	// Exit されずに破棄された場合も、オブジェクト -> サブシステムの順で片付ける
+	// Exit されずに破棄された場合も、ビューの記録元を外し、オブジェクト -> サブシステムの順で片付ける
+	ObjectDrawPass.Reset();
 	DestroyAllObjects();
 	Subsystems.Deinitialize();
 }
@@ -194,6 +197,7 @@ void CScene::Enter( ISceneManager* InSceneManager )
 void CScene::Exit()
 {
 	OnExit();
+	ObjectDrawPass.Reset();
 	DestroyAllObjects();
 	Subsystems.Deinitialize();
 	SceneManager = nullptr;
@@ -257,7 +261,13 @@ void CScene::TickScene( float32 DeltaTime )
 
 void CScene::DrawScene()
 {
-	DrawObjectsAndScene( nullptr, true );
+	DrawObjectsAndScene( nullptr, true, true );
+}
+
+void CScene::SetObjectDrawPass( FObjectDrawPass Pass )
+{
+	GAME_THREAD_ONLY();
+	ObjectDrawPass = Pass ? MakeShared<CSceneObjectDrawPass>( MoveTemp( Pass ) ) : nullptr;
 }
 
 void CScene::AddSceneDraw( const char* Name, const TCallable<void( FDrawContext& )>& Function )
@@ -295,10 +305,10 @@ bool CScene::RemoveSceneDraw( const char* Name )
 
 void CScene::RedrawForCapture( const TCallable<bool( const CGameObject& )>* Filter )
 {
-	DrawObjectsAndScene( Filter, Filter == nullptr );
+	DrawObjectsAndScene( Filter, Filter == nullptr, false );
 }
 
-void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* Filter, bool bDrawSceneOverlay )
+void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* Filter, bool bDrawSceneOverlay, bool bUseObjectDrawPass )
 {
 	// Tick されていないシーン（スタックの下にあるもの）も Draw されるので、ここでも ID を更新する
 	ProfilerOwnerId = NProfiler::GRecorder ? NProfiler::GRecorder->InternString( *GetName() ) : 0u;
@@ -325,6 +335,7 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 		Systems.Run( NEcs::EPhase::Draw, 0.0f, ~0ull, EcsWorld, TransformWorld, GetAppSubsystem<IJobSystem>() );
 	}
 
+	const auto DrawObjects = [&]( IDrawExecutor* ObjectExecutor, FDrawBuffer& Commands ) // 通常表示・ユーザーのパス・撮影とも、一つの順序で各オブジェクトを呼ぶ。
 	{
 		PROFILE_SCOPE_LAZY( ObjectsScope, FProfileScope( NProfileCategory::Scene, ProfilerOwnerId, "Objects.Draw" ) );
 		for ( int32 i = 0; i < DrawList.Num(); ++i )
@@ -335,23 +346,28 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 				continue;
 			}
 
-			// DX12 のコマンドリストと同じ流れ: コマンドリストを空にして（Reset）、オブジェクトに記録させ、記録されたものを実行する（ExecuteCommandLists）。
-			// オブジェクトごとに実行するので、ブレンドモードなどの状態は、次のオブジェクトに漏れない。何も記録しなかったオブジェクトは、実行先を呼ばない
-			ObjectCommandList.Clear();
-			FDrawContext CommandList( ObjectCommandList );
+			// オブジェクトごとに一つの独立した範囲を作る。何も記録しなかったオブジェクトは実行先を呼ばない。
+			Commands.Clear();
+			FDrawContext CommandList( Commands );
 			Object->DrawObject( CommandList );
-			if ( Executor != nullptr && CommandList.GetNumWords() > 0 )
+			if ( ObjectExecutor != nullptr && CommandList.GetNumWords() > 0 )
 			{
-				Executor->Execute( FDrawSpan { ObjectCommandList.Words.GetData(), ObjectCommandList.Words.Num() } );
+				ObjectExecutor->Execute( CommandList.GetCommands() );
 			}
 
 			// そのオブジェクトの描画システムの出力は、Draw の直後に流す
 			if ( bRunDrawSystems )
 			{
-				Systems.ReplayDraw( Object->GetEntitySlot(), *Executor );
+				Systems.ReplayDraw( Object->GetEntitySlot(), *ObjectExecutor );
 			}
 		}
+	};
+	if ( bUseObjectDrawPass && Executor && ObjectDrawPass && !ObjectDrawPass->IsRecording() )
+	{
+		const auto ActivePass = ObjectDrawPass; // 自分の呼び出し中に登録を解除しても、記録と判断が終わるまで保持する。
+		ActivePass->Run( *Executor, DrawObjects );
 	}
+	else { DrawObjects( Executor, ObjectCommandList ); }
 
 	if ( bDrawSceneOverlay )
 	{

@@ -472,6 +472,7 @@
     <ClCompile Include="Library\Framework\Render\Thread\TextureViewCache.cpp" />
     <ClCompile Include="Library\Framework\Render\Thread\ThreadedRenderSurface.cpp" />
     <ClCompile Include="Library\Framework\SaveGame\SaveGameStorage.cpp" />
+    <ClCompile Include="Library\Framework\Scene\Rendering\SceneObjectDrawPass.cpp" />
     <ClCompile Include="Library\Framework\Scene\Scene.cpp" />
     <ClCompile Include="Library\Framework\Scene\SceneManager.cpp" />
     <ClCompile Include="Library\Framework\Subsystem\Subsystem.cpp" />
@@ -1396,6 +1397,7 @@
     <ClInclude Include="Library\Framework\SaveGame\SaveGameTypes.h" />
     <ClInclude Include="Library\Framework\Scene\ISceneManager.h" />
     <ClInclude Include="Library\Framework\Scene\ObjectIterator.h" />
+    <ClInclude Include="Library\Framework\Scene\Rendering\SceneObjectDrawPass.h" />
     <ClInclude Include="Library\Framework\Scene\Scene.h" />
     <ClInclude Include="Library\Framework\Scene\SceneManager.h" />
     <ClInclude Include="Library\Framework\Subsystem\AppSubsystem.h" />

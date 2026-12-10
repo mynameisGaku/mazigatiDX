@@ -3,6 +3,7 @@
 #include "Library/Core/Types/CompilerMacros.h"
 
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Memory/SmartPointer.h"
 #include "Library/Core/Types/Callable.h"
 #include "Library/Core/Types/TypeTraits.h"
@@ -17,6 +18,7 @@
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
 
 class CGameInstance;
+class CSceneObjectDrawPass;
 class IDrawExecutor;
 
 //=============================================================================
@@ -240,6 +242,13 @@ public:
 	// シーンが使う描画先を返す。差し替えがなければアプリの描画先を返し、所有権は持たない
 	IDrawExecutor* GetDrawExecutor() const;
 
+	// オブジェクト・ECS の独立した描画範囲を受け取り、置換する一つの表示を記録する関数。
+	using FObjectDrawPass = TCallable<bool( TArrayView<const FDrawSpan>, FDrawContext& )>;
+	// 通常のビューで、可視オブジェクトと描画システムが記録した範囲を元順に一度だけ渡す。参照は呼び出し中だけ有効。
+	// false なら途中の出力を捨て、元の範囲を境界・順序を保って実行する。空の関数で解除。撮影用の再描画は元の命令を使う。
+	// ゲームスレッドから登録する。実行中の入れ替えは次の描画から有効。対象オブジェクトの Draw は命令の記録だけを行う。
+	void SetObjectDrawPass( FObjectDrawPass Pass );
+
 	// シーン全体の描画（オブジェクトの Draw が全部終わったあと、OnDraw の前）に、毎フレーム呼ばれる関数を足す。デバッグ表示（物理の形の線など）のように、
 	// 特定のオブジェクトに属さない、重ねて描くもの用。Name は、置き換え・外すときの目印（同じ名前は置き換わる。大文字小文字を区別する）。
 	// Draw には、このフレームの分の描画コマンドを記録する（実行は、呼んだあとにフレームワークが行う）。撮影の「被写体だけ」では呼ばれない（OnDraw と同じ）
@@ -248,7 +257,7 @@ public:
 	bool RemoveSceneDraw( const char* Name );
 
 	// 撮影のための描き直し: 見えているオブジェクトを、描画順にもう一度記録して実行する（実行先は GetDrawExecutor()）。
-	// Filter があれば、それが true を返すオブジェクトだけ（被写体だけの撮影）。Filter が無ければ OnDraw も描く（画面と同じ絵）。
+	// Filter があれば対象のオブジェクトだけを描き、無ければシーンのオーバーレイと OnDraw も描く。どちらも画面用パスの置換前の命令を使う。
 	// オブジェクトの Draw は記録だけなので、何度呼んでもよい
 	void RedrawForCapture( const TCallable<bool( const CGameObject& )>* Filter );
 
@@ -283,7 +292,7 @@ private:
 	void TickScene( float32 DeltaTime );
 	void DrawScene();
 	// 描画の本体（Filter が nullptr なら、すべてのオブジェクト）
-	void DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* Filter, bool bDrawSceneOverlay );
+	void DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* Filter, bool bDrawSceneOverlay, bool bUseObjectDrawPass );
 
 	void AddObject( const TSharedPtr<CGameObject>& Object );
 	void RemoveDestroyedObjects();
@@ -308,6 +317,7 @@ private:
 	TArray<CGameObject*> DrawList;
 	bool bDrawOrderDirty = false;
 	IDrawExecutor* DrawExecutorOverride = nullptr;
+	TSharedPtr<CSceneObjectDrawPass> ObjectDrawPass; // ゲームが設定した通常ビューの処理と収集領域。未設定なら確保しない。
 	// オブジェクトの Draw に渡すコマンドリストの入れ物。オブジェクトごとに空にして使い回す（確保した領域は残る）
 	FDrawBuffer ObjectCommandList;
 	// シーン全体の描画（AddSceneDraw）。Name は、置き換え・外すときの目印

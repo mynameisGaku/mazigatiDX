@@ -46,6 +46,28 @@ if ( GBuffer.BeginGeometryPass( Draw ) )
 
 形状の変換結果は個体間で共有する。現経路は材質範囲ごとにシェーダー用の頂点命令を記録し、照明配列の定数バッファを描画時に束縛する。多数個体での GPU バッファ共有、インスタンシング、方式ごとの CPU／GPU 時間の計測は今後の対象。
 
+### ゲームオブジェクトと ECS の描画を集める
+
+`CScene::SetObjectDrawPass` にビューの処理を登録すると、シーンは描画順に並べた各オブジェクトの `Draw` と、それに続く ECS 描画システムの出力を一度ずつ渡す。非表示・破棄済みのオブジェクトは含まれない。一つのオブジェクトが変更したライトやカメラは、次のオブジェクトには引き継がれない。
+
+コールバックはゲームスレッドで入力の範囲を借りる。`CModelSceneCommands::CaptureSpans` でカメラと照明を確認し、`CModelSceneRenderer::Record` で描画を記録する。完成した画像を出力に記録して成功を返すと、シーンは置き換え後の命令を実行する。出力が空で成功を返すと、そのビューのオブジェクト描画を省く。入力が空のフレームはコールバックを呼ばずにオーバーレイへ進む。切り抜き・半透明・特殊材質などを扱えず失敗を返した場合は、途中まで書いた出力を破棄し、元の命令を元の区切りと順序で一度ずつ実行する。収集する命令が16 MiB、または65,536範囲を超えるフレームも元の経路で描く。すでに集めた範囲から順に実行し、以後の範囲は直接渡す。シーンに登録したオーバーレイと `OnDraw` はその後に描く。
+
+例えば、以下はシーンが所有するビュー・カメラと準備済みの資源を使うコールバックである。`CaptureSpans` の第2引数で各範囲の開始時に適用する照明・カメラの状態を指定できる。サンプルでは元の命令にも同じ状態を記録するため、ここには空の範囲を渡す。
+
+```cpp
+SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
+{
+    if ( !Commands.CaptureSpans( Spans, {}, Camera, Viewport, *Models, Textures, &Reason ) ) { return false; }
+    if ( !Renderer.Record( Output, Commands, Background, &Reason ) ) { return false; }
+    Output.Image( 0.0f, 0.0f, Renderer.GetColor() );
+    return true;
+} );
+```
+
+登録中のオブジェクトや描画システムは `FDrawContext` に記録し、描画中の資源を全オブジェクトの記録・実行が済むまで保持する。モデルシーンの準備結果はビュー側で所有し、描画スレッドに可変なゲームオブジェクトを渡さない。高解像度・被写体指定などで `RedrawForCapture` が呼ばれると、撮影用のフィルターと描画先で元の命令を再生する。
+
+ビューごとに描画情報を集めて各パスへ渡す設計では、Unreal Engine のシーンプロキシとメッシュパスの責務分担を参照した。このエンジンでは既存のゲームスレッド記録と ECS の並列記録を利用する。[Epic Games の Mesh Drawing Pipeline](https://dev.epicgames.com/documentation/unreal-engine/mesh-drawing-pipeline-in-unreal-engine)
+
 ## G-buffer の中身
 
 ジオメトリのパスのピクセルシェーダーが `PackGBuffer` の結果を返すと、1 回の描画で次の 4 枚へ書かれる（`EGBufferTarget` の並びが、出力 `SV_Target0〜3` と、ライティングで画像を置く段 `t0〜t3` に対応する）。

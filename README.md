@@ -127,6 +127,6 @@ mazigatiDX のコードは [MIT ライセンス](LICENSE)です。使ってい�
 機能ブランチから `dev` へ統合し、必要な確認を終えた区切りを `main` へ反映します。
 
 
-DX12による2D・基本3Dバックエンドは`--backend=dx12`で選べます。`Samples.exe --backend=dx12 --sample=Canvas2D`で図形と画像の見本を起動できます。`--sample=Geometry3D`ではカメラ・箱・球・カプセル・ビルボード・深度・画像付きメッシュと頂点／indexバッファの見本を起動できます。`--sample=StaticModel` では静的 OBJ から作った複数の個体を描きます。`--model-scene-path=deferred+` を加えると、通常のモデルとライトの命令を使った不透明モデルの Deferred+ 描画を確認できます。設計・対応範囲・確認手順は[開発手順](Docs/DEVELOPMENT.md#dx12バックエンド)を参照してください。
+DX12による2D・基本3Dバックエンドは`--backend=dx12`で選べます。`Samples.exe --backend=dx12 --sample=Canvas2D`で図形と画像の見本を起動できます。`--sample=Geometry3D`ではカメラ・箱・球・カプセル・ビルボード・深度・画像付きメッシュと頂点／indexバッファの見本を起動できます。`--sample=StaticModel` では静的 OBJ から作った複数の個体を描きます。`--model-scene-path=deferred+` を加えると、別々のゲームオブジェクトと ECS 描画システムが記録したモデルを、一つの Deferred+ ビューで確認できます。設計・対応範囲・確認手順は[開発手順](Docs/DEVELOPMENT.md#dx12バックエンド)を参照してください。
 
 DX12でもImGuiのウィンドウを主画面から切り離せます。既定の`bEnableImGui`／`bImGuiViewports`設定で有効です。更新頻度の設定と確認結果は[マルチビューポートの記録](Docs/DX12_IMGUI_VIEWPORTS.md)にあります。

@@ -568,7 +568,7 @@
 |[Sample.Shadows](../Samples/Source/Shadows/ShadowsSample.cpp#L15)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Shapes](../Samples/Source/Shapes/ShapesSample.cpp#L10)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Shapes3D](../Samples/Source/Shapes3D/Shapes3DSample.cpp#L15)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
-|[Sample.StaticModel](../Samples/Source/StaticModel/StaticModelSample.cpp#L14)|Partial|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|DX12基本経路の見本。Windows上の全frameと終了までの確認前||
+|[Sample.StaticModel](../Samples/Source/StaticModel/StaticModelSample.cpp#L13)|Partial|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|DX12基本経路の見本。Windows上の全frameと終了までの確認前||
 |[Sample.Text](../Samples/Source/Text/TextSample.cpp#L14)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.UI](../Samples/Source/UI/UISample.cpp#L10)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Village](../Samples/Source/Village/VillageSample.cpp#L19)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||

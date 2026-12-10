@@ -1,10 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Memory/SharedPtr.h"
+#include "Library/Core/Render/DrawSpan.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
-template<typename T> class TArray;
 class FString;
 class FStaticModelPassMesh;
 class IStaticModelSource;
@@ -12,7 +13,6 @@ class ITextureDrawSource;
 struct FCamera;
 struct FCameraViewport;
 struct FColor;
-struct FDrawSpan;
 struct FLight;
 struct FMatrix4x4;
 struct FModelSceneCommandsData;
@@ -25,6 +25,9 @@ public:
 	// Push/PopLight・DefaultLight・AmbientLight・同一カメラの Push/Pop・不透明キーを受け付ける。照明無効・他の状態・変形は理由付きで失敗する。
 	// 成功した全体だけを交換する。コピーは旧版の画像・形状を保持する。記録済みの命令を実行するまでその版を、破棄まで登録元を生存させる。
 	bool Capture( const FDrawSpan& Commands, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage = nullptr );
+	// ビュー共通のカメラ・照明命令を各範囲の初期状態にし、オブジェクト・ECS の描画を入力順で収集する。
+	// 各範囲のカメラ・ライト・3D キーは次に渡さない。空の範囲は飛ばし、モデルがない場合や一部が未対応の場合は旧版を保つ。
+	bool CaptureSpans( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage = nullptr );
 	// 一度以上取り込みに成功したかを返す。
 	bool IsValid() const { return Data.IsValid(); }
 	// 記録時のカメラを借りる。取り込み成功後に呼ぶ。

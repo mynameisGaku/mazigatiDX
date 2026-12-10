@@ -132,8 +132,35 @@ namespace
 			: Next( InNext ), Previous( InPrevious ), Models( InModels ), Textures( InTextures ) {}
 
 		// 全命令・照明・範囲を検査する。失敗時に作業中の一覧は公開しない。
-		bool Read( const FDrawSpan& Commands, FString* Out )
+		bool Read( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, FString* Out )
 		{
+			if ( !ReadSpan( ViewState, true, Out ) ) { return false; }
+			const FSceneLightState SharedLights = CurrentLights; // 各オブジェクトを同じ状態から始める。
+			bRestoreLights = false;
+			for ( const FDrawSpan& Span : Spans )
+			{
+				if ( Span.NumWords == 0 ) { continue; }
+				if ( bRestoreLights )
+				{
+					CurrentLights = SharedLights;
+					bLightsChanged = true;
+					bRestoreLights = false;
+				}
+				bInScene = bEnded = bPendingKey = false;
+				SpanFirstInstance = Next.Instances.Num();
+				if ( !ReadSpan( Span, false, Out ) ) { return false; }
+				if ( bInScene || bPendingKey ) { return Reject( Out, "3Dシーンまたは不透明キーが閉じていません。" ); }
+			}
+			if ( Next.Instances.IsEmpty() ) { return Reject( Out, "固定モデルの描画がありません。" ); }
+			FirstLights.Store( Next );
+			return true;
+		}
+
+	private:
+		// 状態だけを受け付ける先頭の範囲、または一つのオブジェクトの独立した命令を読む。
+		bool ReadSpan( const FDrawSpan& Commands, bool bViewState, FString* Out )
+		{
+			if ( Commands.NumWords < 0 || ( Commands.NumWords > 0 && !Commands.Words ) ) { return Reject( Out, "描画命令の範囲が不正です。" ); }
 			for ( int32 Offset = 0; Offset < Commands.NumWords; )
 			{
 				const uint32 Header = Commands.Words[Offset]; // 複製前に命令の長さを検査する。
@@ -147,17 +174,14 @@ namespace
 					return false;
 				}
 				if ( Expected != Count - 1 || ( Header & 0xff00u ) != 0 ) { return Reject( Out, "描画命令の形式が不正です。" ); }
+				if ( bViewState && ( Type == EDrawCommand::Model3D || Type == EDrawCommand::BeginScene3D || Type == EDrawCommand::EndScene3D || Type == EDrawCommand::SceneDrawKey3D ) ) { return Reject( Out, "ビューの初期状態にはカメラと照明だけを指定してください。" ); }
 				const FDrawCommandView Command{ Type, 0, Commands.Words + Offset + 1, Count - 1 }; // 長さを確認した命令。
 				if ( const char* Error = Apply( Command ) ) { return Reject( Out, Error ); }
 				Offset += Count;
 			}
-			if ( bInScene || bPendingKey ) { return Reject( Out, "3Dシーンまたは不透明キーが閉じていません。" ); }
-			if ( Next.Instances.IsEmpty() ) { return Reject( Out, "固定モデルの描画がありません。" ); }
-			FirstLights.Store( Next );
 			return true;
 		}
 
-	private:
 		// モデルの所有付きビューを照会し、形状・画像が同じ前回の準備結果を使う。
 		FStaticModelPassMesh Resolve( int32 Handle )
 		{
@@ -205,7 +229,7 @@ namespace
 			{
 			case EDrawCommand::Model3D: return AddModel( Cmd.Read<FDrawModelData>() );
 			case EDrawCommand::BeginScene3D:
-				if ( bInScene || bEnded || !Next.Instances.IsEmpty() ) { return "一つのモデルシーンに複数の範囲や範囲外の個体があります。"; }
+				if ( bInScene || bEnded || Next.Instances.Num() != SpanFirstInstance ) { return "一つのモデルシーンに複数の範囲や範囲外の個体があります。"; }
 				bInScene = true;
 				break;
 			case EDrawCommand::EndScene3D:
@@ -232,7 +256,7 @@ namespace
 				const auto Default = Cmd.Read<FDrawDefaultLightData>(); // 既定光の点灯と影を受けるスロット。
 				if ( ( Default.Enabled != 0 && Default.Enabled != 1 ) || ( Default.ShadowMapSlots & ~NDrawShadowMap::AllSlots ) != 0 ) { return "既定光の設定が不正です。"; }
 				CurrentLights.DefaultSlots = Default.Enabled ? Default.ShadowMapSlots : -1;
-				bLightsChanged = true;
+				bRestoreLights = bLightsChanged = true;
 				break;
 			}
 			case EDrawCommand::AmbientLight:
@@ -240,7 +264,7 @@ namespace
 				const auto Value = Cmd.Read<FDrawAmbientLightData>(); // 全体の環境光。
 				if ( !NMath::IsFinite( Value.Color[0] ) || !NMath::IsFinite( Value.Color[1] ) || !NMath::IsFinite( Value.Color[2] ) ) { return "環境光に有限でない値があります。"; }
 				CurrentLights.Ambient = ToColor( Value.Color );
-				bLightsChanged = true;
+				bRestoreLights = bLightsChanged = true;
 				break;
 			}
 			case EDrawCommand::PushLight:
@@ -248,12 +272,12 @@ namespace
 				const auto Data = Cmd.Read<FDrawLightData>(); // 転送用に値で保持し、有効範囲だけを参照する。
 				if ( Data.Type < 0 || Data.Type > static_cast<int32>( EDrawLightType::Spot ) || !ReadLight( Data ).IsValid() ) { return "有効な方向光・点光源・スポットライトを指定してください。"; }
 				CurrentLights.Stack.Add( Data );
-				bLightsChanged = true;
+				bRestoreLights = bLightsChanged = true;
 				break;
 			}
 			case EDrawCommand::PopLight:
 				if ( !CurrentLights.Stack.IsEmpty() ) { CurrentLights.Stack.Pop(); }
-				bLightsChanged = true;
+				bRestoreLights = bLightsChanged = true;
 				break;
 			default: return "モデルシーンで扱えない描画命令です。";
 			}
@@ -267,7 +291,9 @@ namespace
 		TMap<int32, FStaticModelPassMesh> ByHandle; // 命令列の中で同じ個体を再度変換しないための一覧。
 		FSceneLightState CurrentLights; // 現在の照明状態。
 		FSceneLightState FirstLights; // 最初のモデルに適用された照明状態。
+		bool bRestoreLights = false; // 個体側が光を変えた場合だけ、次の範囲の前にビューの照明を複写する。
 		bool bLightsChanged = false; // 変更がなければ個体ごとの全灯比較を省く。
+		int32 SpanFirstInstance = 0; // 今の範囲に入る前に収集済みだった個体数。
 		bool bInScene = false; // BeginScene3D から EndScene3D の間。
 		bool bEnded = false; // 記録済みの範囲の後にモデル・二番目の範囲を追加させない。
 		bool bPendingKey = false; // 次の不透明なモデルだけに対応するキー。
@@ -276,9 +302,14 @@ namespace
 
 bool CModelSceneCommands::Capture( const FDrawSpan& Commands, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage )
 {
+	return CaptureSpans( { &Commands, 1 }, {}, Camera, Viewport, Models, Textures, OutMessage );
+}
+
+bool CModelSceneCommands::CaptureSpans( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage )
+{
 	if ( !IsInGameThread() ) { return Reject( OutMessage, "モデルシーンの取り込みにはゲームスレッドが必要です。" ); }
 	if ( !Camera.IsValid() || Camera.Projection != ECameraProjection::Perspective || !Viewport.IsValid() ) { return Reject( OutMessage, "有効な透視カメラと描画先の大きさを指定してください。" ); }
-	if ( !Commands.Words || Commands.NumWords <= 0 ) { return Reject( OutMessage, "描画命令がありません。" ); }
+	if ( !Spans.GetData() || Spans.Num() <= 0 ) { return Reject( OutMessage, "描画命令がありません。" ); }
 	auto Next = MakeShared<FModelSceneCommandsData>(); // 旧版を変えずに新しい個体集合を組み立てる。
 	Next->Camera = Camera;
 	Next->Viewport = Viewport;
@@ -286,7 +317,7 @@ bool CModelSceneCommands::Capture( const FDrawSpan& Commands, const FCamera& Cam
 	Next->TextureSource = Textures;
 	const bool bSameSource = Data && Data->ModelSource == &Models && Data->TextureSource == Textures; // 別のバックエンドで発行した画像番号を混在させない。
 	CModelSceneReader Reader( *Next, bSameSource ? Data.Get() : nullptr, Models, Textures ); // この命令列だけに有効な照明・形状の作業領域。
-	if ( !Reader.Read( Commands, OutMessage ) ) { return false; }
+	if ( !Reader.Read( Spans, ViewState, OutMessage ) ) { return false; }
 	Data = MoveTemp( Next );
 	if ( OutMessage ) { OutMessage->Reset(); }
 	return true;

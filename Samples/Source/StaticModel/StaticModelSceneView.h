@@ -1,27 +1,34 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
-#include "Library/Framework/Object/GameObject.h"
+#include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneCommands.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneRenderer.h"
+#include "Library/Framework/Render/State/Lighting.h"
 
-// 二つの固定モデルと局所光を通常の描画命令で記録し、指定された方式で描く。
-class CStaticModelSceneView : public CGameObject
+class CScene;
+
+// StaticModel のカメラと照明を持ち、各オブジェクトの通常描画を一つのビューにまとめる。
+class CStaticModelSceneView
 {
 public:
-	// この場面の全フレームで使う描画方式を受け取る。
-	explicit CStaticModelSceneView( ESceneRenderPath InPath ) : Path( InPath ) {}
-	// ゲームスレッドで固定場面と描画先を用意する。失敗理由はログと画面に残す。
-	void OnSpawn() override;
-	// 準備済みの場面を記録し、色の描画先を画面へ貼る。
-	void Draw( FDrawContext& CommandList ) override;
+	// 通常のオブジェクトと ECS の個体を生成し、描画をまとめる処理をシーンに登録する。
+	bool Open( CScene& GameScene, ESceneRenderPath InPath, FString& OutError );
+	// オブジェクトまたは ECS の記録先へ、単独でも同じ視点で描けるカメラ・照明・モデルを積む。
+	void RecordModel( FDrawContext& Draw, int32 Handle, const FMatrix4x4& World ) const;
+	// 指定方式で描けず通常の描画へ戻った直近の理由。回復すると空になる。
+	const FString& GetDrawError() const { return DrawError; }
 
 private:
-	// 表示中の画面の大きさで、同じモデルと光を四方式に共通の場面へ変換する。
-	bool PrepareScene();
+	// 現在の画面サイズに合わせて必要なときだけ描画先を作り、成功時に完成画像を貼る。
+	bool RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError );
 
-	ESceneRenderPath Path; // 起動時に指定された描画方式。
-	CModelSceneCommands Scene; // 捕捉したモデル・配置・光の所有者。
-	CModelSceneRenderer Renderer; // この場面が使う描画先と標準シェーダー。
-	FString Error; // 指定した方式で描画できないときの表示理由。
+	ESceneRenderPath Path = ESceneRenderPath::Forward; // このビューで使う描画方式。
+	FCamera Camera; // 左右の模型を一緒に映す視点。
+	FLight Warm; // 左の金色の面へ当てる点光源。
+	FLight Cool; // 右の青い面を照らすスポットライト。
+	CModelSceneCommands Commands; // 前回使った形状を次フレームの取り込みでも共有する。
+	CModelSceneRenderer Renderer; // ゲームスレッドが初期化する、このビューの描画先。
+	FString DrawError; // 最新の描画で通常の経路に戻った理由。
+	bool bReportedReady = false; // 最初に出力できた時と失敗から回復した時にだけログへ出す。
 };
