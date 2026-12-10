@@ -6,6 +6,7 @@
 #include "Library/Core/Render/RenderTargetPassDesc.h"
 #include "Library/Platform/DX12/Pipeline/Geometry/DX12GeometryPipelineStore.h"
 #include "DX12FramePins.h"
+#include "Library/Platform/DX12/Render/Geometry/Occlusion/DX12MainHierarchicalDepth.h"
 #include "DX12GraphicsPipelineDrawer.h"
 #include "DX12SceneColor.h"
 #include "Library/Platform/DX12/Pipeline/Graphics/DX12GraphicsPipelineBinding.h"
@@ -14,7 +15,6 @@
 #include "Library/Platform/DX12/Resource/Buffer/DX12BufferBinding.h"
 #include "Library/Platform/DX12/Resource/Texture/DX12TextureBinding.h"
 class CDX12BufferStore;
-struct FDX12HierarchicalDepthSnapshot;
 class CDX12TextureStore;
 class CDX12GraphicsPipelineStore;
 class CDX12UploadArena;
@@ -33,7 +33,7 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	~CDX12GeometryRenderer();
 	// GPUと寸法を固定する。撮影時は指定した深度を共有し、通常時は専用の深度を作る。
 	// BuffersとQueueは同時に指定し、同じGPU・キューを使用する。Buffersは本描画器より長く生存させる。不一致はfalse。
-	bool Initialize( ID3D12Device *InDevice, int32 InWidth, int32 InHeight, ID3D12Resource *InDepth = nullptr, ID3D12DescriptorHeap *InDepthHeap = nullptr, CDX12BufferStore *InBuffers = nullptr, ID3D12CommandQueue *InQueue = nullptr, CDX12TextureStore *InTextureStore = nullptr, CDX12GraphicsPipelineStore *InGraphicsPipelines = nullptr, CDX12UploadArena *InUploadArena = nullptr );
+	bool Initialize( ID3D12Device *InDevice, int32 InWidth, int32 InHeight, ID3D12Resource *InDepth = nullptr, ID3D12DescriptorHeap *InDepthHeap = nullptr, CDX12BufferStore *InBuffers = nullptr, ID3D12CommandQueue *InQueue = nullptr, CDX12TextureStore *InTextureStore = nullptr, CDX12GraphicsPipelineStore *InGraphicsPipelines = nullptr, CDX12UploadArena *InUploadArena = nullptr, bool bEnableMainHierarchicalDepth = false );
 	// フレーム外で描画先の寸法と深度を差し替える。PSOとsamplerは再利用する。
 	bool BindTarget( int32 InWidth, int32 InHeight, ID3D12Resource *InDepth, ID3D12DescriptorHeap *InDepthHeap );
 	// GPUアイドル後のフレーム外で内部深度の寸法を更新する。外部深度使用時はfalse。
@@ -44,6 +44,8 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	bool BeginFrame( ID3D12GraphicsCommandList *InCommands, TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE> InColorViews, ID3D12DescriptorHeap *InSrvHeap = nullptr, const FRenderClipRect *InClip = nullptr, bool bInClearDepth = true, float32 InClearDepth = 1.0f, TArrayView<const uint64> InForbiddenTextureBindings = {}, TArrayView<const ERenderTargetColorFormat> InColorFormats = {} );
 	// 記録先を外す。GPU上で使用中の頂点は保持する。
 	void EndFrame();
+	// 主画面の途中提出後、前の命令列の深度を遮蔽判定から外す。
+	void OnMainCommandListSubmitted() { MainHierarchicalDepth.OnMainCommandListSubmitted(); }
 	// このパスの深度を借り、消去・深度の増加・パス終了時に手放す。
 	void SetHierarchicalDepth( const FDX12HierarchicalDepthSnapshot *Snapshot ) { ActiveHierarchicalDepth = Snapshot; }
 	// 今回の記録中に深度の全画素を消去したか。次の BeginFrame まで結果を保持する。
@@ -147,6 +149,8 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	CDX12GraphicsPipelineStore *GraphicsPipelines = nullptr; // カスタムグラフィックスPSOの所有先。
 	CDX12UploadArena *UploadArena = nullptr; // 頂点一時転送領域を貸し出す共有アリーナ（任意）。
 	uint64 UploadTicket = 0; // 現在フレームで開いているアップロードアリーナの予約番号。
+	CDX12MainHierarchicalDepth MainHierarchicalDepth; // 所有する主画面の深度を同じフレームで一度だけ縮小する。
+	bool bRequestMainHierarchicalDepth = false; // 主画面生成時だけ読み取れる D32 を要求する。
 	bool bOwnsDepth = false; // 自身で作成したD32深度だけをResizeで再生成する。
 	Microsoft::WRL::ComPtr<ID3D12CommandQueue> BufferQueue; // 別キューへ再初期化された所有先を混在させない。
 	CDX12GraphicsPipelineDrawer GraphicsDrawer; // カスタムパイプラインの描画の検査と記録。記録先の状態は持たず、描画のたびに借りる。

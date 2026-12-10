@@ -27,12 +27,17 @@ class CDX12MeshletDraw
 		uint32 DepthWidth = 0; // 元の深度画像の横幅。
 		uint32 DepthHeight = 0; // 元の深度画像の高さ。
 		uint32 CommandCount = 0; // 順序を保つために、見えない範囲も引数の数に含める。
+
+		// この描画面に対応する、有効な最遠深度の参照と元寸法を設定する。
+		void SetHierarchicalDepth( const FDX12HierarchicalDepthSnapshot &Depth );
 	};
 
 	// 描画器と同じ GPU を借りる。記録した命令の完了後まで、この描画器を保持する。
 	void Initialize( ID3D12Device *InDevice );
 	// 元の範囲全部を覆うことを検査し、引数またはその入力を転送する。断った場合は通常の描画を使える。
 	bool Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out, EGeometryCulling Culling = EGeometryCulling::None, const D3D12_VIEWPORT *Viewport = nullptr, const FDX12HierarchicalDepthSnapshot *HierarchicalDepth = nullptr ) const;
+	// 要求と変換行列を検査し、深度を読むシェーダーを準備できれば true を返す。
+	bool CanCullWithHierarchicalDepth( const FGraphicsPipelineDraw &Draw ) const;
 	// 判定を使う場合だけ GPU に引数を書かせる。グラフィックス用の状態を束縛する前に呼ぶ。
 	void RecordCulling( ID3D12GraphicsCommandList *Commands, const FPrepared &Batch ) const;
 	// 呼び出し元が束縛した描画状態を使って間接描画し、一時バッファを次の記録で使える状態へ戻す。

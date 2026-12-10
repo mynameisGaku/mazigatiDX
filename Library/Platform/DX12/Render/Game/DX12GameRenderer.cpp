@@ -4,9 +4,9 @@
 
 CDX12GameRenderer::~CDX12GameRenderer() { EndFrame(); }
 
-bool CDX12GameRenderer::Initialize( ID3D12Device *Device, int32 Width, int32 Height, IRenderTextureResources &InTextures, IRenderTextRasterizer &InText, ID3D12Resource *Depth, ID3D12DescriptorHeap *DepthHeap, CDX12BufferStore *Buffers, ID3D12CommandQueue *Queue, CDX12TextureStore *TextureStore, CDX12GraphicsPipelineStore *GraphicsPipelines, CDX12UploadArena *UploadArena )
+bool CDX12GameRenderer::Initialize( ID3D12Device *Device, int32 Width, int32 Height, IRenderTextureResources &InTextures, IRenderTextRasterizer &InText, ID3D12Resource *Depth, ID3D12DescriptorHeap *DepthHeap, CDX12BufferStore *Buffers, ID3D12CommandQueue *Queue, CDX12TextureStore *TextureStore, CDX12GraphicsPipelineStore *GraphicsPipelines, CDX12UploadArena *UploadArena, bool bEnableMainHierarchicalDepth )
 {
-	if ( Textures || !Geometry.Initialize( Device, Width, Height, Depth, DepthHeap, Buffers, Queue, TextureStore, GraphicsPipelines, UploadArena ) )
+	if ( Textures || !Geometry.Initialize( Device, Width, Height, Depth, DepthHeap, Buffers, Queue, TextureStore, GraphicsPipelines, UploadArena, bEnableMainHierarchicalDepth ) )
 	{
 		return false;
 	}

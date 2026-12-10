@@ -103,11 +103,21 @@ bool CDX12GameSurface::RecordCompute( TArrayView<const FComputeDispatch> Dispatc
 
 bool CDX12GameSurface::SubmitPendingMainCommands()
 {
-	if ( !Capture.IsActive() && ( !TargetPass || !TargetPass->IsActive() ) )
+	if ( Capture.IsActive() || ( TargetPass && TargetPass->IsActive() ) )
 	{
-		Renderer.EndSceneSegment(); // 別の描画先へ移る前に、3D の区間の絵を画面へ書き戻す
+		return false;
 	}
-	return !Capture.IsActive() && ( !TargetPass || !TargetPass->IsActive() ) && ( !Renderer.GetCanvas2D() || Device.SubmitFrameSegment() );
+	Renderer.EndSceneSegment(); // 別の描画先へ移る前に、3D の区間の絵を画面へ書き戻す。
+	if ( !Renderer.GetCanvas2D() )
+	{
+		return true;
+	}
+	if ( !Device.SubmitFrameSegment() )
+	{
+		return false;
+	}
+	Renderer.OnMainCommandListSubmitted();
+	return true;
 }
 bool CDX12GameSurface::EndRenderTargetPass()
 {

@@ -16,7 +16,7 @@ class CDX12GameRenderer
 	~CDX12GameRenderer();
 	// GPUと寸法を固定する。未対応の深度・不正寸法・二重初期化はfalse。
 	// BuffersとQueueは両方省略するか同じGPU・キューで指定する。不一致はfalse。借用する所有先は本描画器より長く生存させる。
-	bool Initialize( ID3D12Device *Device, int32 Width, int32 Height, IRenderTextureResources &Textures, IRenderTextRasterizer &Text, ID3D12Resource *Depth = nullptr, ID3D12DescriptorHeap *DepthHeap = nullptr, CDX12BufferStore *Buffers = nullptr, ID3D12CommandQueue *Queue = nullptr, CDX12TextureStore *TextureStore = nullptr, CDX12GraphicsPipelineStore *GraphicsPipelines = nullptr, CDX12UploadArena *UploadArena = nullptr );
+	bool Initialize( ID3D12Device *Device, int32 Width, int32 Height, IRenderTextureResources &Textures, IRenderTextRasterizer &Text, ID3D12Resource *Depth = nullptr, ID3D12DescriptorHeap *DepthHeap = nullptr, CDX12BufferStore *Buffers = nullptr, ID3D12CommandQueue *Queue = nullptr, CDX12TextureStore *TextureStore = nullptr, CDX12GraphicsPipelineStore *GraphicsPipelines = nullptr, CDX12UploadArena *UploadArena = nullptr, bool bEnableMainHierarchicalDepth = false );
 	// フレーム外で描画先の寸法と深度を差し替える。
 	bool BindTarget( int32 Width, int32 Height, ID3D12Resource *Depth, ID3D12DescriptorHeap *DepthHeap );
 	// GPUアイドル後のフレーム外で内部深度の寸法を更新する。
@@ -31,6 +31,8 @@ class CDX12GameRenderer
 	void SetHierarchicalDepth( const FDX12HierarchicalDepthSnapshot *Snapshot ) { Geometry.SetHierarchicalDepth( Snapshot ); }
 	// 今回のパス内で全深度を消去したか。提出成功後に同じ深度を引き継ぐために使う。
 	bool DidClearDepth() const { return Geometry.DidClearDepth(); }
+	// 主画面の命令列を途中提出した後、新しい記録で使う深度判定を切り替える。
+	void OnMainCommandListSubmitted() { Geometry.OnMainCommandListSubmitted(); }
 	// フレーム外で、記録した頂点とGPUバッファ参照を提出レコードへ移動する。
 	void MoveFrameResources( TArray<FDX12BufferBinding> &OutBuffers, TArray<Microsoft::WRL::ComPtr<ID3D12Resource>> &OutUploads );
 	// フレーム外で、記録した頂点・GPUバッファ・画像・パイプライン参照を提出レコードへ移動する。

@@ -33,25 +33,40 @@ bool CDX12GeometryRenderer::CreateOwnedDepth( int32 InWidth, int32 InHeight, Mic
 	Desc.Height = static_cast<UINT>( InHeight );
 	Desc.DepthOrArraySize = 1;
 	Desc.MipLevels = 1;
-	Desc.Format = DXGI_FORMAT_D32_FLOAT;
+	Desc.Format = bRequestMainHierarchicalDepth ? DXGI_FORMAT_R32_TYPELESS : DXGI_FORMAT_D32_FLOAT;
 	Desc.SampleDesc.Count = 1;
 	Desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
 	D3D12_CLEAR_VALUE Clear = {}; // 未描画部分の深度。
-	Clear.Format = Desc.Format;
+	Clear.Format = DXGI_FORMAT_D32_FLOAT;
 	Clear.DepthStencil.Depth = 1;
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> NewHeap; // 再作成成功後にだけ差し替える仮記述子。
 	Microsoft::WRL::ComPtr<ID3D12Resource> NewDepth; // 再作成成功後にだけ差し替える仮深度。
-	if ( FAILED( Device->CreateDescriptorHeap( &HeapDesc, IID_PPV_ARGS( &NewHeap ) ) ) || FAILED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Desc, D3D12_RESOURCE_STATE_DEPTH_WRITE, &Clear, IID_PPV_ARGS( &NewDepth ) ) ) )
+	if ( FAILED( Device->CreateDescriptorHeap( &HeapDesc, IID_PPV_ARGS( &NewHeap ) ) ) )
 	{
 		return false;
 	}
-	Device->CreateDepthStencilView( NewDepth.Get(), nullptr, NewHeap->GetCPUDescriptorHandleForHeapStart() );
+	if ( FAILED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Desc, D3D12_RESOURCE_STATE_DEPTH_WRITE, &Clear, IID_PPV_ARGS( &NewDepth ) ) ) )
+	{
+		if ( Desc.Format == DXGI_FORMAT_D32_FLOAT )
+		{
+			return false;
+		}
+		Desc.Format = DXGI_FORMAT_D32_FLOAT; // 読み取り可能な形式の確保に失敗した場合も、通常の深度テストを試す。
+		if ( FAILED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Desc, D3D12_RESOURCE_STATE_DEPTH_WRITE, &Clear, IID_PPV_ARGS( &NewDepth ) ) ) )
+		{
+			return false;
+		}
+	}
+	D3D12_DEPTH_STENCIL_VIEW_DESC View = {}; // 実体を R32_TYPELESS で作っても深度テストには D32_FLOAT として束縛する。
+	View.Format = DXGI_FORMAT_D32_FLOAT;
+	View.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+	Device->CreateDepthStencilView( NewDepth.Get(), &View, NewHeap->GetCPUDescriptorHandleForHeapStart() );
 	OutHeap = MoveTemp( NewHeap );
 	OutDepth = MoveTemp( NewDepth );
 	return true;
 }
 
-bool CDX12GeometryRenderer::Initialize( ID3D12Device *InDevice, int32 InWidth, int32 InHeight, ID3D12Resource *InDepth, ID3D12DescriptorHeap *InDepthHeap, CDX12BufferStore *InBuffers, ID3D12CommandQueue *InQueue, CDX12TextureStore *InTextureStore, CDX12GraphicsPipelineStore *InGraphicsPipelines, CDX12UploadArena *InUploadArena )
+bool CDX12GeometryRenderer::Initialize( ID3D12Device *InDevice, int32 InWidth, int32 InHeight, ID3D12Resource *InDepth, ID3D12DescriptorHeap *InDepthHeap, CDX12BufferStore *InBuffers, ID3D12CommandQueue *InQueue, CDX12TextureStore *InTextureStore, CDX12GraphicsPipelineStore *InGraphicsPipelines, CDX12UploadArena *InUploadArena, bool bEnableMainHierarchicalDepth )
 {
 	if ( Device || !InDevice || InWidth <= 0 || InHeight <= 0 || InWidth > 16384 || InHeight > 16384 || ( InDepth == nullptr ) != ( InDepthHeap == nullptr ) )
 	{
@@ -120,6 +135,7 @@ bool CDX12GeometryRenderer::Initialize( ID3D12Device *InDevice, int32 InWidth, i
 		bOwnsDepth = false;
 		return true;
 	}
+	bRequestMainHierarchicalDepth = bEnableMainHierarchicalDepth;
 	if ( !CreateOwnedDepth( Width, Height, Depth, DsvHeap ) )
 	{
 		return false;
@@ -164,6 +180,7 @@ bool CDX12GeometryRenderer::Resize( int32 InWidth, int32 InHeight )
 	{
 		return false;
 	}
+	MainHierarchicalDepth.ReleaseSizedResourcesAfterGPUIdle();
 	Depth = MoveTemp( NewDepth );
 	DsvHeap = MoveTemp( NewHeap );
 	SceneColor.ReleaseSizedResources(); // GPU が止まっているとき（Resize の約束）なので、組を作り直してよい
@@ -246,6 +263,10 @@ bool CDX12GeometryRenderer::BeginFrame( ID3D12GraphicsCommandList *InCommands, T
 	Commands = InCommands;
 	SrvHeap = InSrvHeap;
 	bClearedDepth = false;
+	if ( bOwnsDepth && bRequestMainHierarchicalDepth )
+	{
+		MainHierarchicalDepth.BeginFrame( Device.Get(), Depth.Get() );
+	}
 	Clip = InClip;
 	bHazardRejected = false;
 	// 標準見た目の 3D の区間: 1 枚の RGBA8 の描画先のときだけ使う（HDR の画像は、最初に 3D を描くときに用意する）
@@ -265,6 +286,7 @@ void CDX12GeometryRenderer::EndFrame()
 	{
 		bHazardRejected = true; // 書き戻せなければ、フレームを失敗にする
 	}
+	MainHierarchicalDepth.EndFrame();
 	GraphicsDrawer.EndUploadTicket( true );
 	SceneLinearTarget = nullptr;
 	bSceneLinearFrame = false;
@@ -554,6 +576,10 @@ void CDX12GeometryRenderer::DrawPrepared( const FPendingDraw &Pending, const FGe
 	{
 		Commands->DrawInstanced( Pending.NumVertices, 1, 0, 0 );
 	}
+	if ( MainHierarchicalDepth.IsEnabled() && State.bWriteDepth && ( !State.bTestDepth || ( State.Compare != EGeometryCompare::Never && State.Compare != EGeometryCompare::Equal ) ) )
+	{
+		MainHierarchicalDepth.NotifyDepthWrite( State.MayRaiseDepth() );
+	}
 	Commands->OMSetRenderTargets( 1, &Rtvs[0], FALSE, nullptr );
 }
 
@@ -569,6 +595,10 @@ bool CDX12GeometryRenderer::ClearDepthValue( float32 DepthValue )
 		return false;
 	}
 	bClearedDepth = true;
+	if ( MainHierarchicalDepth.IsEnabled() )
+	{
+		MainHierarchicalDepth.NotifyClear();
+	}
 	ActiveHierarchicalDepth = nullptr;
 	Commands->ClearDepthStencilView( DsvHeap->GetCPUDescriptorHandleForHeapStart(), D3D12_CLEAR_FLAG_DEPTH, DepthValue, 0, 0, nullptr );
 	return true;
@@ -700,6 +730,7 @@ void CDX12GeometryRenderer::MakeGraphicsDrawContext( FDX12GraphicsDrawTarget &Ou
 	OutLedger.Pins = &Pins;
 	OutTarget.HierarchicalDepth = ActiveHierarchicalDepth;
 	OutLedger.ActiveHierarchicalDepth = &ActiveHierarchicalDepth;
+	OutLedger.MainHierarchicalDepth = MainHierarchicalDepth.IsEnabled() ? &MainHierarchicalDepth : nullptr;
 	OutLedger.NumGraphicsDraws = &GraphicsDrawCount;
 	OutLedger.UploadBytes = &UploadBytes;
 	OutLedger.UploadTicket = UploadTicket;

@@ -759,7 +759,8 @@ FGraphicsPipelineHandle CDX12GraphicsPipelineStore::CreateGraphicsPipeline( cons
 	const bool bNearer = DepthFunc == D3D12_COMPARISON_FUNC_LESS || DepthFunc == D3D12_COMPARISON_FUNC_LESS_EQUAL; // 奥の深度が現在値を通らない比較。
 	// 出力署名は SV_Target のみに制限済み。読み書き資源、ステンシル、深度バイアスを使わない PSO を対象にする。
 	Created.bCanCullWithHierarchicalDepth = Desc.bDepthTest && bNearer && !Desc.bAlphaBlend && Desc.DepthFormat == EGraphicsDepthFormat::D32Float;
-	Created.bMayIncreaseDepth = Desc.bDepthWrite && !bNearer && DepthFunc != D3D12_COMPARISON_FUNC_EQUAL && DepthFunc != D3D12_COMPARISON_FUNC_NEVER;
+	Created.bMayChangeDepth = Desc.bDepthWrite && DepthFunc != D3D12_COMPARISON_FUNC_EQUAL && DepthFunc != D3D12_COMPARISON_FUNC_NEVER;
+	Created.bMayIncreaseDepth = Created.bMayChangeDepth && !bNearer;
 
 	const FGraphicsPipelineHandle Handle( NRenderResourceSerial::Allocate() ); // 再利用しない通し番号。
 	if ( !Handle.IsValid() )

@@ -1354,6 +1354,9 @@
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.cpp">
       <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12MainHierarchicalDepth.cpp">
+      <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.cpp">
       <Filter>Library\Platform\DX12\Render\Geometry</Filter>
     </ClCompile>
@@ -4183,6 +4186,9 @@
       <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.h">
+      <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12MainHierarchicalDepth.h">
       <Filter>Library\Platform\DX12\Render\Geometry\Occlusion</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12Topology.h">

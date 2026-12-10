@@ -18,4 +18,11 @@ struct FDX12HierarchicalDepthSnapshot
 
 	// 判定シェーダーが読む先頭アドレス。生成していなければ 0 を返す。
 	D3D12_GPU_VIRTUAL_ADDRESS GetGpuAddress() const { return Buffer ? Buffer->GetGPUVirtualAddress() : 0; }
+
+	// 元深度の各画素と描画位置が対応し、通常深度の全範囲を使うか。
+	static bool MatchesViewport( const D3D12_VIEWPORT &Viewport, uint32 DepthWidth, uint32 DepthHeight )
+	{
+		const bool bValidSize = DepthWidth && DepthHeight && DepthWidth <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION && DepthHeight <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; // 各段に含められる元の寸法。
+		return bValidSize && Viewport.TopLeftX == 0.0f && Viewport.TopLeftY == 0.0f && Viewport.Width == static_cast<float32>( DepthWidth ) && Viewport.Height == static_cast<float32>( DepthHeight ) && Viewport.MinDepth == 0.0f && Viewport.MaxDepth == 1.0f;
+	}
 };

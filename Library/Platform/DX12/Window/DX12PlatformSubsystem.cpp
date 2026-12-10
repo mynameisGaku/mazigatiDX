@@ -153,8 +153,9 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	DropFramesFromForTest = DropFromOption.IsSet() ? DropFromOption.GetValue().ToInt( -1 ) : -1;
 	const auto DropEveryOption = NCommandLine::GetValue( "dx12-drop-frame-every" );
 	DropFrameEveryForTest = DropEveryOption.IsSet() ? NMath::Max( 0, DropEveryOption.GetValue().ToInt( 0 ) ) : 0;
+	const bool bMainHierarchicalDepth = NCommandLine::HasFlag( "meshlet-hiz-culling" ) && !NCommandLine::HasFlag( "no-view-culling" ); // 主画面の固定モデルの遮蔽判定に読み取れる深度を用意する。
 	GameRenderer = new CDX12GameRenderer();
-	if ( !GameRenderer->Initialize( Device->GetNativeDevice(), Settings.Width, Settings.Height, *Device->GetTextureResources(), GameText, nullptr, nullptr, Device->GetBufferResources(), Device->GetNativeQueue(), Device->GetTextureResources(), Device->GetGraphicsPipelineStore(), Device->GetUploadArena() ) )
+	if ( !GameRenderer->Initialize( Device->GetNativeDevice(), Settings.Width, Settings.Height, *Device->GetTextureResources(), GameText, nullptr, nullptr, Device->GetBufferResources(), Device->GetNativeQueue(), Device->GetTextureResources(), Device->GetGraphicsPipelineStore(), Device->GetUploadArena(), bMainHierarchicalDepth ) )
 	{
 		Deinitialize();
 		return;

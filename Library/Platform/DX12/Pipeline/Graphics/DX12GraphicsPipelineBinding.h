@@ -28,5 +28,6 @@ struct FDX12GraphicsPipelineBinding
 	EGeometryCulling Culling = EGeometryCulling::None; // この PSO が除く面。両面描画では法線コーンを使わない。
 	bool bCanCullWithHierarchicalDepth = false; // 通常の深度比較で、最遠深度より奥の不透明面を省いてよい。
 	bool bMayIncreaseDepth = false; // この描画が現在より遠い深度を書き込みうる。
+	bool bMayChangeDepth = false; // 通過した画素で、保存した深度と異なる値を書き込める。
 	EGeometryTopology Topology = EGeometryTopology::Triangles; // IASetPrimitiveTopologyへ渡す接続形式。
 };

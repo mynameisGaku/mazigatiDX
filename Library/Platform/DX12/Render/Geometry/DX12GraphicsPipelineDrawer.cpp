@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "DX12GraphicsPipelineDrawer.h"
+#include "Library/Platform/DX12/Render/Geometry/Occlusion/DX12MainHierarchicalDepth.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Platform/DX12/Device/DX12RemovalCheck.h"
@@ -37,6 +38,19 @@ void FDX12GraphicsDrawScratch::Clear()
 
 namespace
 {
+	// 成功した描画だけを深度の履歴に反映し、遠くへ書ける場合は借りた階層を失効させる。
+	void NotifyDepthWrite( const FDX12GraphicsPipelineBinding &Pipeline, const FDX12GraphicsDrawLedger &Ledger )
+	{
+		if ( Pipeline.bMayIncreaseDepth && Ledger.ActiveHierarchicalDepth )
+		{
+			*Ledger.ActiveHierarchicalDepth = nullptr;
+		}
+		if ( Pipeline.bMayChangeDepth && Ledger.MainHierarchicalDepth )
+		{
+			Ledger.MainHierarchicalDepth->NotifyDepthWrite( Pipeline.bMayIncreaseDepth );
+		}
+	}
+
 	// 記録の終わり（どの出口でも）に、入れ物を空にする。
 	class FScratchGuard
 	{
@@ -359,10 +373,7 @@ bool CDX12GraphicsPipelineDrawer::RecordTransient( const FGraphicsPipelineTransi
 		Commands->IASetIndexBuffer( nullptr );
 		Commands->DrawInstanced( Draw.VertexCount, 1, 0, 0 );
 	}
-	if ( Pipeline.bMayIncreaseDepth && Ledger.ActiveHierarchicalDepth )
-	{
-		*Ledger.ActiveHierarchicalDepth = nullptr; // 古い壁の深度を、このあとに描く物の遮蔽に使わない。
-	}
+	NotifyDepthWrite( Pipeline, Ledger );
 	Commands->OMSetRenderTargets( Target.NumColorViews, Target.ColorViews, FALSE, nullptr );
 	return true;
 }
@@ -502,6 +513,15 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	const bool bIndirect = bIndexed && Pipeline.Topology == EGeometryTopology::Triangles && !Draw.Meshlets.IsEmpty() && MeshletDrawer.Prepare( Draw, IndexStride, UploadArena, Ledger.UploadTicket, MaxUploadBytesPerFrame, *Ledger.UploadBytes, Meshlets, Pipeline.Culling, &Target.Viewport, Pipeline.bCanCullWithHierarchicalDepth ? Target.HierarchicalDepth : nullptr );
 	if ( bIndirect )
 	{
+		// 転送や間接引数の準備が成功した候補だけが、主画面の現在の深度を縮小できる。
+		if ( Ledger.MainHierarchicalDepth && Pipeline.bCanCullWithHierarchicalDepth && MeshletDrawer.CanCullWithHierarchicalDepth( Draw ) )
+		{
+			const FDX12HierarchicalDepthSnapshot *Depth = Ledger.MainHierarchicalDepth->PrepareForDraw( Commands, Target.Viewport ); // 今フレームに記録した遮蔽物の深度。
+			if ( Depth )
+			{
+				Meshlets.SetHierarchicalDepth( *Depth );
+			}
+		}
 		MeshletDrawer.RecordCulling( Commands, Meshlets );
 	}
 	Commands->ResourceBarrier( static_cast<UINT>( Barriers.Num() ), Barriers.GetData() );
@@ -560,10 +580,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 		Commands->IASetIndexBuffer( nullptr );
 		Commands->DrawInstanced( Draw.VertexCount, Draw.InstanceCount, 0, 0 );
 	}
-	if ( Pipeline.bMayIncreaseDepth && Ledger.ActiveHierarchicalDepth )
-	{
-		*Ledger.ActiveHierarchicalDepth = nullptr; // 古い壁の深度を、このあとに描く物の遮蔽に使わない。
-	}
+	NotifyDepthWrite( Pipeline, Ledger );
 	Commands->OMSetRenderTargets( Target.NumColorViews, Target.ColorViews, FALSE, nullptr );
 	for ( D3D12_RESOURCE_BARRIER &Barrier : Barriers )
 	{

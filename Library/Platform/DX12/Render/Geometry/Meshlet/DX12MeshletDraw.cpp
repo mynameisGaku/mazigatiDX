@@ -105,13 +105,6 @@ namespace
 		return true;
 	}
 
-	// 深度を作った描画面が、現在の viewport の全画素・深度範囲に対応しているかを返す。
-	bool MatchesDepthViewport( const FDX12HierarchicalDepthSnapshot &Depth, const D3D12_VIEWPORT &Viewport )
-	{
-		const bool bValidSize = Depth.Width && Depth.Height && Depth.Width <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION && Depth.Height <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; // シェーダーが走査できる元画像の大きさ。
-		return bValidSize && Viewport.TopLeftX == 0.0f && Viewport.TopLeftY == 0.0f && Viewport.Width == static_cast<float32>( Depth.Width ) && Viewport.Height == static_cast<float32>( Depth.Height ) && Viewport.MinDepth == 0.0f && Viewport.MaxDepth == 1.0f;
-	}
-
 	// 同じソースから必要な束縛だけを持つ判定用シェーダーとパイプラインを作る。
 	bool CreateCullPipeline( ID3D12Device *Device, bool bDepth, Microsoft::WRL::ComPtr<ID3D12RootSignature> &OutRoot, Microsoft::WRL::ComPtr<ID3D12PipelineState> &OutPipeline )
 	{
@@ -211,6 +204,18 @@ bool CDX12MeshletDraw::EnsureDepthCullPipeline() const
 	return DepthCullPipeline != nullptr;
 }
 
+bool CDX12MeshletDraw::CanCullWithHierarchicalDepth( const FGraphicsPipelineDraw &Draw ) const
+{
+	return Draw.bCullMeshletsWithDepth && Draw.MeshletClipMatrix && HasStableClipCoefficients( Draw.MeshletClipMatrix ) && EnsureDepthCullPipeline();
+}
+
+void CDX12MeshletDraw::FPrepared::SetHierarchicalDepth( const FDX12HierarchicalDepthSnapshot &Depth )
+{
+	HierarchicalDepth = Depth.GetGpuAddress();
+	DepthWidth = Depth.Width;
+	DepthHeight = Depth.Height;
+}
+
 bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out, EGeometryCulling Culling, const D3D12_VIEWPORT *Viewport, const FDX12HierarchicalDepthSnapshot *HierarchicalDepth ) const
 {
 	const uint32 Count = static_cast<uint32>( Draw.Meshlets.Num() ); // 材質範囲を覆うまとまりの数。
@@ -261,13 +266,6 @@ bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexS
 	{
 		return false;
 	}
-	// 深度の縮小元と現在の描画範囲・深度範囲が一致する場合だけ、座標をそのまま照合できる。
-	if ( bCull && Draw.bCullMeshletsWithDepth && HierarchicalDepth && Viewport && HierarchicalDepth->GetGpuAddress() && MatchesDepthViewport( *HierarchicalDepth, *Viewport ) && HasStableClipCoefficients( Draw.MeshletClipMatrix ) && EnsureDepthCullPipeline() )
-	{
-		Batch.HierarchicalDepth = HierarchicalDepth->GetGpuAddress();
-		Batch.DepthWidth = HierarchicalDepth->Width;
-		Batch.DepthHeight = HierarchicalDepth->Height;
-	}
 	CDX12UploadArena::FAllocation Upload = {}; // GPU が読み終えるまで転送チケットが実体を保持する。
 	if ( !UploadArena->Allocate( Ticket, RequiredBytes, UploadAlignment, Upload ) )
 	{
@@ -298,6 +296,10 @@ bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexS
 			const D3D12_DRAW_INDEXED_ARGUMENTS Arguments = { Meshlet.NumIndices, 1, Start, 0, 0 }; // カリングなしの比較時は、そのまま全範囲を描く。
 			FMemory::Memcpy( Destination, &Arguments, sizeof( Arguments ) );
 		}
+	}
+	if ( HierarchicalDepth && Viewport && HierarchicalDepth->GetGpuAddress() && FDX12HierarchicalDepthSnapshot::MatchesViewport( *Viewport, HierarchicalDepth->Width, HierarchicalDepth->Height ) && CanCullWithHierarchicalDepth( Draw ) )
+	{
+		Batch.SetHierarchicalDepth( *HierarchicalDepth );
 	}
 	Out = Batch;
 	return true;
