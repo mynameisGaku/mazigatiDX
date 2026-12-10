@@ -17,5 +17,6 @@ struct FStaticModelMeshlet
 	float32 BoundsRadius = 0.0f; // 球の中心から最も遠い参照頂点まで届く半径。
 	float32 ConeAxis[3] = {}; // 面の幾何法線を包む円錐の中心方向。使う側で単位長にそろえる。
 	float32 ConeMinDot = 0.0f; // 軸と面法線の内積の下限。これより広い円錐を使えば、すべての面法線を含む。
+	float32 MinTriangleDoubleArea = 0.0f; // 三角形の面積の 2 倍の下限。画面上で丸めても面の向きが保たれるかの判定に使う。
 	bool bHasNormalCone = false; // 有効な片面材質で、すべての面の法線が正の内積を持つ円錐を求められた。
 };

@@ -755,6 +755,7 @@ FGraphicsPipelineHandle CDX12GraphicsPipelineStore::CreateGraphicsPipeline( cons
 	Created.NumRenderTargets = Desc.NumRenderTargets;
 	Created.DepthFormat = Desc.DepthFormat;
 	Created.Topology = Desc.Topology;
+	Created.Culling = Desc.Culling;
 
 	const FGraphicsPipelineHandle Handle( NRenderResourceSerial::Allocate() ); // 再利用しない通し番号。
 	if ( !Handle.IsValid() )

@@ -3,6 +3,7 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Core/Render/GraphicsPipelineDraw.h"
+#include "Library/Core/Types/Numeric.h"
 #include "Library/Math/MathUtils.h"
 #include "Library/Platform/DX12/DX12Log.h"
 #include "Library/Platform/DX12/Resource/Upload/DX12UploadArena.h"
@@ -25,12 +26,73 @@ namespace
 	};
 	static_assert( sizeof( FMeshletCullInput ) == 24 ); // MeshletCull.hlsl とそろえる。
 
+	// 面の向きも調べる場合の追加データ。通常の視錐台判定は従来の 24 バイトだけを転送する。
+	struct FMeshletConeInput
+	{
+		float32 Cone[4]; // 法線の軸 xyz と、軸・面法線の内積の下限。
+		float32 MinTriangleDoubleArea; // 元の各三角形の外積の長さの下限。
+	};
+	static_assert( sizeof( FMeshletConeInput ) == 20 ); // MeshletCull.hlsl は範囲に続く 5 DWORD を読む。
+
 	// 判定用 root constants の配置。定数バッファの行を 16 バイトでそろえる。
 	struct FMeshletCullConstants
 	{
 		float32 ClipColumns[4][4]; // ローカルからクリップへの変換を列ごとに渡す。
-		uint32 Settings[4]; // 先頭に判定する範囲数を入れる。
+		uint32 Settings[4]; // x が候補数、y が入力の間隔。
+		float32 Facing[4]; // 面の向きを調べる 4 個の係数。
+		float32 FacingMagnitude[4]; // 係数の丸め誤差の計算に使う大きさ。
+		float32 RasterError; // この viewport の正規化座標で、各頂点の画素格子への丸めを覆う量。
 	};
+
+	// クリップの x, y, w を作る 3 列の小行列式から、表裏を決める係数を求める。
+	// ローカルの面法線 N と Facing.xyz + P * Facing.w の内積の符号が、透視除算後の三角形の向きに一致する。
+	bool PrepareConeProjection( const float32 *Clip, EGeometryCulling Culling, const D3D12_VIEWPORT *Viewport, CDX12MeshletDraw::FPrepared &Batch )
+	{
+		if ( !Viewport || ( Culling != EGeometryCulling::BackFaces && Culling != EGeometryCulling::FrontFaces ) || !NMath::IsFinite( Viewport->TopLeftX ) || !NMath::IsFinite( Viewport->TopLeftY ) || !NMath::IsFinite( Viewport->Width ) || !NMath::IsFinite( Viewport->Height ) || Viewport->Width <= 0.0f || Viewport->Height <= 0.0f )
+		{
+			return false;
+		}
+		for ( int32 Index = 0; Index < 16; ++Index )
+		{
+			const float32 Coefficient = Clip[Index]; // シェーダーの演算で 0 に丸められる係数は使わない。
+			if ( !NMath::IsFinite( Coefficient ) || ( Coefficient != 0.0f && NMath::Abs( Coefficient ) < TNumericLimits<float32>::Min() ) )
+			{
+				return false;
+			}
+		}
+		const float64 Sign = Culling == EGeometryCulling::BackFaces ? 1.0 : -1.0; // この PSO は画面上の時計回りを表とする。
+		constexpr int32 Rows[4][3] = { { 1, 2, 3 }, { 2, 0, 3 }, { 0, 1, 3 }, { 0, 1, 2 } }; // 定数 3 成分と、位置に掛ける係数の各行。
+		for ( int32 Component = 0; Component < 4; ++Component )
+		{
+			const float32 *A = Clip + Rows[Component][0] * 4; // この小行列の先頭行。
+			const float32 *B = Clip + Rows[Component][1] * 4; // 第 2 行。
+			const float32 *C = Clip + Rows[Component][2] * 4; // 第 3 行。
+			const float64 Products[] = { static_cast<float64>( A[0] ) * B[1] * C[3], static_cast<float64>( A[1] ) * B[3] * C[0], static_cast<float64>( A[3] ) * B[0] * C[1], -static_cast<float64>( A[3] ) * B[1] * C[0], -static_cast<float64>( A[1] ) * B[0] * C[3], -static_cast<float64>( A[0] ) * B[3] * C[1] }; // 正と負の順列を同じ精度で足す。
+			float64 Minor = 0.0; // 係数の符号付きの値。
+			float64 Magnitude = 0.0; // 打ち消す前の大きさ。
+			for ( float64 Product : Products )
+			{
+				Minor += Product;
+				Magnitude += NMath::Abs( Product );
+			}
+			if ( Magnitude > TNumericLimits<float32>::Max() || ( Magnitude > 0.0 && Magnitude < TNumericLimits<float32>::Min() ) )
+			{
+				return false;
+			}
+			Batch.Facing[Component] = static_cast<float32>( Sign * Minor );
+			Batch.FacingMagnitude[Component] = static_cast<float32>( Magnitude );
+		}
+		constexpr float32 Subpixel = 1.0f / ( 1u << D3D12_SUBPIXEL_FRACTIONAL_BIT_COUNT ); // D3D の頂点位置を丸める画素格子の幅。
+		const float32 ErrorX = 2.0f * ( Subpixel + 1.0e-6f * ( NMath::Abs( Viewport->TopLeftX ) + Viewport->Width ) ) / Viewport->Width; // viewport 変換の丸めも正規化座標へ戻す。
+		const float32 ErrorY = 2.0f * ( Subpixel + 1.0e-6f * ( NMath::Abs( Viewport->TopLeftY ) + Viewport->Height ) ) / Viewport->Height; // 高さと原点が横方向と異なる場合も覆う。
+		const float32 Error = NMath::Max( ErrorX, ErrorY ); // 両軸の誤差を覆う量。
+		if ( !NMath::IsFinite( Error ) || Error <= 0.0f )
+		{
+			return false;
+		}
+		Batch.RasterError = Error;
+		return true;
+	}
 
 	// 同じ命令列内での計算と描画に合わせ、一時バッファの用途を切り替える。
 	void TransitionArguments( ID3D12GraphicsCommandList *Commands, ID3D12Resource *Arguments, D3D12_RESOURCE_STATES Before, D3D12_RESOURCE_STATES After )
@@ -112,11 +174,13 @@ bool CDX12MeshletDraw::EnsureCullPipeline() const
 	return SUCCEEDED( Device->CreateCommittedResource( &Heap, D3D12_HEAP_FLAG_NONE, &Buffer, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS( &CullArguments ) ) );
 }
 
-bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out ) const
+bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out, EGeometryCulling Culling, const D3D12_VIEWPORT *Viewport ) const
 {
 	const uint32 Count = static_cast<uint32>( Draw.Meshlets.Num() ); // 材質範囲を覆うまとまりの数。
 	const bool bCull = Draw.MeshletClipMatrix != nullptr; // 視錐台判定を指定されたか。
-	const uint64 UploadStride = bCull ? sizeof( FMeshletCullInput ) : sizeof( D3D12_DRAW_INDEXED_ARGUMENTS ); // 転送する 1 件の大きさ。
+	FPrepared Batch; // 準備に失敗したときは呼び出し元の値を保つ。
+	const bool bCone = bCull && Draw.bCullMeshletNormalCones && PrepareConeProjection( Draw.MeshletClipMatrix, Culling, Viewport, Batch ); // 片面を描く PSO の有効な viewport でだけ使う。
+	const uint64 UploadStride = bCull ? sizeof( FMeshletCullInput ) + ( bCone ? sizeof( FMeshletConeInput ) : 0 ) : sizeof( D3D12_DRAW_INDEXED_ARGUMENTS ); // 転送する 1 件の大きさ。
 	const uint64 UploadAlignment = bCull ? D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT : 4; // GPU の生バイト入力と、間接描画の引数に必要な境界。
 	const uint64 RequiredBytes = Count * UploadStride; // この 1 回で転送する引数または境界球の総量。
 	if ( !Device || !UploadArena || Ticket == 0 || Count == 0 || Count > MaxCommands || !Draw.Meshlets.GetData() || Draw.InstanceCount != 1 || ( IndexStride != 2 && IndexStride != 4 ) || Draw.IndexOffset % IndexStride != 0 || UsedUploadBytes > MaxUploadBytes || RequiredBytes + UploadAlignment > MaxUploadBytes - UsedUploadBytes )
@@ -141,7 +205,6 @@ bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexS
 	{
 		return false;
 	}
-	FPrepared Batch; // 全体を確認し終えた時点で呼び出し元へ渡す。
 	if ( bCull )
 	{
 		for ( int32 Column = 0; Column < 4; ++Column )
@@ -180,6 +243,11 @@ bool CDX12MeshletDraw::Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexS
 		{
 			const FMeshletCullInput Input = { { Meshlet.BoundsCenter[0], Meshlet.BoundsCenter[1], Meshlet.BoundsCenter[2], Meshlet.BoundsRadius }, Start, Meshlet.NumIndices }; // GPU の判定に必要な値だけ渡す。
 			FMemory::Memcpy( Destination, &Input, sizeof( Input ) );
+			if ( bCone )
+			{
+				const FMeshletConeInput Cone = { { Meshlet.ConeAxis[0], Meshlet.ConeAxis[1], Meshlet.ConeAxis[2], Meshlet.bHasNormalCone ? Meshlet.ConeMinDot : 0.0f }, Meshlet.MinTriangleDoubleArea }; // 無効な円錐はシェーダーで面の向きを検査しない。
+				FMemory::Memcpy( Destination + sizeof( Input ), &Cone, sizeof( Cone ) );
+			}
 		}
 		else
 		{
@@ -200,6 +268,10 @@ void CDX12MeshletDraw::RecordCulling( ID3D12GraphicsCommandList *Commands, const
 	FMeshletCullConstants Constants = {}; // 定数を束縛した命令の記録時に値が複写される。
 	FMemory::Memcpy( Constants.ClipColumns, Batch.ClipColumns, sizeof( Batch.ClipColumns ) );
 	Constants.Settings[0] = Batch.CommandCount;
+	Constants.Settings[1] = sizeof( FMeshletCullInput ) + ( Batch.RasterError > 0.0f ? sizeof( FMeshletConeInput ) : 0 );
+	FMemory::Memcpy( Constants.Facing, Batch.Facing, sizeof( Batch.Facing ) );
+	FMemory::Memcpy( Constants.FacingMagnitude, Batch.FacingMagnitude, sizeof( Batch.FacingMagnitude ) );
+	Constants.RasterError = Batch.RasterError;
 	TransitionArguments( Commands, Batch.Arguments, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS );
 	Commands->SetComputeRootSignature( CullRoot.Get() );
 	Commands->SetPipelineState( CullPipeline.Get() );
@@ -221,6 +293,6 @@ void CDX12MeshletDraw::RecordDraw( ID3D12GraphicsCommandList *Commands, const FP
 	static const bool bReportStats = NCommandLine::HasFlag( "meshlet-indirect-stats" ); // 実際に間接描画を記録した場合だけ計測する。
 	if ( bReportStats )
 	{
-		LOG( LogDX12, Display, "DX12 meshlet indirect: %u commands, GPU frustum %s", Batch.CommandCount, bCull ? "enabled" : "disabled" );
+		LOG( LogDX12, Display, "DX12 meshlet indirect: %u commands, GPU frustum %s, normal cone %s", Batch.CommandCount, bCull ? "enabled" : "disabled", Batch.RasterError > 0.0f ? "enabled" : "disabled" );
 	}
 }

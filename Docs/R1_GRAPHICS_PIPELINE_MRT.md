@@ -67,7 +67,7 @@
   - パスを閉じた `EndRenderTargetPass()` は `ColorTargets`・`DepthTarget` を `PIXEL_SHADER_RESOURCE | NON_PIXEL_SHADER_RESOURCE` へ戻し、通常画面やcomputeと同じ `DIRECT` キューへ直ちに `ExecuteCommandLists` で提出します。提出後は同一キュー上で後続パス（MRT色2枚＋D32深度を同時に読む合成パイプライン描画等）や `SubmitCompute` 読み取り、主画面・撮影への描画が安全に繋がります。
   - パス中に使用したパイプライン・バッファ・色／深度ターゲットを提出直後に `Release*` しても、`CDX12RenderTargetPass::FSubmissionRecord` と `CDX12GeometryRenderer` のフレーム完了保持によりGPU完了まで実体を生存させます。
 
-`FGraphicsPipelineDraw::Meshlets` は、添字範囲全体を元の順序で覆う固定形状の分割です。間接描画の準備に失敗した場合は同じ添字範囲を一度に描きます。分割ごとに `SV_PrimitiveID` が振り直されるため、この値に描画結果が依存しないシェーダーで使えます。任意の `MeshletClipMatrix` を使う場合は、頂点シェーダーがその行列で形状をクリップ座標に変換する必要があります。 [R9 の Forward 実装](DX12_HANDOFF.md#r9-固定モデルの-meshlet-と-dx12-の間接描画2026-12-10)
+`FGraphicsPipelineDraw::Meshlets` は、添字範囲全体を元の順序で覆う固定形状の分割です。間接描画の準備に失敗した場合は同じ添字範囲を一度に描きます。分割ごとに `SV_PrimitiveID` が振り直されるため、この値に描画結果が依存しないシェーダーで使えます。任意の `MeshletClipMatrix` を使う場合は、頂点シェーダーがその行列で形状をクリップ座標に変換する必要があります。`bCullMeshletNormalCones` を指定すると、この行列とパイプラインの実際の表裏設定、描画先のビューポートで片面の向きを判定します。入力の法線コーンと面積の下限は、シェーダーが描く三角形と同じ位置・頂点順から計算してください。 [R9 の Forward 実装](DX12_HANDOFF.md#r9-固定モデルの-meshlet-と-dx12-の間接描画2026-12-10)
 
 ## 参照した公式オンライン文書（2026-11-12確認）
 

@@ -495,7 +495,7 @@ bool CDX12GraphicsPipelineDrawer::Record( const FGraphicsPipelineDraw &Draw, con
 	}
 	ID3D12GraphicsCommandList *Commands = Target.Commands;
 	CDX12MeshletDraw::FPrepared Meshlets; // 間接描画を準備できなければ、元の添字範囲を一度で描く。
-	const bool bIndirect = bIndexed && Pipeline.Topology == EGeometryTopology::Triangles && !Draw.Meshlets.IsEmpty() && MeshletDrawer.Prepare( Draw, IndexStride, UploadArena, Ledger.UploadTicket, MaxUploadBytesPerFrame, *Ledger.UploadBytes, Meshlets );
+	const bool bIndirect = bIndexed && Pipeline.Topology == EGeometryTopology::Triangles && !Draw.Meshlets.IsEmpty() && MeshletDrawer.Prepare( Draw, IndexStride, UploadArena, Ledger.UploadTicket, MaxUploadBytesPerFrame, *Ledger.UploadBytes, Meshlets, Pipeline.Culling, &Target.Viewport );
 	if ( bIndirect )
 	{
 		MeshletDrawer.RecordCulling( Commands, Meshlets );

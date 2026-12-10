@@ -1,6 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
-#include "Library/Core/Types/TypeDefinition.h"
+#include "Library/Core/Render/GeometryDrawState.h"
 #include "Library/Platform/System/WindowsInclude.h"
 #include <d3d12.h>
 #include <wrl/client.h>
@@ -19,13 +19,16 @@ class CDX12MeshletDraw
 		uint64 ArgumentOffset = 0; // バッファの中で最初の引数が始まる位置。
 		D3D12_GPU_VIRTUAL_ADDRESS CullInput = 0; // GPU で判定する範囲と境界球。0 なら判定済み。
 		float32 ClipColumns[4][4] = {}; // ローカル座標からクリップ座標への変換の列。
+		float32 Facing[4] = {}; // 符号付き投影面積の向き。ローカル座標 P で xyz + w * P になる。
+		float32 FacingMagnitude[4] = {}; // 各係数を作る積の絶対値の和。相殺を含む丸め誤差を見積もる。
+		float32 RasterError = 0.0f; // 画素格子への丸めによる正規化座標の誤差。0 なら法線コーンを使わない。
 		uint32 CommandCount = 0; // 順序を保つために、見えない範囲も引数の数に含める。
 	};
 
 	// 描画器と同じ GPU を借りる。記録した命令の完了後まで、この描画器を保持する。
 	void Initialize( ID3D12Device *InDevice );
 	// 元の範囲全部を覆うことを検査し、引数またはその入力を転送する。断った場合は通常の描画を使える。
-	bool Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out ) const;
+	bool Prepare( const FGraphicsPipelineDraw &Draw, uint64 IndexStride, CDX12UploadArena *UploadArena, uint64 Ticket, uint64 MaxUploadBytes, uint64 &UsedUploadBytes, FPrepared &Out, EGeometryCulling Culling = EGeometryCulling::None, const D3D12_VIEWPORT *Viewport = nullptr ) const;
 	// 判定を使う場合だけ GPU に引数を書かせる。グラフィックス用の状態を束縛する前に呼ぶ。
 	void RecordCulling( ID3D12GraphicsCommandList *Commands, const FPrepared &Batch ) const;
 	// 呼び出し元が束縛した描画状態を使って間接描画し、一時バッファを次の記録で使える状態へ戻す。

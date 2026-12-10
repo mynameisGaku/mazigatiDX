@@ -25,5 +25,6 @@ struct FDX12GraphicsPipelineBinding
 		ERenderTargetColorFormat::RGBA8, ERenderTargetColorFormat::RGBA8, ERenderTargetColorFormat::RGBA8, ERenderTargetColorFormat::RGBA8
 	}; // 各色描画先の必須画素形式。
 	EGraphicsDepthFormat DepthFormat = EGraphicsDepthFormat::D32Float; // 結合すべきDSV形式の有無。
+	EGeometryCulling Culling = EGeometryCulling::None; // この PSO が除く面。両面描画では法線コーンを使わない。
 	EGeometryTopology Topology = EGeometryTopology::Triangles; // IASetPrimitiveTopologyへ渡す接続形式。
 };

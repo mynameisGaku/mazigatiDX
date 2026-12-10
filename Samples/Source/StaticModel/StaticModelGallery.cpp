@@ -137,7 +137,9 @@ void CStaticModelGallery::DrawInstanceComparison( FDrawContext& Draw )
 	Draw.UseLighting( !bCoplanar );
 	if ( bCoplanar )
 	{
-		Draw.Culling( EDrawCulling::None );
+		const TOptional<FString> CullOption = NCommandLine::GetValue( "static-instance-cull" ); // 同じ配置で片面ずつ描き、表示結果と GPU の面判定を比べる。
+		const FString Cull = CullOption.Get( FString() ); // 指定を省いた比較では両面を描く。
+		Draw.Culling( Cull == "back" ? EDrawCulling::BackFaces : Cull == "front" ? EDrawCulling::FrontFaces : EDrawCulling::None );
 	}
 	Draw.DefaultLight( false );
 	Draw.AmbientLight( FColor( 0.28f, 0.28f, 0.28f ) );

@@ -82,6 +82,9 @@ struct FGraphicsPipelineDraw
 	TArrayView<const FStaticModelMeshlet> Meshlets;
 	// 任意。ローカルからクリップへ変換する 4×4 行列（行を順に並べた値）。空なら可視判定をせず全範囲を描く。
 	const float32* MeshletClipMatrix = nullptr;
+	// 任意。上の行列と実際のパイプラインの表裏設定を使い、全三角形が除去されるまとまりを省く。
+	// 頂点シェーダーは元の座標へこの行列を掛けるものに限る。両面描画や法線の範囲が不明なまとまりは保持する。
+	bool bCullMeshletNormalCones = false;
 };
 
 // カスタムグラフィックスパイプラインを使った、1 回限りの描画。頂点・添字・定数を、GPU のバッファとして登録せず、フレームごとの転送領域へ載せて渡す

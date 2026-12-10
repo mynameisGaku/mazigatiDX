@@ -100,8 +100,10 @@ int32 CGeometryForwardMesh::DrawMeshForward( const FStaticModelDrawView& Model, 
 	}
 	const bool bUseMeshlets = Model.MeshletData && Model.bRigidSharedGeometry && Model.VertexOwner && !bTransient && !bAlphaBlend && !bAnyTranslucent && ModelAlpha == 255 && State.bTestDepth && State.bWriteDepth && !( Run.Occlusion && Run.bOcclusionCulling ); // 固定した不透明描画で、小分けした添字を使えるか。
 	const TArrayView<const FStaticModelMeshlet> Meshlets = bUseMeshlets ? TArrayView<const FStaticModelMeshlet>( Model.MeshletData->Meshlets ) : TArrayView<const FStaticModelMeshlet>(); // 元の材質順に並んだまとまり。
-	static const bool bMeshletFrustum = NCommandLine::HasFlag( "meshlet-frustum-culling" ); // 間接描画だけの結果とも比較する。
+	static const bool bMeshletCones = NCommandLine::HasFlag( "meshlet-cone-culling" ); // 法線の範囲から表裏も判定する試験経路。
+	static const bool bMeshletFrustum = bMeshletCones || NCommandLine::HasFlag( "meshlet-frustum-culling" ); // 両方の試験経路で同じ視錐台判定を使う。
 	Draw.bCullMeshlets = bMeshletFrustum && Run.bViewCulling;
+	Draw.bCullMeshletNormalCones = bMeshletCones && Run.bViewCulling && State.Culling != EGeometryCulling::None;
 	int32 MeshletIndex = 0; // 次の材質のまとまりの先頭。材質ごとに最初から探さない。
 	int32 NumDrawn = 0;
 	for ( int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex )

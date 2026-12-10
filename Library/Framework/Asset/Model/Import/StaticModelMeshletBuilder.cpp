@@ -84,8 +84,8 @@ namespace
 		return Value[0] * Value[0] + Value[1] * Value[1] + Value[2] * Value[2];
 	}
 
-	// 元の三角形の順から面法線を求める。同一点やほぼ同一直線上の頂点では法線なしとする。
-	bool GetFaceNormal( const FStaticModelSurfaceData& Surface, int32 FirstIndex, float64 ( &Out )[3] )
+	// 元の頂点順で単位法線を求め、三角形の面積の 2 倍を返す。頂点が重なるか、ほぼ一直線上なら 0 を返す。
+	float64 GetFaceNormal( const FStaticModelSurfaceData& Surface, int32 FirstIndex, float64 ( &Out )[3] )
 	{
 		const float32* A = Surface.Vertices[static_cast<int32>( Surface.Indices[FirstIndex] )].Position; // 三角形の最初の点。
 		const float32* B = Surface.Vertices[static_cast<int32>( Surface.Indices[FirstIndex + 1] )].Position; // 三角形の次の点。
@@ -97,14 +97,15 @@ namespace
 		constexpr float64 MinSineSquared = 1.0e-16; // 外積の丸め誤差で法線の向きを見誤るほど平行な辺を除く。
 		if ( !( Squared > MinSineSquared * LengthSquared( AB ) * LengthSquared( AC ) ) )
 		{
-			return false;
+			return 0.0;
 		}
-		const float64 InverseLength = 1.0 / NMath::Sqrt( Squared ); // 法線の長さを 1 にする係数。
+		const float64 DoubleArea = NMath::Sqrt( Squared ); // 元の座標での三角形の面積の 2 倍。
+		const float64 InverseLength = 1.0 / DoubleArea; // 法線の長さを 1 にする係数。
 		for ( int32 Axis = 0; Axis < 3; ++Axis )
 		{
 			Out[Axis] = Normal[Axis] * InverseLength;
 		}
-		return true;
+		return DoubleArea;
 	}
 
 	// 片面材質の法線を共通の半球に収められるときだけ、軸と内積の下限を保存する。
@@ -116,11 +117,13 @@ namespace
 		}
 		const int32 First = static_cast<int32>( Meshlet.FirstIndex ); // 法線を求める最初の三角形の位置。
 		const int32 End = First + static_cast<int32>( Meshlet.NumIndices ); // このまとまりの三角形の終点。
+		float64 MinDoubleArea = TNumericLimits<float32>::Max(); // 保存できる値を上限とし、全三角形の面積の下限を取る。
 		float64 Sum[3] = {}; // すべての面法線を等しく足した方向。
 		for ( int32 Index = First; Index < End; Index += 3 )
 		{
 			float64 Normal[3]; // 向きが確定した面の単位法線。
-			if ( !GetFaceNormal( Surface, Index, Normal ) )
+			const float64 DoubleArea = GetFaceNormal( Surface, Index, Normal ); // 小さな面も含めて画面上の面積を見積もる。
+			if ( DoubleArea == 0.0 )
 			{
 				return;
 			}
@@ -128,6 +131,7 @@ namespace
 			{
 				Sum[Axis] += Normal[Axis];
 			}
+			MinDoubleArea = NMath::Min( MinDoubleArea, DoubleArea );
 		}
 		const float64 Length = NMath::Sqrt( LengthSquared( Sum ) ); // 法線が互いに打ち消し合った場合は軸を選ばない。
 		if ( Length < 1.0e-10 )
@@ -140,7 +144,7 @@ namespace
 		for ( int32 Index = First; Index < End; Index += 3 )
 		{
 			float64 Normal[3]; // 保存する軸と比べる面の単位法線。
-			if ( !GetFaceNormal( Surface, Index, Normal ) )
+			if ( GetFaceNormal( Surface, Index, Normal ) == 0.0 )
 			{
 				return;
 			}
@@ -155,6 +159,7 @@ namespace
 				Meshlet.ConeAxis[Component] = static_cast<float32>( Axis[Component] );
 			}
 			Meshlet.ConeMinDot = static_cast<float32>( MinDot - ConeMargin );
+			Meshlet.MinTriangleDoubleArea = NMath::NextAfter( static_cast<float32>( MinDoubleArea * ( 1.0 - ConeMargin ) ), 0.0f ); // 外積の誤差と単精度の丸めで実際の面積を上回らないようにする。
 			Meshlet.bHasNormalCone = true;
 		}
 	}
