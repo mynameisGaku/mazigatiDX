@@ -59,6 +59,14 @@ namespace NMaterialGraphCompiler
 		{
 			AddDefaultLitSlab();
 		}
+		if ( Program.FindOutput( "Transmission" ) && ( !Program.bFullSubstrate || Definition.SurfaceBlend != EMaterialSurfaceBlend::Translucent ) )
+		{
+			Report( EMaterialSeverity::Error, "Transmission requires a translucent Substrate Surface" );
+		}
+		if ( Program.bUsesGlassTransmission && !Program.FindOutput( "Transmission" ) )
+		{
+			Report( EMaterialSeverity::Error, "GlassTransmission must contribute to a Transmission output" );
+		}
 		ValidateVertexStage();
 		Finish();
 		return Program;

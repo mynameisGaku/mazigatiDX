@@ -236,6 +236,11 @@ namespace
 			Text += "\tslab.DiffuseScale = " + ( Slab.DiffuseScale >= 0 ? Name( Slab.DiffuseScale ) : FString( "( float3 )1.0" ) ) + ";\n";
 			Text += "\tcolor += " + Name( Slab.Weight ) + " * SubstrateShadeSlab( slab, geometry, lighting );\n";
 		}
+		if ( const FMaterialOutputValue* Transmission = Program.FindOutput( "Transmission" ) )
+		{
+			// HDR背景はすでに線形光。反射にそのまま足してから、被覆率を出力する。
+			Text += "\tcolor += " + Name( Transmission->Value ) + ";\n";
+		}
 		const FMaterialOutputValue* Opacity = Program.FindOutput( "Opacity" );
 		Text += "\treturn float4( color, " + ( Opacity != nullptr ? Name( Opacity->Value ) : FString( "1.0" ) ) + " );\n";
 		return Text;
@@ -331,6 +336,11 @@ int32 NMaterialHlsl::GetShadowRegister( const FMaterialProgram& Program, const F
 int32 NMaterialHlsl::GetOpaqueDepthRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features )
 {
 	return Program.Textures.Num() + ( Features.bEnvironmentMap ? 1 : 0 ) + ( Features.bShadowMap ? 1 : 0 );
+}
+
+int32 NMaterialHlsl::GetOpaqueColorRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features )
+{
+	return GetOpaqueDepthRegister( Program, Features ) + 1;
 }
 
 FString NMaterialHlsl::GetSurfaceSceneDepthPixelSource()
@@ -444,6 +454,9 @@ static FString EmitInstructions( const FMaterialProgram& Program, const TArray<b
 			Expression = "MatTravelingWaves( " + A + ".xyz, " + A + ".w, " + B + ".x, " + B + ".y, " + B + ".z, " + C + ".x, " + C + ".y, " + B + ".w, " + C + ".z, " + Name( Instruction.D ) + " )";
 			break;
 		}
+		case EMaterialOp::GlassTransmission:
+			Expression = "MatGlassTransmission( i, " + Name( Instruction.A ) + ", " + Name( Instruction.B ) + ", " + Name( Instruction.C ) + ", " + Name( Instruction.D ) + " )";
+			break;
 		case EMaterialOp::LocalNormalToWorld:
 			Expression = "MatTransformLocalNormal( " + Name( Instruction.A ) + ", g_World, i.Normal )";
 			break;
@@ -472,6 +485,11 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	if ( bMasked ) { Source += "#define MATERIAL_MASKED\n"; }
 	if ( bShadowDepth ) { Source += "#define MATERIAL_CUTOFF " + Literal( Program.OpacityCutoff ) + "\n"; }
 	Source += bSurface ? SurfaceDeclarations : FrameDeclarations;
+	if ( Program.bUsesGlassTransmission )
+	{
+		// ガラスはHDRの不透明シーンを読み、常に線形の光として合成する。
+		Source += "#ifndef SCENE_LINEAR_OUTPUT\n#define SCENE_LINEAR_OUTPUT 1\n#endif\n";
+	}
 	Source += Helpers;
 	const bool bLit = !bShadowDepth && NMaterialHlsl::UsesSceneLighting( Program );
 	// 接線・従接線を読むマテリアルも、Substrate の関数（画素の接線を作る関数）を使う
@@ -507,6 +525,11 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	if ( bLit )
 	{
 		Source += LightingFunctions( Features );
+	}
+	if ( Program.bUsesGlassTransmission )
+	{
+		Source += FString::Printf( "Texture2D g_OpaqueColorMap : register( t%d );\n", NMaterialHlsl::GetOpaqueColorRegister( Program, Features ) );
+		Source += NEngineShaderSources::Material_GlassTransmission;
 	}
 	if ( Program.Domain == EMaterialDomain::PostProcess )
 	{

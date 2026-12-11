@@ -91,6 +91,25 @@ namespace NMaterialGraphCompiler
 			return ScalarResult( EmitInput( EMaterialInput::WorldTangent, EMaterialValueType::Float3, Id ) );
 		case K::WorldBitangent:
 			return ScalarResult( EmitInput( EMaterialInput::WorldBitangent, EMaterialValueType::Float3, Id ) );
+		case K::GlassTransmission:
+		{
+			if ( !Program.bFullSubstrate || Definition.Shading != EMaterialShading::Substrate || !Capabilities.bSceneDepthRead || Definition.SurfaceBlend != EMaterialSurfaceBlend::Translucent )
+			{
+				Report( EMaterialSeverity::Error, "GlassTransmission requires a translucent Substrate Surface and scene depth", Id );
+				return ScalarResult( Fallback( Id, EMaterialValueType::Float3 ) );
+			}
+			Program.bUsesOpaqueDepth = true;
+			Program.bUsesGlassTransmission = true;
+			const int32 Normal = PinValue( Node, 0 ); // つながなければシェーダーで形状の法線を使う。
+			const int32 Transmittance = PinValue( Node, 1 ); // 基準距離だけ通り抜けたときのRGB比率。
+			const int32 IorThickness = Emit( EMaterialOp::Append, EMaterialValueType::Float2, Id, PinValue( Node, 2 ), PinValue( Node, 3 ) ); // 屈折率と板の厚み。
+			const int32 DistanceRoughness = Emit( EMaterialOp::Append, EMaterialValueType::Float2, Id, PinValue( Node, 4 ), PinValue( Node, 5 ) ); // 吸収の基準と背景の広がり。
+			const int32 Properties = Emit( EMaterialOp::Append, EMaterialValueType::Float4, Id, IorThickness, DistanceRoughness ); // HLSLと同じ順に詰める。
+			const int32 Radius = PinValue( Node, 6 ); // 正の半径なら球、0なら平行な二面。
+			const int32 Index = Emit( EMaterialOp::GlassTransmission, EMaterialValueType::Float3, Id, Normal, Transmittance, Properties ); // 透過したシーンの光。
+			Program.Code[Index].D = Radius;
+			return ScalarResult( Index );
+		}
 		case K::OpaqueThickness:
 			if ( !Capabilities.bSceneDepthRead )
 			{

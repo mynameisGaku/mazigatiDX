@@ -52,9 +52,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Materials\MaterialSnapshotScene.cpp" />
+    <ClCompile Include="Source\Materials\MaterialGlassScene.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Materials\MaterialSnapshotScene.h" />
+    <ClInclude Include="Source\Materials\MaterialGlassScene.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets"></ImportGroup>

@@ -13,6 +13,7 @@
 #include "Source/Materials/MaterialsRig.h"
 #include "Source/Materials/MaterialsView.h"
 #include "Source/Materials/MaterialSnapshotScene.h"
+#include "Source/Materials/MaterialGlassScene.h"
 #include "Library/Platform/System/CommandLine.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogMaterialsSample, Log )
@@ -56,6 +57,18 @@ namespace
 
 void CMaterialsSample::OnEnter()
 {
+	const TOptional<FString> GlassMode = NCommandLine::GetValue( "material-glass" ); // 背景や磨いた状態との比較を指定できる。
+	bGlassRequested = GlassMode.IsSet() || NCommandLine::HasFlag( "material-glass" );
+	if ( bGlassRequested )
+	{
+		GlassScene = MakeShared<CMaterialGlassScene>();
+		if ( !GlassScene->Initialize( GlassMode.IsSet() ? GlassMode.GetValue() : FString(), NCommandLine::HasFlag( "glass-close-up" ) ) )
+		{
+			LOG( LogMaterialsSample, Error, "Could not prepare the DX12 Substrate glass scene." );
+			GlassScene.Reset();
+		}
+		return;
+	}
 	const TOptional<FString> SnapshotMode = NCommandLine::GetValue( "material-snapshot" ); // 材質の固定と並列記録の比較。
 	if ( SnapshotMode.IsSet() )
 	{
@@ -158,6 +171,17 @@ void CMaterialsSample::OnEnter()
 
 void CMaterialsSample::OnSampleDraw( FImmediateDraw& Screen )
 {
+	if ( bGlassRequested )
+	{
+		Screen.Flush();
+		if ( GlassScene )
+		{
+			if ( IDrawExecutor* Executor = GetDrawExecutor() ) { GlassScene->Draw( *Executor ); }
+			Screen.Text( 16, 57, "Substrate glass  |  Clear pane   /   Tinted sphere   /   Frosted sphere", FColor32::White );
+		}
+		else { Screen.Text( 16, 57, "The Substrate glass sample requires DX12.", FColor32::White ); }
+		return;
+	}
 	if ( SnapshotScene )
 	{
 		Screen.Flush();

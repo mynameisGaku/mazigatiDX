@@ -2185,6 +2185,7 @@
     <None Include="EngineContent\Shaders\Material\LightingStart.hlsli" />
     <None Include="EngineContent\Shaders\Material\ShadowFunction.hlsli" />
     <None Include="EngineContent\Shaders\Material\OpaqueDepth.hlsli" />
+    <None Include="EngineContent\Shaders\Material\GlassTransmission.hlsli" />
     <None Include="EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli" />
     <None Include="EngineContent\Shaders\Material\SubstrateFunctions.hlsli" />
     <None Include="EngineContent\Shaders\Material\SurfaceDeclarations.hlsli" />

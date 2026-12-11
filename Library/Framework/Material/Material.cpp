@@ -5,6 +5,7 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Asset/Texture/DynamicTexture.h"
+#include "Library/Framework/Asset/Texture/RenderTarget.h"
 #include "Library/Framework/Material/MaterialHlsl.h"
 #include "Library/Framework/Material/MaterialSceneConstants.h"
 #include "Library/Framework/Material/Surface/Private/MaterialSurfaceSnapshotData.h"
@@ -780,6 +781,14 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	}
 	// 後ろの不透明な物までの距離（OpaqueThickness）を読むマテリアルだけが使う。深度の画像が、描く先と同じ大きさでなくても、画素の位置を、大きさの比で合わせる
 	const bool bOpaqueDepth = Data.Program.bUsesOpaqueDepth && Scene.OpaqueDepth && Scene.OpaqueDepth->GetTarget() && Scene.ViewportWidth > 0 && Scene.ViewportHeight > 0;
+	if ( Data.Program.bUsesGlassTransmission )
+	{
+		const auto* Color = Scene.OpaqueColor ? &Scene.OpaqueColor->GetDesc() : nullptr; // 合成先を読む事故や、色と深度の画素ずれを避けるための入力。
+		if ( !bOpaqueDepth || !Scene.OpaqueColor || !Scene.OpaqueColor->GetImageHandle().IsValid() || Color->Format != ERenderTargetFormat::Float16 || Color->Channels != 4 || Color->MultiSamples > 1 || Color->Width != Scene.ViewportWidth || Color->Height != Scene.ViewportHeight || Scene.OpaqueDepth->GetWidth() != Color->Width || Scene.OpaqueDepth->GetHeight() != Color->Height )
+		{
+			return Fail( "GlassTransmission requires a separate RGBA16F opaque color copy and opaque depth at the view size" );
+		}
+	}
 	Constants.CameraForward = FVector4( Scene.CameraForward, Scene.bOrthographic ? 1.0f : 0.0f );
 	if ( bOpaqueDepth )
 	{
@@ -806,6 +815,10 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	{
 		// 宣言した画像は、必ず置く（深度の画像が無いときは、外しておく。シェーダーは、g_OpaqueDepth.x が 0 なら、読まない）
 		BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ), bOpaqueDepth ? Scene.OpaqueDepth->GetTarget() : TSharedPtr<IImage>(), Capture, false );
+	}
+	if ( Data.Program.bUsesGlassTransmission && !BindImage( Draw, NMaterialHlsl::GetOpaqueColorRegister( Data.Program, Features ), Scene.OpaqueColor, Capture, false ) )
+	{
+		return Fail( "could not bind opaque color for GlassTransmission" );
 	}
 	Draw.UseVertexShader( Data.Vertex );
 	Draw.UsePixelShader( Pixel );
@@ -840,7 +853,9 @@ void CMaterial::EndSurface( FDrawContext& Draw )
 	if ( Program.bUsesOpaqueDepth )
 	{
 		// 後ろの不透明な物の深度の画像は、環境マップ・影のマップの次の段（光を計算しなければ、マテリアルの画像のすぐあと）
-		Draw.StopUsingShaderTexture( Program.Textures.Num() + ( NMaterialHlsl::UsesSceneLighting( Program ) ? 2 : 0 ) );
+		const int32 First = Program.Textures.Num() + ( NMaterialHlsl::UsesSceneLighting( Program ) ? 2 : 0 ); // 環境と影を両方使う版で到達する深度の段。
+		Draw.StopUsingShaderTexture( First );
+		if ( Program.bUsesGlassTransmission ) { Draw.StopUsingShaderTexture( First + 1 ); }
 	}
 }
 

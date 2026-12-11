@@ -135,6 +135,7 @@ namespace
 		Set( Make( K::Noise, "Noise", "Utility", DomainAll, { UvPin(), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ) } ) );
 		Set( Make( K::Noise3D, "Noise3D", "Utility", DomainSurface, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ), Typed( "Octaves", EMaterialPinExpect::Float, 1.0f ), Typed( "Lacunarity", EMaterialPinExpect::Float, 2.0f ), Typed( "Gain", EMaterialPinExpect::Float, 0.5f ) } ) );
 		Set( Make( K::Noise3DNormal, "Noise3DNormal", "Utility", DomainSurface, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Scale", EMaterialPinExpect::Float, 8.0f ), Typed( "Strength", EMaterialPinExpect::Float, 0.25f ), Typed( "Octaves", EMaterialPinExpect::Float, 1.0f ), Typed( "Lacunarity", EMaterialPinExpect::Float, 2.0f ), Typed( "Gain", EMaterialPinExpect::Float, 0.5f ) } ) );
+		Set( Make( K::GlassTransmission, "GlassTransmission", "Substrate", DomainSurface, { Typed( "Normal", EMaterialPinExpect::Float3, 0.0f ), Typed( "Transmittance", EMaterialPinExpect::Float3, 1.0f ), Typed( "IOR", EMaterialPinExpect::Float, 1.52f ), Typed( "Thickness", EMaterialPinExpect::Float, 0.04f ), Typed( "ReferenceDistance", EMaterialPinExpect::Float, 0.1f ), Typed( "Roughness", EMaterialPinExpect::Float, 0.03f ), Typed( "SphereRadius", EMaterialPinExpect::Float, 0.0f ) } ) );
 		// 進む波の和。Position・Time をつながなければ、面の位置（Surface。ほかのドメインは UV）と時刻。長さはメートル、角度は度
 		Set( Make( K::TravelingWaves, "TravelingWaves", "Utility", DomainAll, { Typed( "Position", EMaterialPinExpect::Float3, 0.0f ), Typed( "Time", EMaterialPinExpect::Float, 0.0f ), Typed( "Amplitude", EMaterialPinExpect::Float, 0.25f ), Typed( "Wavelength", EMaterialPinExpect::Float, 10.0f ), Typed( "Steepness", EMaterialPinExpect::Float, 0.5f ),
 					 Typed( "Direction", EMaterialPinExpect::Float, 0.0f ), Typed( "Spread", EMaterialPinExpect::Float, 30.0f ), Typed( "Speed", EMaterialPinExpect::Float, 1.0f ), Typed( "Spacing", EMaterialPinExpect::Float, 0.0f ), Typed( "Up", EMaterialPinExpect::Float3, 0.0f ) } ) );
@@ -221,6 +222,9 @@ TArray<FMaterialOutputPin> NMaterialNodes::GetOutputPins( EMaterialDomain Domain
 		else
 		{
 			Pins.Add( MakePin( "Surface", EMaterialValueType::Slab, 0.0f ) );
+			FMaterialOutputPin Transmission = MakePin( "Transmission", EMaterialValueType::Float3, 0.0f ); // 反射とは別に、読み取ったHDR背景から来る光を受ける。
+			Transmission.bOnlyWhenConnected = true;
+			Pins.Add( Transmission );
 		}
 		{
 			// 頂点を動かす量（ワールドの長さ）。どの陰影でも使える（波・旗・草・布・地形の変形）。法線は、動かした面から自動で求める

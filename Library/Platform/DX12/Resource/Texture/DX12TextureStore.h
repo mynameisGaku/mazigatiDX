@@ -80,7 +80,7 @@ class CDX12TextureStore : public IRenderTextureResources
 	bool AcquireComputeTexture( const FComputeTextureView &View, EComputeTextureAccess Access, FDX12TextureBinding &Out, EComputeTextureFormat Format, EComputeTextureDimension Dimension = EComputeTextureDimension::Texture2D ) const;
 	// グラフィックス描画から読む画像実体を返す。深度・形式違い・パス書き込み中のターゲット競合はOutを保ってfalse。
 	bool AcquireGraphicsTexture( FTextureResourceHandle Texture, EComputeTextureFormat Format, FDX12TextureBinding &Out ) const;
-	// RGBA8 の色コピー先を貸し、書き込み前に不透明の確認を破棄する。不適合なら Out を保って false。
+	// RGBA8 または RGBA16F の色コピー先を貸し、書き込み前に不透明の確認を破棄する。不適合なら Out を保って false。
 	bool AcquireColorCopyDestination( FTextureResourceHandle Texture, FDX12TextureBinding &Out );
 	// 複数または単一のオフスクリーン描画パス先を検証して固定する。重複・競合・寸法不一致・用途違いはfalse。
 	bool BeginRenderTargetPass( TArrayView<const FTextureResourceHandle> ColorTargets, FTextureResourceHandle DepthTarget, TArray<FDX12TextureBinding> &OutColors, FDX12TextureBinding &OutDepth );

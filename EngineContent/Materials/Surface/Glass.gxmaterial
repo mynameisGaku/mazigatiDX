@@ -1,0 +1,466 @@
+{
+    "Format":  "gxmaterial",
+    "Version":  1,
+    "Name":  "Glass",
+    "Domain":  "Surface",
+    "Shading":  "Substrate",
+    "SurfaceBlend":  "Translucent",
+    "Nodes":  [
+                  {
+                      "Id":  1,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "IOR",
+                      "Value":  [
+                                    1.52
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ],
+                      "Group":  "屈折率",
+                      "Description":  "空気を1とした値。反射率F0と屈折方向を同じ値から求める。",
+                      "Range":  [
+                                    1,
+                                    2.5
+                                ]
+                  },
+                  {
+                      "Id":  2,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    1
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  3,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    2.5
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  4,
+                      "Kind":  "Clamp",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     1,
+                                     2,
+                                     3
+                                 ]
+                  },
+                  {
+                      "Id":  5,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    1
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  6,
+                      "Kind":  "Subtract",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     4,
+                                     5
+                                 ]
+                  },
+                  {
+                      "Id":  7,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    1
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  8,
+                      "Kind":  "Add",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     4,
+                                     7
+                                 ]
+                  },
+                  {
+                      "Id":  9,
+                      "Kind":  "Divide",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     6,
+                                     8
+                                 ]
+                  },
+                  {
+                      "Id":  10,
+                      "Kind":  "Multiply",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     9,
+                                     9
+                                 ]
+                  },
+                  {
+                      "Id":  11,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "Roughness",
+                      "Value":  [
+                                    0.032
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ],
+                      "Group":  "表面の粗さ",
+                      "Description":  "映り込みと透過した背景を同時にぼかす。",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
+                  },
+                  {
+                      "Id":  12,
+                      "Kind":  "VectorParameter",
+                      "Name":  "Transmittance",
+                      "Value":  [
+                                    0.995,
+                                    0.998,
+                                    1,
+                                    1
+                                ],
+                      "Components":  4,
+                      "Color":  true,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  13,
+                      "Kind":  "Mask",
+                      "Name":  "xyz",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     12
+                                 ]
+                  },
+                  {
+                      "Id":  14,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "Thickness",
+                      "Value":  [
+                                    0.04
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ],
+                      "Group":  "板の厚み",
+                      "Description":  "ワールド単位。球の半径が0のときに使う。",
+                      "Range":  [
+                                    0,
+                                    0.5
+                                ]
+                  },
+                  {
+                      "Id":  15,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "ReferenceDistance",
+                      "Value":  [
+                                    0.1
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ],
+                      "Group":  "透過率の基準距離",
+                      "Description":  "指定の透過率になるまでガラス中を進む長さ。",
+                      "Range":  [
+                                    0.001,
+                                    2
+                                ]
+                  },
+                  {
+                      "Id":  16,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "SphereRadius",
+                      "Value":  [
+                                    0
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ],
+                      "Group":  "球の半径",
+                      "Description":  "ワールド単位。球では出射点と内部を通る距離をこの半径から求める。0は平行な板。",
+                      "Range":  [
+                                    0,
+                                    2
+                                ]
+                  },
+                  {
+                      "Id":  17,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "Coverage",
+                      "Value":  [
+                                    1
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ],
+                      "Group":  "面の被覆率",
+                      "Description":  "面が覆う割合。色の吸収は透過率と厚みで決める。",
+                      "Range":  [
+                                    0,
+                                    1
+                                ]
+                  },
+                  {
+                      "Id":  18,
+                      "Kind":  "LocalPosition",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  19,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "MicroNormalScale",
+                      "Value":  [
+                                    44
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  20,
+                      "Kind":  "ScalarParameter",
+                      "Name":  "MicroNormalStrength",
+                      "Value":  [
+                                    0.002
+                                ],
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  21,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    3
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  22,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    2.05
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  23,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    0.45
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  24,
+                      "Kind":  "Noise3DNormal",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     18,
+                                     19,
+                                     20,
+                                     21,
+                                     22,
+                                     23
+                                 ]
+                  },
+                  {
+                      "Id":  25,
+                      "Kind":  "GlassTransmission",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     24,
+                                     13,
+                                     4,
+                                     14,
+                                     15,
+                                     11,
+                                     16
+                                 ]
+                  },
+                  {
+                      "Id":  26,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    0,
+                                    0,
+                                    0
+                                ],
+                      "Components":  3,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  27,
+                      "Kind":  "Constant",
+                      "Value":  [
+                                    0
+                                ],
+                      "Components":  1,
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+
+                                 ]
+                  },
+                  {
+                      "Id":  28,
+                      "Kind":  "SubstrateSlab",
+                      "Position":  [
+                                       0,
+                                       0
+                                   ],
+                      "Inputs":  [
+                                     26,
+                                     10,
+                                     11,
+                                     27,
+                                     -1,
+                                     17,
+                                     -1,
+                                     -1,
+                                     -1,
+                                     -1,
+                                     -1,
+                                     24
+                                 ]
+                  }
+              ],
+    "Outputs":  {
+                    "Surface":  28,
+                    "Transmission":  25
+                }
+}

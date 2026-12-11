@@ -435,12 +435,12 @@ bool CDX12TextureStore::AcquireGraphicsTexture( FTextureResourceHandle Texture, 
 
 bool CDX12TextureStore::AcquireColorCopyDestination( FTextureResourceHandle Texture, FDX12TextureBinding &Out )
 {
-	if ( !AcquireGraphicsTexture( Texture, EComputeTextureFormat::RGBA8, Out ) )
-	{
-		return false;
-	}
+	FDX12TextureRecord* Destination = Textures.Find( Texture.Value ); // 後で現在の描画先の形式と一致することを検査する。
+	if ( !Destination ) { return false; }
+	const EComputeTextureFormat Format = NDX12TextureKind::IsRGBA16F( Destination->Kind ) ? EComputeTextureFormat::RGBA16F : EComputeTextureFormat::RGBA8; // HDRの色を低精度へ変換せずに写す。
+	if ( !AcquireGraphicsTexture( Texture, Format, Out ) ) { return false; }
 	// 貸した実体へ描画結果を書き込めるので、転送元のアルファによる確認は使えない。
-	Textures.Find( Texture.Value )->bFullyOpaque = false;
+	Destination->bFullyOpaque = false;
 	return true;
 }
 

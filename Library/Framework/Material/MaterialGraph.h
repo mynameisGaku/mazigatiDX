@@ -106,6 +106,8 @@ enum class EMaterialNodeKind : uint8
 	LocalNormalToWorld, // Surface: 局所法線をワールド法線へ変換する。
 	TextureSampleTiled, // 画像を繰り返して読む。境界でも繰り返し前の座標からミップを選ぶ。
 
+	GlassTransmission,  // Surfaceの屈折・吸収による透過光。出力をTransmissionへつなぐ。
+
 	Count
 };
 

@@ -54,6 +54,8 @@ namespace NMaterialHlsl
 	int32 GetShadowRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features );
 	// 後ろの不透明な物の深度の画像を置く段（FMaterialProgram::bUsesOpaqueDepth のとき。環境マップ・影のマップの、次）
 	int32 GetOpaqueDepthRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features );
+	// ガラスが読む不透明シーンの色。深度の直後に並べる。
+	int32 GetOpaqueColorRegister( const FMaterialProgram& Program, const FMaterialHlslFeatures& Features );
 
 	// Surface の標準の頂点シェーダー（頂点の位置をワールド行列とビュー射影行列で変え、法線・ワールド位置・UV・頂点の色を渡す）
 	FString GetSurfaceVertexSource();

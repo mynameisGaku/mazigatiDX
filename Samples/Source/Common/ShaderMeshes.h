@@ -22,6 +22,9 @@ namespace NShaderMeshes
 	// 半径 1 の球（中心が原点。経度 24 x 緯度 16 の分割）
 	const FMesh& GetSphere();
 
+	// ガラスの接写用の球。経度128、緯度80分割。
+	const FMesh& GetDetailedSphere();
+
 	// 一辺が 1 の立方体（中心が原点。面ごとの法線つき）
 	const FMesh& GetCube();
 

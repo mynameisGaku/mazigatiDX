@@ -4,10 +4,8 @@
 
 namespace
 {
-	constexpr int32 SphereSegments = 24;
-	constexpr int32 SphereRings = 16;
-
-	NShaderMeshes::FMesh MakeSphere()
+	// 指定された分割数で外向きの法線を持つ球を作る。
+	NShaderMeshes::FMesh MakeSphere( int32 SphereSegments, int32 SphereRings )
 	{
 		NShaderMeshes::FMesh Mesh;
 		for ( int32 Ring = 0; Ring <= SphereRings; ++Ring )
@@ -87,7 +85,13 @@ namespace
 
 const NShaderMeshes::FMesh& NShaderMeshes::GetSphere()
 {
-	static const FMesh Mesh = MakeSphere();
+	static const FMesh Mesh = MakeSphere( 24, 16 );
+	return Mesh;
+}
+
+const NShaderMeshes::FMesh& NShaderMeshes::GetDetailedSphere()
+{
+	static const FMesh Mesh = MakeSphere( 128, 80 ); // 接写でも輪郭が滑らかになる分割数。
 	return Mesh;
 }
 

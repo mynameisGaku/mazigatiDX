@@ -14,6 +14,7 @@
 |`DxLib/EffectMaterial.hlsl`|DxLib の材質効果|
 |`Material/*.hlsli`|材質の共通宣言、ノイズ、深度、表面の頂点、照明、影、Substrate の関数など10個のテンプレート|
 |`ModelScene/ModelLighting.hlsli`・`ModelForward.hlsl`・`ModelDeferred.hlsl`|ゲームが記録した固定モデルの拡散・環境光。四方式で同じ照明関数を使い、クラスタ一覧は t4 に置く。|
+|`Material/GlassTransmission.hlsli`|Substrate ガラスの透過光。線形 HDR の背景と深度を読み、屈折・吸収・粗さに応じた背景のぼけを計算する。|
 |`Deferred/StaticModelInterface.hlsli`・`StaticModelVertex.hlsl`・`StaticModelGBuffer.hlsl`|固定モデルの不透明面と、材質の切り抜き判定を通った画素を G-buffer に書く。切り抜きの式は Forward と共有する。比較用の直接照明は `SampleShaders/Deferred/SampleForwardModel.hlsl`。|
 |`Deferred/GBufferWrite.hlsli`・`GBufferRead.hlsli`|G-buffer へ書く（`PackGBuffer`）部品と、読んで深度から世界の位置を求める（`LoadGBuffer`・`ReconstructWorldPosition`）部品。[R3 G-buffer と Deferred 照明](R3_DEFERRED.md)|
 |`LightCulling/TileLightBuild.hlsli`|クラスタごとの光の一覧を、GPU（ピクセルシェーダー）で作る部品（`BuildTileLightTexel`。`CTileLightGrid::Build` と同じ判定）。`CTileLightBuilder` が使う。[R4 ライトカリング](R4_LIGHT_CULLING.md)|

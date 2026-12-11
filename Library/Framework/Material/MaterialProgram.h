@@ -28,7 +28,8 @@ enum class EMaterialOp : uint8
 	Noise3DNormal, // 3次元ノイズの勾配からワールド法線を作る（A = 位置、B = 強さ、C = 層。C が無ければ 1 層）。
 	LocalNormalToWorld, // 局所法線をワールド法線へ変換する（A = 法線）。
 	SampleTiled, // 繰り返し前の座標からミップを選んで画像を読む（A = UV）。
-	TravelingWaves // 進む波の和（A = 位置と時刻、B = 振幅・波長・折れ具合・速さ、C = 向き・広がり・頂点の間隔、D = 上の向き）。Float3
+	TravelingWaves, // 進む波の和（A = 位置と時刻、B = 振幅・波長・折れ具合・速さ、C = 向き・広がり・頂点の間隔、D = 上の向き）。Float3
+	GlassTransmission // A=法線、B=色、C=IOR・厚み・色の基準距離・粗さ、D=球の半径。
 };
 
 enum class EMaterialInput : uint8
@@ -199,6 +200,7 @@ struct FMaterialProgram
 	bool bUsesSceneDepth = false;
 	// Surface: 後ろの不透明な物までの距離（OpaqueThickness）を読む（深度の画像 CMaterialSceneDepth を、マテリアルの画像のあと（環境マップ・影のマップの次）に置く）
 	bool bUsesOpaqueDepth = false;
+	bool bUsesGlassTransmission = false; // 不透明シーンのHDR色と深度を読む。
 	// Surface: 頂点を動かす（出力 WorldPositionOffset をつないだ）。そのマテリアルだけの頂点シェーダーを作り、パラメーターを頂点シェーダーにも置く
 	bool bUsesWorldPositionOffset = false;
 	// 光を、フルのモデル（MaterialSubstrate.h）で計算する（バックエンドの能力から。Surface の DefaultLit と Substrate。false なら、簡略版で、Outputs の値だけを使う）

@@ -464,6 +464,10 @@ bool NMaterialEval::Evaluate( const FMaterialProgram& Program, const FMaterialEv
 			Result = FVector4( Offset.x, Offset.y, Offset.z, 0.0f );
 			break;
 		}
+		case EMaterialOp::GlassTransmission:
+			// ビューのHDR画像を必要とするため、CPUのノードプレビューでは透過光を足さない。
+			Result = FVector4( 0.0f );
+			break;
 		case EMaterialOp::LocalNormalToWorld:
 		{
 			const FVector4 Local = Value( Instruction.A ); // 配置前の法線。

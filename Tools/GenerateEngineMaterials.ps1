@@ -73,10 +73,11 @@ function TriplanarTexture([string]$Name, [string]$Path, [int]$Position, [int]$We
     return Op2 'Add' (Op2 'Add' (Op2 'Multiply' $x (Mask $Weights 'x')) (Op2 'Multiply' $y (Mask $Weights 'y'))) (Op2 'Multiply' $z (Mask $Weights 'z'))
 }
 
-function Save-Material([string]$RelativePath, [string]$Name, [string]$Domain, [string]$Shading, [hashtable]$Outputs)
+function Save-Material([string]$RelativePath, [string]$Name, [string]$Domain, [string]$Shading, [hashtable]$Outputs, [string]$SurfaceBlend = '')
 {
     $document = [ordered]@{ Format = 'gxmaterial'; Version = 1; Name = $Name; Domain = $Domain }
     if ($Domain -eq 'Surface') { $document['Shading'] = $Shading }
+    if ($SurfaceBlend -ne '') { $document['SurfaceBlend'] = $SurfaceBlend }
     $document['Nodes'] = [object[]]$script:Nodes
     # PowerShell の変数名は、大文字と小文字を区別しない（$Outputs と $outputs は、同じ）ので、別の名前にする
     $sortedOutputs = [ordered]@{}
@@ -392,3 +393,27 @@ $scale = Scalar 'Scale' 14.0
 $normal = Add-Node -Kind 'Noise3DNormal' -Inputs @($position, $scale, (Scalar 'Strength' 0.35))
 $slab = Add-Node -Kind 'SubstrateSlab' -Inputs @((Mask (ColorParam 'Metal' 0.86 0.56 0.36) 'xyz'), -1, (Scalar 'Roughness' 0.3), (Num 1.0), -1, -1, -1, -1, -1, -1, -1, $normal)
 Save-Material 'Surface\HammeredMetal.gxmaterial' 'HammeredMetal' 'Surface' 'Substrate' @{ Surface = $slab }
+
+# ガラス。面の鏡面反射をSubstrateSlab、背景から来る光をGlassTransmissionで求める。
+Reset-Graph
+$ior = Scalar 'IOR' 1.52
+$boundedIor = Add-Node -Kind 'Clamp' -Inputs @($ior, (Num 1.0), (Num 2.5))
+$ratio = Op2 'Divide' (Op2 'Subtract' $boundedIor (Num 1.0)) (Op2 'Add' $boundedIor (Num 1.0))
+$f0 = Op2 'Multiply' $ratio $ratio
+$roughness = Scalar 'Roughness' 0.032
+$color = Mask (ColorParam 'Transmittance' 0.995 0.998 1.0) 'xyz'
+$thickness = Scalar 'Thickness' 0.04
+$referenceDistance = Scalar 'ReferenceDistance' 0.1
+$radius = Scalar 'SphereRadius' 0.0
+$coverage = Scalar 'Coverage' 1.0
+$local = Add-Node -Kind 'LocalPosition'
+$normal = Add-Node -Kind 'Noise3DNormal' -Inputs @($local, (Scalar 'MicroNormalScale' 44), (Scalar 'MicroNormalStrength' 0.002), (Num 3.0), (Num 2.05), (Num 0.45))
+$transmission = Add-Node -Kind 'GlassTransmission' -Inputs @($normal, $color, $boundedIor, $thickness, $referenceDistance, $roughness, $radius)
+$slab = Add-Node -Kind 'SubstrateSlab' -Inputs @((Vec3 0 0 0), $f0, $roughness, (Num 0), -1, $coverage, -1, -1, -1, -1, -1, $normal)
+Set-ParameterInfo 'IOR' 1.0 2.5 '屈折率' '空気を1とした値。反射率F0と屈折方向を同じ値から求める。'
+Set-ParameterInfo 'Thickness' 0.0 0.5 '板の厚み' 'ワールド単位。球の半径が0のときに使う。'
+Set-ParameterInfo 'ReferenceDistance' 0.001 2.0 '透過率の基準距離' '指定の透過率になるまでガラス中を進む長さ。'
+Set-ParameterInfo 'SphereRadius' 0.0 2.0 '球の半径' 'ワールド単位。球では出射点と内部を通る距離をこの半径から求める。0は平行な板。'
+Set-ParameterInfo 'Roughness' 0.0 1.0 '表面の粗さ' '映り込みと透過した背景を同時にぼかす。'
+Set-ParameterInfo 'Coverage' 0.0 1.0 '面の被覆率' '面が覆う割合。色の吸収は透過率と厚みで決める。'
+Save-Material 'Surface\Glass.gxmaterial' 'Glass' 'Surface' 'Substrate' @{ Surface = $slab; Transmission = $transmission } 'Translucent'

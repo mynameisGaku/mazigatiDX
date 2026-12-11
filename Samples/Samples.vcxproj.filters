@@ -1322,8 +1322,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Materials\MaterialSnapshotScene.cpp"><Filter>Source\Materials</Filter></ClCompile>
+    <ClCompile Include="Source\Materials\MaterialGlassScene.cpp"><Filter>Source\Materials</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Materials\MaterialSnapshotScene.h"><Filter>Source\Materials</Filter></ClInclude>
+    <ClInclude Include="Source\Materials\MaterialGlassScene.h"><Filter>Source\Materials</Filter></ClInclude>
   </ItemGroup>
 </Project>

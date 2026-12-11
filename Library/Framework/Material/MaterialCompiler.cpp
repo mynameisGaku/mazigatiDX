@@ -18,6 +18,7 @@ bool NMaterialVertexStage::CanEvaluate( const FMaterialInstruction& Instruction 
 	case EMaterialOp::Sample:
 	case EMaterialOp::SampleTiled:
 	case EMaterialOp::SceneDepth:
+	case EMaterialOp::GlassTransmission:
 	case EMaterialOp::Noise3DNormal:   // 画素の大きさ（ddx・ddy）で細部を弱める
 		return false;
 	case EMaterialOp::Input:

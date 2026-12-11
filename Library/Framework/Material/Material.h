@@ -111,6 +111,8 @@ struct FMaterialSceneState
 	int32 ViewportHeight = 720;
 	// 後ろの不透明な物の深度（null なら、水は、どこでも Far まで深いものとして描かれる）。先に、不透明な形を描いておく（CMaterialSceneDepth。同じカメラ・同じ描く先の大きさで）
 	TSharedPtr<CMaterialSceneDepth> OpaqueDepth;
+	// ガラス用。現在の描画先と別の単一サンプルRGBA16F画像に不透明シーンを複写して渡す。
+	TSharedPtr<CRenderTarget> OpaqueColor;
 
 	// カメラ（行列・位置・手前と奥の面・向き・射影の種類）と、描く先の大きさを決める
 	void SetCamera( const FCamera& Camera, const FCameraViewport& Viewport );

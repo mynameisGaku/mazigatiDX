@@ -6,6 +6,7 @@
 #include "Source/Materials/MaterialsDemoState.h"
 
 class CMaterialSnapshotScene;
+class CMaterialGlassScene;
 
 //=============================================================================
 // CMaterialsSample
@@ -22,6 +23,8 @@ protected:
 	void OnSampleDraw( FImmediateDraw& Screen ) override;
 
 private:
+	TSharedPtr<CMaterialGlassScene> GlassScene; // ガラス専用の比較シーン。
+	bool bGlassRequested = false; // ガラスの準備に失敗した場合も通常の材質見本へ切り替えない。
 	TSharedPtr<CMaterialSnapshotScene> SnapshotScene; // 固定した材質をジョブから記録する比較モード。
 	TSharedPtr<FMaterialsDemoState> State;
 };

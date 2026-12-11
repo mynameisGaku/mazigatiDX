@@ -62,7 +62,7 @@ G.SetOutput( "Color", Lit );
 
 ## 水・ガラス・霧: 後ろの不透明な物までの長さ（`OpaqueThickness`）
 
-面の向こうにある不透明な物までの距離で、色や透明度が変わるマテリアル（水の深さ・ガラスの厚み・霧）は、Surface の入力ノード `OpaqueThickness` を読みます。**この面から、視線の先にある不透明な物までの長さ**（ワールドの長さ。視線に沿った長さ: 視線がカメラの向きと斜めのときは、深度の差を、視線とカメラの向きの cos で割る）です。平面でなくてよく、どんな形の面でも、同じです。
+面の向こうにある不透明な物までの距離で、色や透明度が変わるマテリアル（水の深さや距離に応じた霧など）は、Surface の入力ノード `OpaqueThickness` を読みます。**この面から、視線の先にある不透明な物までの長さ**（ワールドの長さ。視線に沿った長さ: 視線がカメラの向きと斜めのときは、深度の差を、視線とカメラの向きの cos で割る）です。平面でなくてよく、どんな形の面でも、同じです。
 
 後ろの不透明な物の深度は、**もう一度、不透明な形を、カメラから見た深度の画像（`CMaterialSceneDepth`）へ描いて**用意します（影のマップ `CMaterialShadowMap` と同じ使い方。光でなく、カメラから見る）。深度は、ワールドの位置から、カメラの向きの距離を求めて、Far で割った値で書きます（`SV_Position.w` は、バックエンドで意味が違うので、使いません。DX12 では、仕様の `1 / w` でなく `w` が来ることを測って確かめました）。
 
@@ -107,6 +107,25 @@ Water->EndSurface( Draw );
 |岸の泡|縁の重み `smoothstep( 0, EdgeSoft, h' )` で、縁では 0 から立ち上がり、縁から離れるほど `exp( -h' / FoamDecay )` で減る（`FoamDepth` で打ち切り）。ノイズ（`FoamScale`）でしきい値をずらして、穴のあいた泡（レース状。荒さは `FoamRagged`）にし、模様は波の法線の傾きで歪ませる（`FoamRipple`。水面に乗って見える）。**接触線（陸との境）で、水も泡も透明になるので、境が段にならない**。泡は発光でなく、光を受ける拡散の面（`FoamColor`・`FoamRoughness`）|
 
 調べた作り方と、式の出どころは [WATER_SURVEY.md](WATER_SURVEY.md)。検査は、`AssetSelfTestMaterial.cpp` の `TestWaterShore`（接触線の透明・深さに沿った変化・視線の角度に依らない・縁の往復）と、変異 9 件（`water_shore_mutation_run.ps1`）。
+
+## Substrate のガラス
+
+DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Substrate の層が表面の鏡面反射を計算し、`GlassTransmission` が不透明シーンの HDR 色から透過光を求めます。例えば IOR 1.52 の垂直な入射では、表面の反射率 F0 は約 4.3% です。斜めの入射では反射の割合が増えます。球は出射する位置と方向を球の半径から求め、板は入力の厚みを持つ平行な二面として扱います。[Unreal Engine 5.7 のガラス材質チュートリアル](https://forums.unrealengine.com/t/community-tutorial-create-realistic-glass-material-in-unreal-engine-5-7-substrate-glass-tutorial/2721576)・[Epic Games の Substrate の説明](https://dev.epicgames.com/documentation/unreal-engine/overview-of-substrate-materials-in-unreal-engine)
+
+|パラメーター|用途|
+|---|---|
+|`IOR`|反射率 F0 と、界面を通る光の方向を同じ屈折率から求める。|
+|`Transmittance` / `ReferenceDistance`|線形 RGB の透過率と、その値を測る長さ。内部の経路長を d、基準を d₀ とすると、各チャンネルの透過率は T^(d/d₀)。|
+|`Thickness` / `SphereRadius`|板厚または球の半径。正の半径は描画する球のワールド半径と揃え、板は半径 0。|
+|`Roughness`|環境反射と背景の両方を広げる。背景は、深度を参照して手前の物体を混ぜずにぼかす。|
+|`MicroNormalScale` / `MicroNormalStrength`|座標に沿う細かな面の凹凸。局所座標の 3D ノイズを使い、細部は画素の大きさに応じて抑える。|
+|`Coverage`|材質が画素を覆う割合。色付きガラスの厚みに応じた吸収は `Transmittance` で設定する。|
+
+`SurfaceBlend = Translucent` の Substrate 材質で、ノードの出力を `Transmission` につなぎます。先に同じカメラ・同じ寸法で不透明物の色と線形深度を描きます。色は描画先と別の単一サンプル RGBA16F 画像へ `CopyScreen` で複写し、`FMaterialSceneState::OpaqueColor` へ渡します。深度は `OpaqueDepth` へ渡します。ガラスは不透明面で深度テストし、深度を書き込まず背面を除いて描きます。背景色を読むときはバイリニア補間とクランプを使います。描画後に HDR の露出と表示変換を適用します。シーンの色と深度が揃わない場合、材質は描画命令を記録する前に失敗を返します。
+
+`Samples.exe --backend=dx12 --dx12-look=standard --sample=Materials --material-glass` で透明な板、色付きの球、すりガラスを比較できます。`--glass-close-up` で接写、`--material-glass=background` で遮る前の背景、`no-tint` と `polished` で吸収と粗さの比較ができます。
+
+屈折した光に沿って画面内の線形深度を調べ、交差の前後を細分して背景色を決めます。手前の形はぼかしから除きます。画面外や手前の形で屈折先を決められない場合は元の背景色へ滑らかに戻し、光が真横や手前へ抜ける場合は設定された環境マップで補います。ガラス越しに別のガラスを再屈折させる処理、複雑な形状の出射面、コースティクスは残件です。
 
 ## 頂点を動かす（`WorldPositionOffset`）
 
