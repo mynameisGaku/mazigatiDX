@@ -207,7 +207,7 @@ namespace
 		Text += "\tgeometry.Normal = normalize( i.Normal );\n";
 		Text += "\tgeometry.Tangent = SubstrateTangent( geometry.Normal, i.World, i.Uv );\n";
 		Text += "\tgeometry.ToLight = -g_LightDirection.xyz;\n";
-		Text += "\tgeometry.ToCamera = g_CameraPosition.xyz - i.World;\n";
+		Text += Program.bUsesGlassTransmission ? "\tgeometry.ToCamera = g_CameraForward.w > 0.5 ? -g_CameraForward.xyz : g_CameraPosition.xyz - i.World;\n" : "\tgeometry.ToCamera = g_CameraPosition.xyz - i.World;\n";
 		Text += "\tgeometry.Position = i.World;\n";
 		Text += "\tSubstrateLighting lighting = MatLighting( i.World, geometry.Normal );\n";
 		Text += "\tSubstrateSlab slab;\n";
@@ -488,7 +488,7 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	if ( Program.bUsesGlassTransmission )
 	{
 		// ガラスはHDRの不透明シーンを読み、常に線形の光として合成する。
-		Source += "#ifndef SCENE_LINEAR_OUTPUT\n#define SCENE_LINEAR_OUTPUT 1\n#endif\n";
+		Source += "#ifndef SCENE_LINEAR_OUTPUT\n#define SCENE_LINEAR_OUTPUT 1\n#endif\n#define SUBSTRATE_GLASS_TRANSMISSION 1\n";
 	}
 	Source += Helpers;
 	const bool bLit = !bShadowDepth && NMaterialHlsl::UsesSceneLighting( Program );

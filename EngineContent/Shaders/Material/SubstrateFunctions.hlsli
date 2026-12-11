@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: MIT
 
 // ---- Substrate (the full model). The same math as NMaterialSubstrate::ShadeSlab ----
 struct SubstrateSlab
@@ -49,6 +49,10 @@ struct SubstrateSurface
 	float3 B;
 	float NdotV;
 	float3 SpecularColor;
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	float3 GlassEta; // 空気 / ガラスの屈折率。鏡面反射に使う。
+	float GlassWeight; // 金属と薄膜の指定がある場合は、既存の鏡面反射と混ぜる。
+#endif
 	float AlphaT;
 	float AlphaB;
 	float3 DiffuseColor;
@@ -62,6 +66,26 @@ float3 SubstrateSafeNormalize( float3 v, float3 fallback )
 	float lengthSquared = dot( v, v );
 	return lengthSquared > 1.0e-12 ? v * rsqrt( lengthSquared ) : fallback;
 }
+
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+// 誘電体界面の反射率。屈折率の比は入射側 / 出射側で、全反射なら1。
+float3 SubstrateGlassFresnel( float cosine, float3 eta )
+{
+	float3 transmittedSquared = 1.0 - eta * eta * ( 1.0 - cosine * cosine );
+	float3 transmitted = sqrt( max( transmittedSquared, 0.0 ) );
+	float3 perpendicular = ( eta * cosine - transmitted ) / max( eta * cosine + transmitted, 1.0e-6 );
+	float3 parallel = ( cosine - eta * transmitted ) / max( cosine + eta * transmitted, 1.0e-6 );
+	float3 reflectance = 0.5 * ( perpendicular * perpendicular + parallel * parallel );
+	return lerp( 1.0, reflectance, step( 1.0e-8, transmittedSquared ) ) * step( 1.0e-5, abs( eta - 1.0 ) );
+}
+
+// 輪郭では細かな凹凸の向きを形状の法線へ近づけ、入射面と出射面の計算を安定させる。
+float3 SubstrateGlassNormal( float3 normal, float3 geometryNormal, float3 toCamera )
+{
+	float strength = smoothstep( 0.04, 0.30, dot( geometryNormal, toCamera ) );
+	return SubstrateSafeNormalize( lerp( geometryNormal, normal, strength ), geometryNormal );
+}
+#endif
 
 // A tangent perpendicular to the normal (an arbitrary one when the given tangent is degenerate)
 float3 SubstrateMakeTangent( float3 N, float3 tangent )
@@ -170,6 +194,9 @@ void SubstrateAddLight( SubstrateSurface s, float3 L, float3 radiance, inout flo
 	float ndh = saturate( dot( s.N, H ) );
 	float vdh = saturate( dot( s.V, H ) );
 	float3 fresnel = s.SpecularColor + ( 1.0 - s.SpecularColor ) * SubstratePow5( 1.0 - vdh );
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	fresnel = lerp( fresnel, SubstrateGlassFresnel( vdh, s.GlassEta ), s.GlassWeight );
+#endif
 
 	float tdh = dot( s.T, H );
 	float bdh = dot( s.B, H );
@@ -194,6 +221,9 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	float3 geometryNormal = SubstrateSafeNormalize( geometry.Normal, float3( 0.0, 0.0, -1.0 ) );
 	s.N = SubstrateSafeNormalize( slab.Normal, geometryNormal );
 	s.V = SubstrateSafeNormalize( geometry.ToCamera, s.N );
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	s.N = SubstrateGlassNormal( s.N, geometryNormal, s.V );
+#endif
 	s.T = SubstrateMakeTangent( s.N, geometry.Tangent );
 	s.B = cross( s.N, s.T );
 	s.NdotV = max( dot( s.N, s.V ), 1.0e-4 );
@@ -206,6 +236,12 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	float phase = 2.0 * 3.14159265 * ( 1.0 + 2.0 * film ) * s.NdotV;
 	float3 filmColor = 0.5 + 0.5 * cos( phase + float3( 0.0, 2.0943951, 4.1887902 ) );
 	s.SpecularColor = lerp( s.SpecularColor, filmColor, film );
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	// 垂直入射時のF0から界面の屈折率を戻し、点光源と環境光で同じ式を使う。
+	float3 rootF0 = sqrt( saturate( slab.F0 ) );
+	s.GlassEta = ( 1.0 - rootF0 ) / ( 1.0 + rootF0 );
+	s.GlassWeight = 1.0 - saturate( metallic + film );
+#endif
 
 	float alpha = max( roughness * roughness, 0.002 );
 	float anisotropy = clamp( slab.Anisotropy, -1.0, 1.0 );
@@ -244,6 +280,9 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	float belowSurface = dot( reflected, viewSideNormal );
 	reflected = belowSurface < 0.0 ? reflected - viewSideNormal * ( 2.0 * belowSurface ) : reflected;
 	float3 environmentFresnel = s.SpecularColor + ( 1.0 - s.SpecularColor ) * ( SubstratePow5( 1.0 - s.NdotV ) * ( 1.0 - roughness ) );
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	environmentFresnel = lerp( environmentFresnel, SubstrateGlassFresnel( saturate( dot( s.N, s.V ) ), s.GlassEta ), s.GlassWeight );
+#endif
 	// the diffuse light from the surroundings is only what the specular did not reflect (1 - Fresnel); without it a white surface returns 1.58 times the light around it at grazing angles
 	float3 ambient = s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting ) + environmentFresnel * SubstrateEnvironment( reflected, roughness, lighting );
 	float3 color = direct + ambient;

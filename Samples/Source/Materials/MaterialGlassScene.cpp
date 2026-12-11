@@ -32,7 +32,8 @@ namespace
 				const float32 Cool = 1.0f - NMath::Clamp( ( NMath::Max( NMath::Abs( U - 0.85f ) / 0.075f, NMath::Abs( V - 0.37f ) / 0.15f ) - 0.86f ) * 7.0f, 0.0f, 1.0f );
 				const float32 Ceiling = NMath::Clamp( ( 0.19f - V ) * 3.5f, 0.0f, 0.60f ); // 上の反射を黒くしない広い光。
 				const float32 Side = ( 1.0f - NMath::Clamp( ( NMath::Max( NMath::Abs( U - 0.70f ) / 0.028f, NMath::Abs( V - 0.43f ) / 0.21f ) - 0.84f ) * 6.0f, 0.0f, 1.0f ) ); // 板の向きにも細長い照明が映る。
-				const auto Channel = [=]( float32 WarmColor, float32 CoolColor ) { return static_cast<uint8>( NMath::Min( 255.0f, 28.0f + 105.0f * Ceiling + WarmColor * Warm + CoolColor * Cool + 172.0f * Side ) ); };
+				const float32 StudioSurround = 72.0f + 38.0f * ( 1.0f - V ); // スタジオの上側は明るく、床へ向けて環境光を緩やかに下げる。
+				const auto Channel = [=]( float32 WarmColor, float32 CoolColor ) { return static_cast<uint8>( NMath::Min( 255.0f, StudioSurround + 85.0f * Ceiling + 0.74f * ( WarmColor * Warm + CoolColor * Cool ) + 128.0f * Side ) ); };
 				Panorama.Set( X, Y, FColor32( Channel( 227.0f, 160.0f ), Channel( 207.0f, 203.0f ), Channel( 175.0f, 227.0f ) ) );
 			}
 		}
