@@ -31,6 +31,8 @@ private:
 	bool AddPyramids( CScene& GameScene, FString& OutError );
 	// 指定の前後関係で二色の板を配置する。不明な配置やモデル取得失敗は理由を返す。
 	bool AddTransparencyCards( CScene& GameScene, const FString& Layout, FString& OutError );
+	// 格子・壁・ガラスまたはその比較用配置を作る。材質や個体の準備に失敗したら理由を返す。
+	bool AddCutoutCards( CScene& GameScene, const FString& Layout, FString& OutError );
 	// 現在の画面サイズに合わせて必要なときだけ描画先を作り、成功時に完成画像を貼る。
 	bool RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError );
 

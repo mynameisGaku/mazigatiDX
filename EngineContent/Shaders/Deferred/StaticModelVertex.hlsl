@@ -35,7 +35,8 @@ StaticModelPixelInput main( StaticModelVertexInput input )
 	output.Normal = normalLength > 1.0e-4 ? normal / normalLength : float3( 0.0, 1.0, 0.0 );
 	output.ViewDepth = output.Position.w;
 	output.NormalizedDepth = output.ViewDepth * DepthParameters.x;
-	output.Diffuse = float4( input.Diffuse.rgb, input.Diffuse.a * DepthParameters.w );
+	output.MaterialAlpha = input.Diffuse.a;
+	output.Diffuse = float4( input.Diffuse.rgb, DepthParameters.w );
 	output.Uv = input.Uv;
 	return output;
 }

@@ -15,11 +15,11 @@ struct FStaticModelPassMeshData;
 class FStaticModelPassMesh
 {
 public:
-	// 所有付きの基準形状と下位段を一度だけ変換する。不透明な個体・頂点・画像だけを受け付ける。
-	// 画像を持つ材質には同じ実行先の照会先が必要。準備後も不透明である元画像を使う。切り出した画像や不正な範囲では無効値を返す。
+	// 所有付きの基準形状と下位段を一度だけ変換する。個体は不透明であること。切り抜きが指定された範囲では、画像と頂点のアルファを被覆率として受け付ける。
+	// 画像を持つ材質には同じ実行先の照会先が必要。切り抜き指定のない範囲は準備後も全画素が不透明であること。切り出した画像や不正な範囲では無効値を返す。
 	// 個体の不透明度・段構成・画像の内容が変わったときは、新しいビューで作り直す。
 	static FStaticModelPassMesh Create( const FStaticModelDrawView& Base, ITextureDrawSource* Textures = nullptr );
-	// 全段の形状・材質・境界が同じで、現在も全画像が不透明なら、準備済みの値を再利用できる。
+	// 全段の形状・材質・境界が同じで、現在の画像が各範囲の被覆条件を満たすなら、準備済みの値を再利用できる。
 	bool CanReuse( const FStaticModelDrawView& Base, ITextureDrawSource* Textures ) const;
 	// 全段が正しく準備されたかを返す。
 	bool IsValid() const { return Data.IsValid(); }
@@ -28,12 +28,13 @@ public:
 	// 現在の表示カメラと配置からForwardと同じ段を選ぶ。未作成・判定不能は0。
 	int32 SelectLevel( const FMatrix4x4& World, const FCamera& Camera ) const;
 	// 頂点シェーダーを呼び出し側が設定した状態で、指定段の全範囲を材質順に描く。
-	// 画像と2つの画素シェーダーは同じ実行先のものを使い、この値とシェーダーを命令の実行完了まで保持する。
-	bool Record( FDrawContext& Draw, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage = 0, int32 Level = 0 ) const;
+	// 画像と画素シェーダーは同じ実行先のものを使い、この値とシェーダーを命令の実行完了まで保持する。
+	// 切り抜き範囲があれば MaskedPixel が必要。画素 b12 の x は閾値、y は拡散画像を持つ場合 1。未指定なら記録しない。
+	bool Record( FDrawContext& Draw, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage = 0, int32 Level = 0, FShaderHandle MaskedPixel = {} ) const;
 
 private:
 	friend class CStaticModelGBufferPass;
 	// 指定段を全て記録するための容量・画素シェーダー・画像段を事前に確かめる。
-	bool CanRecord( int64 UsedWords, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level ) const;
+	bool CanRecord( int64 UsedWords, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level, FShaderHandle MaskedPixel ) const;
 	TSharedPtr<const FStaticModelPassMeshData> Data; // 各段の命令と、画像の寿命を保持する元モデル。
 };

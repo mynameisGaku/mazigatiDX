@@ -20,8 +20,8 @@ public:
 	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery = {} ) const;
 
 	// 材質の拡散画像（t0）の有無に対応する照明シェーダー。Deferred の不透明面は無効を返し、標準の G-buffer 出力を選ぶ。
-	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。
-	FShaderHandle GetForwardPixel( bool bTextured, bool bTranslucent = false ) const;
+	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。bMasked のときは b12 の設定で切り抜く。
+	FShaderHandle GetForwardPixel( bool bTextured, bool bTranslucent = false, bool bMasked = false ) const;
 
 	// GPU が作った一覧の上限超過を数える。区画を使わない方式や読み戻せない場合は false。
 	bool ReadLightListStats( FTileLightListStats& Out ) const { return Builder.ReadStats( Out ); }
@@ -35,5 +35,6 @@ private:
 	CTileLightBuilder Builder; // + 方式で GPU が書くライト一覧。
 	TSharedPtr<CShader> ForwardSolid; // 頂点の地色を持つモデル用。
 	TSharedPtr<CShader> ForwardTextured; // 画像と頂点色の積を使うモデル用。
+	TSharedPtr<CShader> ForwardMasked; // 材質で切り抜いた画素に個体の不透明度を適用する。
 	TSharedPtr<CShader> DeferredPixel; // 面の位置を復元して照らす全画面シェーダー。
 };

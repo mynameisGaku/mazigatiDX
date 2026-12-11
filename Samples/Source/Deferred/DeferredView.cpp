@@ -288,8 +288,9 @@ void CDeferredView::RecordScene( FDrawContext& CommandList, bool bGeometryPass )
 		const FMatrix4x4 World = FMatrix4x4::Scale( FVector3( 2.2f, 2.6f, 1.8f ) );
 		const FShaderHandle Pixel = bGeometryPass ? FShaderHandle() : State->ModelForwardPixel->GetShaderHandle(); // G-buffer は製品側の標準シェーダー。
 		const FShaderHandle TexturedPixel = bGeometryPass ? FShaderHandle() : State->ModelForwardTexturedPixel->GetShaderHandle(); // 拡散画像を掛ける材質用。
+		const FShaderHandle MaskedPixel = bGeometryPass ? FShaderHandle() : State->ModelForwardMaskedPixel->GetShaderHandle(); // 材質の被覆率で切り抜く範囲用。
 		// Forward+ は t0 でライト一覧を読むため、モデルの画像段を t1 に置く。
-		State->ModelPass.Record( CommandList, State->ModelMesh, World, State->Camera, State->GetSceneViewport(), Pixel, TexturedPixel, bGeometryPass ? 0 : 1 );
+		State->ModelPass.Record( CommandList, State->ModelMesh, World, State->Camera, State->GetSceneViewport(), Pixel, TexturedPixel, bGeometryPass ? 0 : 1, 1.0f, MaskedPixel );
 	}
 }
 

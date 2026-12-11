@@ -15,6 +15,7 @@ struct FStaticModelPassMeshData
 	struct FSection
 	{
 		FImageHandle Texture; // 元モデルが所有する画像。未指定は頂点色だけで描く。
+		float32 OpacityCutoff = -1.0f; // 負なら不透明、それ以外は画素を残す被覆率の下限。
 		TArray<FShaderMeshSnapshot> Meshes; // この範囲を覆う三角形。元の順を保つ。
 	};
 	// 同じ詳細度の全材質を一緒に記録するための情報。
@@ -22,6 +23,7 @@ struct FStaticModelPassMeshData
 	{
 		TArray<FSection> Sections; // 登録順の材質範囲。
 		int64 NumWords = 0; // 画像・シェーダーの切り替えを含む命令全体の容量。
+		bool bHasMask = false; // この段の一部に、切り抜き用の画素シェーダーが必要。
 	};
 	FStaticModelDrawView Base; // 選択に使う境界と、全段の画像の寿命。
 	TArray<FLevel> Levels; // 段0は元の形状。
@@ -42,12 +44,13 @@ namespace
 		return Vertex;
 	}
 
-	// 全画素が不透明な元画像だけを許す。準備後に画像の内容が変わったときも再確認する。
-	bool IsOpaqueTexture( int32 Handle, ITextureDrawSource* Textures )
+	// 未指定材質は全画素が不透明な元画像だけを許す。明示した切り抜きには画像のアルファも使える。
+	bool CanDrawSection( const FStaticModelDrawSection& Section, ITextureDrawSource* Textures )
 	{
-		if ( Handle < 0 ) { return true; }
+		if ( Section.OpacityCutoff != -1.0f && ( !NMath::IsFinite( Section.OpacityCutoff ) || Section.OpacityCutoff < 0.0f || Section.OpacityCutoff > 1.0f ) ) { return false; }
+		if ( Section.Texture < 0 ) { return true; }
 		FTextureDrawView Image; // 現在登録されている全ミップの不透明判定と画像範囲。
-		return Textures && Textures->GetTextureDrawView( Handle, Image ) && Image.bFullyOpaque && Image.Binding && Image.Width > 0 && Image.Height > 0 && Image.UvRect[0] == 0.0f && Image.UvRect[1] == 0.0f && Image.UvRect[2] == 1.0f && Image.UvRect[3] == 1.0f;
+		return Textures && Textures->GetTextureDrawView( Section.Texture, Image ) && ( Section.OpacityCutoff >= 0.0f || Image.bFullyOpaque ) && Image.Binding && Image.Width > 0 && Image.Height > 0 && Image.UvRect[0] == 0.0f && Image.UvRect[1] == 0.0f && Image.UvRect[2] == 1.0f && Image.UvRect[3] == 1.0f;
 	}
 
 	// 同じ不変形状・版を保持し、前回と同じ画像を現在も描けるか確かめる。
@@ -57,8 +60,8 @@ namespace
 		if ( View.bHasBounds && ( FMemory::Memcmp( Old.BoundsMin, View.BoundsMin, sizeof( Old.BoundsMin ) ) || FMemory::Memcmp( Old.BoundsMax, View.BoundsMax, sizeof( Old.BoundsMax ) ) ) ) { return false; }
 		for ( int32 Index = 0; Index < View.NumSections; ++Index )
 		{
-			const int32 Texture = View.Sections[Index].Texture; // 画像は形状の頂点版が同じまま更新されることがある。
-			if ( Texture != Level.Sections[Index].Texture.Value || !IsOpaqueTexture( Texture, Textures ) ) { return false; }
+			const FStaticModelDrawSection& Current = View.Sections[Index]; // 画像や閾値は、頂点版が同じまま更新されることがある。
+			if ( Current.Texture != Level.Sections[Index].Texture.Value || Current.OpacityCutoff != Level.Sections[Index].OpacityCutoff || !CanDrawSection( Current, Textures ) ) { return false; }
 		}
 		return true;
 	}
@@ -78,7 +81,13 @@ namespace
 			if ( Source.FirstIndex != First || Source.NumIndices <= 0 || Source.NumIndices % 3 != 0 || Source.NumIndices > View.NumIndices - First ) { return false; }
 			FStaticModelPassMeshData::FSection Section; // 完成した範囲だけを段に追加する。
 			Section.Texture = FImageHandle( Source.Texture );
-			if ( !IsOpaqueTexture( Source.Texture, Textures ) ) { return false; }
+			if ( !CanDrawSection( Source, Textures ) ) { return false; }
+			Section.OpacityCutoff = Source.OpacityCutoff;
+			if ( Section.OpacityCutoff >= 0.0f )
+			{
+				Out.bHasMask = true;
+				Out.NumWords += 1 + ( sizeof( FDrawShaderConstantsData ) + sizeof( FVector4 ) ) / sizeof( uint32 );
+			}
 			const int32 End = First + Source.NumIndices; // 検査済みの範囲終端。
 			Out.NumWords += ShaderWords + TextureWords;
 			while ( First < End )
@@ -90,7 +99,7 @@ namespace
 					int32& Local = LocalBySource[Index]; // 範囲をまたいで共有する頂点も、各部分で一度だけ変換する。
 					if ( Local == INDEX_NONE )
 					{
-						if ( View.Vertices[Index].Diffuse[3] != 255 ) { return false; }
+						if ( Section.OpacityCutoff < 0.0f && View.Vertices[Index].Diffuse[3] != 255 ) { return false; }
 						Local = Vertices.Add( MakeVertex( View.Vertices[Index] ) );
 						UsedSources.Add( Index );
 					}
@@ -161,19 +170,25 @@ int32 FStaticModelPassMesh::SelectLevel( const FMatrix4x4& World, const FCamera&
 	return NStaticModelLod::ResolveLevel( Data->Base, World, NStaticModelLod::BuildViewProjection( Camera ) );
 }
 
-bool FStaticModelPassMesh::CanRecord( int64 UsedWords, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level ) const
+bool FStaticModelPassMesh::CanRecord( int64 UsedWords, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level, FShaderHandle MaskedPixel ) const
 {
-	return Data && Data->Levels.IsValidIndex( Level ) && SolidPixel.IsValid() && SolidPixel.Stage == EShaderStage::Pixel && TexturedPixel.IsValid() && TexturedPixel.Stage == EShaderStage::Pixel && TextureStage >= 0 && TextureStage < NDrawShader::NumTextureStages && UsedWords + Data->Levels[Level].NumWords <= TNumericLimits<int32>::Max();
+	return Data && Data->Levels.IsValidIndex( Level ) && ( !Data->Levels[Level].bHasMask || ( MaskedPixel.IsValid() && MaskedPixel.Stage == EShaderStage::Pixel ) ) && SolidPixel.IsValid() && SolidPixel.Stage == EShaderStage::Pixel && TexturedPixel.IsValid() && TexturedPixel.Stage == EShaderStage::Pixel && TextureStage >= 0 && TextureStage < NDrawShader::NumTextureStages && UsedWords + Data->Levels[Level].NumWords <= TNumericLimits<int32>::Max();
 }
 
-bool FStaticModelPassMesh::Record( FDrawContext& Draw, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level ) const
+bool FStaticModelPassMesh::Record( FDrawContext& Draw, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, int32 Level, FShaderHandle MaskedPixel ) const
 {
-	if ( !CanRecord( Draw.GetNumWords(), SolidPixel, TexturedPixel, TextureStage, Level ) ) { return false; }
+	if ( !CanRecord( Draw.GetNumWords(), SolidPixel, TexturedPixel, TextureStage, Level, MaskedPixel ) ) { return false; }
 	for ( const auto& Section : Data->Levels[Level].Sections )
 	{
 		if ( Section.Texture.IsValid() ) { Draw.ShaderTexture( TextureStage, Section.Texture ); }
 		else { Draw.StopUsingShaderTexture( TextureStage ); }
-		Draw.UsePixelShader( Section.Texture.IsValid() ? TexturedPixel : SolidPixel );
+		if ( Section.OpacityCutoff >= 0.0f )
+		{
+			const FVector4 Mask( Section.OpacityCutoff, Section.Texture.IsValid() ? 1.0f : 0.0f, 0.0f, 0.0f ); // StaticModelInterface.hlsli の b12。範囲ごとの値を命令へ複写する。
+			Draw.ShaderConstants( EShaderStage::Pixel, 12, Mask );
+			Draw.UsePixelShader( MaskedPixel );
+		}
+		else { Draw.UsePixelShader( Section.Texture.IsValid() ? TexturedPixel : SolidPixel ); }
 		for ( const FShaderMeshSnapshot& Mesh : Section.Meshes ) { Draw.PrimitiveShader3D( Mesh ); }
 	}
 	Draw.StopUsingShaderTexture( TextureStage );

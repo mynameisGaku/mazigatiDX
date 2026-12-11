@@ -64,6 +64,8 @@ bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Na
 	if ( !Next.ForwardSolid ) { return false; }
 	Next.ForwardTextured = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + Surface, "main", OutMessage );
 	if ( !Next.ForwardTextured ) { return false; }
+	Next.ForwardMasked = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n#define STATIC_MODEL_MASKED 1\n" ) + Surface, "main", OutMessage );
+	if ( !Next.ForwardMasked ) { return false; }
 	if ( bClustered && !Next.Builder.Create( Assets, Name, InViewport, Next.Grid ) )
 	{
 		if ( OutMessage ) { *OutMessage = "Could not create the clustered model light list or its shader."; }
@@ -73,10 +75,10 @@ bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Na
 	return true;
 }
 
-FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured, bool bTranslucent ) const
+FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured, bool bTranslucent, bool bMasked ) const
 {
 	if ( DeferredPixel && !bTranslucent ) { return FShaderHandle(); }
-	const auto& Pixel = bTextured ? ForwardTextured : ForwardSolid; // この材質範囲の入口。
+	const auto& Pixel = bMasked ? ForwardMasked : ( bTextured ? ForwardTextured : ForwardSolid ); // この材質範囲の入口。
 	return Pixel ? Pixel->GetShaderHandle() : FShaderHandle();
 }
 

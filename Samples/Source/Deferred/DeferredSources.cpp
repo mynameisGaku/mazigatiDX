@@ -88,7 +88,8 @@ bool NDeferredSources::CompileAll( FDeferredDemoState& State, CAssetSubsystem& A
 		const FString ModelSource = Header + "#define TILE_LIGHTS_REGISTER t0\n" + Tiles + Common + NDeferredShaders::GetStaticModelInterfaceSource() + ForwardModel; // 両材質で同じ光と座標を使う。
 		State.ModelForwardPixel = CompileOne( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 0\n" ) + ModelSource, "forward static model" );
 		State.ModelForwardTexturedPixel = CompileOne( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + ModelSource, "forward textured static model" );
-		if ( !State.ModelForwardPixel.IsValid() || !State.ModelForwardTexturedPixel.IsValid() ) { return false; }
+		State.ModelForwardMaskedPixel = CompileOne( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n#define STATIC_MODEL_MASKED 1\n" ) + ModelSource, "forward masked static model" );
+		if ( !State.ModelForwardPixel.IsValid() || !State.ModelForwardTexturedPixel.IsValid() || !State.ModelForwardMaskedPixel.IsValid() ) { return false; }
 	}
 	State.ForwardObjectPixel = CompileOne( EShaderStage::Pixel, Scene + ForwardObject, "forward object" );
 	State.ForwardGroundPixel = CompileOne( EShaderStage::Pixel, Scene + ForwardGround, "forward ground" );

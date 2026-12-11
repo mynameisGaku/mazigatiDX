@@ -21,13 +21,15 @@ public:
 	// ゲームスレッドで全シェーダーを一度だけ作る。失敗時は指定先に理由を返し、次の呼び出しで再試行できる。
 	bool Initialize( FString* OutMessage = nullptr );
 	// 透視カメラに対応する段の全範囲を記録する。不出力時はfalseで記録先を変更しない。
-	// G-buffer・深度・カリング・合成・貼り方は呼び出し側が設定する。両画素シェーダーを渡すと、個体の不透明度（0〜1）を頂点色のαに掛けて別のパスへ描ける。
+	// G-buffer・深度・カリング・合成・貼り方は呼び出し側が設定する。画素シェーダーを渡すと、個体の不透明度（0〜1）を COLOR0.a に受けて別のパスへ描ける。
+	// 切り抜き範囲を別パスへ描く場合は、b12 のしきい値と画像有無を読む MaskedPixel も渡す。
 	// 標準のG-buffer用シェーダーには不透明な個体だけを記録する。
 	// 記録した命令の実行完了まで、パス・メッシュ・差し替えシェーダーを保持する。
-	bool Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel = {}, FShaderHandle TexturedPixel = {}, int32 TextureStage = 0, float32 Opacity = 1.0f ) const;
+	bool Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel = {}, FShaderHandle TexturedPixel = {}, int32 TextureStage = 0, float32 Opacity = 1.0f, FShaderHandle MaskedPixel = {} ) const;
 
 private:
 	TSharedPtr<CShader> Vertex; // 詳細度と材質によらず共通のモデル頂点変換。
 	TSharedPtr<CShader> Solid; // 頂点色だけを書く画素シェーダー。
 	TSharedPtr<CShader> Textured; // 画像と頂点色を掛け合わせる画素シェーダー。
+	TSharedPtr<CShader> Masked; // 材質の被覆率がしきい値に届いた画素だけを書く。
 };

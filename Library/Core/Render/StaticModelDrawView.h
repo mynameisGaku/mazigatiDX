@@ -14,6 +14,7 @@ struct FStaticModelDrawSection
 	int32 NumIndices = 0; // 三角形のindex数。
 	int32 Texture = -1; // 拡散画像。負なら画像なし。
 	int32 MaterialIndex = -1; // 元モデルの材質番号。不明な描画は負値。
+	float32 OpacityCutoff = -1.0f; // 不透明度がこの値未満の画素を除く。0～1で指定し、-1なら従来の描画を使う。
 };
 
 // GPU スキニングで使える骨の行列の数の上限（EngineContent/Shaders/DX12/ForwardMesh.hlsl の g_Bones の大きさと同じ）。

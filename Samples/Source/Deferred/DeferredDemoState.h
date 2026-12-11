@@ -90,6 +90,8 @@ struct FDeferredDemoState
 	TSharedPtr<CShader> ModelForwardPixel;
 	// 拡散画像がある材質は t1 でその色を読む。t0 はライト一覧。
 	TSharedPtr<CShader> ModelForwardTexturedPixel;
+	// 拡散画像または頂点の被覆率で材質を切り抜く。
+	TSharedPtr<CShader> ModelForwardMaskedPixel;
 
 	// 描画先
 	//   GBuffer: 地の色・法線・深度・自分で光る色（Deferred のジオメトリのパスが書く）

@@ -11,7 +11,7 @@
 namespace
 {
 	// ゲーム側は読み込み・描画・見た目の共通窓口だけを使う。
-	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
+	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models, or cutout for a masked grate in front of glass. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
 }
 
 void CStaticModelSample::OnEnter()

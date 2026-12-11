@@ -37,6 +37,12 @@ namespace
 		TSharedPtr<CModelInstance> Model; // このオブジェクトが描く模型。
 	};
 
+	// 描画する個体と配置をゲームオブジェクトに保持させる。
+	void PlaceSceneModel( CScene& Scene, const CStaticModelSceneView& View, const TSharedPtr<CModelInstance>& Model, const FTransform& Pose )
+	{
+		Scene.SpawnObject<CStaticModelSceneObject>( View, Model )->AddComponent<CTransformComponent>()->SetLocalTransform( Pose );
+	}
+
 	// 右の模型。並列の描画システムが、エンティティのワールド変換と一緒に読む。
 	struct FStaticModelPlacement
 	{
@@ -116,12 +122,23 @@ bool CStaticModelSceneView::AddPyramids( CScene& GameScene, FString& OutError )
 
 bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FString& Layout, FString& OutError )
 {
+	Camera = FCamera::MakePerspective( FVector3( 0.0f, 0.0f, -6.0f ), FVector3::Zero );
+	Camera.Near = 0.1f;
+	Camera.Far = 30.0f;
+	Ambient = FColor( 0.50f, 0.50f, 0.50f );
+	Lights.Add( FLight::MakePoint( FVector3( -1.6f, 1.3f, -3.0f ), 6.0f, FColor( 0.30f, 0.22f, 0.16f ) ) );
+	const FVector3 SpotPosition( 1.4f, 0.8f, -3.0f ); // 二枚の板にかかる局所光。
+	Lights.Add( FLight::MakeSpot( SpotPosition, -SpotPosition, 1.25f, 0.7f, 6.0f, FColor( 0.16f, 0.22f, 0.30f ) ) );
+	if ( Layout == "cutout" || Layout == "cutout-front" || Layout == "cutout-back" || Layout == "cutout-wall" || Layout == "cutout-fade" )
+	{
+		return AddCutoutCards( GameScene, Layout, OutError );
+	}
 	const bool bLayers = Layout == "layers" || Layout == "reversed"; // 同じ二枚を登録順だけ入れ替えて比較する。
 	const bool bCoplanar = Layout == "coplanar" || Layout == "gold-coplanar"; // 不透明な面と同じ奥行きを比べる。
 	const bool bReference = Layout == "gold" || Layout == "blue" || Layout == "gold-coplanar"; // 各層の元の色を、合成前の照明で表示する。
 	if ( !bLayers && !bCoplanar && !bReference && Layout != "opaque" && Layout != "front" && Layout != "behind" && Layout != "zero" )
 	{
-		OutError = "Unknown transparency layout. Use opaque, front, behind, layers, reversed, zero, gold, blue, coplanar or gold-coplanar.";
+		OutError = "Unknown transparency layout. Use opaque, front, behind, layers, reversed, zero, gold, blue, coplanar, gold-coplanar, cutout, cutout-front, cutout-back, cutout-wall or cutout-fade.";
 		return false;
 	}
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 板の元形状を一度読み込む。
@@ -135,18 +152,11 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 		OutError = "Could not prepare StaticModel/TwoToneCard.obj and its instance opacities.";
 		return false;
 	}
-	Camera = FCamera::MakePerspective( FVector3( 0.0f, 0.0f, -6.0f ), FVector3::Zero );
-	Camera.Near = 0.1f;
-	Camera.Far = 30.0f;
-	Ambient = FColor( 0.50f, 0.50f, 0.50f );
-	Lights.Add( FLight::MakePoint( FVector3( -1.6f, 1.3f, -3.0f ), 6.0f, FColor( 0.30f, 0.22f, 0.16f ) ) );
-	const FVector3 SpotPosition( 1.4f, 0.8f, -3.0f ); // 二枚の板にかかる局所光。
-	Lights.Add( FLight::MakeSpot( SpotPosition, -SpotPosition, 1.25f, 0.7f, 6.0f, FColor( 0.16f, 0.22f, 0.30f ) ) );
 	// 通常のゲームオブジェクトとして一枚ずつ登録し、透明な二枚を別々の描画範囲に置く。
 	const auto Place = [&]( const TSharedPtr<CModelInstance>& Model, float32 Depth, float32 Size, float32 Rotation )
 	{
 		const FTransform Pose( FVector3( 0.0f, 0.0f, Depth ), FQuaternion::FromAxisAngle( FVector3::Forward, Rotation ), FVector3( Size, Size, Size ) ); // カメラの前に板を正対させる。
-		GameScene.SpawnObject<CStaticModelSceneObject>( *this, Model )->AddComponent<CTransformComponent>()->SetLocalTransform( Pose );
+		PlaceSceneModel( GameScene, *this, Model, Pose );
 	};
 	if ( !bReference ) { Place( Backing, 0.0f, 0.8f, NMath::PI * 0.5f ); }
 	if ( Layout == "reversed" ) { Place( Blue, -0.5f, 1.8f, NMath::PI ); }
@@ -156,6 +166,34 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 		Place( Gold, bCoplanar ? 0.0f : Depth, 1.8f, 0.0f );
 	}
 	if ( Layout == "layers" || Layout == "blue" ) { Place( Blue, -0.5f, 1.8f, NMath::PI ); }
+	return true;
+}
+
+bool CStaticModelSceneView::AddCutoutCards( CScene& GameScene, const FString& Layout, FString& OutError )
+{
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 完全な画像と参照画像で同じ材質を使う。
+	const auto Grate = Assets ? Assets->LoadModel( "StaticModel/Cutout/Grate.obj" ) : nullptr; // 左端は無地、残りは穴のある材質。
+	const auto Card = Assets ? Assets->LoadModel( "StaticModel/TwoToneCard.obj" ) : nullptr; // 格子越しに見える壁とガラス。
+	const auto Front = Grate ? Grate->CreateInstance() : nullptr; // 最前面に置き、通過画素だけが奥を隠す。
+	const auto Wall = Card ? Card->CreateInstance() : nullptr; // 背景全体を覆う不透明な壁。
+	const auto Glass = Card ? Card->CreateInstance() : nullptr; // 右半分で壁と格子の間に置く。
+	if ( !Front || !Wall || !Glass || !Glass->GetAppearance().SetOpacity( 0.5f ) || ( Layout == "cutout-fade" && !Front->GetAppearance().SetOpacity( 0.5f ) ) )
+	{
+		OutError = "Could not prepare the cutout grate, wall and glass.";
+		return false;
+	}
+	if ( Layout == "cutout" || Layout == "cutout-front" || Layout == "cutout-fade" )
+	{
+		PlaceSceneModel( GameScene, *this, Front, FTransform( FVector3( 0.0f, 0.0f, -1.0f ), FQuaternion::Identity ) );
+	}
+	if ( Layout != "cutout-front" )
+	{
+		PlaceSceneModel( GameScene, *this, Wall, FTransform( FVector3( 0.0f, 0.0f, 1.0f ), FQuaternion::Identity, FVector3( 2.8f, 2.8f, 1.0f ) ) );
+		if ( Layout != "cutout-wall" )
+		{
+			PlaceSceneModel( GameScene, *this, Glass, FTransform( FVector3( 1.2f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Forward, NMath::PI ), FVector3( 1.2f, 1.6f, 1.0f ) ) );
+		}
+	}
 	return true;
 }
 

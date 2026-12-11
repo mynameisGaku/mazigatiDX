@@ -10,7 +10,8 @@
 //=============================================================================
 namespace NDeferredShaders
 {
-	// 固定モデル用の頂点出力 StaticModelPixelInput。比較用Forwardなど独自の画素シェーダーに加える。
+	// 固定モデル用の頂点出力 StaticModelPixelInput。独自の画素シェーダーにも加える。STATIC_MODEL_TEXTURED=1 で ReadStaticModelAlbedo を使える。
+	// STATIC_MODEL_MASKED=1 も定義すると、画素 b12 のしきい値・画像有無で材質を切り抜く。
 	const char* GetStaticModelInterfaceSource();
 
 	// G-buffer へ書く（GBufferOutput と PackGBuffer）。ジオメトリのパスのピクセルシェーダーの先頭へ足す

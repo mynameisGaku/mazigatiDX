@@ -222,7 +222,8 @@ int32 CStaticModelStore::Create( const FImportedScene& Scene, const FString& Sou
 	}
 	for ( const auto& Section : Surface.Sections )
 	{
-		Resource->Sections.Add( { Section.FirstIndex, Section.NumIndices, Surface.Materials[Section.MaterialIndex].BorrowedDiffuseTexture, Section.MaterialIndex } );
+		const auto& Material = Surface.Materials[Section.MaterialIndex]; // この描画範囲の画像と切り抜きの指定。
+		Resource->Sections.Add( { Section.FirstIndex, Section.NumIndices, Material.BorrowedDiffuseTexture, Section.MaterialIndex, Material.OpacityCutoff } );
 	}
 	if ( Resource->bHasSkin )
 	{

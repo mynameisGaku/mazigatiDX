@@ -10,7 +10,7 @@ GBufferOutput main( StaticModelPixelInput input )
 {
 	float3 color = input.Diffuse.rgb;
 #if STATIC_MODEL_TEXTURED
-	color *= DiffuseTexture.Sample( DiffuseSampler, input.Uv ).rgb;
+	color = ReadStaticModelAlbedo( input, DiffuseTexture, DiffuseSampler );
 #endif
 	return PackGBuffer( color, input.Normal, float3( 0.0, 0.0, 0.0 ), input.NormalizedDepth );
 }

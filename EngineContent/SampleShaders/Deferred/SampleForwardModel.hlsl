@@ -9,7 +9,7 @@ float4 main( StaticModelPixelInput i ) : SV_Target0
 {
 	float3 color = i.Diffuse.rgb; // この材質の地の色。
 #if STATIC_MODEL_TEXTURED
-	color *= ModelDiffuse.Sample( ModelSampler, i.Uv ).rgb;
+	color = ReadStaticModelAlbedo( i, ModelDiffuse, ModelSampler );
 #endif
 	return float4( ShadeView( color, normalize( i.Normal ), float3( 0, 0, 0 ), i.World, i.NormalizedDepth, i.Position.xy, 1.0 ), 1.0 );
 }

@@ -31,6 +31,26 @@ namespace
 		return Text.data != nullptr && Text.length > 0 ? FString( Text.data, static_cast<int32>( Text.length ) ) : FString();
 	}
 
+	// 材質に指定された切り抜き境界を読む。型や個数が異なる値と、0～1の外の値は受け付けない。
+	bool ReadOpacityCutoff( const ufbx_prop& Property, ufbx_file_format Format, float32& OutCutoff )
+	{
+		float64 Value = Property.value_real; // 範囲を確認してから描画用の精度へ変換する。
+		if ( Format == UFBX_FILE_FORMAT_OBJ || Format == UFBX_FILE_FORMAT_MTL )
+		{
+			// MTLの任意属性は文字列としても残る。余分な引数や数値以外の文字を検出する。
+			const TOptional<float64> Parsed = ToFString( Property.value_str ).TryParseFloat();
+			if ( !Parsed.IsSet() ) { return false; }
+			Value = Parsed.GetValue();
+		}
+		else if ( ( Property.type != UFBX_PROP_NUMBER && Property.type != UFBX_PROP_INTEGER ) || !( Property.flags & UFBX_PROP_FLAG_VALUE_REAL ) )
+		{
+			return false;
+		}
+		if ( !NMath::IsFinite( Value ) || Value < 0.0 || Value > 1.0 ) { return false; }
+		OutCutoff = static_cast<float32>( Value );
+		return true;
+	}
+
 	// ディレクトリ部分を除いたファイル名
 	FString GetFileNameOnly( const FString& Path )
 	{
@@ -95,15 +115,17 @@ namespace
 		{
 		}
 
-		void Build()
+		// 場面を組み立てる。材質の指定が不正なら理由を返す。
+		bool Build( FString& OutError )
 		{
+			if ( !BuildMaterials( OutError ) ) { return false; }
 			BuildNodes();
-			BuildMaterials();
 			BuildMeshes();
 			if ( Options.bImportAnimations )
 			{
 				BuildAnimations();
 			}
+			return true;
 		}
 
 	private:
@@ -187,13 +209,20 @@ namespace
 			return Index;
 		}
 
-		void BuildMaterials()
+		// 元材質ごとの色・画像・描画指定を写し、不正な切り抜き指定があれば材質名を返す。
+		bool BuildMaterials( FString& OutError )
 		{
 			for ( size_t i = 0; i < Source.materials.count; ++i )
 			{
 				const ufbx_material* Material = Source.materials.data[i];
 				FImportedMaterial Imported;
 				Imported.Name = ToFString( Material->name );
+				const ufbx_prop* Cutoff = ufbx_find_prop( &Material->props, "GXOpacityCutoff" ); // 作者が明示した材質だけを切り抜く。
+				if ( Cutoff && !ReadOpacityCutoff( *Cutoff, Source.metadata.file_format, Imported.OpacityCutoff ) )
+				{
+					OutError = FString::Printf( "Material '%s': GXOpacityCutoff must be a number between 0 and 1", *Imported.Name );
+					return false;
+				}
 				Imported.bDoubleSided = Material->features.double_sided.enabled; // FBXが明示する両面描画の設定。
 
 				const ufbx_material_map& Base = Material->pbr.base_color.has_value || Material->pbr.base_color.texture != nullptr ? Material->pbr.base_color : Material->fbx.diffuse_color;
@@ -234,6 +263,7 @@ namespace
 				}
 				Out.Materials.Add( Imported );
 			}
+			return true;
 		}
 
 		void BuildMeshes()
@@ -534,8 +564,10 @@ bool NModelImport::ImportFromMemory( const void* Data, usize Size, const FString
 		ufbx_free_scene( Scene );
 		return false;
 	}
-	FSceneBuilder Builder( *Scene, Options, OutScene );
-	Builder.Build();
+	FImportedScene Imported; // 読み込みがすべて成功してから呼び出し側に渡す。
+	FSceneBuilder Builder( *Scene, Options, Imported );
+	const bool bBuilt = Builder.Build( OutError ); // 材質の指定を含む組み立て結果。
 	ufbx_free_scene( Scene );
-	return true;
+	if ( bBuilt ) { OutScene = MoveTemp( Imported ); }
+	return bBuilt;
 }

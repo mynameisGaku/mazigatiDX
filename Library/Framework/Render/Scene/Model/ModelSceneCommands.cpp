@@ -210,7 +210,7 @@ namespace
 			Geometry.Opacity = 1.0f;
 			const auto* Cached = Next.ByGeometry.Find( View->Vertices ); // 今回の別個体が先に準備した共有形状。
 			if ( !Cached && Previous ) { Cached = Previous->ByGeometry.Find( View->Vertices ); }
-			FStaticModelPassMesh Mesh = Cached && Cached->CanReuse( Geometry, Textures ) ? *Cached : FStaticModelPassMesh::Create( Geometry, Textures ); // 各段の頂点・画像は全て不透明なものだけを使う。
+			FStaticModelPassMesh Mesh = Cached && Cached->CanReuse( Geometry, Textures ) ? *Cached : FStaticModelPassMesh::Create( Geometry, Textures ); // 各段で切り抜きの指定と頂点・画像の被覆を確かめる。
 			if ( !Mesh.IsValid() ) { return nullptr; }
 			FVector3 LocalCenter = FVector3::Zero; // LODの切り替えに左右されない基準形状の中心。
 			if ( View->bHasBounds && View->Opacity > 0.0f && View->Opacity < 1.0f )
@@ -240,7 +240,7 @@ namespace
 				World.m[Index / 3][Index % 3] = Data.M[Index];
 			}
 			const FResolvedModel* Model = Resolve( Data.Handle ); // 同一個体の複数配置は準備結果を共有する。
-			if ( !Model ) { return "固定モデルを取得できません。所有付きの固定形状、全域不透明な頂点と画像、有効な個体不透明度と境界が必要です。"; }
+			if ( !Model ) { return "固定モデルを取得できません。所有付きの固定形状、不透明または切り抜き指定の材質、有効な個体不透明度と境界が必要です。"; }
 			const ESceneDrawClass Class = Model->Opacity == 1.0f ? ESceneDrawClass::Opaque : ESceneDrawClass::Translucent; // 画像の透過用途を推測せず、個体の係数だけで分類する。
 			if ( bPendingKey && PendingKey.Class != Class ) { return "3D描画キーの分類が個体の不透明度と一致しません。"; }
 			float32 Depth = 0.0f; // 全く寄与しない個体と不透明な個体は並べ替えない。

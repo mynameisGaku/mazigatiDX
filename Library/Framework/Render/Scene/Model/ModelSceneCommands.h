@@ -22,7 +22,7 @@ class CModelSceneCommands
 {
 public:
 	// ゲームスレッドで一つ以上の Model を読み取る。BeginScene3D/EndScene3D は任意の一組で、指定時はその中だけにモデルを置く。
-	// 個体の不透明度は0〜1。頂点・画像は全域不透明を要求する。3Dキーは個体と同じ分類のOpaqueまたはTranslucentを指定する。
+	// 個体の不透明度は0〜1。頂点・画像は全域不透明か、材質に切り抜きのしきい値が必要。3Dキーは個体と同じ分類のOpaqueまたはTranslucentを指定する。
 	// Push/PopLight・DefaultLight・AmbientLight・同一カメラの Push/Pop に対応する。照明無効・他の状態・変形は理由付きで失敗する。
 	// 成功した全体だけを交換する。コピーは旧版の画像・形状を保持する。記録済みの命令を実行するまでその版を、破棄まで登録元を生存させる。
 	bool Capture( const FDrawSpan& Commands, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage = nullptr );

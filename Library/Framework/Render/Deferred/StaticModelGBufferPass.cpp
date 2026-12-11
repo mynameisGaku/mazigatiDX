@@ -50,19 +50,23 @@ bool CStaticModelGBufferPass::Initialize( FString* OutMessage )
 	if ( !NewSolid ) { return false; }
 	auto NewTextured = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + PixelSource, "main", OutMessage );
 	if ( !NewTextured ) { return false; }
+	auto NewMasked = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n#define STATIC_MODEL_MASKED 1\n" ) + PixelSource, "main", OutMessage );
+	if ( !NewMasked ) { return false; }
 	Solid = MoveTemp( NewSolid );
 	Textured = MoveTemp( NewTextured );
+	Masked = MoveTemp( NewMasked );
 	return true;
 }
 
-bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, float32 Opacity ) const
+bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, float32 Opacity, FShaderHandle MaskedPixel ) const
 {
 	if ( !Vertex || !Mesh.IsValid() || !Camera.IsValid() || !Viewport.IsValid() || Camera.Projection != ECameraProjection::Perspective || !NMath::IsFinite( Opacity ) || Opacity < 0.0f || Opacity > 1.0f ) { return false; }
-	if ( !SolidPixel.IsValid() && !TexturedPixel.IsValid() )
+	if ( !SolidPixel.IsValid() && !TexturedPixel.IsValid() && !MaskedPixel.IsValid() )
 	{
-		if ( TextureStage != 0 || Opacity != 1.0f || !Solid || !Textured ) { return false; }
+		if ( TextureStage != 0 || Opacity != 1.0f || !Solid || !Textured || !Masked ) { return false; }
 		SolidPixel = Solid->GetShaderHandle();
 		TexturedPixel = Textured->GetShaderHandle();
+		MaskedPixel = Masked->GetShaderHandle();
 	}
 	FStaticModelVertexConstants Constants; // この配置と描画先だけに依存する定数。
 	if ( !IsFiniteMatrix( World ) ) { return false; }
@@ -74,8 +78,8 @@ bool CStaticModelGBufferPass::Record( FDrawContext& Draw, const FStaticModelPass
 	if ( !IsFiniteMatrix( Constants.LocalToClip ) || !IsFiniteMatrix( Constants.NormalMatrix ) || !NMath::IsFinite( Constants.DepthParameters.x ) || !NMath::IsFinite( Constants.DepthParameters.y ) || !NMath::IsFinite( Constants.DepthParameters.z ) ) { return false; }
 	const int32 Level = Mesh.SelectLevel( World, Camera ); // 主画面・副画面それぞれの表示カメラで選び直す。
 	constexpr int32 SetupWords = 2 + ( sizeof( FDrawUseShaderData ) + sizeof( FDrawShaderConstantsData ) + sizeof( FStaticModelVertexConstants ) ) / sizeof( uint32 ); // 頂点シェーダーと定数の命令。
-	if ( !Mesh.CanRecord( static_cast<int64>( Draw.GetNumWords() ) + SetupWords, SolidPixel, TexturedPixel, TextureStage, Level ) ) { return false; }
+	if ( !Mesh.CanRecord( static_cast<int64>( Draw.GetNumWords() ) + SetupWords, SolidPixel, TexturedPixel, TextureStage, Level, MaskedPixel ) ) { return false; }
 	Draw.UseVertexShader( Vertex );
 	Draw.ShaderConstants( EShaderStage::Vertex, 5, Constants );
-	return Mesh.Record( Draw, SolidPixel, TexturedPixel, TextureStage, Level );
+	return Mesh.Record( Draw, SolidPixel, TexturedPixel, TextureStage, Level, MaskedPixel );
 }
