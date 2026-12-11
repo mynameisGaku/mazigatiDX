@@ -60,6 +60,9 @@ public:
 	// 版を使わない実行先（互換見た目・DxLib）では、Compile と同じ。版がコンパイルできなければ nullptr（OutMessage に理由）
 	static TSharedPtr<CShader> CompileWithSceneLinearVariant( EShaderStage Stage, const FString& Source, const char* EntryPoint = "main", FString* OutMessage = nullptr, const char* ShaderModel = "4_0" );
 
+	// 常に線形の光を書くソースを一度コンパイルし、通常とシーン区間の両方に登録する。失敗時は nullptr。
+	static TSharedPtr<CShader> CompileSceneLinearPixel( const FString& Source, const char* EntryPoint = "main", FString* OutMessage = nullptr, const char* ShaderModel = "4_0" );
+
 	~CShader() override;
 	CShader( const CShader& ) = delete;
 	CShader& operator=( const CShader& ) = delete;
@@ -69,6 +72,9 @@ public:
 	FShaderHandle GetShaderHandle() const override;
 
 private:
+	// 線形の光を書くシェーダーを登録する。同じソースを共有できる場合はコンパイルを一度にする。
+	static TSharedPtr<CShader> CompileScenePixel( const FString& Source, const char* EntryPoint, FString* OutMessage, const char* ShaderModel, bool bSourceIsSceneLinear );
+
 	CShader( int32 InShader, EShaderStage InStage )
 		: Shader( InShader )
 		, Stage( InStage )

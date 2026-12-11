@@ -77,6 +77,17 @@ TSharedPtr<CShader> CShader::CompileWithSceneLinearVariant( EShaderStage Stage, 
 	{
 		return Compile( Stage, Source, EntryPoint, OutMessage, ShaderModel ); // 版は、ピクセルシェーダーだけ
 	}
+	return CompileScenePixel( Source, EntryPoint, OutMessage, ShaderModel, false );
+}
+
+TSharedPtr<CShader> CShader::CompileSceneLinearPixel( const FString& Source, const char* EntryPoint, FString* OutMessage, const char* ShaderModel )
+{
+	return CompileScenePixel( Source, EntryPoint, OutMessage, ShaderModel, true );
+}
+
+TSharedPtr<CShader> CShader::CompileScenePixel( const FString& Source, const char* EntryPoint, FString* OutMessage, const char* ShaderModel, bool bSourceIsSceneLinear )
+{
+	constexpr EShaderStage Stage = EShaderStage::Pixel; // 線形の光を出力するのはピクセルシェーダー。
 	SetMessage( OutMessage, FString() );
 	IAssetBackend* Backend = NAssetService::GetBackend();
 	if ( Backend == nullptr || !NAssetService::IsMainThread() )
@@ -96,15 +107,19 @@ TSharedPtr<CShader> CShader::CompileWithSceneLinearVariant( EShaderStage Stage, 
 		SetMessage( OutMessage, Message );
 		return nullptr;
 	}
-	// 区間用の版: 先頭で SCENE_LINEAR_OUTPUT を定義し、#line で行番号を元のソースに合わせる（エラーの行番号が、元のソースの行になる）
-	const FString SceneSource = FString( "#define SCENE_LINEAR_OUTPUT 1\n#line 1\n" ) + Source;
-	TArray<uint8> SceneCode;
-	if ( !Backend->CompileShader( Stage, SceneSource.GetData(), SceneSource.Len(), "shader.hlsl", EntryPoint, ShaderModel, SceneCode, Message ) || SceneCode.IsEmpty() )
+	TArray<uint8> SceneCode; // 区間用のソースが別に必要な場合のバイト列。
+	if ( !bSourceIsSceneLinear )
 	{
-		SetMessage( OutMessage, FString( "the scene-linear variant (SCENE_LINEAR_OUTPUT) could not be compiled: " ) + Message );
-		return nullptr;
+		// 区間用の版では SCENE_LINEAR_OUTPUT を定義し、診断の行番号を元のソースに合わせる。
+		const FString SceneSource = FString( "#define SCENE_LINEAR_OUTPUT 1\n#line 1\n" ) + Source;
+		if ( !Backend->CompileShader( Stage, SceneSource.GetData(), SceneSource.Len(), "shader.hlsl", EntryPoint, ShaderModel, SceneCode, Message ) || SceneCode.IsEmpty() )
+		{
+			SetMessage( OutMessage, FString( "the scene-linear variant (SCENE_LINEAR_OUTPUT) could not be compiled: " ) + Message );
+			return nullptr;
+		}
 	}
-	const int32 Shader = Backend->MakeShaderWithSceneLinearVariant( Stage, Code.GetData(), Code.Num(), SceneCode.GetData(), SceneCode.Num() );
+	const TArray<uint8>& LinearCode = bSourceIsSceneLinear ? Code : SceneCode; // 両方で使えるバイト列をそのまま渡す。
+	const int32 Shader = Backend->MakeShaderWithSceneLinearVariant( Stage, Code.GetData(), Code.Num(), LinearCode.GetData(), LinearCode.Num() );
 	if ( Shader < 0 )
 	{
 		SetMessage( OutMessage, "the compiled shader cannot be used" );

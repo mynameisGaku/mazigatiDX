@@ -18,6 +18,11 @@ namespace
 	// （生成する HLSL は、SCENE_LINEAR_OUTPUT で線形の光を書く）。自分で書いた HLSL は、SCENE_LINEAR_OUTPUT を扱わないので、版を作らない
 	TSharedPtr<CShader> CompileMaterialPixel( const FMaterialProgram& Program, const FString& Source, FString& OutMessage )
 	{
+		// ガラスの生成ソースは常に線形で計算するので、同じバイト列を両方の描画経路へ渡す。
+		if ( Program.bUsesGlassTransmission )
+		{
+			return CShader::CompileSceneLinearPixel( Source, "main", &OutMessage );
+		}
 		const bool bScene = ( Program.Domain == EMaterialDomain::Surface || Program.Domain == EMaterialDomain::Particle ) && !Program.bCustomHlsl;
 		return bScene ? CShader::CompileWithSceneLinearVariant( EShaderStage::Pixel, Source, "main", &OutMessage ) : CShader::Compile( EShaderStage::Pixel, Source, "main", &OutMessage );
 	}
