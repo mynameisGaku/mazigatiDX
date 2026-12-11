@@ -12,9 +12,9 @@ Texture2D OpaqueDepth : register( t2 ); // 固定モデルが書いたカメラ�
 // 不透明面に隠れていない画素を、このビューの光で照らす。
 float4 main( StaticModelPixelInput input ) : SV_Target0
 {
-	float3 albedo = input.Diffuse.rgb; // 元モデルの材質色。
+	float4 surface = float4( input.Diffuse.rgb, input.MaterialAlpha ); // 画像を持たない面は頂点の色と材質の不透明度を使う。
 #if STATIC_MODEL_TEXTURED
-	albedo = ReadStaticModelAlbedo( input, ModelDiffuse, ModelSampler );
+	surface = ReadStaticModelSurface( input, ModelDiffuse, ModelSampler );
 #endif
 #if MODEL_SCENE_GBUFFER_DEPTH
 	int3 texel = int3( input.Position.xy, 0 ); // 描画先と G-buffer の寸法は同じ。隣の画素を補間しない。
@@ -23,5 +23,5 @@ float4 main( StaticModelPixelInput input ) : SV_Target0
 #endif
 	float squaredLength = dot( input.Normal, input.Normal ); // 補間で打ち消された法線にも G-buffer と同じ向きを使う。
 	float3 normal = squaredLength > 1.0e-16 ? input.Normal * rsqrt( max( squaredLength, 1.0e-16 ) ) : float3( 0.0, 1.0, 0.0 );
-	return float4( ShadeModelSurface( albedo, normal, input.World, input.Position.xy, input.ViewDepth ), input.Diffuse.a );
+	return float4( ShadeModelSurface( surface.rgb, normal, input.World, input.Position.xy, input.ViewDepth ), surface.a * input.Diffuse.a );
 }

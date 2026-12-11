@@ -2271,6 +2271,7 @@
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingQueries.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingResult.h" />

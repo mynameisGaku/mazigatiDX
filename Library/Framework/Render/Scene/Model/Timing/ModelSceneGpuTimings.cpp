@@ -50,12 +50,8 @@ FModelSceneGpuTimingQueries CModelSceneGpuTimings::Prepare( ESceneRenderPath Pat
 	Poll();
 	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // 区画一覧を実際に作る方式。
 	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // G-buffer を全画面で照らす方式。
-	const bool bTranslucent = !Scene.GetTranslucentOrder().IsEmpty(); // 完全透明な個体は合成を行わない。
-	bool bOpaque = false; // 不透明な個体のないビューの描画時間を数えない。
-	for ( int32 Index = 0; Index < Scene.GetNumModels(); ++Index )
-	{
-		if ( Scene.GetOpacity( Index ) == 1.0f ) { bOpaque = true; break; }
-	}
+	const bool bTranslucent = !Scene.GetTranslucentRanges().IsEmpty(); // 個体が不透明でも、選択段に半透明材質があれば合成区間を測る。
+	const bool bOpaque = !Scene.GetOpaqueRanges().IsEmpty(); // 実際に深度を書く材質があるときだけ計測する。
 	if ( !bClustered && !bDeferred && !bTranslucent && !bOpaque ) { return {}; }
 	for ( auto& Sample : Pending )
 	{

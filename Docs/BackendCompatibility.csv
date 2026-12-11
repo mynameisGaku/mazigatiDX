@@ -551,7 +551,7 @@
 "Sample.Shadows","Unreviewed","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","必要な描画・アセット・入力等の依存機能と操作手順を照合する","","Shadows"
 "Sample.Shapes","Unreviewed","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","必要な描画・アセット・入力等の依存機能と操作手順を照合する","","Shapes"
 "Sample.Shapes3D","Unreviewed","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","必要な描画・アセット・入力等の依存機能と操作手順を照合する","","Shapes3D"
-"Sample.StaticModel","Partial","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","DX12 固定モデルの四方式に対応。24 灯と 25 灯で GPU のライト一覧の超過印を数え、不透明・半透明の画像を全灯評価と比較する。切り抜き材質の格子越しに壁とガラスを描き、原画の穴と照合する。","Source/SelfTest/RunDeferredTests.ps1 (-ClusterBoundaryOnly / -CutoutOnly)","StaticModel"
+"Sample.StaticModel","Partial","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","DX12 固定モデルの四方式に対応。24 灯と 25 灯で GPU のライト一覧の超過印を数え、不透明・半透明の画像を全灯評価と比較する。切り抜き材質の格子越しに壁とガラスを描き、原画の穴と照合する。モデルをまたぐ半透明材質を独立した合成色と比較する。","Source/SelfTest/RunDeferredTests.ps1 (-ClusterBoundaryOnly / -CutoutOnly / -MaterialBlendOnly)","StaticModel"
 "Sample.Text","Unreviewed","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","必要な描画・アセット・入力等の依存機能と操作手順を照合する","","Text"
 "Sample.UI","Unreviewed","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","必要な描画・アセット・入力等の依存機能と操作手順を照合する","","UI"
 "Sample.Village","Unreviewed","R9","DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない","必要な描画・アセット・入力等の依存機能と操作手順を照合する","","Village"

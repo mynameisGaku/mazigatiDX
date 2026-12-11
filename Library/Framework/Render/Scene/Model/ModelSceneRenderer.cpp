@@ -69,14 +69,18 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 	const FShaderHandle Solid = Lighting.GetForwardPixel( false, bTranslucent ); // Deferred の不透明面は既定の G-buffer 出力を使う。
 	const FShaderHandle Textured = Lighting.GetForwardPixel( true, bTranslucent ); // 拡散画像を持つ材質用。
 	const FShaderHandle Masked = Lighting.GetForwardPixel( true, bTranslucent, true ); // 個体の透明度にかかわらず同じ材質の穴を開ける。
-	const auto& Order = Scene.GetTranslucentOrder(); // 同じ奥行きの個体は入力順を保つ。
-	const int32 Count = bTranslucent ? Order.Num() : Scene.GetNumModels(); // 半透明の順には不透明と完全透明の個体を含まない。
-	for ( int32 Position = 0; Position < Count; ++Position )
+	const auto& Ranges = bTranslucent ? Scene.GetTranslucentRanges() : Scene.GetOpaqueRanges(); // 不透明面は元の順、半透明面は配置をまたいで遠い順。
+	for ( const auto& Range : Ranges )
 	{
-		const int32 Index = bTranslucent ? Order[Position] : Position; // 取り込み時の個体番号。
-		const float32 Opacity = Scene.GetOpacity( Index ); // カメラや共有形状から独立した個体の不透明度。
-		if ( !bTranslucent && Opacity != 1.0f ) { continue; }
-		if ( !Models.Record( Draw, Scene.GetMesh( Index ), Scene.GetWorld( Index ), Scene.GetCamera(), Scene.GetViewport(), Solid, Textured, 0, Opacity, Masked ) ) { return false; }
+		const int32 Index = Range.ModelIndex; // 形状・変換・個体不透明度はすべて同じ配置から取る。
+		const auto& Mesh = Scene.GetMesh( Index ); // このフレームで固定した全段の形状。
+		const auto& World = Scene.GetWorld( Index ); // 範囲中心の計算と同じ配置。
+		const float32 Opacity = Scene.GetOpacity( Index ); // 合成材質に一度だけ掛ける係数。
+		if ( Range.SectionIndex == INDEX_NONE )
+		{
+			if ( !Models.Record( Draw, Mesh, World, Scene.GetCamera(), Scene.GetViewport(), Solid, Textured, 0, Opacity, Masked ) ) { return false; }
+		}
+		else if ( !Models.RecordSection( Draw, Mesh, World, Scene.GetCamera(), Scene.GetViewport(), Scene.GetLevel( Index ), Range.SectionIndex, Solid, Textured, 0, Opacity, Masked ) ) { return false; }
 	}
 	return true;
 }
@@ -117,7 +121,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			Draw.ClearDepth();
 			if ( !RecordOpaque() ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
 		}
-		if ( !Scene.GetTranslucentOrder().IsEmpty() )
+		if ( !Scene.GetTranslucentRanges().IsEmpty() )
 		{
 			if ( !Timed( Queries.Translucency, [&]() { return RecordModels( Draw, Scene, true ); } ) ) { return Fail( OutMessage, "Could not record translucent model geometry." ); }
 			Draw.Blend( EDrawBlend::Opaque );

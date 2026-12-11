@@ -27,7 +27,14 @@ public:
 	// 記録した命令の実行完了まで、パス・メッシュ・差し替えシェーダーを保持する。
 	bool Record( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, FShaderHandle SolidPixel = {}, FShaderHandle TexturedPixel = {}, int32 TextureStage = 0, float32 Opacity = 1.0f, FShaderHandle MaskedPixel = {} ) const;
 
+	// 選択済みの段と材質範囲を一つだけ記録する。標準 G-buffer は半透明材質を拒み、透過用の画素シェーダーは呼び出し側が渡す。
+	// 引数やシェーダー・容量に不備があれば、記録先を変更せず false を返す。
+	bool RecordSection( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, int32 Level, int32 SectionIndex, FShaderHandle SolidPixel = {}, FShaderHandle TexturedPixel = {}, int32 TextureStage = 0, float32 Opacity = 1.0f, FShaderHandle MaskedPixel = {} ) const;
+
 private:
+	// 全範囲と単独範囲で共通の頂点変換と、追記前の容量検査を行う。
+	bool RecordGeometry( FDrawContext& Draw, const FStaticModelPassMesh& Mesh, const FMatrix4x4& World, const FCamera& Camera, const FCameraViewport& Viewport, int32 Level, int32 SectionIndex, FShaderHandle SolidPixel, FShaderHandle TexturedPixel, int32 TextureStage, float32 Opacity, FShaderHandle MaskedPixel ) const;
+
 	TSharedPtr<CShader> Vertex; // 詳細度と材質によらず共通のモデル頂点変換。
 	TSharedPtr<CShader> Solid; // 頂点色だけを書く画素シェーダー。
 	TSharedPtr<CShader> Textured; // 画像と頂点色を掛け合わせる画素シェーダー。

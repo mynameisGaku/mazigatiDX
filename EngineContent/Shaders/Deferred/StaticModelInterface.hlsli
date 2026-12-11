@@ -21,14 +21,21 @@ cbuffer StaticModelOpacityMask : register( b12 )
 #endif
 
 // 拡散画像と頂点色を合わせ、切り抜いた画素は色と深度の出力前に捨てる。
-float3 ReadStaticModelAlbedo( StaticModelPixelInput input, Texture2D sourceTexture, SamplerState sourceSampler )
+float4 ReadStaticModelSurface( StaticModelPixelInput input, Texture2D sourceTexture, SamplerState sourceSampler )
 {
 #if defined( STATIC_MODEL_MASKED ) && STATIC_MODEL_MASKED
 	float4 texel = ModelMaskParameters.y > 0.0 ? sourceTexture.Sample( sourceSampler, input.Uv ) : float4( 1.0, 1.0, 1.0, 1.0 );
 	clip( input.MaterialAlpha * texel.a - ModelMaskParameters.x );
-	return input.Diffuse.rgb * texel.rgb;
+	return float4( input.Diffuse.rgb * texel.rgb, 1.0 );
 #else
-	return input.Diffuse.rgb * sourceTexture.Sample( sourceSampler, input.Uv ).rgb;
+	float4 texel = sourceTexture.Sample( sourceSampler, input.Uv ); // 同じ取得結果から色と被覆の両方を読む。
+	return float4( input.Diffuse.rgb * texel.rgb, input.MaterialAlpha * texel.a );
 #endif
+}
+
+// G-buffer と既存の独自シェーダー向けに、同じ被覆判定を通過した地色だけを返す。
+float3 ReadStaticModelAlbedo( StaticModelPixelInput input, Texture2D sourceTexture, SamplerState sourceSampler )
+{
+	return ReadStaticModelSurface( input, sourceTexture, sourceSampler ).rgb;
 }
 #endif

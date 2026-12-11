@@ -20,7 +20,7 @@ public:
 	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery = {} ) const;
 
 	// 材質の拡散画像（t0）の有無に対応する照明シェーダー。Deferred の不透明面は無効を返し、標準の G-buffer 出力を選ぶ。
-	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。bMasked のときは b12 の設定で切り抜く。
+	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。bMasked のときは b12 の設定で切り抜き、それ以外は材質・画像・個体の不透明度を掛け合わせる。
 	FShaderHandle GetForwardPixel( bool bTextured, bool bTranslucent = false, bool bMasked = false ) const;
 
 	// GPU が作った一覧の上限超過を数える。区画を使わない方式や読み戻せない場合は false。

@@ -131,7 +131,13 @@ bool FStaticModelBuilder::Build( const FImportedScene& Scene, FStaticModelDefini
 			Error = "Invalid static material opacity cutoff";
 			return false;
 		}
+		if ( Input.bTranslucent && Input.OpacityCutoff >= 0.0f )
+		{
+			Error = FString::Printf( "Material '%s': GXSurfaceBlend Translucent conflicts with GXOpacityCutoff", *Input.Name );
+			return false;
+		}
 		Result.Surface.Materials[Material].OpacityCutoff = Input.OpacityCutoff;
+		Result.Surface.Materials[Material].bTranslucent = Input.bTranslucent;
 		Info.DiffuseTexture = Input.Texture;
 		Info.Colors.Diffuse = FColor( Input.Diffuse[0], Input.Diffuse[1], Input.Diffuse[2], Input.Diffuse[3] );
 		Info.Colors.Specular = FColor( Input.Specular[0], Input.Specular[1], Input.Specular[2], 1 );

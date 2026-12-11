@@ -26,7 +26,7 @@ public:
 	const TSharedPtr<CRenderTarget>& GetColor() const { return Color; }
 
 private:
-	// 不透明面は元の順に深度を書き、半透明面は遠い個体から順に照明済みの色を重ねる。
+	// 不透明面は元の順に深度を書き、半透明面は遠い材質範囲から順に照明済みの色を重ねる。
 	bool RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene, bool bTranslucent ) const;
 	ESceneRenderPath RenderPath = ESceneRenderPath::Forward; // このビューで実行する区間の選択に使う。
 	TSharedPtr<CRenderTarget> Color; // このビューの最終色。Forward では深度も持つ。

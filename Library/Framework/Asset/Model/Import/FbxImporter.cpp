@@ -209,7 +209,7 @@ namespace
 			return Index;
 		}
 
-		// 元材質ごとの色・画像・描画指定を写し、不正な切り抜き指定があれば材質名を返す。
+		// 元材質ごとの色・画像・描画指定を写し、不正な指定があれば材質名を返す。
 		bool BuildMaterials( FString& OutError )
 		{
 			for ( size_t i = 0; i < Source.materials.count; ++i )
@@ -222,6 +222,21 @@ namespace
 				{
 					OutError = FString::Printf( "Material '%s': GXOpacityCutoff must be a number between 0 and 1", *Imported.Name );
 					return false;
+				}
+				if ( const ufbx_prop* Blend = ufbx_find_prop( &Material->props, "GXSurfaceBlend" ) )
+				{
+					const bool bMtl = Source.metadata.file_format == UFBX_FILE_FORMAT_OBJ || Source.metadata.file_format == UFBX_FILE_FORMAT_MTL; // MTLの拡張属性は型がなく、行の引数全体が文字列に入る。
+					if ( ( !bMtl && Blend->type != UFBX_PROP_STRING ) || ToFString( Blend->value_str ) != "Translucent" )
+					{
+						OutError = FString::Printf( "Material '%s': GXSurfaceBlend must be the string Translucent", *Imported.Name );
+						return false;
+					}
+					if ( Cutoff )
+					{
+						OutError = FString::Printf( "Material '%s': GXSurfaceBlend Translucent conflicts with GXOpacityCutoff", *Imported.Name );
+						return false;
+					}
+					Imported.bTranslucent = true;
 				}
 				Imported.bDoubleSided = Material->features.double_sided.enabled; // FBXが明示する両面描画の設定。
 

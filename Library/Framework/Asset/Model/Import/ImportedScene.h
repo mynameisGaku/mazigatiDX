@@ -75,7 +75,8 @@ struct FImportedMaterial
 	float32 Power = 5.0f;
 	int32 Texture = -1;            // FImportedScene::Textures の番号（拡散色の画像）
 	bool bDoubleSided = false; // 元材質が表と裏の両方を描くよう指定しているか。
-	float32 OpacityCutoff = -1.0f; // 不透明度がこの値未満の画素を除く。0～1で指定し、-1なら従来の描画を使う。
+	float32 OpacityCutoff = -1.0f; // 不透明度がこの値未満の画素を除く。0～1で指定し、-1なら切り抜かない。
+	bool bTranslucent = false; // 材質が半透明合成を明示したか。切り抜きとは同時に指定できない。
 };
 
 // ノードの動き。キーは時間順に 1 サンプルずつ（毎秒 FImportedAnimation::Fps コマ）

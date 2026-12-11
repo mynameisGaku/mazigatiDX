@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "ModelSceneDrawRange.h"
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Render/DrawSpan.h"
@@ -22,7 +23,7 @@ class CModelSceneCommands
 {
 public:
 	// ゲームスレッドで一つ以上の Model を読み取る。BeginScene3D/EndScene3D は任意の一組で、指定時はその中だけにモデルを置く。
-	// 個体の不透明度は0〜1。頂点・画像は全域不透明か、材質に切り抜きのしきい値が必要。3Dキーは個体と同じ分類のOpaqueまたはTranslucentを指定する。
+	// 透過する頂点・画像には材質の切り抜きまたは半透明指定が必要。半透明材質のある段またはフェード中の個体はTranslucentキーを受け付ける。
 	// Push/PopLight・DefaultLight・AmbientLight・同一カメラの Push/Pop に対応する。照明無効・他の状態・変形は理由付きで失敗する。
 	// 成功した全体だけを交換する。コピーは旧版の画像・形状を保持する。記録済みの命令を実行するまでその版を、破棄まで登録元を生存させる。
 	bool Capture( const FDrawSpan& Commands, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage = nullptr );
@@ -45,9 +46,15 @@ public:
 	const FStaticModelPassMesh& GetMesh( int32 Index ) const;
 	// 指定個体のワールド行列を借りる。番号は0以上、個体数未満。
 	const FMatrix4x4& GetWorld( int32 Index ) const;
-	// 指定個体の不透明度を返す。1は不透明、0は描画を省く。番号は0以上、個体数未満。
+	// 取り込み時のカメラで選んだ詳細度を返す。番号は0以上、個体数未満。
+	int32 GetLevel( int32 Index ) const;
+	// 指定個体の不透明度を返す。0は描画を省く。番号は0以上、個体数未満。
 	float32 GetOpacity( int32 Index ) const;
-	// 半透明の個体番号を遠い順に借りる。同じ奥行きは入力順。明示キーがない個体は境界の中心、境界がないときは配置原点の奥行きを使う。
+	// 色と深度を書く範囲を入力順で借りる。未作成は空。
+	const TArray<FModelSceneDrawRange>& GetOpaqueRanges() const;
+	// 半透明範囲を遠い順で借りる。深度が等しければ配置順、同じ配置では材質範囲順を保つ。未作成は空。
+	const TArray<FModelSceneDrawRange>& GetTranslucentRanges() const;
+	// 半透明の描画に参加する個体を、最初に範囲が登場する順で一度ずつ返す。未作成は空。
 	const TArray<int32>& GetTranslucentOrder() const;
 
 private:

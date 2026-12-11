@@ -125,6 +125,12 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 	Camera = FCamera::MakePerspective( FVector3( 0.0f, 0.0f, -6.0f ), FVector3::Zero );
 	Camera.Near = 0.1f;
 	Camera.Far = 30.0f;
+	// 混在材質の配置は環境光だけで照らし、各画素の合成色を材質値から直接比較できるようにする。
+	if ( Layout == "mixed-glass" || Layout == "mixed-glass-reversed" || Layout == "mixed-glass-fade" || Layout == "mixed-glass-zero" )
+	{
+		Ambient = FColor( 1.0f, 1.0f, 1.0f );
+		return AddMaterialGlass( GameScene, Layout, OutError );
+	}
 	Ambient = FColor( 0.50f, 0.50f, 0.50f );
 	Lights.Add( FLight::MakePoint( FVector3( -1.6f, 1.3f, -3.0f ), 6.0f, FColor( 0.30f, 0.22f, 0.16f ) ) );
 	const FVector3 SpotPosition( 1.4f, 0.8f, -3.0f ); // 二枚の板にかかる局所光。
@@ -138,7 +144,7 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 	const bool bReference = Layout == "gold" || Layout == "blue" || Layout == "gold-coplanar"; // 各層の元の色を、合成前の照明で表示する。
 	if ( !bLayers && !bCoplanar && !bReference && Layout != "opaque" && Layout != "front" && Layout != "behind" && Layout != "zero" )
 	{
-		OutError = "Unknown transparency layout. Use opaque, front, behind, layers, reversed, zero, gold, blue, coplanar, gold-coplanar, cutout, cutout-front, cutout-back, cutout-wall or cutout-fade.";
+		OutError = "Unknown transparency layout. Use opaque, front, behind, layers, reversed, zero, gold, blue, coplanar, gold-coplanar, cutout, cutout-front, cutout-back, cutout-wall, cutout-fade, mixed-glass, mixed-glass-reversed, mixed-glass-fade or mixed-glass-zero.";
 		return false;
 	}
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 板の元形状を一度読み込む。
@@ -194,6 +200,26 @@ bool CStaticModelSceneView::AddCutoutCards( CScene& GameScene, const FString& La
 			PlaceSceneModel( GameScene, *this, Glass, FTransform( FVector3( 1.2f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Forward, NMath::PI ), FVector3( 1.2f, 1.6f, 1.0f ) ) );
 		}
 	}
+	return true;
+}
+
+bool CStaticModelSceneView::AddMaterialGlass( CScene& GameScene, const FString& Layout, FString& OutError )
+{
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 二つのモデルを同じビューの資源から準備する。
+	const auto PanelAsset = Assets ? Assets->LoadModel( "StaticModel/Cutout/LayeredPanel.obj" ) : nullptr; // 銅、格子と前後二枚のガラスを持つ一個体。
+	const auto CardAsset = Assets ? Assets->LoadModel( "StaticModel/TwoToneCard.obj" ) : nullptr; // 前後のガラスの間に挟む別モデル。
+	const auto Panel = PanelAsset ? PanelAsset->CreateInstance() : nullptr; // 四つの材質範囲に同じ個体不透明度を指定する。
+	const auto Card = CardAsset ? CardAsset->CreateInstance() : nullptr; // 従来の個体単位の半透明描画と混ぜる。
+	const float32 PanelOpacity = Layout == "mixed-glass-fade" ? 0.5f : Layout == "mixed-glass-zero" ? 0.0f : 1.0f; // 検査する個体の不透明度。
+	if ( !Panel || !Card || !Panel->GetAppearance().SetOpacity( PanelOpacity ) || !Card->GetAppearance().SetOpacity( 0.5f ) )
+	{
+		OutError = "Could not prepare the layered panel and middle glass.";
+		return false;
+	}
+	const FTransform CardPose( FVector3::Zero, FQuaternion::Identity, FVector3( 1.3f, 0.85f, 1.0f ) ); // 中央のガラスからはみ出した部分には前後の材質だけが見える。
+	if ( Layout == "mixed-glass-reversed" ) { PlaceSceneModel( GameScene, *this, Card, CardPose ); }
+	PlaceSceneModel( GameScene, *this, Panel, FTransform( FVector3::Zero, FQuaternion::Identity ) );
+	if ( Layout != "mixed-glass-reversed" ) { PlaceSceneModel( GameScene, *this, Card, CardPose ); }
 	return true;
 }
 
