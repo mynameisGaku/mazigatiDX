@@ -12,6 +12,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/Render/Draw/DrawScopes.h"
+#include "Library/Framework/Render/LightCulling/TileLightListStats.h"
 #include "Library/Framework/Scene/Scene.h"
 
 namespace
@@ -43,16 +44,20 @@ namespace
 	};
 }
 
-bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, bool bInShowTimings, FString& OutError )
+bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, FString& OutError )
 {
 	Path = InPath;
 	bShowTimings = bInShowTimings;
+	bCompareLights = LightCount.IsSet();
+	Lights.Reset();
+	LightListText.Reset();
 	TimingText.Reset();
 	bReportedReady = false;
 	DrawError.Reset();
 	Ambient = FColor( 0.12f, 0.12f, 0.12f );
 	const bool bReady = Transparency.IsEmpty() ? AddPyramids( GameScene, OutError ) : AddTransparencyCards( GameScene, Transparency, OutError ); // 資源と配置が揃った時だけビューを差し替える。
 	if ( !bReady ) { return false; }
+	if ( bCompareLights ) { PrepareComparisonLights( LightCount.GetValue() ); }
 	GameScene.SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
 	{
 		FString Reason; // 今のフレームで通常の描画へ戻る理由。
@@ -65,7 +70,7 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		}
 		if ( !bReportedReady )
 		{
-			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and 2 local lights", NSceneRenderPath::GetName( Path ), Commands.GetNumModels(), Spans.Num() );
+			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), Commands.GetNumModels(), Spans.Num(), Lights.Num() );
 			bReportedReady = true;
 		}
 		DrawError.Reset();
@@ -89,12 +94,14 @@ bool CStaticModelSceneView::AddPyramids( CScene& GameScene, FString& OutError )
 	Camera = FCamera::MakePerspective( FVector3( 1.0f, 3.0f, -7.0f ), FVector3( 0.0f, 0.9f, 0.0f ) );
 	Camera.Near = 0.1f;
 	Camera.Far = 30.0f;
-	Warm = FLight::MakePoint( FVector3( -1.8f, 2.4f, -2.0f ), 4.2f, FColor( 2.5f, 0.58f, 0.12f ) );
+	FLight Warm = FLight::MakePoint( FVector3( -1.8f, 2.4f, -2.0f ), 4.2f, FColor( 2.5f, 0.58f, 0.12f ) ); // 左の金色の面を照らす。
 	Warm.QuadraticAttenuation = 0.20f;
 	const FVector3 SpotPosition( 1.5f, 2.5f, -2.5f ); // 模型とカメラの間に置く。
 	const FVector3 SpotTarget( 1.5f, 0.9f, 0.0f ); // 青い斜面の中心を狙う。
-	Cool = FLight::MakeSpot( SpotPosition, SpotTarget - SpotPosition, 1.6f, 1.05f, 5.5f, FColor( 0.12f, 0.65f, 2.5f ) );
+	FLight Cool = FLight::MakeSpot( SpotPosition, SpotTarget - SpotPosition, 1.6f, 1.05f, 5.5f, FColor( 0.12f, 0.65f, 2.5f ) ); // 右の青い面に合わせたスポットライト。
 	Cool.QuadraticAttenuation = 0.18f;
+	Lights.Add( Warm );
+	Lights.Add( Cool );
 
 	const FTransform LeftPose( FVector3( -1.5f, 0.0f, 0.0f ), FQuaternion::FromAxisAngle( FVector3::Up, 1.95f ) ); // 金色の面をカメラへ向ける。
 	GameScene.SpawnObject<CStaticModelSceneObject>( *this, Left )->AddComponent<CTransformComponent>()->SetLocalTransform( LeftPose );
@@ -132,9 +139,9 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 	Camera.Near = 0.1f;
 	Camera.Far = 30.0f;
 	Ambient = FColor( 0.50f, 0.50f, 0.50f );
-	Warm = FLight::MakePoint( FVector3( -1.6f, 1.3f, -3.0f ), 6.0f, FColor( 0.30f, 0.22f, 0.16f ) );
+	Lights.Add( FLight::MakePoint( FVector3( -1.6f, 1.3f, -3.0f ), 6.0f, FColor( 0.30f, 0.22f, 0.16f ) ) );
 	const FVector3 SpotPosition( 1.4f, 0.8f, -3.0f ); // 二枚の板にかかる局所光。
-	Cool = FLight::MakeSpot( SpotPosition, -SpotPosition, 1.25f, 0.7f, 6.0f, FColor( 0.16f, 0.22f, 0.30f ) );
+	Lights.Add( FLight::MakeSpot( SpotPosition, -SpotPosition, 1.25f, 0.7f, 6.0f, FColor( 0.16f, 0.22f, 0.30f ) ) );
 	// 通常のゲームオブジェクトとして一枚ずつ登録し、透明な二枚を別々の描画範囲に置く。
 	const auto Place = [&]( const TSharedPtr<CModelInstance>& Model, float32 Depth, float32 Size, float32 Rotation )
 	{
@@ -152,6 +159,23 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 	return true;
 }
 
+void CStaticModelSceneView::PrepareComparisonLights( int32 Count )
+{
+	// 同じ球を使い、灯数を一つ増やしても、それ以前の光と区画の境界を変えない。
+	const FVector3 Position( 0.0f, 0.0f, -2.5f ); // 板を照らすカメラ側の点。
+	constexpr float32 Radius = 5.0f; // 透明な外周まで届き、遠方の区画には届かない半径。
+	Ambient = FColor( 0.15f, 0.15f, 0.15f );
+	Lights.Reset();
+	Lights.Reserve( Count );
+	for ( int32 Index = 0; Index < Count; ++Index )
+	{
+		// 25 灯目を一覧の末尾で失うと、不透明・半透明のどちらにも色差が出る。
+		const FColor Color = Index == 24 ? FColor( 0.24f, 1.50f, 1.20f ) : FColor( 0.013f, 0.010f, 0.008f );
+		FLight Point = FLight::MakePoint( Position, Radius, Color ); // 各板の中央から外周まで照らす。
+		Point.QuadraticAttenuation = 0.08f;
+		Lights.Add( Point );
+	}
+}
 
 void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const FMatrix4x4& World ) const
 {
@@ -159,9 +183,13 @@ void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const
 	const FCameraScope CameraScope( Draw, Camera );
 	Draw.DefaultLight( false );
 	Draw.AmbientLight( Ambient );
-	const FLightScope WarmScope( Draw, Warm );
-	const FLightScope CoolScope( Draw, Cool );
+	int32 NumPushed = 0; // この範囲で記録できた光だけを描画直後に外す。
+	for ( const FLight& Light : Lights )
+	{
+		if ( Draw.PushLight( Light ) ) { ++NumPushed; }
+	}
 	Draw.Model( Handle, World );
+	for ( int32 Index = 0; Index < NumPushed; ++Index ) { Draw.PopLight(); }
 }
 
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
@@ -180,6 +208,7 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 	{
 		const FString ViewName = FString::Printf( "StaticModel.Scene.%p.%dx%d", static_cast<void*>( this ), Viewport.Width, Viewport.Height ); // 同じ見本を二つ開いた場合やサイズ変更時に描画先の名前が重ならないようにする。
 		if ( !Renderer.Initialize( *Assets, ViewName, Path, Viewport, &OutError ) ) { return false; }
+		LightListText.Reset();
 		if ( bShowTimings )
 		{
 			Timings.Initialize( GetAppSubsystem<IGpuTimestampResources>() );
@@ -189,12 +218,36 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 			TimingText = "GPU timings: waiting for a completed frame.";
 		}
 	}
+	else if ( bCompareLights && bReportedReady && LightListText.IsEmpty() )
+	{
+		// 初期化直後の空画像は読まない。前回の描画で生成した静止シーンの一覧を採取する。
+		ReadLightList();
+	}
 	// 通常経路用のカメラと光は各範囲に記録済みなので、ビューに追加する状態は空。
 	if ( !Commands.CaptureSpans( Spans, FDrawSpan{}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError ) ) { return false; }
 	if ( !Renderer.Record( Output, Commands, FColor32( 22, 27, 37 ), &OutError, bShowTimings ? &Timings : nullptr ) ) { return false; }
 	if ( bShowTimings ) { UpdateTimingDisplay(); }
 	Output.Image( 0.0f, 0.0f, Renderer.GetColor() );
 	return true;
+}
+
+void CStaticModelSceneView::ReadLightList()
+{
+	const char* PathName = NSceneRenderPath::GetName( Path ); // この描画先に使った方式。
+	if ( Path == ESceneRenderPath::Forward || Path == ESceneRenderPath::Deferred )
+	{
+		LightListText = FString::Printf( "%s | Evaluating all %d local lights", PathName, Lights.Num() );
+		return;
+	}
+	FTileLightListStats Stats; // 前回の GPU 描画で全灯評価の印が付いた区画を数える。
+	if ( !Renderer.ReadLightListStats( Stats ) )
+	{
+		LightListText = "GPU light-list readback unavailable.";
+		LOG( LogTemp, Warning, "StaticModel: GPU light-list unavailable for path=%s", PathName );
+		return;
+	}
+	LightListText = FString::Printf( "GPU light list | %s | %d local lights | %d/%d clusters evaluate all lights (capacity %d)", PathName, Lights.Num(), Stats.NumOverflowedClusters, Stats.NumClusters, Stats.MaxLightsPerCluster );
+	LOG( LogTemp, Log, "StaticModel: GPU light-list path=%s local-lights=%d capacity=%d clusters=%d overflow=%d", PathName, Lights.Num(), Stats.MaxLightsPerCluster, Stats.NumClusters, Stats.NumOverflowedClusters );
 }
 
 void CStaticModelSceneView::UpdateTimingDisplay()

@@ -3,6 +3,7 @@
 
 #include "Library/Core/Log/Log.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
+#include "Library/Framework/Render/LightCulling/TileLightGrid.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Source/Catalog/SampleCatalog.h"
 #include "Source/StaticModel/StaticModelGallery.h"
@@ -10,7 +11,7 @@
 namespace
 {
 	// ゲーム側は読み込み・描画・見た目の共通窓口だけを使う。
-	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models. --model-scene-timings displays lights and GPU time per pass.", 17 } );
+	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
 }
 
 void CStaticModelSample::OnEnter()
@@ -18,6 +19,7 @@ void CStaticModelSample::OnEnter()
 	PathError.Reset();
 	TOptional<FString> Request; // 未指定なら従来の見本を開く。
 	bool bShowTimings = false; // 指定時だけビューの GPU 計測と表示を有効にする。
+	TOptional<FString> RequestedLights; // 明示した灯数で同じ位置に光を置き、一覧の上限を比較する。
 	TOptional<FString> Transparency; // 指定された場合は不透明な板にガラスを重ねる。
 	for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
 	{
@@ -38,12 +40,28 @@ void CStaticModelSample::OnEnter()
 		};
 		ReadOption( "--model-scene-path", Request );
 		ReadOption( "--model-scene-transparency", Transparency );
+		ReadOption( "--model-scene-lights", RequestedLights );
 		if ( !PathError.IsEmpty() ) { break; }
 	}
 	if ( PathError.IsEmpty() && bShowTimings && !Request.IsSet() ) { PathError = "--model-scene-timings needs --model-scene-path."; }
 	if ( PathError.IsEmpty() && Transparency.IsSet() && ( !Request.IsSet() || Transparency.GetValue().IsEmpty() ) )
 	{
 		PathError = "--model-scene-transparency needs a layout and --model-scene-path.";
+	}
+	TOptional<int32> LightCount; // 指定がなければ元の二灯を使う。
+	if ( PathError.IsEmpty() && RequestedLights.IsSet() )
+	{
+		const TOptional<int64> Count = RequestedLights.GetValue().TryParseInt(); // int32 への変換前にビューの上限を確かめる。
+		if ( !Request.IsSet() || !Count.IsSet() || Count.GetValue() < 0 || Count.GetValue() > CTileLightGrid::MaxLights )
+		{
+			PathError = FString::Printf( "--model-scene-lights needs --model-scene-path and a count from 0 to %d.", CTileLightGrid::MaxLights );
+		}
+		else
+		{
+			LightCount = static_cast<int32>( Count.GetValue() );
+			// 奥の大きなガラス板の外周と、手前の小さな不透明板を別々に比較できる配置。
+			if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
+		}
 	}
 	if ( !Request.IsSet() )
 	{
@@ -54,7 +72,7 @@ void CStaticModelSample::OnEnter()
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), bShowTimings, PathError ) )
+		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, PathError ) )
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}
@@ -73,9 +91,14 @@ void CStaticModelSample::OnSampleDraw( FImmediateDraw& Screen )
 	if ( !Error.IsEmpty() )
 	{
 		Screen.Text( 16, 64, *Error, FColor32::White );
+		return;
 	}
-	else if ( !ModelView.GetTimingText().IsEmpty() )
+	if ( !ModelView.GetTimingText().IsEmpty() )
 	{
 		Screen.Text( 16, 64, *ModelView.GetTimingText(), FColor32::White );
+	}
+	if ( !ModelView.GetLightListText().IsEmpty() )
+	{
+		Screen.Text( 16, ModelView.GetTimingText().IsEmpty() ? 64 : 86, *ModelView.GetLightListText(), FColor32::White );
 	}
 }

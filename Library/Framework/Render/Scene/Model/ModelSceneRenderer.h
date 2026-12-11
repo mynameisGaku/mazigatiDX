@@ -19,6 +19,9 @@ public:
 	// 記録済みの命令を実行するまで、このビューと入力が所有する資源を保持する。
 	// ゲームスレッドでビュー専用の Timings を渡すと、区間ごとの GPU 時間を待たずに取得できる。
 	bool Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage = nullptr, CModelSceneGpuTimings* Timings = nullptr ) const;
+	// ゲームスレッドから GPU 上の直近のライト一覧を同期して読む。全局所光を評価する区画数を返す。
+	// Record した命令を実行してから呼ぶ。未生成・一覧を使わない方式・読み戻し失敗時は Out を保持して false。
+	bool ReadLightListStats( FTileLightListStats& Out ) const { return Lighting.ReadLightListStats( Out ); }
 	// 最後に記録したパスが書き込む色画像。初期化前は空の参照。
 	const TSharedPtr<CRenderTarget>& GetColor() const { return Color; }
 

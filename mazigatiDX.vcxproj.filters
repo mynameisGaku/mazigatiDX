@@ -6812,6 +6812,7 @@
     <ClInclude Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionShaders.h"><Filter>Library\Framework\Render\AmbientOcclusion</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\LightCulling\TileLightBuilder.h"><Filter>Library\Framework\Render\LightCulling</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\LightCulling\TileLightGrid.h"><Filter>Library\Framework\Render\LightCulling</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\LightCulling\TileLightListStats.h"><Filter>Library\Framework\Render\LightCulling</Filter></ClInclude>
     <ClCompile Include="Library\Framework\Render\LightCulling\LightCullingShaders.cpp"><Filter>Library\Framework\Render\LightCulling</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusion.cpp"><Filter>Library\Framework\Render\AmbientOcclusion</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionParameters.cpp"><Filter>Library\Framework\Render\AmbientOcclusion</Filter></ClCompile>

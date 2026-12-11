@@ -23,6 +23,9 @@ public:
 	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。
 	FShaderHandle GetForwardPixel( bool bTextured, bool bTranslucent = false ) const;
 
+	// GPU が作った一覧の上限超過を数える。区画を使わない方式や読み戻せない場合は false。
+	bool ReadLightListStats( FTileLightListStats& Out ) const { return Builder.ReadStats( Out ); }
+
 	// 同じカメラで先に RecordLights を記録したあと、現在の描画先で G-buffer の面だけを照らす。
 	bool RecordDeferred( FDrawContext& Draw, const CGBuffer& GBuffer, const FCamera& Camera ) const;
 

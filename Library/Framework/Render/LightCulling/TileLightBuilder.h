@@ -9,6 +9,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Deferred/GBufferView.h"
 #include "Library/Framework/Render/LightCulling/TileLightGrid.h"
+#include "Library/Framework/Render/LightCulling/TileLightListStats.h"
 #include "Library/Math/Math.h"
 
 class CAssetSubsystem;
@@ -75,6 +76,10 @@ public:
 
 	// 一覧の画像（読むシェーダーの段に置く）。作れていなければ、空の参照
 	const TSharedPtr<CRenderTarget>& GetTexture() const { return Texture; }
+
+	// ゲームスレッドで GPU の一覧を読み戻し、上限超過の印が付いた区画を一つずつ数える。
+	// 未生成・取得失敗では Out を保持して false。記録先に残る未実行の描画は含まれない。
+	bool ReadStats( FTileLightListStats& Out ) const;
 
 	// 一覧を作る描画を、FDrawContext に記録する（描画先は、一覧の画像。ほかの描画の前に呼ぶ）。描画の状態は、変えない。カメラ・光が使えない（MakeData が false）・作れていないときは、何も記録せず false
 	// Query を渡すと、一覧用の描画先に対する全画面描画の時間を測る。
