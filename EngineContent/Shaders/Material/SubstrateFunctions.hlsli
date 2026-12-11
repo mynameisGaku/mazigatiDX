@@ -68,6 +68,9 @@ float3 SubstrateSafeNormalize( float3 v, float3 fallback )
 }
 
 #ifdef SUBSTRATE_GLASS_TRANSMISSION
+// 周囲の画像から、反射光のうち不透明シーンで取得できる色と割合を求める。
+float4 MatGlassScreenReflection( float3 world, float3 normal, float3 view, float3 reflected, float roughness, float strength );
+
 // 誘電体界面の反射率。屈折率の比は入射側 / 出射側で、全反射なら1。
 float3 SubstrateGlassFresnel( float cosine, float3 eta )
 {
@@ -280,11 +283,19 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	float belowSurface = dot( reflected, viewSideNormal );
 	reflected = belowSurface < 0.0 ? reflected - viewSideNormal * ( 2.0 * belowSurface ) : reflected;
 	float3 environmentFresnel = s.SpecularColor + ( 1.0 - s.SpecularColor ) * ( SubstratePow5( 1.0 - s.NdotV ) * ( 1.0 - roughness ) );
+	float3 environmentReflection = SubstrateEnvironment( reflected, roughness, lighting );
+	float3 ambientSpecular = environmentFresnel * environmentReflection;
 #ifdef SUBSTRATE_GLASS_TRANSMISSION
-	environmentFresnel = lerp( environmentFresnel, SubstrateGlassFresnel( saturate( dot( s.N, s.V ) ), s.GlassEta ), s.GlassWeight );
+	float3 glassFresnel = SubstrateGlassFresnel( saturate( dot( s.N, s.V ) ), s.GlassEta );
+	// 近くの場面の色で環境光の一部を置き換え、フレネル反射の重みは共通にする。
+	float reflectionStrength = step( 1.0e-5, max( glassFresnel.r, max( glassFresnel.g, glassFresnel.b ) ) ) * step( 1.0e-5, s.GlassWeight );
+	float4 sceneReflection = MatGlassScreenReflection( geometry.Position, s.N, s.V, reflected, roughness, reflectionStrength );
+	float3 glassReflection = sceneReflection.rgb + ( 1.0 - sceneReflection.a ) * environmentReflection;
+	ambientSpecular = lerp( ambientSpecular, glassFresnel * glassReflection, s.GlassWeight );
+	environmentFresnel = lerp( environmentFresnel, glassFresnel, s.GlassWeight );
 #endif
 	// the diffuse light from the surroundings is only what the specular did not reflect (1 - Fresnel); without it a white surface returns 1.58 times the light around it at grazing angles
-	float3 ambient = s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting ) + environmentFresnel * SubstrateEnvironment( reflected, roughness, lighting );
+	float3 ambient = s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting ) + ambientSpecular;
 	float3 color = direct + ambient;
 
 	float coatFresnelView = ( 0.04 + 0.96 * SubstratePow5( 1.0 - s.NdotV ) ) * s.Coat;

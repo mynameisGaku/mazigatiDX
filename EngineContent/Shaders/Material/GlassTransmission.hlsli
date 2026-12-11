@@ -152,11 +152,33 @@ struct MatGlassRayDifferentials
 	float4 directionY;
 };
 
+// 画素対の変化量は、探索の分岐や画素を捨てる処理より前に計算する。
+MatGlassRayDifferentials MatGlassDifferentiateRay( float4 start, float4 direction )
+{
+	MatGlassRayDifferentials differential;
+	differential.startX = ddx( start );
+	differential.startY = ddy( start );
+	differential.directionX = ddx( direction );
+	differential.directionY = ddy( direction );
+	return differential;
+}
+
 // 透視除算での変化量を、片側半画素分の背景上の移動量に直す。
 float2 MatGlassProjectDifferential( float4 hit, float4 differential, uint2 size )
 {
 	float inverseW = rcp( max( hit.w, 0.0001 ) );
 	return ( differential.xy - hit.xy * ( differential.w * inverseW ) ) * ( inverseW * float2( 0.25, -0.25 ) * size );
+}
+
+// 画素の投影と材質のぼけを二次モーメントで合成し、楕円の二軸に戻す。
+float4 MatGlassGatherEllipse( float2 target, uint2 size, float minimumDepth, float depth, float2 pixelX, float2 pixelY, float2 roughX, float2 roughY )
+{
+	float xx = pixelX.x * pixelX.x + pixelY.x * pixelY.x + roughX.x * roughX.x + roughY.x * roughY.x;
+	float xy = pixelX.x * pixelX.y + pixelY.x * pixelY.y + roughX.x * roughX.y + roughY.x * roughY.y;
+	float yy = pixelX.y * pixelX.y + pixelY.y * pixelY.y + roughX.y * roughX.y + roughY.y * roughY.y;
+	float width = sqrt( max( xx, 1.0e-8 ) );
+	float shear = xy / width;
+	return MatGlassGatherFootprint( target, size, minimumDepth, depth, float2( width, shear ), float2( 0.0, sqrt( max( yy - shear * shear, 0.0 ) ) ) );
 }
 
 // 磨いた面の代表光線では、1画素内で光線が広がる方向を背景のフィルターに反映する。
@@ -172,15 +194,49 @@ float3 MatGlassSampleCentral( float3 exitPoint, float3 outgoing, uint2 size, flo
 		float2 axisX = MatGlassProjectDifferential( hit, differential.startX + distance * differential.directionX, size );
 		float2 axisY = MatGlassProjectDifferential( hit, differential.startY + distance * differential.directionY, size );
 		float radius = MatGlassRoughRadius( size, depth, distance, roughness );
-		// 材質のぼけと画素の投影を二次モーメントで合成し、楕円の二軸に戻す。
-		float xx = axisX.x * axisX.x + axisY.x * axisY.x + radius * radius;
-		float xy = axisX.x * axisX.y + axisY.x * axisY.y;
-		float yy = axisX.y * axisX.y + axisY.y * axisY.y + radius * radius;
-		float width = sqrt( max( xx, 1.0e-8 ) );
-		float shear = xy / width;
-		scene = MatGlassGatherFootprint( target, size, minimumDepth, depth, float2( width, shear ), float2( 0.0, sqrt( max( yy - shear * shear, 0.0 ) ) ) );
+		scene = MatGlassGatherEllipse( target, size, minimumDepth, depth, axisX, axisY, float2( radius, 0.0 ), float2( 0.0, radius ) );
 	}
 	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
+}
+
+// 反射の代表光線を不透明シーンまで追い、取得できた線形HDR色とその割合を返す。
+float4 MatGlassScreenReflection( float3 world, float3 normal, float3 view, float3 reflected, float roughness, float strength )
+{
+	float4 start = mul( float4( world, 1.0 ), g_ViewProjection );
+	float4 direction = mul( float4( reflected, 0.0 ), g_ViewProjection );
+	MatGlassRayDifferentials differential = MatGlassDifferentiateRay( start, direction );
+
+	float rate = dot( reflected, g_CameraForward.xyz );
+	float confidence = saturate( strength ) * smoothstep( 0.02, 0.30, rate );
+	if ( confidence <= 0.0 ) { return 0.0; }
+
+	uint2 size;
+	g_OpaqueColorMap.GetDimensions( size.x, size.y );
+	float frontDepth = MatViewDepth( world );
+	float originalDepth = MatGlassDepthAt( MatGlassRayUv( start, direction, 0.0 ), size );
+	float minimumDepth = frontDepth + max( 0.006, frontDepth * 0.001 );
+	float2 target;
+	if ( !MatGlassFindBackground( world, reflected, size, frontDepth, originalDepth, minimumDepth, 10, target ) ) { return 0.0; }
+
+	float depth = MatGlassDepthAt( target, size );
+	float distance = max( depth - frontDepth, 0.0 ) / rate;
+	float4 hit = start + direction * distance;
+	float2 pixelX = MatGlassProjectDifferential( hit, differential.startX + distance * differential.directionX, size );
+	float2 pixelY = MatGlassProjectDifferential( hit, differential.startY + distance * differential.directionY, size );
+
+	// 反射式を法線で微分し、微細面の傾きが背景上で広がる方向を求める。
+	float cosine = saturate( dot( normal, view ) );
+	float3 inPlane = SubstrateSafeNormalize( view - normal * cosine, SubstrateMakeTangent( normal, float3( 1.0, 0.0, 0.0 ) ) );
+	float3 acrossPlane = cross( normal, inPlane );
+	float slope = roughness * roughness;
+	float3 lobeAlong = slope * ( dot( view, inPlane ) * normal + cosine * inPlane );
+	float3 lobeAcross = slope * ( dot( view, acrossPlane ) * normal + cosine * acrossPlane );
+	float2 roughX = MatGlassProjectDifferential( hit, mul( float4( 4.0 * distance * lobeAlong, 0.0 ), g_ViewProjection ), size );
+	float2 roughY = MatGlassProjectDifferential( hit, mul( float4( 4.0 * distance * lobeAcross, 0.0 ), g_ViewProjection ), size );
+	// 取得できる範囲より広いぼけは、欠けた光を前計算した環境へ渡す。
+	float lobeExtent = max( length( roughX ), length( roughY ) );
+	confidence *= 1.0 - smoothstep( 22.0, 100.0, lobeExtent );
+	return confidence * MatGlassGatherEllipse( target, size, minimumDepth, depth, pixelX, pixelY, roughX, roughY );
 }
 
 // Dupuy・Benyoubの球冠から、視線に対して見えるGGX法線を求める。
@@ -251,11 +307,7 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	// 画素対の変化量は、全反射や材質ごとの分岐で画素を落とす前に求める。
 	float4 clipExit = mul( float4( exitPoint, 1.0 ), g_ViewProjection );
 	float4 clipDirection = mul( float4( outgoing, 0.0 ), g_ViewProjection );
-	MatGlassRayDifferentials differential;
-	differential.startX = ddx( clipExit );
-	differential.startY = ddy( clipExit );
-	differential.directionX = ddx( clipDirection );
-	differential.directionY = ddy( clipDirection );
+	MatGlassRayDifferentials differential = MatGlassDifferentiateRay( clipExit, clipDirection );
 	clip( -dot( geometryNormal, viewRay ) );
 	float3 attenuation = pow( clamp( transmittance, 1.0e-4, 1.0 ), pathLength / max( optics.z, 1.0e-3 ) );
 	if ( ior <= 1.00001 ) { return g_OpaqueColorMap.Load( int3( int2( input.Position.xy ), 0 ) ).rgb * attenuation; }

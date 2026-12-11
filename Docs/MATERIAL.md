@@ -133,6 +133,8 @@ DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Subst
 
 磨いた面では、隣り合う画素の出射位置と方向の差を、背景に光が当たる位置まで投影します。この二方向の変化と材質のぼけを楕円にまとめ、近い深度の背景色を同じ範囲内で平均します。粗さ 0.05〜0.115 では、代表光線と16方向の結果を滑らかに混ぜます。色と透過の重みを同じ割合で混ぜるので、切り替わりで内部反射へ回る光も急に変わりません。代表光線の変化から画素が表す範囲を見積もる手法は Igehy の光線微分を参考にし、画素範囲と材質のぼけを組み合わせる考え方は Tokuyoshi・Kaplanyan の鏡面反射の研究を参考にしています。[Tracing Ray Differentials](https://visionsystems.stanford.edu/papers/trd/)・[Improved Geometric Specular Antialiasing](https://yusuketokuyoshi.com/papers/2019/ImprovedGeometricSpecularAA.pdf)
 
+ガラスの表面で反射した光も、同じ不透明色と深度を使って近くの壁や物を映します。反射光線が画面内の物に当たったとき、取得した色をその割合だけ環境マップの色と入れ替えます。対象が画面端へ近づく、光線が画面に沿う、または粗さのぼけが取得できる範囲を大きく超えるにつれて、環境マップの割合が増えます。フレネル反射率はどちらの色にも共通で、縁で反射が強くなる性質を保ちます。反射方向の画素間での変化と、微細面の傾きによる広がりを背景へ投影し、近い深度の画素から楕円形の範囲を補います。[McGuire・Mara の画面空間レイ探索](https://jcgt.org/published/0003/04/04/)・[Wronski の画面内反射と環境マップの合成](https://bartwronski.com/2014/01/25/the-future-of-screenspace-reflections/)・[Igehy の光線微分](https://graphics.stanford.edu/papers/trd/)
+
 Materials のガラスサンプルでは、表示枠の四方に各192画素を加えた色と深度を用意し、最後に中央を切り出します。出射光が表示枠のすぐ外を通っても、同じシーンの背景を参照できます。ガラスの描画は表示範囲と輪郭補間に要る範囲へ絞ります。
 
 実装の対象は、空気中の球と平行な板です。両界面の微細法線を組み合わせた積分、多段の内部反射、重なったガラスの再屈折、コースティクスは残件です。
