@@ -199,30 +199,30 @@ float3 MatGlassSampleCentral( float3 exitPoint, float3 outgoing, uint2 size, flo
 	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
 }
 
-// 反射の代表光線を不透明シーンまで追い、取得できた線形HDR色とその割合を返す。
-float4 MatGlassScreenReflection( float3 world, float3 normal, float3 view, float3 reflected, float roughness, float strength )
+struct MatGlassReflectionOrigin
 {
-	float4 start = mul( float4( world, 1.0 ), g_ViewProjection );
-	float4 direction = mul( float4( reflected, 0.0 ), g_ViewProjection );
-	MatGlassRayDifferentials differential = MatGlassDifferentiateRay( start, direction );
+	float3 world; // 反射光線が出るワールド位置。
+	uint2 size; // 不透明色と深度の寸法。
+	float depth; // 表面の線形深度。
+	float originalDepth; // 同じ画素の不透明深度。探索距離の目安に使う。
+	float minimumDepth; // 反射として読める深度の下限。
+};
 
+// 反射の代表光線を不透明シーンまで追い、取得できた線形HDR色とその割合を返す。
+float4 MatGlassMirrorReflection( MatGlassReflectionOrigin origin, float3 normal, float3 view, float3 reflected, float roughness, float4 start, float4 direction, MatGlassRayDifferentials differential )
+{
 	float rate = dot( reflected, g_CameraForward.xyz );
-	float confidence = saturate( strength ) * smoothstep( 0.02, 0.30, rate );
+	float confidence = smoothstep( 0.02, 0.30, rate );
 	if ( confidence <= 0.0 ) { return 0.0; }
 
-	uint2 size;
-	g_OpaqueColorMap.GetDimensions( size.x, size.y );
-	float frontDepth = MatViewDepth( world );
-	float originalDepth = MatGlassDepthAt( MatGlassRayUv( start, direction, 0.0 ), size );
-	float minimumDepth = frontDepth + max( 0.006, frontDepth * 0.001 );
 	float2 target;
-	if ( !MatGlassFindBackground( world, reflected, size, frontDepth, originalDepth, minimumDepth, 10, target ) ) { return 0.0; }
+	if ( !MatGlassFindBackground( origin.world, reflected, origin.size, origin.depth, origin.originalDepth, origin.minimumDepth, 10, target ) ) { return 0.0; }
 
-	float depth = MatGlassDepthAt( target, size );
-	float distance = max( depth - frontDepth, 0.0 ) / rate;
+	float depth = MatGlassDepthAt( target, origin.size );
+	float distance = max( depth - origin.depth, 0.0 ) / rate;
 	float4 hit = start + direction * distance;
-	float2 pixelX = MatGlassProjectDifferential( hit, differential.startX + distance * differential.directionX, size );
-	float2 pixelY = MatGlassProjectDifferential( hit, differential.startY + distance * differential.directionY, size );
+	float2 pixelX = MatGlassProjectDifferential( hit, differential.startX + distance * differential.directionX, origin.size );
+	float2 pixelY = MatGlassProjectDifferential( hit, differential.startY + distance * differential.directionY, origin.size );
 
 	// 反射式を法線で微分し、微細面の傾きが背景上で広がる方向を求める。
 	float cosine = saturate( dot( normal, view ) );
@@ -231,12 +231,12 @@ float4 MatGlassScreenReflection( float3 world, float3 normal, float3 view, float
 	float slope = roughness * roughness;
 	float3 lobeAlong = slope * ( dot( view, inPlane ) * normal + cosine * inPlane );
 	float3 lobeAcross = slope * ( dot( view, acrossPlane ) * normal + cosine * acrossPlane );
-	float2 roughX = MatGlassProjectDifferential( hit, mul( float4( 4.0 * distance * lobeAlong, 0.0 ), g_ViewProjection ), size );
-	float2 roughY = MatGlassProjectDifferential( hit, mul( float4( 4.0 * distance * lobeAcross, 0.0 ), g_ViewProjection ), size );
+	float2 roughX = MatGlassProjectDifferential( hit, mul( float4( 4.0 * distance * lobeAlong, 0.0 ), g_ViewProjection ), origin.size );
+	float2 roughY = MatGlassProjectDifferential( hit, mul( float4( 4.0 * distance * lobeAcross, 0.0 ), g_ViewProjection ), origin.size );
 	// 取得できる範囲より広いぼけは、欠けた光を前計算した環境へ渡す。
 	float lobeExtent = max( length( roughX ), length( roughY ) );
 	confidence *= 1.0 - smoothstep( 22.0, 100.0, lobeExtent );
-	return confidence * MatGlassGatherEllipse( target, size, minimumDepth, depth, pixelX, pixelY, roughX, roughY );
+	return confidence * MatGlassGatherEllipse( target, origin.size, origin.minimumDepth, depth, pixelX, pixelY, roughX, roughY );
 }
 
 // Dupuy・Benyoubの球冠から、視線に対して見えるGGX法線を求める。
@@ -246,6 +246,102 @@ float3 MatGlassVisibleNormal( float3 samplePoint, float alpha, float3 stretchedV
 	float3 cap = float3( samplePoint.xy * sqrt( saturate( 1.0 - capZ * capZ ) ), capZ );
 	float3 halfVector = stretchedView + cap;
 	return normalize( alpha * ( halfVector.x * tangent + halfVector.y * bitangent ) + max( halfVector.z, 1.0e-5 ) * normal );
+}
+
+// 各方向が受け持つ不透明シーンの色と取得できた割合を求める。
+float4 MatGlassSampleReflectionRay( MatGlassReflectionOrigin origin, float3 outgoing, float roughness )
+{
+	float rate = dot( outgoing, g_CameraForward.xyz );
+	float confidence = smoothstep( 0.02, 0.30, rate );
+	if ( confidence <= 0.0 ) { return 0.0; }
+	float2 target;
+	if ( !MatGlassFindBackground( origin.world, outgoing, origin.size, origin.depth, origin.originalDepth, origin.minimumDepth, 5, target ) ) { return 0.0; }
+
+	float depth = MatGlassDepthAt( target, origin.size );
+	float distance = max( depth - origin.depth, 0.0 ) / rate;
+	float radius = MatGlassRoughRadius( origin.size, depth, distance, roughness );
+	return confidence * MatGlassGatherFootprint( target, origin.size, origin.minimumDepth, depth, float2( radius, 0.0 ), float2( 0.0, radius ) );
+}
+
+// 視線から見えるGGX法線を8方向選び、反射できた色とその重みを積算する。
+float3 MatGlassRoughReflection( MatGlassReflectionOrigin origin, float3 normal, float3 view, float3 eta, float roughness, out float3 coverage )
+{
+	// 同じ面では同じ位置を取る。方位を一定角ずつ回し、球冠の高さを8区間で分ける。
+	static const float3 samples[8] = {
+		float3( 1.000000, 0.000000, 0.0625 ), float3( -0.737369, 0.675490, 0.1875 ),
+		float3( 0.087426, -0.996171, 0.3125 ), float3( 0.608439, 0.793601, 0.4375 ),
+		float3( -0.984713, -0.174182, 0.5625 ), float3( 0.843755, -0.536728, 0.6875 ),
+		float3( -0.259604, 0.965715, 0.8125 ), float3( -0.460907, -0.887448, 0.9375 )
+	};
+	float alpha = roughness * roughness;
+	float alphaSquared = alpha * alpha;
+	float3 right = float3( g_ViewProjection[0][0], g_ViewProjection[1][0], g_ViewProjection[2][0] );
+	float3 tangent = SubstrateMakeTangent( normal, SubstrateSafeNormalize( right, float3( 1.0, 0.0, 0.0 ) ) );
+	float3 bitangent = cross( normal, tangent );
+	float ndv = max( dot( normal, view ), 1.0e-4 );
+	float3 stretchedView = normalize( float3( dot( view, tangent ) * alpha, dot( view, bitangent ) * alpha, ndv ) );
+	float viewRoot = sqrt( lerp( ndv * ndv, 1.0, alphaSquared ) );
+	float3 totalWeight = 0.0;
+	float3 sceneColor = 0.0;
+	float3 sceneWeight = 0.0;
+	[loop] for ( int tap = 0; tap < 8; ++tap )
+	{
+		float3 microNormal = MatGlassVisibleNormal( samples[tap], alpha, stretchedView, normal, tangent, bitangent );
+		float3 outgoing = reflect( -view, microNormal );
+		float ndl = dot( normal, outgoing );
+		if ( ndl > 0.0 )
+		{
+			// 可視法線の標本に含まれる入射側の遮蔽を除き、Smithの両側の遮蔽との比を掛ける。
+			float lightRoot = sqrt( lerp( ndl * ndl, 1.0, alphaSquared ) );
+			float visibility = ndl * ( ndv + viewRoot ) / max( ndl * viewRoot + ndv * lightRoot, 1.0e-6 );
+			float3 weight = visibility * SubstrateGlassFresnel( saturate( dot( view, microNormal ) ), eta );
+			float4 sampleColor = MatGlassSampleReflectionRay( origin, outgoing, roughness );
+			sceneColor += weight * sampleColor.rgb;
+			sceneWeight += weight * sampleColor.a;
+			totalWeight += weight;
+		}
+	}
+	// 画面内で外れた方向の重みも分母に残し、環境マップが埋める割合として返す。
+	float3 divisor = max( totalWeight, 1.0e-6 );
+	coverage = saturate( sceneWeight / divisor );
+	return sceneColor / divisor;
+}
+
+// 細い反射は代表光線、広い反射は複数方向の分布で計算し、粗さの途中で滑らかにつなぐ。
+float3 MatGlassScreenReflection( float3 world, float3 normal, float3 view, float3 reflected, float roughness, float strength, float3 eta, out float3 coverage )
+{
+	float4 start = mul( float4( world, 1.0 ), g_ViewProjection );
+	float4 direction = mul( float4( reflected, 0.0 ), g_ViewProjection );
+	MatGlassRayDifferentials differential = MatGlassDifferentiateRay( start, direction );
+	coverage = 0.0;
+	float distributed = smoothstep( 0.16, 0.32, roughness );
+	float rate = dot( reflected, g_CameraForward.xyz );
+	// 代表光線が画面奥を向く輪郭付近に複数方向の探索を絞り、残りは環境マップで補う。
+	float roughWeight = distributed * smoothstep( 0.32, 0.70, rate );
+	if ( strength <= 0.0 || rate <= 0.02 || ( distributed >= 1.0 && roughWeight <= 0.0 ) ) { return 0.0; }
+
+	MatGlassReflectionOrigin origin;
+	origin.world = world;
+	g_OpaqueColorMap.GetDimensions( origin.size.x, origin.size.y );
+	origin.depth = MatViewDepth( world );
+	origin.originalDepth = MatGlassDepthAt( MatGlassRayUv( start, direction, 0.0 ), origin.size );
+	origin.minimumDepth = origin.depth + max( 0.006, origin.depth * 0.001 );
+
+	float4 mirror = 0.0;
+	if ( distributed < 1.0 )
+	{
+		mirror = MatGlassMirrorReflection( origin, normal, view, reflected, roughness, start, direction, differential );
+	}
+	float3 sceneColor = mirror.rgb * ( 1.0 - distributed );
+	coverage = mirror.a * ( 1.0 - distributed );
+	if ( roughWeight > 0.0 )
+	{
+		float3 roughCoverage;
+		float3 roughColor = MatGlassRoughReflection( origin, normal, view, eta, roughness, roughCoverage );
+		sceneColor += roughWeight * roughColor;
+		coverage += roughWeight * roughCoverage;
+	}
+	return sceneColor;
 }
 
 // 出射面の微細な向きに応じて光線を曲げ、出る先の色と出られた光の割合を積算する。
