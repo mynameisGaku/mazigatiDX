@@ -94,40 +94,93 @@ float4 MatGlassReadRayPixel( float2 uv, uint2 size, float minimumDepth, float re
 	return float4( weight * g_OpaqueColorMap.SampleLevel( g_Sampler, uv, 0 ).rgb, weight );
 }
 
-// 光線が代表する角度の区間を画素へ投影し、近い深度の色を再構成する。
-float4 MatGlassReconstructRay( float2 target, uint2 size, float3 outgoing, float exitDepth, float minimumDepth, float roughness )
+// 光線が代表する画素範囲を、近い深度の色から再構成する。
+float4 MatGlassGatherFootprint( float2 target, uint2 size, float minimumDepth, float depth, float2 axisX, float2 axisY )
 {
-	float depth = MatGlassDepthAt( target, size );
 	float4 color = MatGlassReadRayPixel( target, size, minimumDepth, depth );
-	float focalPixels = 0.5 * size.y * length( float3( g_ViewProjection[0][1], g_ViewProjection[1][1], g_ViewProjection[2][1] ) );
-	float distance = max( depth - exitDepth, 0.0 ) / max( dot( outgoing, g_CameraForward.xyz ), 0.01 );
-	float eyeScale = g_CameraForward.w > 0.5 ? 1.0 : 1.0 / max( depth, 0.1 );
-	float radius = min( 28.0, focalPixels * eyeScale * distance * roughness * roughness * 0.42 );
-	float amount = smoothstep( 0.6, 2.0, radius );
+	float extent = max( length( axisX ), length( axisY ) );
+	float amount = smoothstep( 0.6, 2.0, extent );
 	if ( amount <= 0.0 ) { return color; }
 
 	// 各区間の中央と四方で色を積算し、手前の物体や深度の切れ目をまたぐ色は省く。
 	const float2 offsets[4] = { float2( 0.91, 0.41 ), float2( -0.41, 0.91 ), float2( -0.91, -0.41 ), float2( 0.41, -0.91 ) };
+	float limitScale = min( 1.0, 28.0 / extent );
 	float4 nearby = 0.0;
 	[unroll] for ( int sampleIndex = 0; sampleIndex < 4; ++sampleIndex )
 	{
-		float2 uv = target + offsets[sampleIndex] * radius / size;
+		float2 uv = target + ( offsets[sampleIndex].x * axisX + offsets[sampleIndex].y * axisY ) * limitScale / size;
 		nearby += MatGlassReadRayPixel( uv, size, minimumDepth, depth );
 	}
 	return lerp( color, nearby * 0.25, 0.65 * amount );
 }
 
-// 光線ごとに不透明色を読み、取得できない割合を同じ方向の環境光で補う。
-float3 MatGlassSampleRay( float3 exitPoint, float3 outgoing, uint2 size, float exitDepth, float originalDepth, float minimumDepth, SubstrateLighting lighting, int steps, float roughness )
+// 1標本が受け持つ角度の広がりを、背景の位置での画素半径に換算する。
+float MatGlassRoughRadius( uint2 size, float depth, float distance, float roughness )
+{
+	float focalPixels = 0.5 * size.y * length( float3( g_ViewProjection[0][1], g_ViewProjection[1][1], g_ViewProjection[2][1] ) );
+	float eyeScale = g_CameraForward.w > 0.5 ? 1.0 : 1.0 / max( depth, 0.1 );
+	return min( 28.0, focalPixels * eyeScale * distance * roughness * roughness * 0.42 );
+}
+
+// 画面の色が欠けた割合は、同じ出射方向の環境光で補う。
+float3 MatGlassCompleteRay( float4 scene, float3 outgoing, float roughness, SubstrateLighting lighting )
+{
+	if ( scene.a >= 1.0 ) { return scene.rgb; }
+	return scene.rgb + ( 1.0 - scene.a ) * SubstrateEnvironment( outgoing, roughness * 0.35, lighting );
+}
+
+// 粗い面の複数の光線は、それぞれが受け持つ範囲を近い深度の色から再構成する。
+float3 MatGlassSampleRay( float3 exitPoint, float3 outgoing, uint2 size, float exitDepth, float originalDepth, float minimumDepth, SubstrateLighting lighting, float roughness )
 {
 	float2 target;
 	float4 scene = 0.0;
-	if ( MatGlassFindBackground( exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, steps, target ) )
+	if ( MatGlassFindBackground( exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, 7, target ) )
 	{
-		scene = MatGlassReconstructRay( target, size, outgoing, exitDepth, minimumDepth, roughness );
+		float depth = MatGlassDepthAt( target, size );
+		float distance = max( depth - exitDepth, 0.0 ) / max( dot( outgoing, g_CameraForward.xyz ), 0.01 );
+		float radius = MatGlassRoughRadius( size, depth, distance, roughness );
+		scene = MatGlassGatherFootprint( target, size, minimumDepth, depth, float2( radius, 0.0 ), float2( 0.0, radius ) );
 	}
-	if ( scene.a >= 1.0 ) { return scene.rgb; }
-	return scene.rgb + ( 1.0 - scene.a ) * SubstrateEnvironment( outgoing, roughness * 0.35, lighting );
+	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
+}
+
+struct MatGlassRayDifferentials
+{
+	float4 startX; // 隣の画素へ進んだときの出射位置の変化。
+	float4 startY;
+	float4 directionX; // 隣の画素へ進んだときの出射方向の変化。
+	float4 directionY;
+};
+
+// 透視除算での変化量を、片側半画素分の背景上の移動量に直す。
+float2 MatGlassProjectDifferential( float4 hit, float4 differential, uint2 size )
+{
+	float inverseW = rcp( max( hit.w, 0.0001 ) );
+	return ( differential.xy - hit.xy * ( differential.w * inverseW ) ) * ( inverseW * float2( 0.25, -0.25 ) * size );
+}
+
+// 磨いた面の代表光線では、1画素内で光線が広がる方向を背景のフィルターに反映する。
+float3 MatGlassSampleCentral( float3 exitPoint, float3 outgoing, uint2 size, float exitDepth, float originalDepth, float minimumDepth, float roughness, SubstrateLighting lighting, MatGlassRayDifferentials differential )
+{
+	float2 target;
+	float4 scene = 0.0;
+	if ( MatGlassFindBackground( exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, 10, target ) )
+	{
+		float depth = MatGlassDepthAt( target, size );
+		float distance = max( depth - exitDepth, 0.0 ) / max( dot( outgoing, g_CameraForward.xyz ), 0.01 );
+		float4 hit = mul( float4( exitPoint + distance * outgoing, 1.0 ), g_ViewProjection );
+		float2 axisX = MatGlassProjectDifferential( hit, differential.startX + distance * differential.directionX, size );
+		float2 axisY = MatGlassProjectDifferential( hit, differential.startY + distance * differential.directionY, size );
+		float radius = MatGlassRoughRadius( size, depth, distance, roughness );
+		// 材質のぼけと画素の投影を二次モーメントで合成し、楕円の二軸に戻す。
+		float xx = axisX.x * axisX.x + axisY.x * axisY.x + radius * radius;
+		float xy = axisX.x * axisX.y + axisY.x * axisY.y;
+		float yy = axisX.y * axisX.y + axisY.y * axisY.y + radius * radius;
+		float width = sqrt( max( xx, 1.0e-8 ) );
+		float shear = xy / width;
+		scene = MatGlassGatherFootprint( target, size, minimumDepth, depth, float2( width, shear ), float2( 0.0, sqrt( max( yy - shear * shear, 0.0 ) ) ) );
+	}
+	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
 }
 
 // Dupuy・Benyoubの球冠から、視線に対して見えるGGX法線を求める。
@@ -168,7 +221,7 @@ float3 MatGlassRoughExit( float3 inGlass, float3 inwardNormal, float3 exitPoint,
 			float fresnel = SubstrateGlassFresnel( saturate( -dot( inGlass, microNormal ) ), ior ).x;
 			float masking = 2.0 * outgoingCos / ( outgoingCos + sqrt( alpha * alpha + ( 1.0 - alpha * alpha ) * outgoingCos * outgoingCos ) );
 			float weight = ( 1.0 - fresnel ) * masking / 16.0;
-			result += weight * MatGlassSampleRay( exitPoint, direction, size, exitDepth, originalDepth, minimumDepth, lighting, 7, roughness );
+			result += weight * MatGlassSampleRay( exitPoint, direction, size, exitDepth, originalDepth, minimumDepth, lighting, roughness );
 			transmitted += weight;
 		}
 	}
@@ -183,7 +236,6 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	float2 uv = input.Position.xy / size;
 	float3 viewRay = g_CameraForward.w > 0.5 ? g_CameraForward.xyz : normalize( input.World - g_CameraPosition.xyz );
 	float3 geometryNormal = SubstrateSafeNormalize( input.Normal, -viewRay );
-	clip( -dot( geometryNormal, viewRay ) );
 	float3 normal = SubstrateGlassNormal( SubstrateSafeNormalize( shadingNormal, geometryNormal ), geometryNormal, -viewRay );
 	float ior = clamp( optics.x, 1.0, 2.5 );
 	float roughness = saturate( optics.w );
@@ -195,6 +247,16 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	float pathLength = sphereRadius > 0.0 ? 2.0 * sphereRadius * cosineInside : max( optics.y, 0.0 ) / cosineInside;
 	float3 exitPoint = input.World + inGlass * pathLength;
 	float3 inwardExitNormal = sphereRadius > 0.0 ? -normalize( geometryNormal + inGlass * ( 2.0 * cosineInside ) ) : geometryNormal;
+	float3 outgoing = refract( inGlass, inwardExitNormal, ior );
+	// 画素対の変化量は、全反射や材質ごとの分岐で画素を落とす前に求める。
+	float4 clipExit = mul( float4( exitPoint, 1.0 ), g_ViewProjection );
+	float4 clipDirection = mul( float4( outgoing, 0.0 ), g_ViewProjection );
+	MatGlassRayDifferentials differential;
+	differential.startX = ddx( clipExit );
+	differential.startY = ddy( clipExit );
+	differential.directionX = ddx( clipDirection );
+	differential.directionY = ddy( clipDirection );
+	clip( -dot( geometryNormal, viewRay ) );
 	float3 attenuation = pow( clamp( transmittance, 1.0e-4, 1.0 ), pathLength / max( optics.z, 1.0e-3 ) );
 	if ( ior <= 1.00001 ) { return g_OpaqueColorMap.Load( int3( int2( input.Position.xy ), 0 ) ).rgb * attenuation; }
 
@@ -207,18 +269,19 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	float minimumDepth = max( frontDepth, exitDepth ) + max( 0.006, frontDepth * 0.001 );
 	float transmitted = 0.0;
 	float3 direct = 0.0;
-	if ( roughness > 0.075 )
+	// 中間の粗さで色と透過率を同じ割合でつなぐ。範囲の外では片方の経路だけを実行する。
+	float distributionWeight = smoothstep( 0.05, 0.115, roughness );
+	if ( distributionWeight < 1.0 && dot( outgoing, outgoing ) > 0.001 )
 	{
-		direct = MatGlassRoughExit( inGlass, inwardExitNormal, exitPoint, size, exitDepth, originalDepth, minimumDepth, ior, roughness, lighting, transmitted );
+		transmitted = 1.0 - exitReflection;
+		direct = transmitted * MatGlassSampleCentral( exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, roughness, lighting, differential );
 	}
-	else
+	if ( distributionWeight > 0.0 )
 	{
-		float3 outgoing = refract( inGlass, inwardExitNormal, ior );
-		if ( dot( outgoing, outgoing ) > 0.001 )
-		{
-			transmitted = 1.0 - exitReflection;
-			direct = transmitted * MatGlassSampleRay( exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, lighting, 10, roughness );
-		}
+		float multipleRayTransmission;
+		float3 multipleRayColor = MatGlassRoughExit( inGlass, inwardExitNormal, exitPoint, size, exitDepth, originalDepth, minimumDepth, ior, roughness, lighting, multipleRayTransmission );
+		direct = lerp( direct, multipleRayColor, distributionWeight );
+		transmitted = lerp( transmitted, multipleRayTransmission, distributionWeight );
 	}
 
 	// 残った光の範囲で、内部で一度反射して次の面から出る寄与を足す。

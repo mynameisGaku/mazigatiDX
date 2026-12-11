@@ -55,7 +55,7 @@ namespace
 	}
 }
 
-bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool bFrostFocus, float32 YawDegrees )
+bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool bFrostFocus, float32 YawDegrees, float32 FrostRoughness )
 {
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // このスタジオで使う画像を用意する窓口。
 	CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 共通の材質ライブラリ。
@@ -92,7 +92,7 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 		Glass[Index] = CMaterial::CreateInstance( Parent );
 		if ( !Glass[Index] ) { return false; }
 		CMaterial& Material = *Glass[Index]; // 色と粗さは個体ごとに変える。
-		const float32 Roughness = bNeutral ? 0.0f : Index == 2 && !bPolished ? 0.46f : 0.034f; // 右の球だけ背景と照明の輪郭が広がる。
+		const float32 Roughness = bNeutral ? 0.0f : Index == 2 && !bPolished ? FrostRoughness : 0.034f; // 右の球だけ背景と照明の輪郭が広がる。
 		const bool bSet = Material.SetVector( "Transmittance", bNeutral || bNoTint ? FVector4( 1.0f ) : Tints[Index] ) && Material.SetScalar( "ReferenceDistance", Index == 0 ? 0.10f : 1.30f ) && Material.SetScalar( "SphereRadius", Index == 0 ? 0.0f : Radius ) && Material.SetScalar( "Thickness", 0.085f ) && Material.SetScalar( "Roughness", Roughness ) && Material.SetScalar( "MicroNormalStrength", bNeutral ? 0.0f : Index == 2 ? 0.006f : 0.0016f ) && Material.SetScalar( "IOR", bNeutral ? 1.0f : 1.52f );
 		if ( !bSet ) { return false; }
 	}

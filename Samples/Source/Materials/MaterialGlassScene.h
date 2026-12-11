@@ -16,7 +16,7 @@ class CMaterialGlassScene
 {
 public:
 	// 画像と材質を作り、指定した表示の命令を用意する。用意できなければ false。
-	bool Initialize( const FString& Mode, bool bCloseUp, bool bFrostFocus, float32 YawDegrees );
+	bool Initialize( const FString& Mode, bool bCloseUp, bool bFrostFocus, float32 YawDegrees, float32 FrostRoughness );
 	// 所有する画像とシェーダーで画面へ描く。
 	void Draw( IDrawExecutor& Executor ) const;
 

@@ -123,13 +123,15 @@ DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Subst
 
 `SurfaceBlend = Translucent` の Substrate 材質で、ノードの出力を `Transmission` につなぎます。先に同じカメラ・同じ寸法で不透明物の色と線形深度を描きます。色は描画先と別の単一サンプル RGBA16F 画像へ `CopyScreen` で複写し、`FMaterialSceneState::OpaqueColor` へ渡します。深度は `OpaqueDepth` へ渡します。ガラスは不透明面で深度テストし、深度を書き込まず背面を除いて描きます。背景色を読むときはバイリニア補間とクランプを使います。描画後に HDR の露出と表示変換を適用します。シーンの色と深度が揃わない場合、材質は描画命令を記録する前に失敗を返します。
 
-`Samples.exe --backend=dx12 --dx12-look=standard --sample=Materials --material-glass` で透明な板、色付きの球、すりガラスを比較できます。`--glass-close-up` で着色球、`--glass-close-up=frost` ですりガラス球を接写します。`--glass-yaw=28` を合わせると斜め28度から見られます。`--material-glass=background` は背景のみ、`no-tint` は吸収なし、`polished` は研磨面との比較用です。
+`Samples.exe --backend=dx12 --dx12-look=standard --sample=Materials --material-glass` で透明な板、色付きの球、すりガラスを比較できます。`--glass-close-up` で着色球、`--glass-close-up=frost` ですりガラス球を接写します。`--glass-yaw=28` を合わせると斜め28度から見られます。`--glass-roughness=0.08` で右の球の粗さを 0〜1 の範囲で調整できます。`--material-glass=background` は背景のみ、`no-tint` は吸収なし、`polished` は研磨面との比較用です。
 
 ### 光の計算と画面内の探索
 
 空気とガラスの屈折方向はスネルの法則で求め、両界面の無偏光フレネル反射率を入射角ごとに計算します。内部を距離 d だけ進んだときに残る割合を A = T₀^(d/d₀) とすると、滑らかな面で直接透過する光の重みは A(1−F₁)(1−F₂) です。出射面で一度反射して次の界面から出る光には A²(1−F₁)F₂(1−F₃) を使います。F₁ から F₃ は光が当たる各界面の反射率です。入射時の反射 F₁ と、直接透過、内部反射を経た透過の重みの和は、A と各 F が 0 から 1 の範囲であれば 1 以下です。グラフで F0 を `((IOR - 1) / (IOR + 1))²` に揃えると、鏡面反射と透過に同じ屈折率が使われます。[PBRT のスネルの法則と誘電体のフレネル式](https://pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission)・[OpenPBR の誘電体と内部反射](https://arxiv.org/html/2512.23696v1)
 
 屈折の探索では、光線を画面の四平面で切り、出射先にある不透明物の線形深度を調べます。粗い面は、出射面の見える微細法線を球冠から16方向選び、それぞれの屈折先を求めます。入射側の屈折とガラス内の経路には代表の法線を使います。各方向にはフレネル透過率と Smith の遮蔽項を掛けます。取得できた不透明色は、光線が代表する画素範囲を近い深度の周辺色で補います。画面や深度の範囲から外れた分には同じ方向の環境光を割り当てるので、すりガラスの一部が画面外に出ても、残る方向の光の重みは保たれます。[Walter らの粗い面の透過モデルと実測](https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html)・[Dupuy・Benyoub の可視 GGX 法線サンプリング](https://arxiv.org/abs/2306.05044)・[McGuire・Mara の画面空間レイ探索](https://jcgt.org/published/0003/04/04/)
+
+磨いた面では、隣り合う画素の出射位置と方向の差を、背景に光が当たる位置まで投影します。この二方向の変化と材質のぼけを楕円にまとめ、近い深度の背景色を同じ範囲内で平均します。粗さ 0.05〜0.115 では、代表光線と16方向の結果を滑らかに混ぜます。色と透過の重みを同じ割合で混ぜるので、切り替わりで内部反射へ回る光も急に変わりません。代表光線の変化から画素が表す範囲を見積もる手法は Igehy の光線微分を参考にし、画素範囲と材質のぼけを組み合わせる考え方は Tokuyoshi・Kaplanyan の鏡面反射の研究を参考にしています。[Tracing Ray Differentials](https://visionsystems.stanford.edu/papers/trd/)・[Improved Geometric Specular Antialiasing](https://yusuketokuyoshi.com/papers/2019/ImprovedGeometricSpecularAA.pdf)
 
 Materials のガラスサンプルでは、表示枠の四方に各192画素を加えた色と深度を用意し、最後に中央を切り出します。出射光が表示枠のすぐ外を通っても、同じシーンの背景を参照できます。ガラスの描画は表示範囲と輪郭補間に要る範囲へ絞ります。
 
