@@ -15,8 +15,11 @@ DEFINE_LOG_CATEGORY_STATIC( LogMaterialGlass, Log )
 
 namespace
 {
-	constexpr int32 ViewWidth = 1280; // HDR画像と深度画像を同じ寸法で描く。
-	constexpr int32 ViewHeight = 640; // 画面上部にサンプルと材質の説明を置く。
+	constexpr int32 ViewWidth = 1280; // 画面に表示する寸法。
+	constexpr int32 ViewHeight = 640; // 上の80画素はサンプル名と説明に使う。
+	constexpr int32 EdgeMargin = 192; // 屈折が表示範囲を外れても参照できる不透明色と深度を持つ。
+	constexpr int32 RenderWidth = ViewWidth + EdgeMargin * 2;
+	constexpr int32 RenderHeight = ViewHeight + EdgeMargin * 2;
 
 	// 撮影用の面光源を模した全周画像を一度だけ作る。小さく柔らかい縁と大きな縦長の映り込みを持つ。
 	TSharedPtr<CMaterialEnvironmentMap> CreateStudio( CAssetSubsystem& Assets )
@@ -52,7 +55,7 @@ namespace
 	}
 }
 
-bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp )
+bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool bFrostFocus, float32 YawDegrees )
 {
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // このスタジオで使う画像を用意する窓口。
 	CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 共通の材質ライブラリ。
@@ -63,20 +66,20 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp )
 	const bool bNoTint = Mode == "no-tint"; // 色付きガラスの屈折だけを比較する対照。
 	if ( !Mode.IsEmpty() && !bBackground && !bNeutral && !bPolished && !bNoTint ) { return false; }
 	FRenderTargetDesc Description; // 色コピー元とコピー先でサイズ・形式・サンプル数をそろえる。
-	Description.Width = ViewWidth;
-	Description.Height = ViewHeight;
+	Description.Width = RenderWidth;
+	Description.Height = RenderHeight;
 	Description.Format = ERenderTargetFormat::Float16;
 	Description.bDepth = true;
 	Scene = Assets->CreateRenderTarget( "MaterialGlass.Scene", Description );
 	Description.bDepth = false;
 	OpaqueCopy = Assets->CreateRenderTarget( "MaterialGlass.OpaqueCopy", Description );
-	Depth = CMaterialSceneDepth::Create( *Assets, "MaterialGlass.Depth", ViewWidth, ViewHeight );
+	Depth = CMaterialSceneDepth::Create( *Assets, "MaterialGlass.Depth", RenderWidth, RenderHeight );
 	Studio = CreateStudio( *Assets );
 	Backdrop = CreateBackdrop();
 	const auto Parent = Materials->LoadMaterial( "Engine:/Materials/Surface/Glass.gxmaterial" ); // 三種類のガラスが同じシェーダーを共有する。
 	FMaterialHlslFeatures Features; // 描画を記録する前に、環境の映り込みがある版を作る。
 	Features.bEnvironmentMap = true;
-	if ( !Scene || !OpaqueCopy || !Depth || !Studio || !Backdrop || !Backdrop->PrepareShaders() || !Parent || !Parent->PrepareShaders( Features ) || !Display.Initialize( *Assets, ViewWidth, ViewHeight ) )
+	if ( !Scene || !OpaqueCopy || !Depth || !Studio || !Backdrop || !Backdrop->PrepareShaders() || !Parent || !Parent->PrepareShaders( Features ) || !Display.Initialize( *Assets, RenderWidth, RenderHeight ) )
 	{
 		if ( Parent ) { LOG( LogMaterialGlass, Error, "Glass initialization: %s", *Parent->GetLastError() ); }
 		return false;
@@ -94,12 +97,17 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp )
 		if ( !bSet ) { return false; }
 	}
 
-	FCamera Camera = bCloseUp ? FCamera::MakePerspective( FVector3( 0.0f, 1.18f, -3.0f ), FVector3( 0.0f, 1.05f, 0.0f ) ) : FCamera::MakePerspective( FVector3( 0.0f, 1.47f, -6.6f ), FVector3( 0.0f, 1.20f, 0.35f ) ); // 接写でも色・深度・表面は一つの投影を使う。
-	Camera.FovY = bCloseUp ? 0.69f : 0.60f;
+	const FVector3 Target = bCloseUp ? FVector3( bFrostFocus ? 2.05f : 0.0f, 1.05f, 0.0f ) : FVector3( 0.0f, 1.20f, 0.35f ); // 撮影の中心。
+	const float32 Yaw = NMath::ToRadians( YawDegrees ); // 注目点の周囲を水平方向に回す。
+	const float32 Distance = bCloseUp ? 3.0f : 6.95f;
+	const FVector3 EyeOffset( NMath::Sin( Yaw ) * Distance, bCloseUp ? 0.13f : 0.27f, -NMath::Cos( Yaw ) * Distance );
+	FCamera Camera = FCamera::MakePerspective( Target + EyeOffset, Target );
+	const float32 DisplayFov = bCloseUp ? 0.69f : 0.60f; // 余白を増やしても表示範囲の画素密度を維持する。
+	Camera.FovY = 2.0f * NMath::Atan( NMath::Tan( DisplayFov * 0.5f ) * ( static_cast<float32>( RenderHeight ) / ViewHeight ) );
 	Camera.Near = 0.1f;
 	Camera.Far = 24.0f;
 	FMaterialSceneState State; // 合成まで不透明シーンの入力と光を共有する。
-	State.SetCamera( Camera, { ViewWidth, ViewHeight } );
+	State.SetCamera( Camera, { RenderWidth, RenderHeight } );
 	State.OpaqueDepth = Depth;
 	State.OpaqueColor = OpaqueCopy;
 	State.EnvironmentMap = Studio;
@@ -154,7 +162,8 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp )
 	}
 	if ( !bBackground )
 	{
-		Commands.CopyScreen( 0, 0, ViewWidth, ViewHeight, OpaqueCopy );
+		Commands.CopyScreen( 0, 0, RenderWidth, RenderHeight, OpaqueCopy );
+		Commands.PushClip( EdgeMargin - 4, EdgeMargin - 4, EdgeMargin + ViewWidth + 4, EdgeMargin + ViewHeight + 4 ); // ガラスの描画は表示と輪郭補間に要る範囲まで。
 		Commands.Depth( FDepthState::ReadOnly() );
 		Commands.Blend( EDrawBlend::Alpha );
 		Commands.Filter( EDrawFilter::Bilinear );
@@ -170,6 +179,7 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp )
 			if ( !Glass[Index]->BeginSurface( Commands, State ) || !Glass[Index]->DrawSurfaceMesh( Commands, Sphere.Vertices.GetData(), Sphere.Vertices.Num(), Sphere.Indices.GetData(), Sphere.Indices.Num(), World, FColor32::White ) ) { return false; }
 			Glass[Index]->EndSurface( Commands );
 		}
+		Commands.PopClip();
 	}
 	Commands.Depth( FDepthState::Disabled() );
 	Commands.Culling( EDrawCulling::None );
@@ -179,7 +189,7 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp )
 	Bloom.Intensity = 0.10f;
 	if ( !Display.Record( Commands, Scene, MakeNeutralSceneExposure(), 0.0f, false, 1.0f, Bloom ) ) { return false; }
 	const auto& Result = Display.RecordAntialiasing( Commands, true ); // 画面へ貼る前に輪郭のエイリアスを抑える。
-	Commands.Image( 0.0f, 80.0f, Result );
+	Commands.ImagePart( 0.0f, 80.0f, EdgeMargin, EdgeMargin, ViewWidth, ViewHeight, Result );
 	LOG( LogMaterialGlass, Log, "Substrate glass scene prepared: HDR copy, depth-aware refraction and colored transmission" );
 	return true;
 }

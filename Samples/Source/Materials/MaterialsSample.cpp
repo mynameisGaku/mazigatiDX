@@ -62,7 +62,11 @@ void CMaterialsSample::OnEnter()
 	if ( bGlassRequested )
 	{
 		GlassScene = MakeShared<CMaterialGlassScene>();
-		if ( !GlassScene->Initialize( GlassMode.IsSet() ? GlassMode.GetValue() : FString(), NCommandLine::HasFlag( "glass-close-up" ) ) )
+		const auto CloseUp = NCommandLine::GetValue( "glass-close-up" ); // 値が frost のときはすりガラス球に寄る。
+		const bool bCloseUp = CloseUp.IsSet() || NCommandLine::HasFlag( "glass-close-up" );
+		const bool bFrostFocus = CloseUp.IsSet() && CloseUp.GetValue() == "frost";
+		const float32 YawDegrees = ReadDisplaySetting( "glass-yaw", 0.0f, -40.0f, 40.0f ); // 同じ対象の斜めからの見え方を撮影する。
+		if ( !GlassScene->Initialize( GlassMode.IsSet() ? GlassMode.GetValue() : FString(), bCloseUp, bFrostFocus, YawDegrees ) )
 		{
 			LOG( LogMaterialsSample, Error, "Could not prepare the DX12 Substrate glass scene." );
 			GlassScene.Reset();
