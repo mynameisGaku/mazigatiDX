@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="ja">
+  <meta charset="utf-8" /><title>クラス参照ビューア</title>
+  <link rel="stylesheet" href="viewer.css" />
+  <body class="shell">
+    <header>
+      <button id="choose">＋ ソリューションを開く</button><b class="ell" id="solution">未選択</b>
+      <button id="again" disabled>再解析</button
+      ><label><input id="watch" type="checkbox" disabled /> 自動更新</label> <span class="sep"></span
+      ><span class="dot" id="indicator"></span><span id="status" class="ell fill"></span>
+      <button id="cancel" hidden>停止</button><button id="quit">終了</button>
+    </header>
+    <div id="intro">
+      <div>
+        <svg viewBox="0 0 100 76" width="96" fill="#192834" stroke="#78beee" stroke-width="3">
+          <path d="M30 36H49Q57 36 57 23T70 10M49 36Q57 36 57 53T70 65" fill="none" />
+          <rect x="3" y="26" width="27" height="20" rx="3" />
+          <rect x="70" y="1.5" width="27" height="20" rx="3" />
+          <rect x="70" y="54" width="27" height="20" rx="3" />
+        </svg>
+        <h1>クラス参照ビューア</h1>
+        <p>Visual Studio の C++ クラスから、継承・所有・関数ごとの依存を調べます。</p>
+        <button id="start">.sln を選択</button>
+        <p id="report" class="muted"></p>
+      </div>
+    </div>
+    <iframe title="依存グラフ" hidden></iframe>
+    <dialog id="options">
+      <h3>ソリューションの解析</h3>
+      <p id="path"></p>
+      <label>構成　<select id="config"></select></label>
+      <p>
+        <label><input id="vendor" type="checkbox" /> 登録された VendorModules・ThirdParty も解析する</label>
+      </p>
+      <p>
+        <label
+          >単独ヘッダー用の追加 include フォルダー（任意）<br /><input
+            id="include"
+            style="width: 100%"
+            placeholder="絶対パス"
+        /></label>
+      </p>
+      <p>
+        <label><input id="fresh" type="checkbox" /> キャッシュを使わずに全件を再解析する</label>
+      </p>
+      <p>
+        <label><input id="auto" type="checkbox" checked /> 保存したファイルの変更を自動で反映する</label>
+      </p>
+      <p class="muted">
+        MSBuild がプロジェクトの設定を評価します。信頼できるソリューションだけを解析してください。索引はこの PC
+        に保存されます。
+      </p>
+      <div class="flex"><button id="scan">解析開始</button><button id="dismiss">キャンセル</button></div>
+    </dialog>
+    <dialog id="message">
+      <p id="reason"></p>
+      <form method="dialog"><button>閉じる</button></form>
+    </dialog>
+    <script src="shell.js"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+[
+  {
+    "name": "Core から Framework への逆依存",
+    "from": "Library/Core",
+    "to": "Library/Framework"
+  },
+  {
+    "name": "Core から Platform 実装への依存",
+    "from": "Library/Core",
+    "to": "Library/Platform"
+  },
+  {
+    "name": "Framework から DX12 実装への依存",
+    "from": "Library/Framework",
+    "to": "Library/Platform/DX12"
+  },
+  {
+    "name": "Framework から DxLib 実装への依存",
+    "from": "Library/Framework",
+    "to": "Library/Platform/DxLib"
+  },
+  {
+    "name": "Framework から DebugUI への依存",
+    "from": "Library/Framework",
+    "to": "Library/DebugUI"
+  }
+]

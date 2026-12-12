@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><title>クラス参照ビューア ｜ C++</title>
+  <!-- SPDX-License-Identifier: MIT --><link rel="stylesheet" href="viewer.css" />
+  <body>
+    <nav>
+      <button id="prev" class="ic" title="戻る (Alt+左)">←</button
+      ><button id="next" class="ic" title="進む (Alt+右)">→</button
+      ><button id="home" class="ic" title="最初のクラスへ">⌂</button>
+      <div class="sep"></div>
+      <div class="fill ell" id="crumb"></div>
+      <button id="jump">VS で開く</button><button id="fit">全体表示　F</button><button id="save">JSON 出力</button
+      ><button id="about">解析範囲</button>
+    </nav>
+    <main>
+      <aside>
+        <div class="ctrl">
+          <div class="flex"><b class="fill">クラス一覧</b><small id="num" class="muted"></small></div>
+          <input id="search" type="search" placeholder="名前・ファイルで検索　Ctrl+K" /><select id="project">
+            <option value="">すべてのプロジェクト</option>
+          </select>
+        </div>
+        <div id="list"></div>
+      </aside>
+      <div id="content">
+        <div class="flex tools">
+          <select id="mode" title="表示単位">
+            <option value="type">クラス</option>
+            <option value="module">モジュール</option>
+            <option value="folder">フォルダー</option>
+            <option value="project">プロジェクト</option>
+          </select>
+          <button id="unfold" hidden>所属クラス</button>
+          <div class="sep"></div>
+          <button id="cycles">循環 <small id="cycleCount"></small></button><button id="impact">影響範囲</button
+          ><button id="path">経路検索</button>
+          <button id="rules">規約違反 <small id="ruleCount"></small></button>
+          <span class="fill"></span><span id="badge" class="muted ell"></span>
+        </div>
+        <div class="controls flex">
+          <label
+            >参照元
+            <select id="left" title="参照元の深さ">
+              <option>0</option>
+              <option selected>1</option>
+              <option>2</option>
+            </select></label
+          ><label
+            >依存先
+            <select id="right" title="依存先の深さ">
+              <option>0</option>
+              <option selected>1</option>
+              <option>2</option>
+            </select></label
+          ><label
+            >表示幅 <input id="width" type="number" min="1" max="16" value="4" title="片側の最大表示数"
+          /></label>
+          <div class="sep"></div>
+          <div class="flex" id="filters"></div>
+          <div class="fill"></div>
+          <button id="reset">リセット</button>
+        </div>
+        <div id="canvas">
+          <div id="world"></div>
+          <span id="legend">参照元　→　選択クラス　→　依存先</span><span id="zoom"></span>
+        </div>
+        <div id="details">
+          <div id="detailbar" class="flex">
+            <button id="collapse" class="ic">⌄</button><span class="muted">参照箇所</span
+            ><span class="fill ell" id="caption"></span
+            ><select id="method"></select
+            ><button id="showall">全関係</button><button id="center">中心に移動</button>
+          </div>
+          <div id="rows"></div>
+        </div>
+      </div>
+    </main>
+    <footer>
+      <span id="meta"></span><span class="fill ell" id="msg"></span
+      ><span class="opt"
+        >ドラッグで移動　・　ホイールで拡大縮小　・　線で詳細　・　ダブルクリックで中心に移動　・　行番号から VS
+        へ</span
+      >
+    </footer>
+    <dialog id="info">
+      <h3>解析範囲と制限</h3>
+      <div id="scope"></div>
+      <p>
+        有効な構成の静的な参照を表示しています。自由関数、実行時の呼び出し先、テンプレートの全実体、無効な条件分岐は網羅しません。件数は実行回数ではありません。
+      </p>
+      <p>
+        左右の深さは 0～2 段。Shift +
+        クリックで関係を単独表示します。循環・影響範囲・経路には有効な関係を全件使います。規約検査は全クラスが対象です。
+      </p>
+      <div id="diagnostics"></div>
+      <form method="dialog"><button>閉じる</button></form>
+    </dialog>
+    <dialog id="analysis">
+      <div class="flex">
+        <h3 class="fill" id="heading"></h3>
+        <form method="dialog"><button>閉じる</button></form>
+      </div>
+      <div id="report"></div>
+    </dialog>
+    <script src="graph.js"></script>
+    <script src="viewer.js"></script>
+    <script src="explore.js"></script>
+  </body>
+</html>
