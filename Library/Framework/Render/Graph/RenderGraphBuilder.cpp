@@ -1,5 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "RenderGraphBuilder.h"
+#include "Library/Core/Interfaces/Render/ITextureDrawSource.h"
+#include "Library/Framework/Render/Draw/DrawDispatchData.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Core/Interfaces/Render/IRenderSurface.h"
 #include "Library/Core/Types/Numeric.h"
@@ -21,11 +23,130 @@ namespace
 		if ( OutError ) { *OutError = FString::Printf( "%s: %s", *Name, Reason ); }
 		return false;
 	}
+
+	using EAccess = FRenderGraphComputePassDesc::EAccess; // 計算による初期内容の利用方法。
+
+	// 一つの計算で同じ資源を別のスロットに割り当てない。画像とバッファは別々に検査する。
+	template<typename TBindings>
+	bool ValidBindings( const TBindings& Bindings )
+	{
+		if ( Bindings.Num() > NDrawDispatch::MaxResourcesPerDispatch ) { return false; }
+		for ( int32 Index = 0; Index < Bindings.Num(); ++Index )
+		{
+			const auto& Slot = Bindings[Index]; // 現在のスロットの番号と用途。
+			if ( !Slot.Resource.IsValid() || Slot.Access > EAccess::ReadWrite ) { return false; }
+			for ( int32 Previous = 0; Previous < Index; ++Previous )
+			{
+				if ( Bindings[Previous].Resource == Slot.Resource ) { return false; }
+			}
+		}
+		return true;
+	}
+
+	// 命令へ変換できる範囲と、登録後に変わらない項目を調べる。
+	bool ValidCompute( const FRenderGraphComputePassDesc& Desc )
+	{
+		const auto ValidGroups = []( uint32 Count ) { return Count > 0 && Count <= 65535; }; // 一軸に指定できるグループ数。
+		return !Desc.Name.IsEmpty() && Desc.Pipeline.IsValid() && ValidGroups( Desc.GroupsX ) && ValidGroups( Desc.GroupsY ) && ValidGroups( Desc.GroupsZ ) && ValidBindings( Desc.Buffers ) && ValidBindings( Desc.Textures );
+	}
+
+	// 描画パスと同じ画像の初期化状態を参照する。先行する計算の出力は次の計算や描画からも読める。
+	template<typename TFindTexture>
+	bool ValidateCompute( const FRenderGraphComputePassDesc& Desc, TMap<uint64, bool>& ReadyBuffers, TFindTexture FindTexture, FString* OutError )
+	{
+		const auto Use = []( bool* Ready, EAccess Access )
+		{
+			if ( !Ready || ( !*Ready && Access != EAccess::Write ) ) { return false; }
+			*Ready = true;
+			return true;
+		};
+		for ( const auto& Slot : Desc.Buffers )
+		{
+			if ( !Use( ReadyBuffers.Find( Slot.Resource.Value ), Slot.Access ) ) { return Fail( OutError, Desc.Name, "uninitialized or missing compute buffer" ); }
+		}
+		for ( const auto& Slot : Desc.Textures )
+		{
+			if ( !Use( FindTexture( Slot.Resource.Value ), Slot.Access ) ) { return Fail( OutError, Desc.Name, "uninitialized or missing compute texture" ); }
+		}
+		return true;
+	}
+
+	// 提出の間だけ番号の並びを借りる。描画面と命令列の両方に同じ順序で渡す。
+	template<typename TSubmit>
+	bool SubmitComputePass( const FRenderGraphComputePassDesc& Desc, TSubmit Submit )
+	{
+		FBufferResourceHandle Buffers[NDrawDispatch::MaxResourcesPerDispatch]; // 計算プログラムに登録したバッファ順。
+		FTextureResourceHandle Textures[NDrawDispatch::MaxResourcesPerDispatch]; // 同じく画像の登録順。
+		for ( int32 Index = 0; Index < Desc.Buffers.Num(); ++Index ) { Buffers[Index] = Desc.Buffers[Index].Resource; }
+		for ( int32 Index = 0; Index < Desc.Textures.Num(); ++Index ) { Textures[Index] = Desc.Textures[Index].Resource; }
+		const FComputeDispatch Dispatch{ Desc.Pipeline, { Buffers, Desc.Buffers.Num() }, Desc.GroupsX, Desc.GroupsY, Desc.GroupsZ, { Textures, Desc.Textures.Num() } }; // 一つの名前に一つの計算を対応させる。
+		return Submit( TArrayView<const FComputeDispatch>( &Dispatch, 1 ) );
+	}
 }
+
+bool CRenderGraphBuilder::ImportBuffer( FBufferResourceHandle Buffer, bool bHasContents )
+{
+	if ( bExecuting || !Buffer.IsValid() || Buffers.Num() >= MaxTextures || Buffers.Contains( Buffer.Value ) ) { return false; }
+	Buffers.Add( Buffer.Value, bHasContents );
+	return true;
+}
+
+bool CRenderGraphBuilder::BindComputeImage( FImageHandle Image, ITextureDrawSource& Source, FTextureResourceHandle& OutTexture )
+{
+	if ( bExecuting || !Images.Contains( Image.Value ) ) { return false; }
+	FTextureResourceHandle Texture; // 所有元で番号を解決し、アセット番号からの推測を避ける。
+	if ( !Source.GetTextureResource( Image.Value, Texture ) || !Texture.IsValid() ) { return false; }
+	if ( const int32* Existing = ComputeImages.Find( Texture.Value ) )
+	{
+		if ( *Existing != Image.Value ) { return false; }
+	}
+	else
+	{
+		for ( const auto& Pair : ComputeImages ) { if ( Pair.Value == Image.Value ) { return false; } }
+		ComputeImages.Add( Texture.Value, Image.Value );
+	}
+	OutTexture = Texture;
+	return true;
+}
+
+bool CRenderGraphBuilder::InsertComputeAt( int32 Position, const FRenderGraphComputePassDesc& Desc )
+{
+	if ( bExecuting || Position < 0 || !ValidCompute( Desc ) ) { return false; }
+	FPass Pass; // 命令の実行時まで、元の配列に依存しない複製を持つ。
+	Pass.Compute = MakeShared<FRenderGraphComputePassDesc>( Desc );
+	return InsertAt( Position, MoveTemp( Pass ) );
+}
+
+bool CRenderGraphBuilder::AddComputePass( const FRenderGraphComputePassDesc& Desc )
+{
+	return InsertComputeAt( Passes.Num(), Desc );
+}
+
+bool CRenderGraphBuilder::InsertComputePassBefore( const FString& Anchor, const FRenderGraphComputePassDesc& Desc )
+{
+	return InsertComputeAt( FindPass( Anchor ), Desc );
+}
+
+bool CRenderGraphBuilder::InsertComputePassAfter( const FString& Anchor, const FRenderGraphComputePassDesc& Desc )
+{
+	const int32 Position = FindPass( Anchor ); // 存在しない名前を先頭として扱わない。
+	return Position != INDEX_NONE && InsertComputeAt( Position + 1, Desc );
+}
+
+bool CRenderGraphBuilder::ReplaceComputePass( const FRenderGraphComputePassDesc& Desc )
+{
+	if ( bExecuting || !ValidCompute( Desc ) ) { return false; }
+	const int32 Position = FindPass( Desc.Name ); // 同じ位置の計算だけを入れ替える。
+	if ( Position == INDEX_NONE || !Passes[Position].Compute ) { return false; }
+	Passes[Position].Compute = MakeShared<FRenderGraphComputePassDesc>( Desc );
+	return true;
+}
+
 
 bool CRenderGraphBuilder::ImportTexture( FTextureResourceHandle Texture, bool bHasContents )
 {
-	if ( bExecuting || Images.Num() || ( !Passes.IsEmpty() && Passes[0].Draw ) || !Texture.IsValid() || Textures.Num() >= MaxTextures || Textures.Contains( Texture.Value ) ) { return false; }
+	if ( bExecuting || Path == EPath::Draw || !Texture.IsValid() || Textures.Num() >= MaxTextures || Textures.Contains( Texture.Value ) ) { return false; }
+	Path = EPath::Direct;
 	Textures.Add( Texture.Value, bHasContents );
 	return true;
 }
@@ -42,8 +163,12 @@ int32 CRenderGraphBuilder::FindPass( const FString& Name ) const
 bool CRenderGraphBuilder::InsertAt( int32 Position, FPass Pass )
 {
 	if ( bExecuting || Position < 0 || Position > Passes.Num() || Passes.Num() >= MaxPasses || FindPass( Pass.GetName() ) != INDEX_NONE ) { return false; }
-	if ( ( Pass.Draw && Textures.Num() ) || ( !Pass.Draw && Images.Num() ) ) { return false; }
-	if ( !Passes.IsEmpty() && static_cast<bool>( Passes[0].Draw ) != static_cast<bool>( Pass.Draw ) ) { return false; }
+	if ( !Pass.Compute )
+	{
+		const EPath Required = Pass.Draw ? EPath::Draw : EPath::Direct; // 計算パスはどちらの入口でも扱う。
+		if ( Path != EPath::Undecided && Path != Required ) { return false; }
+		Path = Required;
+	}
 	Passes.Insert( MoveTemp( Pass ), Position );
 	return true;
 }
@@ -71,25 +196,25 @@ bool CRenderGraphBuilder::InsertTextureCopyPassAfter( const FString& Anchor, con
 
 bool CRenderGraphBuilder::AddPass( const FRenderGraphPassDesc& Desc, PassCallback Callback )
 {
-	return Callback && ValidDesc( Desc ) && InsertAt( Passes.Num(), FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} } );
+	return Callback && ValidDesc( Desc ) && InsertAt( Passes.Num(), FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {}, {} } );
 }
 
 bool CRenderGraphBuilder::InsertPassBefore( const FString& Anchor, const FRenderGraphPassDesc& Desc, PassCallback Callback )
 {
-	return Callback && ValidDesc( Desc ) && InsertAt( FindPass( Anchor ), FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} } );
+	return Callback && ValidDesc( Desc ) && InsertAt( FindPass( Anchor ), FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {}, {} } );
 }
 
 bool CRenderGraphBuilder::InsertPassAfter( const FString& Anchor, const FRenderGraphPassDesc& Desc, PassCallback Callback )
 {
 	const int32 Position = FindPass( Anchor ); // 名前がない場合は位置を推測しない。
-	return Position != INDEX_NONE && Callback && ValidDesc( Desc ) && InsertAt( Position + 1, FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} } );
+	return Position != INDEX_NONE && Callback && ValidDesc( Desc ) && InsertAt( Position + 1, FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {}, {} } );
 }
 
 bool CRenderGraphBuilder::ReplacePass( const FString& Name, PassCallback Callback )
 {
 	if ( bExecuting || !Callback ) { return false; }
 	const int32 Position = FindPass( Name ); // 登録時の画像と位置を保ち、実行処理だけを更新する。
-	if ( Position == INDEX_NONE || Passes[Position].Draw || Passes[Position].CopySource.IsValid() ) { return false; }
+	if ( Position == INDEX_NONE || !Passes[Position].Callback ) { return false; }
 	Passes[Position].Callback = MoveTemp( Callback );
 	return true;
 }
@@ -98,17 +223,23 @@ bool CRenderGraphBuilder::ReplacePass( const FRenderGraphPassDesc& Desc, PassCal
 {
 	if ( bExecuting || !Callback || !ValidDesc( Desc ) ) { return false; }
 	const int32 Position = FindPass( Desc.Name ); // 元の前後関係を維持する。
-	if ( Position == INDEX_NONE || Passes[Position].Draw || Passes[Position].CopySource.IsValid() ) { return false; }
-	Passes[Position] = FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} };
+	if ( Position == INDEX_NONE || !Passes[Position].Callback ) { return false; }
+	Passes[Position] = FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {}, {} };
 	return true;
 }
 
 bool CRenderGraphBuilder::Validate( FString* OutError ) const
 {
-	if ( !Passes.IsEmpty() && Passes[0].Draw ) { return ValidateDrawPasses( OutError ); }
+	if ( Path == EPath::Draw ) { return ValidateDrawPasses( OutError ); }
 	TMap<uint64, bool> Ready = Textures; // 検査は取り込み時の状態を変更しない。
+	TMap<uint64, bool> ReadyBuffers = Buffers; // 検査のたびに取り込み時の状態から始める。
 	for ( const FPass& Pass : Passes )
 	{
+		if ( Pass.Compute )
+		{
+			if ( !ValidateCompute( *Pass.Compute, ReadyBuffers, [&]( uint64 Number ) { return Ready.Find( Number ); }, OutError ) ) { return false; }
+			continue;
+		}
 		const FRenderGraphPassDesc& Desc = Pass.Desc; // 同じパスの読み書きを照合する。
 		if ( Pass.CopySource.IsValid() )
 		{
@@ -146,12 +277,21 @@ bool CRenderGraphBuilder::Validate( FString* OutError ) const
 bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 {
 	if ( bExecuting ) { return Fail( OutError, "RenderGraph", "already executing" ); }
-	if ( Images.Num() || ( !Passes.IsEmpty() && Passes[0].Draw ) ) { return Fail( OutError, "RenderGraph", "draw passes require Record" ); }
+	if ( Path == EPath::Draw ) { return Fail( OutError, "RenderGraph", "draw passes require Record" ); }
 	if ( !Validate( OutError ) ) { return false; }
 	bExecuting = true;
 	bool bSuccess = true; // 失敗時にフラグを戻してから返す。
 	for ( const FPass& Pass : Passes )
 	{
+		if ( Pass.Compute )
+		{
+			if ( !SubmitComputePass( *Pass.Compute, [&]( auto Commands ) { return Surface.RecordCompute( Commands ); } ) )
+			{
+				bSuccess = Fail( OutError, Pass.GetName(), "compute recording failed" );
+				break;
+			}
+			continue;
+		}
 		const FRenderGraphPassDesc& Desc = Pass.Desc; // 既存の描画先パスへ宣言を渡す。
 		if ( Pass.CopySource.IsValid() )
 		{
@@ -188,7 +328,8 @@ bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 
 bool CRenderGraphBuilder::ImportImage( FImageHandle Image, bool bHasContents )
 {
-	if ( bExecuting || Textures.Num() || ( !Passes.IsEmpty() && !Passes[0].Draw ) || !Image.IsValid() || Images.Num() >= MaxTextures || Images.Contains( Image.Value ) ) { return false; }
+	if ( bExecuting || Path == EPath::Direct || !Image.IsValid() || Images.Num() >= MaxTextures || Images.Contains( Image.Value ) ) { return false; }
+	Path = EPath::Draw;
 	Images.Add( Image.Value, bHasContents );
 	return true;
 }
@@ -231,8 +372,14 @@ bool CRenderGraphBuilder::ReplaceDrawPass( const FString& Name, DrawCallback Cal
 bool CRenderGraphBuilder::ValidateDrawPasses( FString* OutError ) const
 {
 	TMap<int32, bool> Ready = Images; // 再記録でも取り込み時点の内容から検査する。
+	TMap<uint64, bool> ReadyBuffers = Buffers; // 検査のたびに取り込み時の状態から始める。
 	for ( const FPass& Pass : Passes )
 	{
+		if ( Pass.Compute )
+		{
+			if ( !ValidateCompute( *Pass.Compute, ReadyBuffers, [&]( uint64 Number ) { const int32* Image = ComputeImages.Find( Number ); return Image ? Ready.Find( *Image ) : nullptr; }, OutError ) ) { return false; }
+			continue;
+		}
 		const auto& Desc = Pass.DrawDesc; // 一つのパスで同じ画像を読みながら書くことはできない。
 		for ( const auto Image : Desc.Reads )
 		{
@@ -257,13 +404,18 @@ bool CRenderGraphBuilder::ValidateDrawPasses( FString* OutError ) const
 
 bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
 {
-	if ( bExecuting || Textures.Num() || ( !Passes.IsEmpty() && !Passes[0].Draw ) ) { return Fail( OutError, "RenderGraph", "expected an idle draw graph" ); }
+	if ( bExecuting || Path == EPath::Direct ) { return Fail( OutError, "RenderGraph", "expected an idle draw graph" ); }
 	if ( !Validate( OutError ) ) { return false; }
 	bExecuting = true;
 	const bool bRecorded = Draw.TryRecord( [&]()
 	{
 		for ( const FPass& Pass : Passes )
 		{
+			if ( Pass.Compute )
+			{
+				if ( !SubmitComputePass( *Pass.Compute, [&]( auto Commands ) { return Draw.Dispatch( Commands ); } ) ) { return Fail( OutError, Pass.GetName(), "dispatch encoding failed" ); }
+				continue;
+			}
 			const int32 Start = Draw.GetNumWords(); // 記録先の外側を閉じる命令と閉じ忘れを検出する。
 			if ( !Pass.Draw( Draw ) ) { return Fail( OutError, Pass.GetName(), "draw callback failed" ); }
 			const auto Words = Draw.GetCommands(); // 追加分だけを検査する。

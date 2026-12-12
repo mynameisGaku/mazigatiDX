@@ -112,8 +112,44 @@ Scene.SetModelSceneView( GetCamera, Background, NullOpt, {}, {}, {}, Setup );
 
 見本は `StaticModel --model-scene-path=deferred+ --model-scene-refraction=layers` に `--model-scene-graph=standard`（分割だけ）、`insert`（縮小表示を追加）、`replace`（半透明を省いて縮小表示）を加える。`RunDeferredTests.ps1 -GraphOnly` で四方式を比較できる。
 
+## 描画の間に計算パスを挟む
+
+`FRenderGraphComputePassDesc` 一つで計算シェーダーを一回実行する。`AddComputePass`、`InsertComputePassBefore`、`InsertComputePassAfter` で登録し、同じ名前の計算は `ReplaceComputePass` で入れ替えられる。置換はスロット宣言も含むので、後続の入力が初期化されるかを改めて検査する。
+
+次はモデルビューの合成後に計算する例。ゲームスレッドでビューを組み立てる際に、`Source` へ `ITextureDrawSource` の所有元を渡す。`Output` は同じ大きさの `CComputeTexture` の画像番号。例のプログラムは 8×8 スレッドで、画面外を除外し、RGBA16F の HDR 画像を読み、表示用の RGBA8 画像の全画素を書く。計算した画像を表示する場合は、後続の描画パスの `Reads` に `Output` を追加する。
+
+```cpp
+// 既存のモデルビューへ計算を追加する。画像を解決できなければ登録を中止する。
+bool AddDisplayPass( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images, ITextureDrawSource& Source, FImageHandle Output, FComputePipelineHandle Pipeline, uint32 Width, uint32 Height )
+{
+    FTextureResourceHandle InputTexture; // ビューが取り込んだ HDR の色。
+    FTextureResourceHandle OutputTexture; // 利用者が用意した計算用画像。
+    if ( !Graph.ImportImage( Output, false ) || !Graph.BindComputeImage( Images.Color, Source, InputTexture ) || !Graph.BindComputeImage( Output, Source, OutputTexture ) ) { return false; }
+    FRenderGraphComputePassDesc Pass; // バッファと画像はプログラムの登録順に指定する。
+    Pass.Name = "Game.Display";
+    Pass.Pipeline = Pipeline;
+    Pass.GroupsX = ( Width + 7 ) / 8;
+    Pass.GroupsY = ( Height + 7 ) / 8;
+    Pass.Textures.Add( { InputTexture, FRenderGraphComputePassDesc::EAccess::Read } );
+    Pass.Textures.Add( { OutputTexture, FRenderGraphComputePassDesc::EAccess::Write } );
+    return Graph.InsertComputePassAfter( "Model.Composite", Pass );
+}
+```
+
+| 指定 | 事前に内容が必要な条件 |
+| --- | --- |
+| `Read` | 読み取り専用。読み取る値が必要。 |
+| `Write` | 全体を上書きする場合だけ指定する。初期値は不要。 |
+| `ReadWrite` | 読み書きや一部の更新。保持する値が必要。 |
+
+- 直接実行する場合は GPU 画像を `ImportTexture` で取り込み、`Execute` から描画面の `RecordCompute` へ渡す。命令記録では `ImportImage` 済みの画像を `BindComputeImage` で解決し、`Record` から `FDrawContext::Dispatch` へ渡す。両経路とも `ImportBuffer` でバッファを取り込める。画像とバッファの同じ数値は別々に検査する。
+- グラフが複写するのは番号と宣言。所有者は提出まで資源とプログラムを保持し、番号の対応を変えない。先に宣言だけ行い、全件が揃ってから実行できる。使用順は登録順。DX12 では描画先を閉じた後、同じキューに先行描画、計算、後続描画を並べる。途中で CPU へ結果を読み戻さない。
+- グループ数は各軸 1～65,535。画像とバッファは各 64 スロットまで。画像は先頭ミップ一段で、同一計算内で同じ資源の複数指定は不可。画像配列や別のミップを使う場合は従来の `FComputeDispatch::TextureViews` を使う。宣言と実際のシェーダー処理を合わせる責任は登録側にあり、実行先でプログラムのスロット・形式・資源の有効性を照合する。
+- `Execute` が失敗した場合は後続を止める。`Record` の成功は命令への記録までを表す。GPU での実行時に発生するエラーは記録時には検出できない。
+- 検査は `Tools/RunAllChecks.ps1 -SkipBuild -Filter "draw dispatch contracts *"`。DXC で検査用シェーダーをコンパイルし、実 GPU と WARP の一フレーム内で、描画→計算→コピー→描画と、描画→計算→描画の両方を照合する。
+
+設計の参考にした資料は [Epic の RDG](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine)、Microsoft の [Dispatch](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-dispatch) と [資源の状態遷移と同期](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)。
+
 ## 現在の範囲
 
-[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。グラフによる資源生成、深度だけの先行パス、compute、パスの自動並べ替えは今後の作業。
-
-設計の参照 [EpicのRender Dependency Graph](https://dev.epicgames.com/documentation/unreal-engine/render-dependency-graph-in-unreal-engine)。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。グラフによる資源生成、深度だけの先行パス、複数キューでの並行実行、パスの自動並べ替えは今後の作業。

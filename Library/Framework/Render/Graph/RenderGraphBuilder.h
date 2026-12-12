@@ -2,6 +2,8 @@
 #pragma once
 
 #include "Library/Core/Collection/Map.h"
+#include "Library/Core/Memory/SharedPtr.h"
+#include "Library/Framework/Render/Graph/RenderGraphComputePassDesc.h"
 #include "Library/Core/Render/RenderCommandContext.h"
 #include "Library/Core/Types/Callable.h"
 #include "Library/Framework/Render/Graph/RenderGraphPassDesc.h"
@@ -10,6 +12,7 @@
 class FDrawContext;
 
 class IRenderSurface;
+class ITextureDrawSource;
 
 // フレーム内の画像と描画パスを集め、宣言を検査して登録順に実行する。所有スレッドから使う。
 class CRenderGraphBuilder
@@ -37,6 +40,19 @@ public:
 	// 依存を確認して一括記録する。失敗したら追加した命令を取り消し、後続を呼ばない。
 	bool Record( FDrawContext& Draw, FString* OutError = nullptr );
 
+	// 計算で使うバッファを取り込む。画像とは別に初期状態を検査する。
+	bool ImportBuffer( FBufferResourceHandle Buffer, bool bHasContents );
+	// 記録用グラフに登録済みの画像を所有元で解決する。同じ GPU 画像の別名は拒否し、失敗時は出力を保つ。
+	bool BindComputeImage( FImageHandle Image, ITextureDrawSource& Source, FTextureResourceHandle& OutTexture );
+	// 計算を末尾に追加する。登録した番号と用途はグラフが複写する。
+	bool AddComputePass( const FRenderGraphComputePassDesc& Desc );
+	// 指定した名前の直前に計算を追加する。名前が見つからなければ失敗する。
+	bool InsertComputePassBefore( const FString& Anchor, const FRenderGraphComputePassDesc& Desc );
+	// 指定した名前の直後に計算を追加する。名前が見つからなければ失敗する。
+	bool InsertComputePassAfter( const FString& Anchor, const FRenderGraphComputePassDesc& Desc );
+	// 同名の計算パスを宣言ごと置換する。描画とコピーの置換は拒否する。
+	bool ReplaceComputePass( const FRenderGraphComputePassDesc& Desc );
+
 	// 既存画像を取り込む。実行完了までは呼び出し側が資源を保持する。無効番号・重複は拒否。
 	bool ImportTexture( FTextureResourceHandle Texture, bool bHasContents );
 	// 末尾にパスを登録する。設定とコールバックはグラフが所有する。
@@ -59,6 +75,15 @@ public:
 	bool Execute( IRenderSurface& Surface, FString* OutError = nullptr );
 
 private:
+	// 計算とバッファだけでは実行方法を限定しない。最初の画像または描画パスで決める。
+	enum class EPath : uint8
+	{
+		Undecided, // どちらの入口でも利用できる。
+		Direct, // 描画面へ直接提出する。
+		Draw // 描画命令へ記録する。
+	};
+
+	// 一つのパスの宣言。計算の配列は計算パスだけで確保する。
 	struct FPass
 	{
 		FRenderGraphPassDesc Desc; // 登録時に複写した画像参照と描画先。
@@ -67,13 +92,16 @@ private:
 		FTextureResourceHandle CopyDestination; // コピー先。
 		FRenderGraphDrawPassDesc DrawDesc; // 記録するパスの画像宣言。直接実行では空。
 		DrawCallback Draw; // FDrawContext に記録する場合だけ有効。
+		TSharedPtr<const FRenderGraphComputePassDesc> Compute; // 計算の場合だけ宣言を保持する。
 		// 登録方法に対応する宣言から名前を取得する。
-		const FString& GetName() const { return Draw ? DrawDesc.Name : Desc.Name; }
+		const FString& GetName() const { return Compute ? Compute->Name : ( Draw ? DrawDesc.Name : Desc.Name ); }
 	};
 	// 名前に対応する位置かINDEX_NONEを返す。
 	int32 FindPass( const FString& Name ) const;
 	// 位置・名前・登録上限を確認してから挿入する。
 	bool InsertAt( int32 Position, FPass Pass );
+	// グループ数とスロットを検査し、計算を指定位置に登録する。
+	bool InsertComputeAt( int32 Position, const FRenderGraphComputePassDesc& Desc );
 	// 画像宣言の長さと処理を確認し、命令を記録するパスを登録する。
 	bool InsertDrawAt( int32 Position, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback );
 	// 記録用の画像の読み書きと内容を保持する順序を確認する。
@@ -82,6 +110,9 @@ private:
 	bool InsertCopyAt( int32 Position, const FString& Name, FTextureResourceHandle Source, FTextureResourceHandle Destination );
 	TArray<FPass> Passes; // 外部から指定した安定した順序。
 	TMap<uint64, bool> Textures; // 取り込んだ画像と、実行前から有効な内容の有無。
+	EPath Path = EPath::Undecided; // 直接実行と命令記録の混在を防ぐ。
+	TMap<uint64, bool> Buffers; // 計算用バッファの初期内容の有無。
+	TMap<uint64, int32> ComputeImages; // 計算が参照する GPU 画像からアセット番号への対応。
 	TMap<int32, bool> Images; // 命令に記録するアセットの画像番号と初期内容。
 	bool bReplaced = false; // 一度でも記録処理を差し替えたか。
 	bool bExecuting = false; // 実行中の再入と変更を拒否する。

@@ -2201,6 +2201,7 @@
   <ItemGroup>
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphPassDesc.h" />
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphDrawPassDesc.h" />
+    <ClInclude Include="Library\Framework\Render\Graph\RenderGraphComputePassDesc.h" />
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Look\DX12RenderLook.h" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp" />

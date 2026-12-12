@@ -132,6 +132,7 @@ foreach ($configuration in $Configurations) {
     Invoke-Step "geometry pipeline contracts $configuration" (Join-Path $selfTest 'RunGeometryPipelineTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "geometry occlusion contracts $configuration" (Join-Path $selfTest 'RunGeometryOcclusionTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "GPU buffer geometry $configuration" (Join-Path $selfTest 'RunBufferGeometryTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
+    Invoke-Step "draw dispatch contracts $configuration" (Join-Path $selfTest 'RunDrawDispatchTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-WorkDirectory', (Join-Path $frameworkRoot "Saved\DrawDispatchContract\$configuration"))
     Invoke-Step "compute buffer layouts $configuration" (Join-Path $selfTest 'RunComputeBufferLayoutsTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "compute texture contracts $configuration" (Join-Path $selfTest 'RunComputeTextureTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "render target contracts $configuration" (Join-Path $selfTest 'RunRenderTargetTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
