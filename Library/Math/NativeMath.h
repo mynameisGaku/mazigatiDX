@@ -6,12 +6,14 @@
 
 #if defined( _M_X64 ) || defined( __x86_64__ )
 	#include <emmintrin.h> // SSE2（x64 では必ずある）。平方根の命令のため
-#else
-	#error "NNativeMath の平方根は、x64 の SSE2 命令を使う。別の CPU へ移すときは、その CPU の命令に置き換える"
+#elif defined( _M_ARM64 ) && !defined( __clang__ )
+	#include <arm64_neon.h> // MSVC の ARM64 用平方根命令。
+#elif !defined( __clang__ ) && !defined( __GNUC__ )
+	#include <math.h> // 平方根の組み込み関数を持たない環境用。
 #endif
 
 //=============================================================================
-// ネイティブの数学関数（標準ライブラリを使わない）。NMath（MathUtils.h）の実装の土台。
+// ネイティブの数学関数。NMath（MathUtils.h）の実装の土台。
 //
 //   超越関数（Sin / Cos / Tan / Asin / Acos / Atan / Atan2 / Exp / Log / Log2 / Log10 / Pow / Cbrt / Hypot）:
 //     CORE-MATH（VendorModules/CoreMath）。float32 も float64 も、どんな入力でも、答えが「正確な値を最近接へ丸めたもの」
@@ -20,14 +22,25 @@
 //     1 ULP 小さい（止めずに丸めるため。入力は VendorModules/CoreMath/BUILD_NOTES.md）。
 //     特別な入力（NaN・無限大・0・負の数）の答えは、C99 / IEEE 754 の決まりと同じ。
 //
-//   Sqrt: CPU の平方根の命令（IEEE 754 の演算なので、どの CPU でも同じ答え）。
+//   Sqrt: CPU とコンパイラに合わせて IEEE 754 の平方根を選ぶ。
 //   Round / Fmod / NextAfter: ビット列の操作だけ。どの入力でも正確な値と同じ答え。
 //=============================================================================
 namespace NNativeMath
 {
-	// 平方根（負の数は NaN）。CPU の命令 1 つ
+	// 単精度・倍精度の平方根。負の数は NaN、負のゼロは符号を保つ。
+#if defined( _M_X64 ) || defined( __x86_64__ )
 	FORCEINLINE float32 Sqrt( float32 Value ) { return _mm_cvtss_f32( _mm_sqrt_ss( _mm_set_ss( Value ) ) ); }
 	FORCEINLINE float64 Sqrt( float64 Value ) { return _mm_cvtsd_f64( _mm_sqrt_sd( _mm_setzero_pd(), _mm_set_sd( Value ) ) ); }
+#elif defined( _M_ARM64 ) && !defined( __clang__ )
+	FORCEINLINE float32 Sqrt( float32 Value ) { return vget_lane_f32( vsqrt_f32( vdup_n_f32( Value ) ), 0 ); }
+	FORCEINLINE float64 Sqrt( float64 Value ) { return vget_lane_f64( vsqrt_f64( vdup_n_f64( Value ) ), 0 ); }
+#elif defined( __clang__ ) || defined( __GNUC__ )
+	FORCEINLINE float32 Sqrt( float32 Value ) { return __builtin_sqrtf( Value ); }
+	FORCEINLINE float64 Sqrt( float64 Value ) { return __builtin_sqrt( Value ); }
+#else
+	FORCEINLINE float32 Sqrt( float32 Value ) { return ::sqrtf( Value ); }
+	FORCEINLINE float64 Sqrt( float64 Value ) { return ::sqrt( Value ); }
+#endif
 
 	float32 Sin( float32 Value );
 	float64 Sin( float64 Value );

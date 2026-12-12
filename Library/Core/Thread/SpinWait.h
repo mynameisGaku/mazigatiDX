@@ -5,8 +5,10 @@
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
-#if defined( _MSC_VER ) && ( defined( _M_X64 ) || defined( _M_IX86 ) )
+#if defined( _MSC_VER ) && ( defined( _M_X64 ) || defined( _M_IX86 ) || defined( _M_ARM64 ) )
 #include <intrin.h>
+#elif defined( __aarch64__ ) && ( defined( __clang__ ) || defined( __GNUC__ ) )
+#include <arm_acle.h>
 #endif
 
 //=============================================================================
@@ -30,6 +32,10 @@ namespace NSpinWait
 	{
 #if defined( _MSC_VER ) && ( defined( _M_X64 ) || defined( _M_IX86 ) )
 		_mm_pause();
+#elif ( defined( __x86_64__ ) || defined( __i386__ ) ) && ( defined( __clang__ ) || defined( __GNUC__ ) )
+		__builtin_ia32_pause();
+#elif ( defined( _MSC_VER ) && defined( _M_ARM64 ) ) || ( defined( __aarch64__ ) && ( defined( __clang__ ) || defined( __GNUC__ ) ) )
+		__yield();
 #endif
 	}
 

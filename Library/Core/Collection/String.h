@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include "Library/Core/Types/CompilerMacros.h"
-#include <sal.h>
+#include "Library/Core/Types/FormatAnnotations.h"
 #include <cstdarg>
 
 #include "Library/Core/Collection/Array.h"
@@ -46,7 +46,7 @@ public:
 	static FString Repeat( char Ch, int32 Count );
 
 	// printf 形式
-	static FString Printf( _Printf_format_string_ const char* Format, ... );
+	static FString Printf( MAZIGATI_PRINTF_FORMAT const char* Format, ... );
 	static FString PrintfV( const char* Format, va_list Args );
 
 	static FString FromInt( int64 Value );

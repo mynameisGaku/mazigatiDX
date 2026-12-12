@@ -1,85 +1,58 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: MIT
+#pragma once
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/Optional.h"
-#include "Library/Core/Collection/String.h"
-#include "Library/Core/Types/TypeDefinition.h"
-
-//=============================================================================
-// FileSystem
-//   ファイル・ディレクトリの操作とパス解決（Windows API）
-//
-//   // 作業ディレクトリ -> exe のフォルダ -> その親 ... の順に探す
-//   //   VS からのデバッグ実行（作業ディレクトリ = プロジェクト）
-//   //   x64/Debug の exe を直接起動（2 つ上がプロジェクト）
-//   //   配布時（exe の隣に Config）
-//   // のどれでも見つかる
-//   if ( TOptional<FString> Path = NFileSystem::FindFile( "Config/ScreenConfig.json" ); Path.IsSet() ) ...
-//
-//   区切りは '/' でも '\' でもよい。戻り値のパスは渡した形式のまま（FindFile / FindDirectory は見つけた場所を付けて返す）
-//=============================================================================
-
-// 日時（ローカルタイム）
-struct FFileTime
-{
-	int32 Year = 0;
-	int32 Month = 0;
-	int32 Day = 0;
-	int32 Hour = 0;
-	int32 Minute = 0;
-	int32 Second = 0;
-
-	// "2026-10-16_23-19-14"（ファイル名に使える形式。文字列で並べると時系列になる）
-	FString ToFileNameString() const;
-};
+#include "Library/Core/File/FileTime.h"
+#include "Library/Core/Interfaces/Platform/IFileLookup.h"
 
 namespace NFileSystem
 {
-	//-------------------------------------------------------------------------
-	// 存在確認
-	//-------------------------------------------------------------------------
+	// 指定したファイルが存在すれば真。ディレクトリや確認失敗は偽。
 	bool FileExists( const FString& Path );
+	// 指定したディレクトリが存在すれば真。ファイルや確認失敗は偽。
 	bool DirectoryExists( const FString& Path );
 
-	//-------------------------------------------------------------------------
-	// 場所
-	//-------------------------------------------------------------------------
-	// exe があるフォルダ（末尾の区切りなし）
+	// 実行ファイルがあるフォルダ。取得できなければ空文字列。
 	FString GetExecutableDirectory();
-	// exe のファイル名から拡張子を除いたもの（VS のプロジェクト名と同じ。例: "project"）
+	// 実行ファイル名から拡張子を除いたもの。取得できなければ "game"。
 	FString GetExecutableName();
-	// 作業ディレクトリ（絶対パス）
+	// 作業ディレクトリの絶対パス。取得できなければ空文字列。
 	FString GetWorkingDirectory();
-	// 絶対パスにする。失敗したらそのまま返す
+	// 絶対パスにする。解決できなければそのまま返す。
 	FString GetFullPath( const FString& Path );
 
-	// 絶対パスならそのまま確認する。相対パスなら作業ディレクトリ、exe のフォルダ、
-	// exe のフォルダから MaxParentLevels 階層上までを順に探し、最初に見つかったパスを返す
+	// 絶対パスならそのまま確認する。相対パスなら作業ディレクトリ、実行ファイルのフォルダ、
+	// その親を MaxParentLevels 階層上まで順に探す。見つからなければ未設定。
 	TOptional<FString> FindFile( const FString& RelativePath, int32 MaxParentLevels = 3 );
+	// 同じ順にディレクトリを探す。見つからなければ未設定。
 	TOptional<FString> FindDirectory( const FString& RelativePath, int32 MaxParentLevels = 3 );
-
-	// プロジェクトのルート（Config フォルダがあるフォルダ。Saved などの保存先の基準）。見つからなければ作業ディレクトリ
+	// Config フォルダのある場所を返す。見つからなければ作業ディレクトリ。
 	FString FindProjectRoot();
 
-	//-------------------------------------------------------------------------
-	// 操作
-	//-------------------------------------------------------------------------
-	// ディレクトリを作る（途中の階層も作る）。既にあるか、作れたら true
+	// 呼び出し中だけ Files を借りて同じ順にファイルを探す。見つからなければ未設定。
+	TOptional<FString> FindFile( const IFileLookup& Files, const FString& RelativePath, int32 MaxParentLevels = 3 );
+	// Files のディレクトリを探す。見つからなければ未設定。
+	TOptional<FString> FindDirectory( const IFileLookup& Files, const FString& RelativePath, int32 MaxParentLevels = 3 );
+	// Files の Config フォルダの親を返す。見つからなければ Files の作業ディレクトリ。
+	FString FindProjectRoot( const IFileLookup& Files );
+
+	// 途中の階層も作る。既にあるか作成できれば真、空の指定や作成の失敗は偽。
 	bool EnsureDirectory( const FString& Path );
-
-	// Directory の中のファイル名（パスなし）を、ワイルドカード（例: "project_Backup_*.log"）で列挙する。ディレクトリは含まない
+	// ワイルドカードに一致した直下のファイル名だけを返す。列挙できなければ空。
 	TArray<FString> ListFiles( const FString& Directory, const FString& Pattern );
-	// Directory の下（サブフォルダも）にあるファイルを、拡張子（".png" のようにドットつき、大文字小文字は区別しない。
-	// 複数なら Extensions に並べる。空なら全部）で列挙する。戻り値は Directory からの相対パス（区切りは '/'）。ディレクトリは含まない
+	// 拡張子（".png" など）を大文字小文字を区別せず照合し、下層を含む相対パスを '/' 区切りで返す。
+	// Extensions が空なら全ファイルを対象にする。列挙できないフォルダは省く。
 	TArray<FString> ListFilesRecursive( const FString& Directory, const TArray<FString>& Extensions );
-	// ファイルの大きさ（バイト）。無ければ -1
+	// ファイルの大きさ（バイト）。取得できなければ -1。
 	int64 GetFileSize( const FString& Path );
-
+	// 更新の現地時刻を返す。失敗時は OutTime を変更しない。
 	bool GetLastWriteTime( const FString& Path, FFileTime& OutTime );
+	// 現地の現在時刻を返す。取得できなければ各項目はゼロ。
 	FFileTime GetCurrentLocalTime();
-
-	// 移動・改名。移動先が既にあれば失敗する
+	// 移動・改名する。移動先が既にある場合や移動の失敗は偽。
 	bool RenameFile( const FString& From, const FString& To );
-	// 移動・改名。移動先が既にあれば置き換える（書き込みを終えた一時ファイルで、本物を置き換えるときなど。ディスクへ書き終えてから戻る）
+	// 移動先の置き換えを許し、書き込みを終えてから戻る。移動失敗は偽。
 	bool OverwriteFile( const FString& From, const FString& To );
+	// 指定したファイルを削除する。存在しない場合や削除できない場合は偽。
 	bool RemoveFile( const FString& Path );
 }

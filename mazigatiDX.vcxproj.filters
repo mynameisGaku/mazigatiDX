@@ -1744,6 +1744,9 @@
     <ClCompile Include="Library\Platform\Windows\Window\WindowsWindowControlSubsystem.cpp">
       <Filter>Library\Platform\Windows\Window</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\Windows\File\WindowsFileSystem.cpp">
+      <Filter>Library\Platform\Windows\File</Filter>
+    </ClCompile>
     <ClCompile Include="VendorModules\ImGui\imgui.cpp">
       <Filter>VendorModules\ImGui</Filter>
     </ClCompile>
@@ -2319,6 +2322,9 @@
     <ClInclude Include="Library\Core\File\File.h">
       <Filter>Library\Core\File</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\File\FileTime.h">
+      <Filter>Library\Core\File</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\AI\AIAnimationControl.h">
       <Filter>Library\Core\Interfaces\AI</Filter>
     </ClInclude>
@@ -2419,6 +2425,12 @@
       <Filter>Library\Core\Interfaces\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Platform\IWindowControl.h">
+      <Filter>Library\Core\Interfaces\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Platform\IFileLookup.h">
+      <Filter>Library\Core\Interfaces\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Platform\IPlatformFileSystem.h">
       <Filter>Library\Core\Interfaces\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Profiler\IProfiler.h">
@@ -2539,6 +2551,9 @@
       <Filter>Library\Core\Memory</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Memory\UniquePtr.h">
+      <Filter>Library\Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Memory\AlignedAllocation.h">
       <Filter>Library\Core\Memory</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Profiler\ProfilerCategories.h">
@@ -2751,6 +2766,12 @@
     <ClInclude Include="Library\Core\Time\PlatformTime.h">
       <Filter>Library\Core\Time</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Time\Private\PortablePlatformTime.inl">
+      <Filter>Library\Core\Time\Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Time\Private\WindowsPlatformTime.inl">
+      <Filter>Library\Core\Time\Private</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Types\BackendMacros.h">
       <Filter>Library\Core\Types</Filter>
     </ClInclude>
@@ -2782,6 +2803,9 @@
       <Filter>Library\Core\Types</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Types\Utility.h">
+      <Filter>Library\Core\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Types\FormatAnnotations.h">
       <Filter>Library\Core\Types</Filter>
     </ClInclude>
     <ClInclude Include="Library\DebugUI\DebugOverlay.h">
@@ -4554,6 +4578,9 @@
     <ClInclude Include="Library\Platform\System\WindowsInclude.h">
       <Filter>Library\Platform\System</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Platform\System\FileSystemLog.h">
+      <Filter>Library\Platform\System</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Platform\Windows\Audio\WindowsAudioBackendSubsystem.h">
       <Filter>Library\Platform\Windows\Audio</Filter>
     </ClInclude>
@@ -6125,6 +6152,9 @@
     <Filter Include="Library\Core\Time">
       <UniqueIdentifier>{DD7F3CC6-D595-3962-46AC-50E93734807B}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Library\Core\Time\Private">
+      <UniqueIdentifier>{05E28941-F918-4AFE-B6AD-96B1D8740BBE}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Library\Core\Types">
       <UniqueIdentifier>{ABD706F6-82CF-DE1E-818E-6C802B587D45}</UniqueIdentifier>
     </Filter>
@@ -6563,6 +6593,9 @@
     <Filter Include="Library\Platform\Windows">
       <UniqueIdentifier>{FBD14D2B-5D0F-DFFE-6E69-7F18B3BA4B9B}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Library\Platform\Windows\File">
+      <UniqueIdentifier>{37BA4E50-7EB8-4A52-9FAD-44D7A72DDA0C}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Library\Platform\Windows\Audio">
       <UniqueIdentifier>{DBD936D3-A648-627E-9373-7297C46FB272}</UniqueIdentifier>
     </Filter>
@@ -6922,6 +6955,9 @@
     <ClInclude Include="Library\Math\Simd.h"><Filter>Library\Math</Filter></ClInclude>
     <ClCompile Include="Library\Math\NativeMath.cpp"><Filter>Library\Math</Filter></ClCompile>
     <ClCompile Include="Library\Core\Types\Numeric.cpp"><Filter>Library\Core\Types</Filter></ClCompile>
+    <ClCompile Include="Library\Core\File\FileTime.cpp">
+      <Filter>Library\Core\File</Filter>
+    </ClCompile>
   </ItemGroup>
 
   <ItemGroup>

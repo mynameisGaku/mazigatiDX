@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "Library/Core/Types/FormatAnnotations.h"
 #include "Library/Core/Interfaces/Render/IImage.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Framework/Asset/Asset.h"
@@ -59,7 +60,7 @@ public:
 	// いますぐ描く（メインスレッドの Draw / OnDraw で）。IDrawExecutor を通して描くので、描画システムの出力と同じ見た目になる
 	void Draw( int32 X, int32 Y, const char* Text, const FColor32& Color,
 			   EDrawTextAlign Align = EDrawTextAlign::Left, const FColor32& EdgeColor = FColor32::Black ) const;
-	void DrawF( int32 X, int32 Y, const FColor32& Color, _Printf_format_string_ const char* Format, ... ) const;
+	void DrawF( int32 X, int32 Y, const FColor32& Color, MAZIGATI_PRINTF_FORMAT const char* Format, ... ) const;
 
 	//-------------------------------------------------------------------------
 	// 測る（メインスレッドで呼ぶ）

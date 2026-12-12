@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
-#include <sal.h>
+#include "Library/Core/Types/FormatAnnotations.h"
 #include <cerrno>    // errno / ERANGE（範囲を超えたかの確認）
 #include <cstdarg>
 #include <cstdio>    // 中身は std::snprintf / std::vsnprintf。標準ライブラリに触れるのは、このヘッダーだけに閉じ込める
@@ -47,18 +47,52 @@ namespace NCString
 	// 先頭の Count 文字だけを辞書順に比べる。
 	FORCEINLINE int32 CompareN( const char* A, const char* B, usize Count ) noexcept { return std::strncmp( A, B, Count ); }
 
-	// 大文字小文字を区別せずに（ASCII の A-Z と a-z を同じとして）辞書順に比べる。_stricmp。
-	FORCEINLINE int32 CompareIgnoreCase( const char* A, const char* B ) noexcept { return ::_stricmp( A, B ); }
+	// 先頭の Count 文字だけを ASCII の大文字・小文字を区別せずに比べる。
+	inline int32 CompareNIgnoreCase( const char* A, const char* B, usize Count ) noexcept
+	{
+#if defined( _MSC_VER )
+		return ::_strnicmp( A, B, Count );
+#else
+		const auto Fold = []( uint8 Value ) { return Value >= 'A' && Value <= 'Z' ? Value + ( 'a' - 'A' ) : Value; }; // ASCII の英大文字だけを小文字へ変える。
+		for ( usize Index = 0; Index < Count; ++Index )
+		{
+			const int32 Left = Fold( static_cast<uint8>( A[Index] ) ); // 比較する左のバイト。
+			const int32 Right = Fold( static_cast<uint8>( B[Index] ) ); // 比較する右のバイト。
+			if ( Left != Right || Left == 0 )
+			{
+				return Left - Right;
+			}
+		}
+		return 0;
+#endif
+	}
 
-	// 先頭の Count 文字だけを、大文字小文字を区別せずに比べる。_strnicmp。
-	FORCEINLINE int32 CompareNIgnoreCase( const char* A, const char* B, usize Count ) noexcept { return ::_strnicmp( A, B, Count ); }
+	// 大文字小文字を区別せずに（ASCII の A-Z と a-z を同じとして）辞書順に比べる。
+	FORCEINLINE int32 CompareIgnoreCase( const char* A, const char* B ) noexcept
+	{
+#if defined( _MSC_VER )
+		return ::_stricmp( A, B );
+#else
+		return CompareNIgnoreCase( A, B, static_cast<usize>( -1 ) );
+#endif
+	}
 
 	// Source を Dest（Size バイト）へコピーする。入りきらなければ切り詰めて、終端を付ける（Size が 0 のときは何も書かない）。
 	inline void CopyTruncated( char* Dest, usize Size, const char* Source ) noexcept
 	{
 		if ( Size > 0 )
 		{
+#if defined( _MSC_VER )
 			::strncpy_s( Dest, Size, Source, _TRUNCATE );
+#else
+			usize Length = 0; // 終端を含めずにコピーした長さ。
+			while ( Length < Size - 1 && Source[Length] != 0 )
+			{
+				Dest[Length] = Source[Length];
+				++Length;
+			}
+			Dest[Length] = 0;
+#endif
 		}
 	}
 
@@ -70,7 +104,7 @@ namespace NCString
 
 	// Format で書いた文字列を Buffer（Size バイト）へ書く。入りきらなければ切り詰めて終端を付ける（Size が 0 のときは何も書かない）。
 	// 戻り値は、切り詰めなかったときの文字数（終端を除く）。書式が不正なら負。
-	inline int32 Format( char* Buffer, usize Size, _Printf_format_string_ const char* InFormat, ... )
+	inline int32 Format( char* Buffer, usize Size, MAZIGATI_PRINTF_FORMAT const char* InFormat, ... )
 	{
 		va_list Args;
 		va_start( Args, InFormat );

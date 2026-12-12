@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include <sal.h>
+#include "Library/Core/Types/FormatAnnotations.h"
 #include <cstdarg>
 
 #include "Library/Core/Collection/Array.h"
@@ -57,7 +57,7 @@ public:
 	//-------------------------------------------------------------------------
 	void Log( const FLogCategory& Category, ELogVerbosity Verbosity,
 			  const char* File, int32 Line, const char* Function,
-			  _Printf_format_string_ const char* Format, ... );
+			  MAZIGATI_PRINTF_FORMAT const char* Format, ... );
 
 	void LogV( const FLogCategory& Category, ELogVerbosity Verbosity,
 			   const char* File, int32 Line, const char* Function,

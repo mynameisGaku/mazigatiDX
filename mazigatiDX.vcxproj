@@ -711,6 +711,7 @@
     <ClCompile Include="Library\Platform\Windows\Video\WindowsMovieBackendSubsystem.cpp" />
     <ClCompile Include="Library\Platform\Windows\Window\WindowsDisplayInfoSubsystem.cpp" />
     <ClCompile Include="Library\Platform\Windows\Window\WindowsWindowControlSubsystem.cpp" />
+    <ClCompile Include="Library\Platform\Windows\File\WindowsFileSystem.cpp" />
     <ClCompile Include="VendorModules\ImGui\imgui.cpp" />
     <ClCompile Include="VendorModules\ImGui\imgui_draw.cpp" />
     <ClCompile Include="VendorModules\ImGui\imgui_impl_dx11.cpp" />
@@ -904,6 +905,7 @@
     <ClInclude Include="Library\Core\Collection\Sort.inl" />
     <ClInclude Include="Library\Core\Collection\String.h" />
     <ClInclude Include="Library\Core\File\File.h" />
+    <ClInclude Include="Library\Core\File\FileTime.h" />
     <ClInclude Include="Library\Core\Interfaces\AI\AIAnimationControl.h" />
     <ClInclude Include="Library\Core\Interfaces\Asset\AssetBackend.h" />
     <ClInclude Include="Library\Core\Interfaces\Asset\AssetBackendTypes.h" />
@@ -938,6 +940,8 @@
     <ClInclude Include="Library\Core\Interfaces\Platform\INativeWindow.h" />
     <ClInclude Include="Library\Core\Interfaces\Platform\IPlatform.h" />
     <ClInclude Include="Library\Core\Interfaces\Platform\IWindowControl.h" />
+    <ClInclude Include="Library\Core\Interfaces\Platform\IFileLookup.h" />
+    <ClInclude Include="Library\Core\Interfaces\Platform\IPlatformFileSystem.h" />
     <ClInclude Include="Library\Core\Interfaces\Profiler\IProfiler.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderLookSettings.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IComputePipelineResources.h" />
@@ -978,6 +982,7 @@
     <ClInclude Include="Library\Core\Memory\SharedPtr.h" />
     <ClInclude Include="Library\Core\Memory\SmartPointer.h" />
     <ClInclude Include="Library\Core\Memory\UniquePtr.h" />
+    <ClInclude Include="Library\Core\Memory\AlignedAllocation.h" />
     <ClInclude Include="Library\Core\Profiler\ProfilerCategories.h" />
     <ClInclude Include="Library\Core\Profiler\ProfilerScope.h" />
     <ClInclude Include="Library\Core\Profiler\ProfilerTypes.h" />
@@ -1045,6 +1050,8 @@
     <ClInclude Include="Library\Core\Thread\Thread.h" />
     <ClInclude Include="Library\Core\Time\DateTime.h" />
     <ClInclude Include="Library\Core\Time\PlatformTime.h" />
+    <ClInclude Include="Library\Core\Time\Private\PortablePlatformTime.inl" />
+    <ClInclude Include="Library\Core\Time\Private\WindowsPlatformTime.inl" />
     <ClInclude Include="Library\Core\Types\BackendMacros.h" />
     <ClInclude Include="Library\Core\Types\Callable.h" />
     <ClInclude Include="Library\Core\Types\Checksum.h" />
@@ -1645,6 +1652,7 @@
     <ClInclude Include="Library\Platform\System\ProjectPaths.h" />
     <ClInclude Include="Library\Platform\System\WindowSettings.h" />
     <ClInclude Include="Library\Platform\System\WindowsInclude.h" />
+    <ClInclude Include="Library\Platform\System\FileSystemLog.h" />
     <ClInclude Include="Library\Platform\Windows\Audio\WindowsAudioBackendSubsystem.h" />
     <ClInclude Include="Library\Platform\Windows\Audio\WindowsAudioDeviceSubsystem.h" />
     <ClInclude Include="Library\Platform\Windows\Audio\WindowsMediaDecoder.h" />
@@ -2247,6 +2255,7 @@
     <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathU128.h" />
     <ClInclude Include="VendorModules\CoreMath\Compat\CoreMathU128Small.h" />
     <ClCompile Include="Library\Core\Types\Numeric.cpp" />
+    <ClCompile Include="Library\Core\File\FileTime.cpp" />
     <ClCompile Include="Library\Math\NativeMath.cpp" />
     <ClCompile Include="VendorModules\CoreMath\Binary32\acosf.cpp" />
     <ClCompile Include="VendorModules\CoreMath\Binary32\asinf.cpp" />

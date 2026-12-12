@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|403|9|1|205|187|0|1|
+|API|418|9|1|205|202|0|1|
 |Draw|109|0|0|65|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -76,6 +76,11 @@
 |[API.IDrawExecutor.SupportsEffectUVDistortion](../Library/Core/Interfaces/Render/IDrawExecutor.h#L31)|Partial|R6|全命令、能力応答、空clip・不正命令、Span終了と撮影終了の状態復元を比較|DX12は true（共通の材質実行側 CMaterialEffectCommandExecutor が、組み込みのシェーダーで描く）。メッシュ・モデルへの材質効果は未対応||
 |[API.IDrawExecutor.SupportsModelFrameOverrides](../Library/Core/Interfaces/Render/IDrawExecutor.h#L39)|Partial|R5|全命令、能力応答、空clip・不正命令、Span終了と撮影終了の状態復元を比較|DX12の実行側はtrueを返す。命令から頂点までは検査済み。GPUを通した確認は未完了||
 |[API.IDrawExecutor.SupportsModelMaterialEffects](../Library/Core/Interfaces/Render/IDrawExecutor.h#L37)|Partial|R6|全命令、能力応答、空clip・不正命令、Span終了と撮影終了の状態復元を比較|DX12は true（ModelMaterial3D を、共通の材質実行側が描く）||
+|[API.IFileLookup.DirectoryExists](../Library/Core/Interfaces/Platform/IFileLookup.h#L12)|Implemented|R8|同名のファイルとディレクトリを区別し、Config を探索する|検索用の代替実装と Windows の属性照会を使用|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IFileLookup.FileExists](../Library/Core/Interfaces/Platform/IFileLookup.h#L10)|Implemented|R8|相対・絶対パスで問い合わせ先と探索順を比較する|作業場所、実行場所、指定した上限の親の順で探す|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IFileLookup.GetExecutablePath](../Library/Core/Interfaces/Platform/IFileLookup.h#L14)|Implemented|R8|実行ファイルの名前と親の切り分け、場所を取得できない場合を確認する|OS が返した絶対パスから共通処理で場所を求める|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IFileLookup.GetFullPath](../Library/Core/Interfaces/Platform/IFileLookup.h#L18)|Implemented|R8|相対パスの Config と日本語の作業場所から絶対パスを得る|解決できない場合は渡されたパスを維持する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IFileLookup.GetWorkingDirectory](../Library/Core/Interfaces/Platform/IFileLookup.h#L16)|Implemented|R8|設定がない場合の基準と日本語の作業場所を照合する|プロジェクトの基準を決める際にも同じ実装を参照する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
 |[API.IFontBackend.AddFontCharImage](../Library/Core/Interfaces/Asset/FontBackend.h#L35)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|フォントごとに、文字（コードポイント1つ）を画像（アセットの番号）に置き換える。次の文字までの幅は指定どおり、画像は、文字の左上からのずれで置く（文字と同じ拡大・回転・移動に従う）。Textサンプルで、DxLibと同じ位置・大きさで出る。画像が消えると、描かれない||
 |[API.IFontBackend.AddFontFile](../Library/Core/Interfaces/Asset/FontBackend.h#L38)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|AddFontResourceEx（このアプリの間だけ）で足す||
 |[API.IFontBackend.DeleteFont](../Library/Core/Interfaces/Asset/FontBackend.h#L20)|Partial|R6|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|OSの文字（GDI）で測り・画像にする。DxLibの文字との寸法・字形の差が残る（実測の比較が必要）||
@@ -237,6 +242,16 @@
 |[API.IPlatform.SetWindowMode](../Library/Core/Interfaces/Platform/IPlatform.h#L46)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
 |[API.IPlatform.SetWindowTitle](../Library/Core/Interfaces/Platform/IPlatform.h#L51)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
 |[API.IPlatform.ToggleFullscreen](../Library/Core/Interfaces/Platform/IPlatform.h#L48)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatformFileSystem.EnsureDirectory](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L15)|Implemented|R8|日本語名の入れ子の作成と再利用を調べる|Windows が親フォルダから順に作成する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IPlatformFileSystem.GetCurrentLocalTime](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L27)|Implemented|R8|現地時刻の年月日と時分秒をログのファイル名で確認する|Windows の現地時刻を FFileTime へ変換する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Library/Platform/System/LogArchive.cpp; Library/Core/File/FileTime.cpp|
+|[API.IPlatformFileSystem.GetFileSize](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L23)|Implemented|R8|日本語名のファイルと空ファイルのバイト数を照合する|ディレクトリや属性照会の失敗では -1 を返す|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp; Source/SelfTest/AssetSelfTestCoreFile.cpp|
+|[API.IPlatformFileSystem.GetLastWriteTime](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L25)|Implemented|R8|日本語名のファイルの更新日時を確認する|現地時刻への変換まで成功した場合だけ出力する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IPlatformFileSystem.IsDirectDirectory](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L17)|Implemented|R8|フォルダーの作成と別の場所へ転送するリンクの拒否を確認|Windows の属性から通常のフォルダーとリンクを区別する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/DebugUI/Asset/AssetCreation.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp|
+|[API.IPlatformFileSystem.OverwriteFile](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L31)|Implemented|R8|保存データを更新して一時ファイルからの置き換えとバックアップを調べる|置き換え許可と書き込み完了待ちを指定して移動する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Library/Framework/SaveGame/SaveGameStorage.cpp|
+|[API.IPlatformFileSystem.RemoveFile](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L33)|Implemented|R8|日本語名の削除後に存在を再確認する|Windows の削除処理の成否を返す|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IPlatformFileSystem.RenameFile](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L29)|Implemented|R8|日本語名の移動前後で両方の存在を確認する|移動先の置き換えは許可しない|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IPlatformFileSystem.VisitDirectory](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L21)|Implemented|R8|ワイルドカードと再帰列挙で該当ファイルの相対パスを照合する|直下の列挙は Windows、再帰と拡張子の照合と並べ替えは共通処理が担当|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
+|[API.IPlatformFileSystem.WriteNewText](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L19)|Implemented|R8|日本語パスで作成し同名ファイルの内容を保つ|Windows で新規作成だけを許し書き込み量を確認する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/DebugUI/Asset/AssetCreation.cpp; Source/SelfTest/AssetSelfTestNullBackend.cpp|
 |[API.IProfiler.BeginFrame](../Library/Core/Interfaces/Profiler/IProfiler.h#L74)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||
 |[API.IProfiler.BeginSample](../Library/Core/Interfaces/Profiler/IProfiler.h#L89)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||
 |[API.IProfiler.CaptureFrames](../Library/Core/Interfaces/Profiler/IProfiler.h#L43)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||
@@ -582,14 +597,14 @@
 
 |項目|判定|段階|検査計画|現在の制限・根拠|確認結果|
 |---|---|---|---|---|---|
-|[Editor.AI_debugger](../Library/DebugUI/Asset/AssetTools.cpp#L502)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.AI_editor](../Library/DebugUI/Asset/AssetTools.cpp#L501)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Assets_loaded](../Library/DebugUI/Asset/AssetTools.cpp#L494)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Audio](../Library/DebugUI/Asset/AssetTools.cpp#L495)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Effect_editor](../Library/DebugUI/Asset/AssetTools.cpp#L505)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Material_editor](../Library/DebugUI/Asset/AssetTools.cpp#L500)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Model_animation_editor](../Library/DebugUI/Asset/AssetTools.cpp#L498)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
-|[Editor.Project_asset_browser](../Library/DebugUI/Asset/AssetTools.cpp#L493)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
-|[Editor.Sound_editor](../Library/DebugUI/Asset/AssetTools.cpp#L496)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Sprite_sheet_editor](../Library/DebugUI/Asset/AssetTools.cpp#L497)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.World_editor](../Library/DebugUI/Asset/AssetTools.cpp#L499)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.AI_debugger](../Library/DebugUI/Asset/AssetTools.cpp#L503)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.AI_editor](../Library/DebugUI/Asset/AssetTools.cpp#L502)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Assets_loaded](../Library/DebugUI/Asset/AssetTools.cpp#L495)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Audio](../Library/DebugUI/Asset/AssetTools.cpp#L496)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Effect_editor](../Library/DebugUI/Asset/AssetTools.cpp#L506)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Material_editor](../Library/DebugUI/Asset/AssetTools.cpp#L501)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Model_animation_editor](../Library/DebugUI/Asset/AssetTools.cpp#L499)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
+|[Editor.Project_asset_browser](../Library/DebugUI/Asset/AssetTools.cpp#L494)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
+|[Editor.Sound_editor](../Library/DebugUI/Asset/AssetTools.cpp#L497)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Sprite_sheet_editor](../Library/DebugUI/Asset/AssetTools.cpp#L498)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.World_editor](../Library/DebugUI/Asset/AssetTools.cpp#L500)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||

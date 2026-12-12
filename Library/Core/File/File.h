@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
-#include <sal.h>
+#include "Library/Core/Types/FormatAnnotations.h"
 #include <cstdarg>
 #include <cstdio>   // 中身は FILE*（C の標準入出力）。標準ライブラリに触れるのは、このヘッダーだけに閉じ込める
 #include <share.h>  // _SH_DENYNO / _SH_DENYWR
@@ -125,7 +125,7 @@ public:
 	}
 
 	// 書式（NCString::Format と同じ）で書く。長さに上限はない。書けたら true。
-	bool Printf( _Printf_format_string_ const char* InFormat, ... )
+	bool Printf( MAZIGATI_PRINTF_FORMAT const char* InFormat, ... )
 	{
 		if ( Handle == nullptr )
 		{

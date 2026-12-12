@@ -4,9 +4,12 @@
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
 #include "Library/Core/Types/Utility.h"
+#if defined( __GNUC__ ) && !defined( __clang__ )
+	#include <type_traits> // GCC では版によって二つの判定に対応する組み込みがない。
+#endif
 
 //=============================================================================
-// 型の性質を調べる・型を作り替える（標準ライブラリに依存しない）
+// 型の性質を調べる・型を作り替える
 //   <type_traits> の代わり。結果は std と同じで、名前だけ違う。
 //     std::is_same_v<A, B>            -> bIsSame<A, B>              （判定は bIs で始まる変数）
 //     std::decay_t<T>                 -> TDecayT<T>                 （型を作り替えるものは T で始まり、末尾 T が結果の型）
@@ -188,10 +191,14 @@ template<typename T> inline constexpr bool bIsArithmetic = bIsIntegral<T> || bIs
 template<typename T> inline constexpr bool bIsEnum = __is_enum( T );
 
 // 関数の型か。const を付けても変わらず、参照でもない型は、関数の型だけ。
+#if defined( _MSC_VER )
 #pragma warning( push )
 #pragma warning( disable : 4180 )   // 関数の型に const を付けても意味がない（ここではそれを利用して判定する）
+#endif
 template<typename T> inline constexpr bool bIsFunction = !bIsConst<const T> && !bIsReference<T>;
+#if defined( _MSC_VER )
 #pragma warning( pop )
+#endif
 
 // 純粋仮想関数を持つクラスか。
 template<typename T> inline constexpr bool bIsAbstract = __is_abstract( T );
@@ -200,13 +207,21 @@ template<typename T> inline constexpr bool bIsAbstract = __is_abstract( T );
 template<typename Base, typename Derived> inline constexpr bool bIsBaseOf = __is_base_of( Base, Derived );
 
 // From から To へ暗黙に変換できるか。
+#if defined( __GNUC__ ) && !defined( __clang__ )
+template<typename From, typename To> inline constexpr bool bIsConvertible = std::is_convertible_v<From, To>;
+#else
 template<typename From, typename To> inline constexpr bool bIsConvertible = __is_convertible_to( From, To );
+#endif
 
 // バイト単位でコピーしても壊れないか。
 template<typename T> inline constexpr bool bIsTriviallyCopyable = __is_trivially_copyable( T );
 
 // 壊すときに何もしなくてよいか。
+#if defined( __GNUC__ ) && !defined( __clang__ )
+template<typename T> inline constexpr bool bIsTriviallyDestructible = std::is_trivially_destructible_v<T>;
+#else
 template<typename T> inline constexpr bool bIsTriviallyDestructible = __is_trivially_destructible( T );
+#endif
 
 // 引数なしで作れるか。
 template<typename T> inline constexpr bool bIsDefaultConstructible = __is_constructible( T );

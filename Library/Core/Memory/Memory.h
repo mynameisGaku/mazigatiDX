@@ -1,5 +1,6 @@
-﻿#pragma once
-#include <malloc.h>
+﻿// SPDX-License-Identifier: MIT
+#pragma once
+#include "Library/Core/Memory/AlignedAllocation.h"
 #include <cstring>
 #include <new>
 
@@ -15,19 +16,22 @@ struct FMemory
 	// 最低限保証するアライメント
 	static constexpr usize MinAlignment = alignof( std::max_align_t );
 
+	// 正の 2 の累乗で境界を指定する。容量不足では空を返す。長さ 0 も 1 バイト確保する。
 	FORCEINLINE static void* Malloc( usize Size, usize Alignment = MinAlignment )
 	{
-		return _aligned_malloc( Size > 0 ? Size : 1, Alignment < MinAlignment ? MinAlignment : Alignment );
+		return NAlignedAllocation::Malloc( Size > 0 ? Size : 1, Alignment < MinAlignment ? MinAlignment : Alignment );
 	}
 
+	// 確保時と同じ境界で長さを変更する。失敗しても元の領域は失われない。
 	FORCEINLINE static void* Realloc( void* Ptr, usize Size, usize Alignment = MinAlignment )
 	{
-		return _aligned_realloc( Ptr, Size > 0 ? Size : 1, Alignment < MinAlignment ? MinAlignment : Alignment );
+		return NAlignedAllocation::Realloc( Ptr, Size > 0 ? Size : 1, Alignment < MinAlignment ? MinAlignment : Alignment );
 	}
 
+	// 同じ実装で確保した領域を返す。空なら何もしない。
 	FORCEINLINE static void Free( void* Ptr )
 	{
-		_aligned_free( Ptr );
+		NAlignedAllocation::Free( Ptr );
 	}
 
 	FORCEINLINE static void Memcpy( void* Dest, const void* Src, usize Size )
