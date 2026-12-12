@@ -3,7 +3,7 @@
 #include "WindowsMediaDecoder.h"
 #include "Library/Core/File/File.h"
 #include "Library/Framework/Asset/Sound/WavFile.h"
-#include "Library/Core/Interfaces/Asset/AssetBackendTypes.h"
+#include "Library/Core/Interfaces/Asset/AssetHandle.h"
 #include "Library/Platform/BackendSelection.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
 

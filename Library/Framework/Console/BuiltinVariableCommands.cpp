@@ -1,6 +1,13 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Framework/Audio/AudioSubsystem.h"
+#include "Library/Framework/Audio/AudioTypes.h"
+#include "Library/Framework/Console/ConsoleParse.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Engine/TimeControl.h"
+
 // 組み込みのコマンド: 変数（一覧・読む・書く）
 void NConsole::NBuiltin::RegisterVariableCommands( FConsoleRegistry& Registry )
 {

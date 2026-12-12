@@ -2,6 +2,8 @@
 #include "BuiltinCommands.h"
 
 #include "Library/Framework/Console/BuiltinCommandHelpers.h"
+#include "Library/Framework/Console/ConsoleParse.h"
+#include "Library/Platform/System/FileSystem.h"
 
 using namespace NConsole::NBuiltin;
 
@@ -130,6 +132,7 @@ void NConsole::RegisterBuiltinCommands( FConsoleRegistry& Registry )
 	RegisterProfilerCommands( Registry );
 	RegisterDebugViewCommands( Registry );
 	RegisterAICommands( Registry );
+	RegisterProfilerDataCommands( Registry );
 	RegisterLogCommands( Registry );
 	RegisterInfoCommands( Registry );
 }

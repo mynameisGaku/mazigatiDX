@@ -1,6 +1,21 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Core/File/File.h"
+#include "Library/Core/Log/LogCategory.h"
+#include "Library/Core/Log/LogManager.h"
+#include "Library/Core/Log/LogVerbosity.h"
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Audio/AudioTypes.h"
+#include "Library/Framework/Console/ConsoleParse.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/GameInstance/GameInstance.h"
+#include "Library/Framework/Object/GameObject.h"
+#include "Library/Framework/Scene/Scene.h"
+#include "Library/Framework/Scene/SceneManager.h"
+#include "Library/Math/Vector3.h"
+
 namespace NConsole::NBuiltin
 {
 	FString FormatBytes( int64 Bytes )

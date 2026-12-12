@@ -1,6 +1,13 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Sound/Sound.h"
+#include "Library/Framework/Audio/AudioSubsystem.h"
+#include "Library/Framework/Audio/AudioTypes.h"
+#include "Library/Framework/Engine/Engine.h"
+
 // 組み込みのコマンド: 音
 void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 {

@@ -1,6 +1,10 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Core/Log/LogCategory.h"
+#include "Library/Core/Log/LogManager.h"
+#include "Library/Core/Log/LogVerbosity.h"
+
 // 組み込みのコマンド: ログ
 void NConsole::NBuiltin::RegisterLogCommands( FConsoleRegistry& Registry )
 {

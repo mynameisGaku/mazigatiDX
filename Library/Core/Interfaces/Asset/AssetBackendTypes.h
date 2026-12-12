@@ -2,6 +2,8 @@
 #pragma once
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/String.h"
+#include "Library/Core/Interfaces/Asset/AssetHandle.h"
+#include "Library/Core/Interfaces/Asset/SoundLoadMode.h"
 #include "Library/Framework/Asset/Font/FontTypes.h"
 #include "Library/Framework/Asset/Model/ModelCollisionTypes.h"
 #include "Library/Framework/Asset/Model/ModelMeshTypes.h"
@@ -15,22 +17,6 @@
 #include "Library/Math/Color.h"
 #include "Library/Math/Matrix4x4.h"
 #include "Library/Core/Types/TypeDefinition.h"
-
-//=============================================================================
-// アセットのバックエンドの窓口（ITextureBackend など）が共有する、ハンドルと値の型
-//   資源は int32 のハンドルで表す。負の値（InvalidHandle）は無効
-//=============================================================================
-namespace NAsset
-{
-	constexpr int32 InvalidHandle = -1;
-}
-
-// サウンドの読み込み方
-enum class ESoundLoadMode : uint8
-{
-	Memory,   // 全部をメモリに展開する。応答が速く、同じ音の同時再生ができる（効果音向け）
-	Stream,   // 再生しながらファイルから読む。メモリを食わない代わりに、同じ音の同時再生ができないことがある（できる数はバックエンドが決める。BGM 向け）
-};
 
 // フォントの指定
 struct FFontDesc

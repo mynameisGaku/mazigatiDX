@@ -1,6 +1,17 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Core/Interfaces/Job/IJobSystem.h"
+#include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Capture/CaptureCommandLine.h"
+#include "Library/Framework/Capture/ScreenCaptureSubsystem.h"
+#include "Library/Framework/Engine/BackendInfo.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Engine/TimeControl.h"
+#include "Library/Platform/System/WindowSettings.h"
+
 // 組み込みのコマンド: エンジンとウィンドウ（終了・時間の進め方・フルスクリーン・撮影など）
 void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 {

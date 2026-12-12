@@ -1,6 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Framework/Console/BuiltinCommands.h"
+#include "Library/Framework/Engine/Engine.h"
+
 // 組み込みのコマンド: コンソールそのもの（help・clear・history・echo・exec・alias など）
 void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 {

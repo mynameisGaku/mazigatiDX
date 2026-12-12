@@ -1,6 +1,10 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
-#include "Library/Core/Interfaces/Asset/AssetBackendTypes.h"
+#include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/String.h"
+#include "Library/Core/Interfaces/Asset/AssetHandle.h"
+#include "Library/Core/Interfaces/Asset/SoundLoadMode.h"
+#include "Library/Framework/Asset/Sound/SoundTypes.h"
 
 //=============================================================================
 // ISoundBackend
@@ -15,9 +19,11 @@ public:
 	//-------------------------------------------------------------------------
 	// サウンド
 	//-------------------------------------------------------------------------
+	// 指定した読み込み方で音を開く。開始できなければ負の番号を返す。
 	virtual int32 LoadSound( const FString& Path, ESoundLoadMode Mode, bool bAsync ) = 0;
 	// 同じデータを共有する、別々に再生できるハンドルを作る（Memory で読み込んだものだけ）
 	virtual int32 DuplicateSound( int32 Source ) = 0;
+	// この番号で使っていた音を手放す。
 	virtual void DeleteSound( int32 Sound ) = 0;
 	// 音の長さ（秒）。読み込み中・不明なら負
 	virtual float32 GetSoundLength( int32 Sound ) = 0;
@@ -25,7 +31,7 @@ public:
 	virtual bool GetSoundInfo( int32 /*Sound*/, FSoundInfo& /*Out*/ ) { return false; }
 	// 生の音（PCM）から、メモリに展開した音を作る。作れなければ負（NAsset::InvalidHandle）。使い終わったら DeleteSound。
 	// 対応するチャンネル数・サンプルレートは実装による（対応しない形は、未対応として負を返す）
-	virtual int32 CreateSoundFromPcm( const FPcmBuffer& /*Pcm*/ ) { return -1; }
+	virtual int32 CreateSoundFromPcm( const FPcmBuffer& /*Pcm*/ ) { return NAsset::InvalidHandle; }
 	// 音のファイル（Path は絶対パス。WAV のほか、実装が読める形式）を、生の音（PCM）に読み出す。読めなければ false で、Out は変えない。
 	// WAV は、フレームワークが自分で読める（NWavFile）ので、実装が対応していなくてもよい
 	virtual bool DecodeSoundFile( const FString& /*Path*/, FPcmBuffer& /*Out*/ ) { return false; }

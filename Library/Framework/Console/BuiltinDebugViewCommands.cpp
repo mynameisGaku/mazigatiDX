@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Framework/DebugView/DebugViews.h"
+
 // 組み込みのコマンド: デバッグビュー（ゲームの上に重ねて描く表示）
 void NConsole::NBuiltin::RegisterDebugViewCommands( FConsoleRegistry& Registry )
 {

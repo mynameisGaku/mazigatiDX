@@ -1,6 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Loading/AssetInfo.h"
+#include "Library/Framework/Asset/Model/Import/ModelExporter.h"
+#include "Library/Framework/Engine/Engine.h"
+
 // 組み込みのコマンド: アセット
 void NConsole::NBuiltin::RegisterAssetCommands( FConsoleRegistry& Registry )
 {

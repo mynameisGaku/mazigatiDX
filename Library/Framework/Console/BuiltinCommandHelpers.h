@@ -1,31 +1,15 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
-#include "Library/Framework/Console/BuiltinCommands.h"
-#include "Library/Framework/Capture/ScreenCaptureSubsystem.h"
-#include "Library/Framework/Engine/BackendInfo.h"
-#include "Library/Core/File/File.h"
-#include "Library/Core/Interfaces/Job/IJobSystem.h"
-#include "Library/Core/Interfaces/Platform/IPlatform.h"
-#include "Library/Core/Interfaces/Profiler/IProfiler.h"
-#include "Library/Core/Log/LogManager.h"
-#include "Library/Core/Log/LogVerbosity.h"
-#include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/Utility.h"
-#include "Library/Framework/AI/BehaviorTreeComponent.h"
-#include "Library/Framework/AI/Registry/AIPartsCatalog.h"
-#include "Library/Framework/AI/StateMachineComponent.h"
-#include "Library/Framework/Asset/AssetSubsystem.h"
-#include "Library/Framework/Audio/AudioSubsystem.h"
-#include "Library/Framework/Component/TransformComponent.h"
-#include "Library/Framework/Console/ConsoleParse.h"
-#include "Library/Framework/DebugView/DebugViews.h"
-#include "Library/Framework/Engine/Engine.h"
-#include "Library/Framework/Profiler/ProfilerExport.h"
-#include "Library/Framework/Scene/Scene.h"
-#include "Library/Math/MathUtils.h"
-#include "Library/Platform/System/CommandLine.h"
-#include "Library/Platform/System/FileSystem.h"
+#include "Library/Framework/Console/ConsoleRegistry.h"
+
+class CAssetSubsystem;
+class CGameObject;
+class CScene;
+class CSceneManager;
+enum class EAudioBus : uint8;
+struct FLogCategory;
 
 //=============================================================================
 // NConsole::NBuiltin: 組み込みのコマンドの中身（分類ごとの登録と、共通の補助）
@@ -62,6 +46,8 @@ namespace NConsole::NBuiltin
 	void RegisterProfilerCommands( FConsoleRegistry& Registry );
 	void RegisterDebugViewCommands( FConsoleRegistry& Registry );
 	void RegisterAICommands( FConsoleRegistry& Registry );
+	// AI の直後に記録・集計・保存を登録し、従来のコマンド順を保つ。
+	void RegisterProfilerDataCommands( FConsoleRegistry& Registry );
 	void RegisterLogCommands( FConsoleRegistry& Registry );
 	void RegisterInfoCommands( FConsoleRegistry& Registry );
 

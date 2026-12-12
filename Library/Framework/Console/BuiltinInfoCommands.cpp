@@ -1,6 +1,9 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Platform/System/CommandLine.h"
+#include "Library/Platform/System/FileSystem.h"
+
 // 組み込みのコマンド: 情報（バージョン・メモリなど）
 void NConsole::NBuiltin::RegisterInfoCommands( FConsoleRegistry& Registry )
 {

@@ -1,6 +1,16 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "BuiltinCommandHelpers.h"
 
+#include "Library/Framework/Component/Component.h"
+#include "Library/Framework/Component/TransformComponent.h"
+#include "Library/Framework/Ecs/System.h"
+#include "Library/Framework/Object/GameObject.h"
+#include "Library/Framework/Scene/Scene.h"
+#include "Library/Framework/Scene/SceneManager.h"
+#include "Library/Math/MathUtils.h"
+#include "Library/Math/Transform.h"
+#include "Library/Math/Vector3.h"
+
 // 組み込みのコマンド: シーン・オブジェクト・ECS
 void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 {

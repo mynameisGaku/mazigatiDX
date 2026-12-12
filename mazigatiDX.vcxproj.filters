@@ -2328,6 +2328,9 @@
     <ClInclude Include="Library\Core\Interfaces\Asset\AssetBackendTypes.h">
       <Filter>Library\Core\Interfaces\Asset</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Asset\AssetHandle.h">
+      <Filter>Library\Core\Interfaces\Asset</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Asset\FontBackend.h">
       <Filter>Library\Core\Interfaces\Asset</Filter>
     </ClInclude>
@@ -2338,6 +2341,9 @@
       <Filter>Library\Core\Interfaces\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Asset\SoundBackend.h">
+      <Filter>Library\Core\Interfaces\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Asset\SoundLoadMode.h">
       <Filter>Library\Core\Interfaces\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Asset\TextureBackend.h">
