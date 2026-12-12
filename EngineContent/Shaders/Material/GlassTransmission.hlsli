@@ -5,19 +5,15 @@ bool MatGlassClipRay( float4 start, float4 direction, inout float first, inout f
 {
 	float4 edge = start.w + float4( start.x, -start.x, start.y, -start.y );
 	float4 speed = direction.w + float4( direction.x, -direction.x, direction.y, -direction.y );
-	[unroll] for ( int plane = 0; plane < 4; ++plane )
-	{
-		if ( abs( speed[plane] ) < 1.0e-6 )
-		{
-			if ( edge[plane] < 0.0 ) { return false; }
-		}
-		else
-		{
-			float crossing = -edge[plane] / speed[plane];
-			if ( speed[plane] > 0.0 ) { first = max( first, crossing ); }
-			else { last = min( last, crossing ); }
-		}
-	}
+	// 平行な面の外側を通る光線は、画面には入らない。
+	bool4 parallel = abs( speed ) < 1.0e-6;
+	if ( any( parallel & ( edge < 0.0 ) ) ) { return false; }
+	// 四平面の交点のうち、入る区間の始点と出る区間の終点を絞る。
+	float4 crossing = -edge / ( parallel ? 1.0 : speed );
+	float4 entry = ( speed >= 1.0e-6 ) ? crossing : first;
+	float4 exit = ( speed <= -1.0e-6 ) ? crossing : last;
+	first = max( first, max( max( entry.x, entry.y ), max( entry.z, entry.w ) ) );
+	last = min( last, min( min( exit.x, exit.y ), min( exit.z, exit.w ) ) );
 	return last > first;
 }
 
@@ -57,7 +53,7 @@ bool MatGlassFindBackground( float3 exitPoint, float3 outgoing, uint2 size, floa
 		float depth = MatGlassDepthAt( uv, size );
 		if ( depth > minimumDepth && depth < g_Time.z && exitDepth + after * rate >= depth )
 		{
-			[unroll] for ( int refinement = 0; refinement < 3; ++refinement )
+			[loop] for ( int refinement = 0; refinement < 3; ++refinement )
 			{
 				float middle = 0.5 * ( before + after );
 				float nearbyDepth = MatGlassDepthAt( MatGlassRayUv( start, direction, middle ), size );
@@ -106,7 +102,7 @@ float4 MatGlassGatherFootprint( float2 target, uint2 size, float minimumDepth, f
 	const float2 offsets[4] = { float2( 0.91, 0.41 ), float2( -0.41, 0.91 ), float2( -0.91, -0.41 ), float2( 0.41, -0.91 ) };
 	float limitScale = min( 1.0, 28.0 / extent );
 	float4 nearby = 0.0;
-	[unroll] for ( int sampleIndex = 0; sampleIndex < 4; ++sampleIndex )
+	[loop] for ( int sampleIndex = 0; sampleIndex < 4; ++sampleIndex )
 	{
 		float2 uv = target + ( offsets[sampleIndex].x * axisX + offsets[sampleIndex].y * axisY ) * limitScale / size;
 		nearby += MatGlassReadRayPixel( uv, size, minimumDepth, depth );
