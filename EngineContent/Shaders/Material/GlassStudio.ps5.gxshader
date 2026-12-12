@@ -658,7 +658,10 @@ bool MatGlassClipRay( float4 start, float4 direction, inout float first, inout f
 	float4 speed = direction.w + float4( direction.x, -direction.x, direction.y, -direction.y );
 	// 平行な面の外側を通る光線は、画面には入らない。
 	bool4 parallel = abs( speed ) < 1.0e-6;
-	if ( any( parallel & ( edge < 0.0 ) ) ) { return false; }
+	if ( any( parallel & ( edge < 0.0 ) ) )
+	{
+		return false;
+	}
 	// 四平面の交点のうち、入る区間の始点と出る区間の終点を絞る。
 	float4 crossing = -edge / ( parallel ? 1.0 : speed );
 	float4 entry = ( speed >= 1.0e-6 ) ? crossing : first;
@@ -687,13 +690,19 @@ bool MatGlassFindBackground( float3 exitPoint, float3 outgoing, uint2 size, floa
 {
 	float rate = dot( outgoing, g_CameraForward.xyz );
 	target = 0.0;
-	if ( rate <= 0.01 || exitDepth >= g_Time.z ) { return false; }
+	if ( rate <= 0.01 || exitDepth >= g_Time.z )
+	{
+		return false;
+	}
 
 	float4 start = mul( float4( exitPoint, 1.0 ), g_ViewProjection );
 	float4 direction = mul( float4( outgoing, 0.0 ), g_ViewProjection );
 	float first = max( 0.0, ( g_Time.y - exitDepth ) / rate );
 	float limit = min( g_Time.z - exitDepth, max( 2.8, ( originalDepth - exitDepth ) * 1.65 ) ) / rate;
-	if ( !MatGlassClipRay( start, direction, first, limit ) ) { return false; }
+	if ( !MatGlassClipRay( start, direction, first, limit ) )
+	{
+		return false;
+	}
 
 	float before = first;
 	[loop] for ( int step = 1; step <= steps; ++step )
@@ -708,8 +717,14 @@ bool MatGlassFindBackground( float3 exitPoint, float3 outgoing, uint2 size, floa
 			{
 				float middle = 0.5 * ( before + after );
 				float nearbyDepth = MatGlassDepthAt( MatGlassRayUv( start, direction, middle ), size );
-				if ( nearbyDepth > minimumDepth && nearbyDepth < g_Time.z && exitDepth + middle * rate >= nearbyDepth ) { after = middle; }
-				else { before = middle; }
+				if ( nearbyDepth > minimumDepth && nearbyDepth < g_Time.z && exitDepth + middle * rate >= nearbyDepth )
+				{
+					after = middle;
+				}
+				else
+				{
+					before = middle;
+				}
 			}
 			target = MatGlassRayUv( start, direction, after );
 			float hitDepth = MatGlassDepthAt( target, size );
@@ -717,7 +732,10 @@ bool MatGlassFindBackground( float3 exitPoint, float3 outgoing, uint2 size, floa
 			if ( planarHit >= before && planarHit <= after )
 			{
 				float2 refined = MatGlassRayUv( start, direction, planarHit );
-				if ( abs( MatGlassDepthAt( refined, size ) - hitDepth ) < 0.006 ) { target = refined; }
+				if ( abs( MatGlassDepthAt( refined, size ) - hitDepth ) < 0.006 )
+				{
+					target = refined;
+				}
 			}
 			return true;
 		}
@@ -731,9 +749,15 @@ float4 MatGlassReadRayPixel( float2 uv, uint2 size, float minimumDepth, float re
 {
 	float2 edge = min( uv, 1.0 - uv ) * size;
 	float edgeDistance = min( edge.x, edge.y );
-	if ( edgeDistance <= 0.0 ) { return 0.0; }
+	if ( edgeDistance <= 0.0 )
+	{
+		return 0.0;
+	}
 	float depth = MatGlassDepthAt( uv, size );
-	if ( depth >= g_Time.z || depth <= minimumDepth ) { return 0.0; }
+	if ( depth >= g_Time.z || depth <= minimumDepth )
+	{
+		return 0.0;
+	}
 	float fadePixels = max( 8.0, min( size.x, size.y ) * 0.06 );
 	float depthTolerance = max( 0.14, 0.045 * referenceDepth );
 	float sameSurface = 1.0 - smoothstep( depthTolerance, 2.0 * depthTolerance, abs( depth - referenceDepth ) );
@@ -747,7 +771,10 @@ float4 MatGlassGatherFootprint( float2 target, uint2 size, float minimumDepth, f
 	float4 color = MatGlassReadRayPixel( target, size, minimumDepth, depth );
 	float extent = max( length( axisX ), length( axisY ) );
 	float amount = smoothstep( 0.6, 2.0, extent );
-	if ( amount <= 0.0 ) { return color; }
+	if ( amount <= 0.0 )
+	{
+		return color;
+	}
 
 	// 各区間の中央と四方で色を積算し、手前の物体や深度の切れ目をまたぐ色は省く。
 	const float2 offsets[4] = { float2( 0.91, 0.41 ), float2( -0.41, 0.91 ), float2( -0.91, -0.41 ), float2( 0.41, -0.91 ) };
@@ -772,7 +799,10 @@ float MatGlassRoughRadius( uint2 size, float depth, float distance, float roughn
 // 画面の色が欠けた割合は、同じ出射方向の環境光で補う。
 float3 MatGlassCompleteRay( float4 scene, float3 outgoing, float roughness, SubstrateLighting lighting )
 {
-	if ( scene.a >= 1.0 ) { return scene.rgb; }
+	if ( scene.a >= 1.0 )
+	{
+		return scene.rgb;
+	}
 	return scene.rgb + ( 1.0 - scene.a ) * SubstrateEnvironment( outgoing, roughness * 0.35, lighting );
 }
 
@@ -860,10 +890,16 @@ float4 MatGlassMirrorReflection( MatGlassReflectionOrigin origin, float3 normal,
 {
 	float rate = dot( reflected, g_CameraForward.xyz );
 	float confidence = smoothstep( 0.02, 0.30, rate );
-	if ( confidence <= 0.0 ) { return 0.0; }
+	if ( confidence <= 0.0 )
+	{
+		return 0.0;
+	}
 
 	float2 target;
-	if ( !MatGlassFindBackground( origin.world, reflected, origin.size, origin.depth, origin.originalDepth, origin.minimumDepth, 10, target ) ) { return 0.0; }
+	if ( !MatGlassFindBackground( origin.world, reflected, origin.size, origin.depth, origin.originalDepth, origin.minimumDepth, 10, target ) )
+	{
+		return 0.0;
+	}
 
 	float depth = MatGlassDepthAt( target, origin.size );
 	float distance = max( depth - origin.depth, 0.0 ) / rate;
@@ -900,9 +936,15 @@ float4 MatGlassSampleReflectionRay( MatGlassReflectionOrigin origin, float3 outg
 {
 	float rate = dot( outgoing, g_CameraForward.xyz );
 	float confidence = smoothstep( 0.02, 0.30, rate );
-	if ( confidence <= 0.0 ) { return 0.0; }
+	if ( confidence <= 0.0 )
+	{
+		return 0.0;
+	}
 	float2 target;
-	if ( !MatGlassFindBackground( origin.world, outgoing, origin.size, origin.depth, origin.originalDepth, origin.minimumDepth, 5, target ) ) { return 0.0; }
+	if ( !MatGlassFindBackground( origin.world, outgoing, origin.size, origin.depth, origin.originalDepth, origin.minimumDepth, 5, target ) )
+	{
+		return 0.0;
+	}
 
 	float depth = MatGlassDepthAt( target, origin.size );
 	float distance = max( depth - origin.depth, 0.0 ) / rate;
@@ -965,7 +1007,10 @@ float3 MatGlassScreenReflection( float3 world, float3 normal, float3 view, float
 	float rate = dot( reflected, g_CameraForward.xyz );
 	// 代表光線が画面奥を向く輪郭付近に複数方向の探索を絞り、残りは環境マップで補う。
 	float roughWeight = distributed * smoothstep( 0.32, 0.70, rate );
-	if ( strength <= 0.0 || rate <= 0.02 || ( distributed >= 1.0 && roughWeight <= 0.0 ) ) { return 0.0; }
+	if ( strength <= 0.0 || rate <= 0.02 || ( distributed >= 1.0 && roughWeight <= 0.0 ) )
+	{
+		return 0.0;
+	}
 
 	MatGlassReflectionOrigin origin;
 	origin.world = world;
@@ -1039,7 +1084,10 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	float ior = clamp( optics.x, 1.0, 2.5 );
 	float roughness = saturate( optics.w );
 	float3 inGlass = refract( viewRay, normal, 1.0 / ior );
-	if ( dot( inGlass, geometryNormal ) >= -1.0e-4 ) { inGlass = refract( viewRay, geometryNormal, 1.0 / ior ); }
+	if ( dot( inGlass, geometryNormal ) >= -1.0e-4 )
+	{
+		inGlass = refract( viewRay, geometryNormal, 1.0 / ior );
+	}
 
 	// 球は実際の弦、板は法線方向の厚みから、ガラス内部を通り抜ける距離を求める。
 	float cosineInside = max( -dot( inGlass, geometryNormal ), 1.0e-3 );
@@ -1053,7 +1101,10 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	MatGlassRayDifferentials differential = MatGlassDifferentiateRay( clipExit, clipDirection );
 	clip( -dot( geometryNormal, viewRay ) );
 	float3 attenuation = pow( clamp( transmittance, 1.0e-4, 1.0 ), pathLength / max( optics.z, 1.0e-3 ) );
-	if ( ior <= 1.00001 ) { return g_OpaqueColorMap.Load( int3( int2( input.Position.xy ), 0 ) ).rgb * attenuation; }
+	if ( ior <= 1.00001 )
+	{
+		return g_OpaqueColorMap.Load( int3( int2( input.Position.xy ), 0 ) ).rgb * attenuation;
+	}
 
 	float entryReflection = SubstrateGlassFresnel( saturate( dot( normal, -viewRay ) ), 1.0 / ior ).x;
 	float exitReflection = SubstrateGlassFresnel( saturate( dot( inwardExitNormal, -inGlass ) ), ior ).x;
