@@ -26,3 +26,13 @@ GBufferOutput PackGBuffer( float3 albedo, float3 normal, float3 emission, float 
 	output.Emission = float4( emission, 1.0 );
 	return output;
 }
+
+// 金属度・粗さ・鏡面反射を既存の三枚に格納する。法線の w は従来の面で 1、標準材質で -1 ～ -2。
+GBufferOutput PackModelSurface( float3 albedo, float3 normal, float3 emission, float normalizedDepth, float metallic, float roughness, float specular )
+{
+	GBufferOutput output = PackGBuffer( albedo, normal, emission, normalizedDepth );
+	output.Albedo.a = saturate( metallic );
+	output.Normal.a = -1.0 - saturate( roughness );
+	output.Emission.a = specular;
+	return output;
+}

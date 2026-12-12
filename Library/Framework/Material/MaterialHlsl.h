@@ -47,6 +47,9 @@ namespace NMaterialHlsl
 	// Features は、光を計算するマテリアル（UsesSceneLighting）だけが使う（ほかは、無視する）
 	FString Generate( const FMaterialProgram& Program, const FString& CustomBody = FString(), const FMaterialHlslFeatures& Features = FMaterialHlslFeatures() );
 
+	// 固定モデルの標準材質を生成する。照明ソースが空なら G-buffer 出力。未対応のグラフは空を返す。
+	FString GenerateModelSurface( const FMaterialProgram& Program, const FString& ForwardLighting );
+
 	// 場面の光（点光源・環境マップ・影）を受けるマテリアルか（Surface で、フルのモデルで光を計算するもの）
 	bool UsesSceneLighting( const FMaterialProgram& Program );
 	// 環境マップ・影のマップを置く段（t レジスタ）。マテリアルの画像の、すぐあと

@@ -10,7 +10,7 @@
 namespace
 {
 	constexpr int32 ListTextureSlot = 4; // G-buffer の t0～t3 とモデルの拡散画像 t0 に重ねない。
-	constexpr int32 ViewSlot = 4; // 画素側のビュー定数。モデルの頂点は b5、G-buffer の復元は b6。
+	constexpr int32 ViewSlot = 13; // 生成材質の b4～b6 と切り抜きの b12 を避けた照明用の定数。
 	constexpr int32 FirstLightSlot = 7; // 以下、位置・向き・減衰・拡散色・環境色の順。
 
 	// ModelLighting.hlsli の ModelLightingView にそのまま渡す値。
@@ -34,6 +34,19 @@ namespace
 	static_assert( sizeof( FModelLightArrays::Positions ) <= NDrawShader::MaxConstantBytes );
 }
 
+FString CModelSceneLighting::GetLightingSource( bool bClustered, int32 ListSlot )
+{
+	FString Common = FString::Printf( "#define MODEL_SCENE_MAX_LIGHTS %d\n#define MODEL_SCENE_CLUSTERED %d\n", MaxLights, bClustered ? 1 : 0 ); // C++ と HLSL の配列長と処理をそろえる。
+	if ( bClustered )
+	{
+		Common += FString::Printf( "#define TILE_LIGHTS_REGISTER t%d\n", ListSlot );
+		Common += NLightCullingShaders::GetTileLightListSource();
+	}
+	Common += "\n";
+	Common += NEngineShaderSources::ModelScene_ModelLighting;
+	return Common;
+}
+
 bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Name, const FCameraViewport& InViewport, bool bClustered, bool bDeferred, FString* OutMessage )
 {
 	if ( OutMessage ) { *OutMessage = FString(); }
@@ -45,14 +58,7 @@ bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Na
 	CModelSceneLighting Next; // すべての準備が成功してから既存のビューと入れ替える。
 	Next.Viewport = InViewport;
 	Next.Grid.NumDepthSlices = 16;
-	FString Common = FString::Printf( "#define MODEL_SCENE_MAX_LIGHTS %d\n#define MODEL_SCENE_CLUSTERED %d\n", MaxLights, bClustered ? 1 : 0 ); // C++ と HLSL の配列長と処理をそろえる。
-	if ( bClustered )
-	{
-		Common += FString::Printf( "#define TILE_LIGHTS_REGISTER t%d\n", ListTextureSlot );
-		Common += NLightCullingShaders::GetTileLightListSource();
-	}
-	Common += "\n";
-	Common += NEngineShaderSources::ModelScene_ModelLighting;
+	const FString Common = FString( NEngineShaderSources::Material_SubstrateFunctions ) + "\n" + GetLightingSource( bClustered, ListTextureSlot ); // 標準材質と同じ反射式とライト一覧を使う。
 	if ( bDeferred )
 	{
 		const FString Source = Common + "\n" + NDeferredShaders::GetGBufferReadSource() + "\n" + NEngineShaderSources::ModelScene_ModelDeferred; // G-buffer の位置復元も既存パスと共有する。
@@ -80,6 +86,11 @@ FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured, bool bTransl
 	if ( DeferredPixel && !bTranslucent ) { return FShaderHandle(); }
 	const auto& Pixel = bMasked ? ForwardMasked : ( bTextured ? ForwardTextured : ForwardSolid ); // この材質範囲の入口。
 	return Pixel ? Pixel->GetShaderHandle() : FShaderHandle();
+}
+
+bool CModelSceneLighting::BindLightList( FDrawContext& Draw ) const
+{
+	return !Builder.IsValid() || Draw.ShaderTexture( ListTextureSlot, Builder.GetTexture() );
 }
 
 bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery, bool bBuildLightList ) const
@@ -114,7 +125,7 @@ bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camer
 	if ( Builder.IsValid() )
 	{
 		if ( bBuildLightList && !Builder.Record( Draw, Camera, LocalLights, LocalIndex, LightListQuery ) ) { return false; }
-		if ( !Draw.ShaderTexture( ListTextureSlot, Builder.GetTexture() ) ) { return false; }
+		if ( !BindLightList( Draw ) ) { return false; }
 	}
 	FModelLightingView View; // ビューの境界は一覧生成と同じ値を使う。
 	View.Ambient = FVector4( Ambient.r, Ambient.g, Ambient.b, static_cast<float32>( NumDirectional ) );

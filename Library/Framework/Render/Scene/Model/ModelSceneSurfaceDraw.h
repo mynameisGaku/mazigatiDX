@@ -19,4 +19,5 @@ struct FModelSceneSurfaceDraw
 	// シェーダーと三次元形状だけを記録する。失敗時は false を返す。再試行される場合がある。
 	TCallable<bool( FDrawContext&, const FModelSceneSurfaceInputs& )> Record;
 	TOptional<float32> SortDepth; // 設定時は通常モデルの描画キーと同じカメラ前方の奥行きを使う。
+	bool bStandardModel = false; // 固定モデルの標準材質。深度を書くときは G-buffer に格納できる。
 };

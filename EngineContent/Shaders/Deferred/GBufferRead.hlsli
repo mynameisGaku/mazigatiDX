@@ -21,6 +21,9 @@ struct GBufferSample
 {
 	bool bCovered;    // 面の法線が書かれた画素。Far 上の面も含む。
 	float3 Albedo;
+	float Metallic; // 標準材質の金属度。
+	float Roughness; // 負値は従来の拡散面。
+	float Specular; // 誘電体の鏡面反射の強さ。
 	float3 Normal;    // 世界の法線（長さ 1）
 	float3 Emission;
 	float3 World;     // 世界の位置（深度から求めたもの）
@@ -44,12 +47,18 @@ GBufferSample LoadGBuffer( float2 uv )
 	GBufferSample gbuffer;
 	float normalizedDepth = g_GBufferDepth.SampleLevel( g_GBufferSampler, uv, 0 ).r;
 	gbuffer.NormalizedDepth = normalizedDepth;
-	float3 normal = g_GBufferNormal.SampleLevel( g_GBufferSampler, uv, 0 ).xyz; // 空だけがゼロ。Far 上の面も有効な法線を持つ。
+	float4 normalData = g_GBufferNormal.SampleLevel( g_GBufferSampler, uv, 0 );
+	gbuffer.Roughness = -normalData.w - 1.0;
+	float3 normal = normalData.xyz; // 空だけがゼロ。Far 上の面も有効な法線を持つ。
 	float squaredLength = dot( normal, normal );
 	gbuffer.bCovered = squaredLength > 0.0;
 	gbuffer.Normal = gbuffer.bCovered ? normal * rsqrt( max( squaredLength, 1.0e-16 ) ) : float3( 0.0, 0.0, 0.0 );
-	gbuffer.Albedo = g_GBufferAlbedo.SampleLevel( g_GBufferSampler, uv, 0 ).rgb;
-	gbuffer.Emission = g_GBufferEmission.SampleLevel( g_GBufferSampler, uv, 0 ).rgb;
+	float4 albedo = g_GBufferAlbedo.SampleLevel( g_GBufferSampler, uv, 0 );
+	gbuffer.Albedo = albedo.rgb;
+	gbuffer.Metallic = albedo.a;
+	float4 emission = g_GBufferEmission.SampleLevel( g_GBufferSampler, uv, 0 );
+	gbuffer.Emission = emission.rgb;
+	gbuffer.Specular = emission.a;
 	gbuffer.World = ReconstructWorldPosition( uv, normalizedDepth );
 	return gbuffer;
 }

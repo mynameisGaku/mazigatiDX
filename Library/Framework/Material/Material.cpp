@@ -10,6 +10,7 @@
 #include "Library/Framework/Material/MaterialSceneConstants.h"
 #include "Library/Framework/Material/Surface/Private/MaterialSurfaceSnapshotData.h"
 #include "Library/Framework/Render/Draw/ShaderMeshSplit.h"
+#include "Library/Framework/Render/Scene/Lighting/ModelSceneLighting.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceDraw.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceInputs.h"
 #include "Library/Framework/Render/Mesh/ShaderMeshSnapshot.h"
@@ -898,7 +899,8 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 {
 	if ( !IsInGameThread() || Meshes.IsEmpty() || !( Opacity > 0.0f && Opacity <= 1.0f ) ) { return false; }
 	FMaterialCompiled& Data = GetCompiled(); // 同じ定義を使う個体で画素シェーダーを共有する。
-	const bool bFade = Opacity < 1.0f; // 通常の Surface のソースと同梱シェーダーはそのまま利用する。
+	const bool bStandard = Inputs.bWriteGBuffer || Inputs.ModelLighting; // 標準材質はフェードも同じ Forward 版で処理する。
+	const bool bFade = !bStandard && Opacity < 1.0f; // 通常の Surface のソースと同梱シェーダーはそのまま利用する。
 	if ( bFade && !Data.bModelFadeShaderTried )
 	{
 		Data.bModelFadeShaderTried = true;
@@ -909,28 +911,52 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 	}
 	if ( bFade && !Data.ModelFadePixel ) { return false; }
 
+	TSharedPtr<CShader> Pixel = bFade ? Data.ModelFadePixel : nullptr; // 通常の特殊材質は既存の版を選ばせる。
+	const int32 ListSlot = Data.Program.Textures.Num(); // 材質画像の直後。全段を使用中なら全灯を評価する。
+	const bool bUseList = Inputs.ModelLighting && Inputs.ModelLighting->GetLightList() && ListSlot < NDrawShader::NumTextureStages;
+	if ( bStandard )
+	{
+		const int32 Variant = Inputs.bWriteGBuffer ? 0 : bUseList ? 2 : 1; // 出力先とライト一覧の有無ごとに共有する。
+		if ( !Data.bModelSurfaceTried[Variant] )
+		{
+			Data.bModelSurfaceTried[Variant] = true;
+			const FString Lighting = Inputs.bWriteGBuffer ? FString() : CModelSceneLighting::GetLightingSource( bUseList, ListSlot ); // G-buffer への書き込みは照明前に行う。
+			const FString Source = NMaterialHlsl::GenerateModelSurface( Data.Program, Lighting ); // 材質グラフの同じ入力を使用する。
+			FString Reason; // コンパイル失敗の詳細。
+			Data.ModelSurfacePixels[Variant] = CShader::Compile( EShaderStage::Pixel, Source, "main", &Reason );
+			if ( !Data.ModelSurfacePixels[Variant] ) { return Fail( Reason ); }
+		}
+		Pixel = Data.ModelSurfacePixels[Variant];
+		if ( !Pixel || !PrepareSurfaceVertexShader() ) { return false; }
+	}
+
 	FMaterialSceneState Scene; // ビューとカメラ、合成先、既存の Surface 照明を共有する。
 	Scene.SetCamera( Inputs.Camera, Inputs.Viewport );
 	Scene.OpaqueColor = Inputs.BackgroundColor;
 	Scene.OpaqueDepthImage = Inputs.OpaqueDepth;
-	if ( Inputs.Ambient ) { Scene.AmbientColor = FVector3( Inputs.Ambient->r, Inputs.Ambient->g, Inputs.Ambient->b ); }
-	Scene.LightColor = FVector3::Zero;
-	bool bHasDirection = false; // Surface の平行光はビューの最初の一灯を使う。
-	for ( const FLight& Light : Inputs.Lights )
+	if ( !bStandard )
 	{
-		const FVector3 Color( Light.Diffuse.r, Light.Diffuse.g, Light.Diffuse.b ); // ビューで指定した光の色。
-		if ( Light.Type == EDrawLightType::Directional && !bHasDirection )
+		// 専用の Forward 材質だけが少数灯の定数を必要とする。標準材質はビューの配列を共有する。
+		if ( Inputs.Ambient ) { Scene.AmbientColor = FVector3( Inputs.Ambient->r, Inputs.Ambient->g, Inputs.Ambient->b ); }
+		Scene.LightColor = FVector3::Zero;
+		bool bHasDirection = false; // Surface の平行光はビューの最初の一灯を使う。
+		for ( const FLight& Light : Inputs.Lights )
 		{
-			Scene.LightDirection = Light.Direction;
-			Scene.LightColor = Color;
-			bHasDirection = true;
-		}
-		else if ( Light.Type == EDrawLightType::Point && Scene.NumPointLights < FSubstrateLighting::MaxPointLights )
-		{
-			Scene.PointLights[Scene.NumPointLights++] = FSubstratePointLight{ Light.Position, Color, Light.Range, 1.0f };
+			const FVector3 Color( Light.Diffuse.r, Light.Diffuse.g, Light.Diffuse.b ); // ビューで指定した光の色。
+			if ( Light.Type == EDrawLightType::Directional && !bHasDirection )
+			{
+				Scene.LightDirection = Light.Direction;
+				Scene.LightColor = Color;
+				bHasDirection = true;
+			}
+			else if ( Light.Type == EDrawLightType::Point && Scene.NumPointLights < FSubstrateLighting::MaxPointLights )
+			{
+				Scene.PointLights[Scene.NumPointLights++] = FSubstratePointLight{ Light.Position, Color, Light.Range, 1.0f };
+			}
 		}
 	}
-	if ( !RecordSurface( Draw, Scene, nullptr, false, bFade ? Data.ModelFadePixel : TSharedPtr<CShader>() ) ) { return false; }
+	if ( !RecordSurface( Draw, Scene, nullptr, false, Pixel ) ) { return false; }
+	if ( bUseList && !Draw.ShaderTexture( ListSlot, Inputs.ModelLighting->GetLightList() ) ) { return false; }
 
 	FMaterialObjectConstants Object; // 元の頂点色を保ち、モデルの不透明度は画素側で一度だけ使う。
 	Object.World = World;
@@ -941,6 +967,7 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 	{
 		if ( !Draw.PrimitiveShader3D( Mesh ) ) { return false; }
 	}
+	if ( bUseList ) { Draw.StopUsingShaderTexture( ListSlot ); }
 	EndSurface( Draw );
 	return true;
 }

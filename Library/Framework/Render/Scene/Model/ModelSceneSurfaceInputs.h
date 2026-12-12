@@ -5,6 +5,7 @@
 #include "Library/Core/Memory/SharedPtr.h"
 
 class CRenderTarget;
+class CModelSceneLighting;
 struct FCamera;
 struct FCameraViewport;
 struct FColor;
@@ -19,4 +20,6 @@ struct FModelSceneSurfaceInputs
 	const TSharedPtr<CRenderTarget>& BackgroundColor; // 現在の材質より奥まで合成した色の複製。未要求なら空。
 	TArrayView<const FLight> Lights; // このビューで選んだ光。
 	const FColor* Ambient = nullptr; // 光が直接当たらない部分の色。未指定なら材質の既定値を使う。
+	const CModelSceneLighting* ModelLighting = nullptr; // 標準材質の Forward 描画で使うビューの照明。
+	bool bWriteGBuffer = false; // 色を照明前の四枚へ出力する場合だけ有効。
 };

@@ -6735,6 +6735,7 @@
     <None Include="EngineContent\Shaders\Material\ShadowFunction.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\OpaqueDepth.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\GlassTransmission.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
+    <None Include="EngineContent\Shaders\Material\ModelSurface.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\ModelSurfaceFade.hlsl"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SubstrateFunctions.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>

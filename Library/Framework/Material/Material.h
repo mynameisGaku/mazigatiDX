@@ -134,6 +134,8 @@ struct FMaterialCompiled
 	TArray<FMaterialDiagnostic> ShaderDiagnostics;   // シェーダーのコンパイルの失敗など（実行のときに足される）
 	TSharedPtr<CShader> Pixel;
 	TSharedPtr<CShader> Vertex;                      // Surface だけ
+	TSharedPtr<CShader> ModelSurfacePixels[3]; // G-buffer、Forward、Forward+ の順で同じ材質版内で共有。
+	bool bModelSurfaceTried[3] = {}; // 失敗した版をフレームごとに再コンパイルしない。
 	TSharedPtr<CShader> ModelFadePixel; // モデル個体の不透明度を掛ける Surface 用の追加版。
 	bool bModelFadeShaderTried = false; // 同じ材質版でコンパイル失敗を繰り返さない。
 	TSharedPtr<CShader> MaskedShadowPixel; // この版の不透明度で深度を書くシェーダー。

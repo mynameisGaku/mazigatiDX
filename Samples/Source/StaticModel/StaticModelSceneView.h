@@ -16,7 +16,7 @@ class CStaticModelSceneView
 {
 public:
 	// 通常のオブジェクトと ECS の個体を生成し、描画をまとめる処理をシーンに登録する。
-	bool Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, FString& OutError );
+	bool Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, FString& OutError );
 	// オブジェクトまたは ECS の記録先へ、単独でも同じ視点で描けるカメラ・照明・モデルを積む。
 	void RecordModel( FDrawContext& Draw, int32 Handle, const FMatrix4x4& World ) const;
 	// 指定方式で描けず通常の描画へ戻った直近の理由。回復すると空になる。
@@ -39,8 +39,10 @@ private:
 	bool AddMaterialGlass( CScene& GameScene, const FString& Layout, FString& OutError );
 	// ガラスの板を指定の深度に配置し、Substrate 材質から分類と必要な背景画像を設定する。
 	bool PrepareRefraction( CScene& GameScene, const FString& Position, FString& OutError );
-	// 一体の Gold だけをガラスへ替え、別個体と同じモデルの Blue は通常の経路で描く。
-	bool AddBoundGlassCard( CScene& GameScene, const FString& Position, FString& OutError );
+	// 固定モデルの標準材質と切り抜きの比較用にグラフを作成する。
+	bool AddStandardSurface( CScene& GameScene, const FString& Kind, FString& OutError );
+	// 一体の Gold だけを置き換え、別個体と同じモデルの Blue は通常の経路で描く。
+	bool AddBoundCard( CScene& GameScene, const FString& Position, const TSharedPtr<CMaterial>& Material, FString& OutError );
 	// ビューのカメラで、通常のモデルに重なる板へ Substrate の材質を記録する。
 	bool RecordForwardMaterial( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) const;
 	// 現在の画面サイズに合わせて必要なときだけ描画先を作り、成功時に完成画像を貼る。

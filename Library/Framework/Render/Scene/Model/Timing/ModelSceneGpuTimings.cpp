@@ -3,6 +3,7 @@
 #include "Library/Core/Interfaces/Render/IGpuTimestampResources.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneCommands.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceDraw.h"
 #include "Library/Framework/Render/State/Lighting.h"
 
 CModelSceneGpuTimings::~CModelSceneGpuTimings()
@@ -51,7 +52,14 @@ FModelSceneGpuTimingQueries CModelSceneGpuTimings::Prepare( ESceneRenderPath Pat
 	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // 区画一覧を実際に作る方式。
 	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // G-buffer を全画面で照らす方式。
 	const bool bTranslucent = bExtraTranslucent || !Scene.GetTranslucentRanges().IsEmpty(); // 個体が不透明でも、選択段に半透明材質があれば合成区間を測る。
-	const bool bOpaque = !Scene.GetOpaqueRanges().IsEmpty(); // 実際に深度を書く材質があるときだけ計測する。
+	bool bOpaque = !Scene.GetOpaqueRanges().IsEmpty(); // 全スロットを標準材質へ置き換えた個体も計測する。
+	if ( !bOpaque )
+	{
+		for ( const auto& Surface : Scene.GetBoundSurfaces() )
+		{
+			if ( Surface.bStandardModel && Surface.Class != ESceneDrawClass::Translucent ) { bOpaque = true; break; }
+		}
+	}
 	if ( !bClustered && !bDeferred && !bTranslucent && !bOpaque ) { return {}; }
 	for ( auto& Sample : Pending )
 	{

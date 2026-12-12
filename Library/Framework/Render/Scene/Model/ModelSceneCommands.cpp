@@ -287,6 +287,7 @@ namespace
 		bool AddBoundSurface( const FBoundMaterial& Binding, const FResolvedModel& Model, const FMatrix4x4& World, int32 Level, FModelSceneDrawRange Range )
 		{
 			FModelSceneSurfaceDraw Surface = Binding.Draw; // この範囲の描画と奥行きを追加する。
+			Surface.bStandardModel = Surface.Class != ESceneDrawClass::Translucent && Binding.Surface->GetProgram().Shading != EMaterialShading::Substrate;
 			if ( Model.Opacity < 1.0f ) { Surface.Class = ESceneDrawClass::Translucent; }
 			if ( Surface.Class == ESceneDrawClass::Translucent )
 			{

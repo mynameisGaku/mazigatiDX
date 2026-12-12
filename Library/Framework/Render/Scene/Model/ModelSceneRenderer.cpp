@@ -216,11 +216,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		if ( !Query.IsValid() ) { return RecordPass(); }
 		return Draw.BeginGpuTimestamp( Query ) && RecordPass() && Draw.EndGpuTimestamp( Query );
 	};
-	const auto RecordOpaque = [&]() { return Timed( Queries.Opaque, [&]() { return RecordModels( Draw, Scene, Scene.GetOpaqueRanges(), false ); } ); }; // クリアや描画先の切り替えを除いた不透明個体の記録。
-	const auto RecordSurface = [&]( const FModelSceneSurfaceDraw& Surface )
+	const auto RecordSurface = [&]( const FModelSceneSurfaceDraw& Surface, bool bWriteGBuffer = false )
 	{
 		const TSharedPtr<CRenderTarget> Empty; // 要求していない場面の画像は材質へ渡さない。
-		const FModelSceneSurfaceInputs Inputs { Scene.GetCamera(), Viewport, Surface.bNeedsOpaqueDepth ? OpaqueDepth : Empty, Surface.bNeedsBackgroundColor ? BackgroundColor : Empty, Scene.GetLights(), &Scene.GetAmbient() }; // この面より奥まで記録した場面。
+		const FModelSceneSurfaceInputs Inputs { Scene.GetCamera(), Viewport, Surface.bNeedsOpaqueDepth ? OpaqueDepth : Empty, Surface.bNeedsBackgroundColor ? BackgroundColor : Empty, Scene.GetLights(), &Scene.GetAmbient(), Surface.bStandardModel && !bWriteGBuffer ? &Lighting : nullptr, bWriteGBuffer }; // この面より奥まで記録した場面。
 		if ( Surface.bNeedsBackgroundColor )
 		{
 			const int32 BeforeCopy = Draw.GetNumWords(); // 複写を記録できた場合だけ古い内容を読む危険がなくなる。
@@ -235,6 +234,21 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		Draw.TextureAddress( EDrawTextureAddress::Clamp );
 		const int32 Start = Draw.GetNumWords(); // このコールバックが追加した命令だけを検査する。
 		return Surface.Record( Draw, Inputs ) && IsSurfaceRange( Draw.GetCommands(), Start );
+	};
+	const auto RecordOpaque = [&]()
+	{
+		return Timed( Queries.Opaque, [&]()
+		{
+			if ( !RecordModels( Draw, Scene, Scene.GetOpaqueRanges(), false ) ) { return false; }
+			bool bRestoreList = false; // 材質の画像が一覧と同じ段を使った場合に備えて戻す。
+			for ( const auto& Surface : BoundSurfaces )
+			{
+				if ( !Surface.bStandardModel || Surface.Class == ESceneDrawClass::Translucent ) { continue; }
+				if ( !RecordSurface( Surface, GBuffer.IsValid() ) ) { return false; }
+				bRestoreList = true;
+			}
+			return !bRestoreList || Lighting.BindLightList( Draw );
+		} );
 	};
 	const auto RecordView = [&]() // 途中で失敗したときは描画先の切り替えやクリアも含めて戻す。
 	{
@@ -275,7 +289,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			for ( int32 Index = 0; Index < NumSurfaces; ++Index )
 			{
 				const auto& Surface = GetSurface( Index ); // 共用の深度へ書く手前の特殊材質。
-				if ( Surface.Class != Class ) { continue; }
+				if ( Surface.Class != Class || ( Index < BoundSurfaces.Num() && Surface.bStandardModel ) ) { continue; }
 				if ( !RecordSurface( Surface ) ) { return Fail( OutMessage, "Could not record a forward opaque or masked model scene surface." ); }
 				bRestoreLights = true;
 			}
@@ -293,11 +307,17 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			const auto RecordTranslucency = [&]()
 			{
 				int32 NextModel = 0; // 通常モデルの未処理の先頭。
+				const auto RestoreLights = [&]()
+				{
+					// 利用者のパスで変更できる定数と画像を戻す。区画別の一覧は再計算しない。
+					if ( !bRestoreLights ) { return true; }
+					bRestoreLights = false;
+					return Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), {}, false );
+				};
 				const auto RecordModelRun = [&]( int32 EndModel )
 				{
 					if ( EndModel == NextModel ) { return true; }
-					// 各材質で上書きされた定数と画像を戻す。区画別のライト一覧は再計算しない。
-					if ( bRestoreLights && !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), {}, false ) ) { return false; }
+					if ( !RestoreLights() ) { return false; }
 					const bool bRecorded = RecordModels( Draw, Scene, TranslucentModels.Slice( NextModel, EndModel - NextModel ), true ); // 連続する範囲の設定を共有する。
 					NextModel = EndModel;
 					return bRecorded;
@@ -306,7 +326,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 				{
 					int32 EndModel = NextModel; // 次の特殊材質より奥、または同じ深度のモデルを先に置く。
 					while ( EndModel < TranslucentModels.Num() && TranslucentModels[EndModel].SortDepth >= Sorted.Depth ) { ++EndModel; }
-					if ( !RecordModelRun( EndModel ) || !RecordSurface( GetSurface( Sorted.Index ) ) ) { return false; }
+					const auto& Surface = GetSurface( Sorted.Index ); // 直前の特殊材質が照明定数を変更した場合に復元する。
+					if ( !RecordModelRun( EndModel ) ) { return false; }
+					if ( Surface.bStandardModel && !RestoreLights() ) { return false; }
+					if ( !RecordSurface( Surface ) ) { return false; }
 					bRestoreLights = true;
 				}
 				return RecordModelRun( TranslucentModels.Num() );

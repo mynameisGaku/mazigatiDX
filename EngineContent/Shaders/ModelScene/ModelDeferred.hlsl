@@ -13,5 +13,10 @@ float4 main( ModelLightingPixel input ) : SV_Target0
 	GBufferSample surface = LoadGBuffer( input.Uv ); // 深度から世界位置を復元した面。
 	if ( !surface.bCovered ) { discard; }
 	float viewDepth = surface.NormalizedDepth * g_GBufferCameraPosition.w; // 世界位置を復元した画素と同じ奥行きで区画を選ぶ。
+	if ( surface.Roughness >= 0.0 )
+	{
+		float3 lit = ShadeStandardModel( surface.Albedo, surface.Normal, surface.Metallic, surface.Roughness, surface.Specular, g_GBufferCameraPosition.xyz - surface.World, surface.World, input.Position.xy, viewDepth );
+		return float4( surface.Emission + lit, 1.0 );
+	}
 	return float4( surface.Emission + ShadeModelSurface( surface.Albedo, surface.Normal, surface.World, input.Position.xy, viewDepth ), 1.0 );
 }

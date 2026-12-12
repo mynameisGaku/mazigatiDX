@@ -12,7 +12,7 @@
 namespace
 {
 	// ゲーム側は読み込み・描画・見た目の共通窓口だけを使う。
-	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models, cutout for a masked grate, or mixed-glass for transparent materials interleaved across models. Add --model-scene-refraction=front to include a Substrate glass surface. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
+	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models, cutout for a masked grate, or mixed-glass for transparent materials interleaved across models. Use --model-scene-surface=lit, metal, masked, unlit or fade to compare a model material slot. Add --model-scene-refraction=front to include a Substrate glass surface. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
 }
 
 void CStaticModelSample::OnEnter()
@@ -23,6 +23,7 @@ void CStaticModelSample::OnEnter()
 	TOptional<FString> RequestedLights; // 明示した灯数で同じ位置に光を置き、一覧の上限を比較する。
 	TOptional<FString> Transparency; // 指定された場合は不透明な板にガラスを重ねる。
 	TOptional<FString> ForwardMaterial; // 同じビューへ追加する不透明な特殊材質の位置。
+	TOptional<FString> Surface; // 固定モデルの一部に割り当てる標準材質。
 	TOptional<FString> Refraction; // モデルに重ねる Substrate ガラスの位置。
 	for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
 	{
@@ -46,6 +47,7 @@ void CStaticModelSample::OnEnter()
 		ReadOption( "--model-scene-lights", RequestedLights );
 		ReadOption( "--model-scene-forward-material", ForwardMaterial );
 		ReadOption( "--model-scene-refraction", Refraction );
+		ReadOption( "--model-scene-surface", Surface );
 		if ( !PathError.IsEmpty() ) { break; }
 	}
 	if ( PathError.IsEmpty() && !Request.IsSet() )
@@ -80,6 +82,12 @@ void CStaticModelSample::OnEnter()
 		if ( !Request.IsSet() || ( Position != "front" && Position != "behind" ) ) { PathError = "--model-scene-forward-material needs a scene render path and front or behind."; }
 		else if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
 	}
+	if ( PathError.IsEmpty() && Surface.IsSet() )
+	{
+		const FString& Kind = Surface.GetValue(); // 同じ面で材質と切り抜きの効果を比較する。
+		if ( !Request.IsSet() || Refraction.IsSet() || ( Kind != "lit" && Kind != "metal" && Kind != "unlit" && Kind != "masked" && Kind != "fade" ) ) { PathError = "--model-scene-surface needs a scene path, no refraction and lit, metal, unlit, masked or fade."; }
+		else if ( !Transparency.IsSet() ) { Transparency = FString( "refraction" ); }
+	}
 	if ( PathError.IsEmpty() && Refraction.IsSet() )
 	{
 		const FString& Position = Refraction.GetValue(); // 板の前後関係と中性ガラスの対照を切り替える。
@@ -95,7 +103,7 @@ void CStaticModelSample::OnEnter()
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), Refraction.Get( FString() ), PathError ) )
+		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), Refraction.Get( FString() ), Surface.Get( FString() ), PathError ) )
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}
