@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "RenderGraphBuilder.h"
+#include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Core/Interfaces/Render/IRenderSurface.h"
 #include "Library/Core/Types/Numeric.h"
 
@@ -24,7 +25,7 @@ namespace
 
 bool CRenderGraphBuilder::ImportTexture( FTextureResourceHandle Texture, bool bHasContents )
 {
-	if ( bExecuting || !Texture.IsValid() || Textures.Num() >= MaxTextures || Textures.Contains( Texture.Value ) ) { return false; }
+	if ( bExecuting || Images.Num() || ( !Passes.IsEmpty() && Passes[0].Draw ) || !Texture.IsValid() || Textures.Num() >= MaxTextures || Textures.Contains( Texture.Value ) ) { return false; }
 	Textures.Add( Texture.Value, bHasContents );
 	return true;
 }
@@ -33,14 +34,16 @@ int32 CRenderGraphBuilder::FindPass( const FString& Name ) const
 {
 	for ( int32 Index = 0; Index < Passes.Num(); ++Index )
 	{
-		if ( Passes[Index].Desc.Name == Name ) { return Index; }
+		if ( Passes[Index].GetName() == Name ) { return Index; }
 	}
 	return INDEX_NONE;
 }
 
 bool CRenderGraphBuilder::InsertAt( int32 Position, FPass Pass )
 {
-	if ( bExecuting || Position < 0 || Position > Passes.Num() || Passes.Num() >= MaxPasses || FindPass( Pass.Desc.Name ) != INDEX_NONE ) { return false; }
+	if ( bExecuting || Position < 0 || Position > Passes.Num() || Passes.Num() >= MaxPasses || FindPass( Pass.GetName() ) != INDEX_NONE ) { return false; }
+	if ( ( Pass.Draw && Textures.Num() ) || ( !Pass.Draw && Images.Num() ) ) { return false; }
+	if ( !Passes.IsEmpty() && static_cast<bool>( Passes[0].Draw ) != static_cast<bool>( Pass.Draw ) ) { return false; }
 	Passes.Insert( MoveTemp( Pass ), Position );
 	return true;
 }
@@ -68,25 +71,25 @@ bool CRenderGraphBuilder::InsertTextureCopyPassAfter( const FString& Anchor, con
 
 bool CRenderGraphBuilder::AddPass( const FRenderGraphPassDesc& Desc, PassCallback Callback )
 {
-	return Callback && ValidDesc( Desc ) && InsertAt( Passes.Num(), FPass{ Desc, MoveTemp( Callback ), {}, {} } );
+	return Callback && ValidDesc( Desc ) && InsertAt( Passes.Num(), FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} } );
 }
 
 bool CRenderGraphBuilder::InsertPassBefore( const FString& Anchor, const FRenderGraphPassDesc& Desc, PassCallback Callback )
 {
-	return Callback && ValidDesc( Desc ) && InsertAt( FindPass( Anchor ), FPass{ Desc, MoveTemp( Callback ), {}, {} } );
+	return Callback && ValidDesc( Desc ) && InsertAt( FindPass( Anchor ), FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} } );
 }
 
 bool CRenderGraphBuilder::InsertPassAfter( const FString& Anchor, const FRenderGraphPassDesc& Desc, PassCallback Callback )
 {
 	const int32 Position = FindPass( Anchor ); // 名前がない場合は位置を推測しない。
-	return Position != INDEX_NONE && Callback && ValidDesc( Desc ) && InsertAt( Position + 1, FPass{ Desc, MoveTemp( Callback ), {}, {} } );
+	return Position != INDEX_NONE && Callback && ValidDesc( Desc ) && InsertAt( Position + 1, FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} } );
 }
 
 bool CRenderGraphBuilder::ReplacePass( const FString& Name, PassCallback Callback )
 {
 	if ( bExecuting || !Callback ) { return false; }
 	const int32 Position = FindPass( Name ); // 登録時の画像と位置を保ち、実行処理だけを更新する。
-	if ( Position == INDEX_NONE || Passes[Position].CopySource.IsValid() ) { return false; }
+	if ( Position == INDEX_NONE || Passes[Position].Draw || Passes[Position].CopySource.IsValid() ) { return false; }
 	Passes[Position].Callback = MoveTemp( Callback );
 	return true;
 }
@@ -95,13 +98,14 @@ bool CRenderGraphBuilder::ReplacePass( const FRenderGraphPassDesc& Desc, PassCal
 {
 	if ( bExecuting || !Callback || !ValidDesc( Desc ) ) { return false; }
 	const int32 Position = FindPass( Desc.Name ); // 元の前後関係を維持する。
-	if ( Position == INDEX_NONE || Passes[Position].CopySource.IsValid() ) { return false; }
-	Passes[Position] = FPass{ Desc, MoveTemp( Callback ), {}, {} };
+	if ( Position == INDEX_NONE || Passes[Position].Draw || Passes[Position].CopySource.IsValid() ) { return false; }
+	Passes[Position] = FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {} };
 	return true;
 }
 
 bool CRenderGraphBuilder::Validate( FString* OutError ) const
 {
+	if ( !Passes.IsEmpty() && Passes[0].Draw ) { return ValidateDrawPasses( OutError ); }
 	TMap<uint64, bool> Ready = Textures; // 検査は取り込み時の状態を変更しない。
 	for ( const FPass& Pass : Passes )
 	{
@@ -142,6 +146,7 @@ bool CRenderGraphBuilder::Validate( FString* OutError ) const
 bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 {
 	if ( bExecuting ) { return Fail( OutError, "RenderGraph", "already executing" ); }
+	if ( Images.Num() || ( !Passes.IsEmpty() && Passes[0].Draw ) ) { return Fail( OutError, "RenderGraph", "draw passes require Record" ); }
 	if ( !Validate( OutError ) ) { return false; }
 	bExecuting = true;
 	bool bSuccess = true; // 失敗時にフラグを戻してから返す。
@@ -179,4 +184,101 @@ bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 	}
 	bExecuting = false;
 	return bSuccess;
+}
+
+bool CRenderGraphBuilder::ImportImage( FImageHandle Image, bool bHasContents )
+{
+	if ( bExecuting || Textures.Num() || ( !Passes.IsEmpty() && !Passes[0].Draw ) || !Image.IsValid() || Images.Num() >= MaxTextures || Images.Contains( Image.Value ) ) { return false; }
+	Images.Add( Image.Value, bHasContents );
+	return true;
+}
+
+bool CRenderGraphBuilder::InsertDrawAt( int32 Position, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback )
+{
+	if ( !Callback || Desc.Name.IsEmpty() || Desc.Reads.Num() > MaxTextures || Desc.Writes.Num() > MaxTextures || Desc.Loads.Num() > MaxTextures ) { return false; }
+	FPass Pass; // 描画対象と記録処理を一緒に所有する。
+	Pass.DrawDesc = Desc;
+	Pass.Draw = MoveTemp( Callback );
+	return InsertAt( Position, MoveTemp( Pass ) );
+}
+
+bool CRenderGraphBuilder::AddPass( const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback )
+{
+	return InsertDrawAt( Passes.Num(), Desc, MoveTemp( Callback ) );
+}
+
+bool CRenderGraphBuilder::InsertPassBefore( const FString& Anchor, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback )
+{
+	return InsertDrawAt( FindPass( Anchor ), Desc, MoveTemp( Callback ) );
+}
+
+bool CRenderGraphBuilder::InsertPassAfter( const FString& Anchor, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback )
+{
+	const int32 Position = FindPass( Anchor ); // 指定したパスの直後。
+	return Position != INDEX_NONE && InsertDrawAt( Position + 1, Desc, MoveTemp( Callback ) );
+}
+
+bool CRenderGraphBuilder::ReplaceDrawPass( const FString& Name, DrawCallback Callback )
+{
+	if ( bExecuting || !Callback ) { return false; }
+	const int32 Position = FindPass( Name ); // 既存の依存宣言は保持する。
+	if ( Position == INDEX_NONE || !Passes[Position].Draw ) { return false; }
+	Passes[Position].Draw = MoveTemp( Callback );
+	bReplaced = true;
+	return true;
+}
+
+bool CRenderGraphBuilder::ValidateDrawPasses( FString* OutError ) const
+{
+	TMap<int32, bool> Ready = Images; // 再記録でも取り込み時点の内容から検査する。
+	for ( const FPass& Pass : Passes )
+	{
+		const auto& Desc = Pass.DrawDesc; // 一つのパスで同じ画像を読みながら書くことはできない。
+		for ( const auto Image : Desc.Reads )
+		{
+			const bool* Initialized = Ready.Find( Image.Value ); // 直前までに書いたか。
+			if ( !Initialized || !*Initialized ) { return Fail( OutError, Desc.Name, "uninitialized or missing input image" ); }
+		}
+		TArray<FImageHandle> Outputs; // 全面上書きと追記を合わせて重複を検出する。
+		for ( const auto* Targets : { &Desc.Writes, &Desc.Loads } )
+		{
+			for ( const auto Image : *Targets )
+			{
+				bool* Initialized = Ready.Find( Image.Value ); // 追記には既存の画像が必要。
+				if ( !Initialized || ( Targets == &Desc.Loads && !*Initialized ) || Desc.Reads.Contains( Image ) || Outputs.Contains( Image ) ) { return Fail( OutError, Desc.Name, "invalid output, conflicting access or load before initialization" ); }
+				Outputs.Add( Image );
+				*Initialized = true;
+			}
+		}
+	}
+	if ( OutError ) { OutError->Empty(); }
+	return true;
+}
+
+bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
+{
+	if ( bExecuting || Textures.Num() || ( !Passes.IsEmpty() && !Passes[0].Draw ) ) { return Fail( OutError, "RenderGraph", "expected an idle draw graph" ); }
+	if ( !Validate( OutError ) ) { return false; }
+	bExecuting = true;
+	const bool bRecorded = Draw.TryRecord( [&]()
+	{
+		for ( const FPass& Pass : Passes )
+		{
+			const int32 Start = Draw.GetNumWords(); // 記録先の外側を閉じる命令と閉じ忘れを検出する。
+			if ( !Pass.Draw( Draw ) ) { return Fail( OutError, Pass.GetName(), "draw callback failed" ); }
+			const auto Words = Draw.GetCommands(); // 追加分だけを検査する。
+			if ( Words.NumWords == Start ) { continue; }
+			int32 Depth = 0; // このパスで開いた描画先の数。
+			bool bBalanced = true; // パスの外の描画先を閉じていないか。
+			ForEachDrawCommand( FDrawSpan{ Words.Words + Start, Words.NumWords - Start }, [&]( const FDrawCommandView& Command )
+			{
+				if ( Command.Type == EDrawCommand::PushTarget ) { ++Depth; }
+				if ( Command.Type == EDrawCommand::PopTarget && --Depth < 0 ) { bBalanced = false; }
+			} );
+			if ( !bBalanced || Depth != 0 ) { return Fail( OutError, Pass.GetName(), "unbalanced draw targets" ); }
+		}
+		return true;
+	} );
+	bExecuting = false;
+	return bRecorded;
 }

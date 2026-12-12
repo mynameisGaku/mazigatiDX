@@ -10,6 +10,7 @@
 #include "Library/Framework/Material/MaterialSubsystem.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/Render/Draw/DrawScopes.h"
+#include "Library/Framework/Render/Graph/RenderGraphBuilder.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceInputs.h"
 #include "Library/Framework/Render/LightCulling/TileLightListStats.h"
 #include "Library/Framework/Scene/Scene.h"
@@ -66,8 +67,28 @@ namespace
 	}
 }
 
-bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, FString& OutError )
+bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, const FString& GraphMode, FString& OutError )
 {
+	SetupGraph = {};
+	if ( !GraphMode.IsEmpty() )
+	{
+		SetupGraph = [GraphMode]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
+		{
+			if ( GraphMode == "standard" ) { return true; }
+			// 置換時は不透明までの内容を保持し、半透明の合成を省いた結果を確認する。
+			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) ) { return false; }
+			FRenderGraphDrawPassDesc Pass; // 合成後の画面に、同じ HDR 画像を縮小して重ねる。
+			Pass.Name = "StaticModel.Preview";
+			Pass.Reads.Add( Images.Color );
+			return Graph.InsertPassAfter( "Model.Composite", Pass, [Color = Images.Color]( FDrawContext& Draw )
+			{
+				Draw.Blend( EDrawBlend::Opaque );
+				Draw.Box( 32, 192, 304, 352, FColor32( 24, 220, 172 ) );
+				Draw.ImageStretch( 40.0f, 200.0f, 296.0f, 344.0f, Color );
+				return true;
+			} );
+		};
+	}
 	Path = InPath;
 	bShowTimings = bInShowTimings;
 	bCompareLights = LightCount.IsSet();
@@ -417,7 +438,7 @@ bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCa
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
-	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings ) ) { return false; }
+	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph ) ) { return false; }
 	if ( Previous != View.GetGeneration() )
 	{
 		LightListText.Reset();

@@ -16,7 +16,7 @@ class CStaticModelSceneView
 {
 public:
 	// 通常のオブジェクトと ECS の個体を生成し、描画をまとめる処理をシーンに登録する。
-	bool Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, FString& OutError );
+	bool Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, const FString& GraphMode, FString& OutError );
 	// オブジェクトまたは ECS の記録先へ、単独でも同じ視点で描けるカメラ・照明・モデルを積む。
 	void RecordModel( FDrawContext& Draw, int32 Handle, const FMatrix4x4& World ) const;
 	// 指定方式で描けず通常の描画へ戻った直近の理由。回復すると空になる。
@@ -64,6 +64,7 @@ private:
 	TArray<FModelSceneMaterialBinding> MaterialBindings; // モデルの指定範囲にだけ使う材質。
 	TArray<FModelSceneSurfaceDraw> Surfaces; // 現在の見本がモデルと一緒に描く、分類済みの特殊材質の板。
 	TSharedPtr<CMaterial> GlassMaterial; // 背景の色と深度を読む Substrate 材質の個体。
+	ModelSceneGraphSetup SetupGraph; // 標準パスの構築後に呼ばれる見本の拡張。
 	ModelSceneForwardOpaquePass ForwardOpaque; // 見本の材質と板を既存のモデルビューに追加する記録処理。
 	float32 ForwardMaterialDepth = 0.0f; // 見本が板を置くワールド座標の Z。
 	FString DrawError; // 最新の描画で通常の経路に戻った理由。

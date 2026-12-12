@@ -6792,6 +6792,7 @@
   <ItemGroup>
     <Filter Include="Library\Framework\Render\Graph"><UniqueIdentifier>{8CA6394E-AC22-4677-91AB-CF4079C2B962}</UniqueIdentifier></Filter>
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphPassDesc.h"><Filter>Library\Framework\Render\Graph</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Graph\RenderGraphDrawPassDesc.h"><Filter>Library\Framework\Render\Graph</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h"><Filter>Library\Framework\Render\Graph</Filter></ClInclude>
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
   </ItemGroup>
@@ -6918,6 +6919,7 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceInputs.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneMaterialBinding.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneGraphInputs.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h">
       <Filter>Library\Framework\Render\Scene\Model</Filter>
     </ClInclude>

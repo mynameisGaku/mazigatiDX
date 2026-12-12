@@ -16,6 +16,7 @@
 #include "Library/Framework/Object/GameObject.h"
 #include "Library/Framework/Object/Object.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneForwardOpaquePass.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneGraphInputs.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceDraw.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneMaterialBinding.h"
 #include "Library/Framework/Scene/ISceneManager.h"
@@ -257,7 +258,8 @@ public:
 
 	// 固定モデル向けのビューを通常描画に登録し、ゲームの方式を引き継ぐ。方式はビュー側で上書きできる。
 	// カメラはゲームスレッドで毎フレーム取得する。対応外の範囲がある場合は元の描画を実行する。空の関数で解除する。
-	void SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Background, TOptional<ESceneRenderPath> OverridePath = NullOpt, ModelSceneForwardOpaquePass ForwardOpaque = {}, TCallable<TArrayView<const FModelSceneSurfaceDraw>()> GetSurfaces = {}, TCallable<TArrayView<const FModelSceneMaterialBinding>()> GetMaterialBindings = {} );
+	// SetupGraph はそのフレームの標準パスを組み立てた後で、画像を使うパスを追加・置換する。
+	void SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Background, TOptional<ESceneRenderPath> OverridePath = NullOpt, ModelSceneForwardOpaquePass ForwardOpaque = {}, TCallable<TArrayView<const FModelSceneSurfaceDraw>()> GetSurfaces = {}, TCallable<TArrayView<const FModelSceneMaterialBinding>()> GetMaterialBindings = {}, ModelSceneGraphSetup SetupGraph = {} );
 
 	// シーン全体の描画（オブジェクトの Draw が全部終わったあと、OnDraw の前）に、毎フレーム呼ばれる関数を足す。デバッグ表示（物理の形の線など）のように、
 	// 特定のオブジェクトに属さない、重ねて描くもの用。Name は、置き換え・外すときの目印（同じ名前は置き換わる。大文字小文字を区別する）。

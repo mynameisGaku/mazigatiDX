@@ -73,8 +73,47 @@ return Graph.Execute( RenderSurface, &Error );
 
 コピー元には、先行パスの書き込みか、取り込み時の内容が必要。コピー先は取り込み済みであればよく、全面を上書きするので初期内容は不要で、コピー後は読める。元と先が同じ、無効な画像、存在しない対象の名前は登録時に拒否する。コピーの名前は描画パスと同じ空間にあり、`ReplacePass` で処理を差し替えられない。形式違い・深度・書き込み中の画像など、記録できないコピーは実行時に名前つきの失敗になり、後続のパスは実行しない。利用者がコピー先を記録直後に解放しても、元と先はフレームの完了まで保持される。アプリの `IRenderSurface` ではゲームスレッドで実行し、`RecordTextureCopy` が描画スレッドの先行する命令の後に記録する。DxLibとNullは未対応で、失敗を返す。
 
+## 固定モデルビューの標準パスを拡張する
+
+`CScene::SetModelSceneView`、`CModelSceneView::Record`、`CModelSceneRenderer::Record` の末尾に `ModelSceneGraphSetup` を渡す。指定したときだけ、ビューごとに標準パスを登録し、利用者の組み立て処理を一度呼ぶ。省略時は同じ描画処理を続けて記録し、途中で色の描画先を開き直す回数を抑える。
+
+| 登録順 | 処理と画像 |
+| --- | --- |
+| `Model.Lights` | 照明の定数を用意する。Forward+ と Deferred+ では区画ごとのライト一覧も作る。 |
+| `Model.GBuffer` | Deferred 系のみ。通常材質と標準 Surface の不透明・切り抜き面を四枚の画像と深度へ書く。 |
+| `Model.Opaque` | Forward 系は不透明・切り抜き面を描く。Deferred 系は G-buffer を照らす。どちらも HDR の色を初期化する。 |
+| `Model.SpecialOpaque` | 既存の色と深度を保持し、特殊材質の不透明・切り抜き面を描く。 |
+| `Model.OpaqueDepth` | 材質が要求した場合のみ。共有した D32 を線形距離の画像に変換する。 |
+| `Model.Translucency` | 不透明深度を保ち、通常の半透明面と屈折ガラスなどを奥から合成する。 |
+| `Model.Composite` | 出力先へ合成する場合のみ。完成した色を元の描画先に貼る。 |
+
+例えば、合成後の画面に同じビューの縮小画像を重ねる。実装は `Render/Graph/RenderGraphBuilder.h` と `Render/Scene/Model/ModelSceneGraphInputs.h` を使う。
+
+```cpp
+ModelSceneGraphSetup Setup = []( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
+{
+    FRenderGraphDrawPassDesc Preview; // 完成した色を読み、元の画面へ重ねる。
+    Preview.Name = "Game.Preview";
+    Preview.Reads.Add( Images.Color );
+    return Graph.InsertPassAfter( "Model.Composite", Preview, [Color = Images.Color]( FDrawContext& Draw )
+    {
+        Draw.ImageStretch( 40.0f, 200.0f, 296.0f, 344.0f, Color );
+        return true;
+    } );
+};
+Scene.SetModelSceneView( GetCamera, Background, NullOpt, {}, {}, {}, Setup );
+```
+
+- 記録用のグラフは `FImageHandle` を扱う。利用者側で所有する追加画像は `ImportImage` で取り込み、描画に必要な間は所有者が保持する。直接実行用の `ImportTexture` と同じグラフには混ぜられない。
+- `Images.Color` は HDR 画像。2D 図形は通常の画面へ合成した後に描き、浮動小数点の描画先にはシェーダー描画を使う。`DepthOwner` は Forward 系では色自身、Deferred 系では G-buffer の地の色。`GBuffer`、`LightList`、`OpaqueDepth` は上表の生成条件を満たすときだけ有効。
+- `Reads` は入力、`Writes` は全面上書き、`Loads` は既存の内容を残す書き込み。宣言を記録前に検査し、未初期化の参照・追記、同一パス内の入出力の衝突を拒否する。シェーダーが実際に読む画像や全画素に書いたかは推定しない。追加・置換した処理が宣言を守り、変更した描画状態を戻す。
+- `AddPass` は末尾に追加する。`InsertPassBefore` と `InsertPassAfter` は指定した名前の直前・直後へ挿入する。`ReplaceDrawPass` は位置と画像宣言を保って処理を置換する。存在しない名前や重複登録は失敗するため、組み立て処理から失敗を返す。
+- 組み立て中にグラフを実行せず、記録時に使う画像番号などは値で捕まえる。各パスは自分が開いた描画先だけを閉じる。`Record` は記録先のスレッドで同期的に呼び、失敗時はグラフが追加した命令だけを取り消す。外部への副作用は取り消せない。計測付きの記録が失敗すると計測を外して再試行するため、同じ入力から同じ命令を作る。置換時は元の計測範囲を保証できないのでそのビューの標準 GPU 計測を省く。
+
+見本は `StaticModel --model-scene-path=deferred+ --model-scene-refraction=layers` に `--model-scene-graph=standard`（分割だけ）、`insert`（縮小表示を追加）、`replace`（半透明を省いて縮小表示）を加える。`RunDeferredTests.ps1 -GraphOnly` で四方式を比較できる。
+
 ## 現在の範囲
 
-現在の入口は既存画像を使うオフスクリーン描画パスと、画像のコピーパス。グラフによる資源生成、深度だけのパス、compute、パスの自動並べ替え、標準ForwardとDeferredの名前付きパス群は今後のR3で接続する。G-bufferとDeferred照明は、公開のシェーダー窓口の上に作った部品とサンプルとして先に入っている（[R3 G-buffer と Deferred 照明](R3_DEFERRED.md)）。描画グラフのパスとしての接続は今後。互換用の描画命令は従来の順序で動く。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。グラフによる資源生成、深度だけの先行パス、compute、パスの自動並べ替えは今後の作業。
 
 設計の参照 [EpicのRender Dependency Graph](https://dev.epicgames.com/documentation/unreal-engine/render-dependency-graph-in-unreal-engine)。

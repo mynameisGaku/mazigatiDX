@@ -5,6 +5,9 @@
 #include "Library/Core/Render/RenderCommandContext.h"
 #include "Library/Core/Types/Callable.h"
 #include "Library/Framework/Render/Graph/RenderGraphPassDesc.h"
+#include "Library/Framework/Render/Graph/RenderGraphDrawPassDesc.h"
+
+class FDrawContext;
 
 class IRenderSurface;
 
@@ -18,6 +21,21 @@ public:
 	CRenderGraphBuilder& operator=( const CRenderGraphBuilder& ) = delete;
 
 	using PassCallback = TCallable<bool( const FRenderCommandContext& )>; // 描画先を借りる。失敗はfalseを返し、例外を投げない。
+
+	using DrawCallback = TCallable<bool( FDrawContext& )>; // 宣言した画像を使い、描画先の開閉も含めて記録する。
+
+	// アセット画像を取り込む。無効・重複・直接実行する GPU 資源との混在を拒む。
+	bool ImportImage( FImageHandle Image, bool bHasContents );
+	// 命令を記録するパスを末尾、または指定したパスの前後へ登録する。
+	bool AddPass( const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback );
+	bool InsertPassBefore( const FString& Anchor, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback );
+	bool InsertPassAfter( const FString& Anchor, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback );
+	// 画像の宣言と位置を維持して、指定した記録処理だけを入れ替える。
+	bool ReplaceDrawPass( const FString& Name, DrawCallback Callback );
+	// 置換した処理では元のパスの GPU 計測区間を保証できない。
+	bool HasDrawReplacements() const { return bReplaced; }
+	// 依存を確認して一括記録する。失敗したら追加した命令を取り消し、後続を呼ばない。
+	bool Record( FDrawContext& Draw, FString* OutError = nullptr );
 
 	// 既存画像を取り込む。実行完了までは呼び出し側が資源を保持する。無効番号・重複は拒否。
 	bool ImportTexture( FTextureResourceHandle Texture, bool bHasContents );
@@ -47,14 +65,24 @@ private:
 		PassCallback Callback; // 描画パスの処理。コピーでは空。
 		FTextureResourceHandle CopySource; // 有効ならコピー専用パス。
 		FTextureResourceHandle CopyDestination; // コピー先。
+		FRenderGraphDrawPassDesc DrawDesc; // 記録するパスの画像宣言。直接実行では空。
+		DrawCallback Draw; // FDrawContext に記録する場合だけ有効。
+		// 登録方法に対応する宣言から名前を取得する。
+		const FString& GetName() const { return Draw ? DrawDesc.Name : Desc.Name; }
 	};
 	// 名前に対応する位置かINDEX_NONEを返す。
 	int32 FindPass( const FString& Name ) const;
 	// 位置・名前・登録上限を確認してから挿入する。
 	bool InsertAt( int32 Position, FPass Pass );
+	// 画像宣言の長さと処理を確認し、命令を記録するパスを登録する。
+	bool InsertDrawAt( int32 Position, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback );
+	// 記録用の画像の読み書きと内容を保持する順序を確認する。
+	bool ValidateDrawPasses( FString* OutError ) const;
 	// コピーの宣言を検査して指定位置へ入れる。元と先が同じ場合は拒否する。
 	bool InsertCopyAt( int32 Position, const FString& Name, FTextureResourceHandle Source, FTextureResourceHandle Destination );
 	TArray<FPass> Passes; // 外部から指定した安定した順序。
 	TMap<uint64, bool> Textures; // 取り込んだ画像と、実行前から有効な内容の有無。
+	TMap<int32, bool> Images; // 命令に記録するアセットの画像番号と初期内容。
+	bool bReplaced = false; // 一度でも記録処理を差し替えたか。
 	bool bExecuting = false; // 実行中の再入と変更を拒否する。
 };

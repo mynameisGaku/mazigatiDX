@@ -2200,6 +2200,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphPassDesc.h" />
+    <ClInclude Include="Library\Framework\Render\Graph\RenderGraphDrawPassDesc.h" />
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Look\DX12RenderLook.h" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp" />
@@ -2279,6 +2280,7 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceInputs.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneMaterialBinding.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneGraphInputs.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h" />

@@ -23,6 +23,7 @@ void CStaticModelSample::OnEnter()
 	TOptional<FString> RequestedLights; // 明示した灯数で同じ位置に光を置き、一覧の上限を比較する。
 	TOptional<FString> Transparency; // 指定された場合は不透明な板にガラスを重ねる。
 	TOptional<FString> ForwardMaterial; // 同じビューへ追加する不透明な特殊材質の位置。
+	TOptional<FString> GraphMode; // 標準パスのまま、追加、置換を比較する。
 	TOptional<FString> Surface; // 固定モデルの一部に割り当てる標準材質。
 	TOptional<FString> Refraction; // モデルに重ねる Substrate ガラスの位置。
 	for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
@@ -48,6 +49,7 @@ void CStaticModelSample::OnEnter()
 		ReadOption( "--model-scene-forward-material", ForwardMaterial );
 		ReadOption( "--model-scene-refraction", Refraction );
 		ReadOption( "--model-scene-surface", Surface );
+		ReadOption( "--model-scene-graph", GraphMode );
 		if ( !PathError.IsEmpty() ) { break; }
 	}
 	if ( PathError.IsEmpty() && !Request.IsSet() )
@@ -82,6 +84,11 @@ void CStaticModelSample::OnEnter()
 		if ( !Request.IsSet() || ( Position != "front" && Position != "behind" ) ) { PathError = "--model-scene-forward-material needs a scene render path and front or behind."; }
 		else if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
 	}
+	if ( PathError.IsEmpty() && GraphMode.IsSet() )
+	{
+		const FString& Mode = GraphMode.GetValue(); // 名前付きパスの操作を選ぶ。
+		if ( !Request.IsSet() || ( Mode != "standard" && Mode != "insert" && Mode != "replace" ) ) { PathError = "--model-scene-graph needs a scene render path and standard, insert or replace."; }
+	}
 	if ( PathError.IsEmpty() && Surface.IsSet() )
 	{
 		const FString& Kind = Surface.GetValue(); // 同じ面で材質と切り抜きの効果を比較する。
@@ -103,7 +110,7 @@ void CStaticModelSample::OnEnter()
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), Refraction.Get( FString() ), Surface.Get( FString() ), PathError ) )
+		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), Refraction.Get( FString() ), Surface.Get( FString() ), GraphMode.Get( FString() ), PathError ) )
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}
