@@ -3,6 +3,7 @@
 
 #include "Library/Core/File/File.h"
 #include "Library/Core/Interfaces/Asset/AssetBackend.h"
+#include "Library/Core/Memory/Memory.h"
 #include "Library/Framework/Asset/Asset.h"
 
 namespace
@@ -83,6 +84,20 @@ TSharedPtr<CShader> CShader::CompileWithSceneLinearVariant( EShaderStage Stage, 
 TSharedPtr<CShader> CShader::CompileSceneLinearPixel( const FString& Source, const char* EntryPoint, FString* OutMessage, const char* ShaderModel )
 {
 	return CompileScenePixel( Source, EntryPoint, OutMessage, ShaderModel, true );
+}
+
+TSharedPtr<CShader> CShader::LoadSceneLinearPixel( const FString& Path, const FString& Source )
+{
+	IAssetBackend* Backend = NAssetService::GetBackend(); // 登録と解放を受け持つ描画先。
+	if ( !Backend || !NAssetService::IsMainThread() || Source.IsEmpty() ) { return nullptr; }
+
+	TArray<uint8> Data; // 生成ソースの直後にコンパイル済みのピクセルシェーダーが続く。
+	if ( !NFile::ReadAllBytes( Path, Data ) || Data.Num() <= Source.Len() || FMemory::Memcmp( Data.GetData(), Source.GetData(), Source.Len() ) != 0 ) { return nullptr; }
+	const uint8* Code = Data.GetData() + Source.Len(); // 照合できたソースに続くバイトコード。
+	const int32 CodeSize = Data.Num() - Source.Len(); // ソースを除いた長さ。
+	constexpr EShaderStage Stage = EShaderStage::Pixel; // 線形の色を出す画素シェーダー。
+	const int32 Shader = Backend->MakeShaderWithSceneLinearVariant( Stage, Code, CodeSize, Code, CodeSize ); // 同じ結果を両方の描画経路で使う。
+	return Shader < 0 ? TSharedPtr<CShader>() : TSharedPtr<CShader>( new CShader( Shader, Stage ) );
 }
 
 TSharedPtr<CShader> CShader::CompileScenePixel( const FString& Source, const char* EntryPoint, FString* OutMessage, const char* ShaderModel, bool bSourceIsSceneLinear )

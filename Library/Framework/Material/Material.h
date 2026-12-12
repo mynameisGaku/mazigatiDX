@@ -203,8 +203,9 @@ public:
 	// ほかのスレッドで記録する描画（描画システムが、オブジェクトの Draw を並列に記録するとき）では作れないので、先に、これを呼んでおく（作っていなければ、その画像を使わずに描く）
 	bool PrepareShaders( const FMaterialHlslFeatures& Features );
 	// ゲームスレッドで指定されたSurface版だけを準備する。ほかの組み合わせをワーカーで使う場合は先に準備する。
+	// 線形色を出すガラスは、指定されたローカル資源と生成ソースが一致すればバイトコードを使い、ほかの場合はコンパイルする。
 	// Surface以外や、必要なシェーダーを用意できなければfalse。
-	bool PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features );
+	bool PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features, const FString& PrecompiledPath = FString() );
 	// 少なくとも一つの描画用シェーダーの組が準備済みならtrue。
 	bool IsReady() const;
 
@@ -267,7 +268,7 @@ private:
 	// 各Surface版の頂点シェーダーを共有し、未作成ならゲームスレッドで準備する。失敗ならfalse。
 	bool PrepareSurfaceVertexShader();
 	// 場面の画像を読む版のピクセルシェーダー（初めてなら作る。作れなければ null）
-	TSharedPtr<CShader> FindLitPixel( const FMaterialHlslFeatures& Features );
+	TSharedPtr<CShader> FindLitPixel( const FMaterialHlslFeatures& Features, const FString& PrecompiledPath = FString() );
 	void UnbindTextures( FDrawContext& Draw ) const;
 	bool Fail( const FString& Message );
 	FValue* FindValue( TArray<FValue>& Values, const FString& Name );

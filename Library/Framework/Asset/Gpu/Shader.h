@@ -63,6 +63,9 @@ public:
 	// 常に線形の光を書くソースを一度コンパイルし、通常とシーン区間の両方に登録する。失敗時は nullptr。
 	static TSharedPtr<CShader> CompileSceneLinearPixel( const FString& Source, const char* EntryPoint = "main", FString* OutMessage = nullptr, const char* ShaderModel = "4_0" );
 
+	// 生成ソースとDXBCを順に持つ資源を読む。ソースが違うか登録できなければnullptr。
+	static TSharedPtr<CShader> LoadSceneLinearPixel( const FString& Path, const FString& Source );
+
 	~CShader() override;
 	CShader( const CShader& ) = delete;
 	CShader& operator=( const CShader& ) = delete;

@@ -79,7 +79,8 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 	const auto Parent = Materials->LoadMaterial( "Engine:/Materials/Surface/Glass.gxmaterial" ); // 三種類のガラスが同じシェーダーを共有する。
 	FMaterialHlslFeatures Features; // 描画を記録する前に、環境の映り込みがある版を作る。
 	Features.bEnvironmentMap = true;
-	if ( !Scene || !OpaqueCopy || !Depth || !Studio || !Backdrop || !Backdrop->PrepareShaders() || !Parent || !Parent->PrepareSurfaceShaderVariant( Features ) || !Display.Initialize( *Assets, RenderWidth, RenderHeight ) )
+	const auto PrecompiledPath = Assets->ResolvePath( "Engine:/Shaders/Material/GlassStudio.ps5.gxshader" ); // この見本の環境マップ付きの版を探す。
+	if ( !Scene || !OpaqueCopy || !Depth || !Studio || !Backdrop || !Backdrop->PrepareShaders() || !Parent || !Parent->PrepareSurfaceShaderVariant( Features, PrecompiledPath.Get( FString() ) ) || !Display.Initialize( *Assets, RenderWidth, RenderHeight ) )
 	{
 		if ( Parent ) { LOG( LogMaterialGlass, Error, "Glass initialization: %s", *Parent->GetLastError() ); }
 		return false;

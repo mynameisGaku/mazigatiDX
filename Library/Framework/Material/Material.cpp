@@ -84,7 +84,7 @@ FString CMaterial::GetHlsl( const FMaterialHlslFeatures& Features ) const
 	return Data.Program.bValid ? NMaterialHlsl::Generate( Data.Program, Data.Definition.CustomHlsl, Features ) : FString();
 }
 
-TSharedPtr<CShader> CMaterial::FindLitPixel( const FMaterialHlslFeatures& Features )
+TSharedPtr<CShader> CMaterial::FindLitPixel( const FMaterialHlslFeatures& Features, const FString& PrecompiledPath )
 {
 	FMaterialCompiled& Data = GetCompiled();
 	const int32 Index = ( Features.bEnvironmentMap ? 1 : 0 ) + ( Features.bShadowMap ? 2 : 0 );
@@ -100,8 +100,14 @@ TSharedPtr<CShader> CMaterial::FindLitPixel( const FMaterialHlslFeatures& Featur
 			return TSharedPtr<CShader>();
 		}
 		Data.bLitPixelsTried[Index] = true;
-		FString Message;
-		Data.LitPixels[Index] = CompileMaterialPixel( Data.Program, NMaterialHlsl::Generate( Data.Program, Data.Definition.CustomHlsl, Features ), Message );
+		const FString Source = NMaterialHlsl::Generate( Data.Program, Data.Definition.CustomHlsl, Features ); // 描画に使う機能に合わせたソース。
+		if ( Data.Program.bUsesGlassTransmission && !PrecompiledPath.IsEmpty() )
+		{
+			Data.LitPixels[Index] = CShader::LoadSceneLinearPixel( PrecompiledPath, Source );
+			if ( Data.LitPixels[Index] ) { return Data.LitPixels[Index]; }
+		}
+		FString Message; // 同梱の版を使えないときは、従来どおりこの場でコンパイルする。
+		Data.LitPixels[Index] = CompileMaterialPixel( Data.Program, Source, Message );
 		if ( !Data.LitPixels[Index] )
 		{
 			FMaterialDiagnostic Diagnostic;
@@ -594,7 +600,7 @@ bool CMaterial::PrepareShaders( const FMaterialHlslFeatures& Features )
 	return FindLitPixel( Features ).IsValid();
 }
 
-bool CMaterial::PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features )
+bool CMaterial::PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features, const FString& PrecompiledPath )
 {
 	const FMaterialCompiled& Data = GetCompiled(); // 材質の種類と、描画先が許可するシェーダーを調べる。
 	if ( Data.Program.Domain != EMaterialDomain::Surface ) { return false; }
@@ -602,7 +608,7 @@ bool CMaterial::PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Featur
 	{
 		return PrepareShaders();
 	}
-	return Data.Program.bValid && PrepareSurfaceVertexShader() && FindLitPixel( Features ).IsValid();
+	return Data.Program.bValid && PrepareSurfaceVertexShader() && FindLitPixel( Features, PrecompiledPath ).IsValid();
 }
 
 bool CMaterial::IsReady() const

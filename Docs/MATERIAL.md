@@ -131,6 +131,15 @@ DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Subst
 
 最初に使う環境マップと影の組み合わせが決まっている Surface 材質は、ゲームスレッドで `PrepareSurfaceShaderVariant( Features )` を呼べます。指定した版のピクセルシェーダーと、各版で共有する頂点シェーダーを準備します。ガラス見本では環境マップ付きの版を指定しています。ワーカーで描画を記録する場合は、実際に使う組み合わせを先に準備してください。環境マップも影も読まない予備の版を常に用意する場合は、従来どおり `PrepareShaders( Features )` を使います。再読込では準備済みの版を引き継ぎます。[HLSL をバイトコードにコンパイルする API](https://learn.microsoft.com/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
 
+ガラス見本の環境マップ付きの版は `EngineContent/Shaders/Material/GlassStudio.ps5.gxshader` に同梱しています。資源の先頭にある生成ソースを、今の材質から生成したソースとバイト単位で照合し、続くDXBCを通常とHDRの描画へ登録します。資源が無い、ソースが違う、または描画先がバイトコードを受け付けない場合は、実行時にコンパイルします。独自の材質や影付きの場面には、その組み合わせの通常の準備が使えます。
+
+同梱版を更新するときは、変更を含むRelease x64の `mazigatiDX.lib` をビルドし、Visual Studio Developer PowerShell をリポジトリのルートで開き、次を実行します。出力の `GlassStudio.ps5.gxshader` を材質・シェーダーの変更と一緒に更新してください。
+
+```powershell
+msbuild Tools/BakeGlassShader/BakeGlassShader.vcxproj /p:Configuration=Release /p:Platform=x64
+.\x64\Release\Tools\BakeGlassShader\BakeGlassShader.exe
+```
+
 空気とガラスの屈折方向はスネルの法則で求め、両界面の無偏光フレネル反射率を入射角ごとに計算します。内部を距離 d だけ進んだときに残る割合を A = T₀^(d/d₀) とすると、滑らかな面で直接透過する光の重みは A(1−F₁)(1−F₂) です。出射面で一度反射して次の界面から出る光には A²(1−F₁)F₂(1−F₃) を使います。F₁ から F₃ は光が当たる各界面の反射率です。入射時の反射 F₁ と、直接透過、内部反射を経た透過の重みの和は、A と各 F が 0 から 1 の範囲であれば 1 以下です。グラフで F0 を `((IOR - 1) / (IOR + 1))²` に揃えると、鏡面反射と透過に同じ屈折率が使われます。[PBRT のスネルの法則と誘電体のフレネル式](https://pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission)・[OpenPBR の誘電体と内部反射](https://arxiv.org/html/2512.23696v1)
 
 屈折の探索では、光線を画面の四平面で切り、出射先にある不透明物の線形深度を調べます。粗い面は、出射面の見える微細法線を球冠から16方向選び、それぞれの屈折先を求めます。入射側の屈折とガラス内の経路には代表の法線を使います。各方向にはフレネル透過率と Smith の遮蔽項を掛けます。取得できた不透明色は、光線が代表する画素範囲を近い深度の周辺色で補います。画面や深度の範囲から外れた分には同じ方向の環境光を割り当てるので、すりガラスの一部が画面外に出ても、残る方向の光の重みは保たれます。[Walter らの粗い面の透過モデルと実測](https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html)・[Dupuy・Benyoub の可視 GGX 法線サンプリング](https://arxiv.org/abs/2306.05044)・[McGuire・Mara の画面空間レイ探索](https://jcgt.org/published/0003/04/04/)
