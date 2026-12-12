@@ -120,7 +120,7 @@ Scene.SetModelSceneView( GetCamera, Background, NullOpt, {}, {}, {}, Setup );
 - `AddPass` は末尾に追加する。`InsertPassBefore` と `InsertPassAfter` は指定した名前の直前・直後へ挿入する。`ReplaceDrawPass` は位置と画像宣言を保って処理を置換する。存在しない名前や重複登録は失敗するため、組み立て処理から失敗を返す。
 - 組み立て中にグラフを実行せず、記録時に使う画像番号などは値で捕まえる。各パスは自分が開いた描画先だけを閉じる。`Record` は記録先のスレッドで同期的に呼び、失敗時はグラフが追加した命令だけを取り消す。外部への副作用は取り消せない。計測付きの記録が失敗すると計測を外して再試行するため、同じ入力から同じ命令を作る。置換時は元の計測範囲を保証できないのでそのビューの標準 GPU 計測を省く。
 
-見本は `StaticModel --model-scene-path=deferred+ --model-scene-refraction=layers` に `--model-scene-graph=standard`（分割だけ）、`insert`（縮小表示を追加）、`replace`（半透明を省いて縮小表示）を加える。`RunDeferredTests.ps1 -GraphOnly` で四方式を比較できる。
+見本は `StaticModel --model-scene-path=deferred+ --model-scene-refraction=layers` に `--model-scene-graph=standard`（分割だけ）、`insert`（縮小表示を追加）、`temporary`（一時画像に縮小してから表示）、`replace`（半透明を省いて縮小表示）を加える。`RunDeferredTests.ps1 -GraphOnly` で四方式を比較できる。
 
 ## 固定モデルの深度を先に描く
 
@@ -205,9 +205,59 @@ return Graph.Execute( RenderSurface, &Error );
 
 - 作成は即時。未対応の形式や確保失敗は無効な番号を返す。作成済みの資源は自動で登録される。`Validate` は同時に使う一時描画先の寸法と用途、一時画像間のコピー形式・寸法、計算の書き込み権限を調べる。外部画像の寸法やシェーダーとの一致は提出先で確認する。
 - `Execute` 後も資源は残り、同じグラフを再実行できる。初期データの転送は作成時だけ。毎回同じ初期値が必要な場合は初期化パスを登録する。`Reset` または破棄でパスを外し、作成した番号だけを元の管理先に返す。実行中の `Reset` は失敗する。作成元の窓口はグラフより長く保持し、同じ所有スレッドで操作する。
-- 番号の解放と GPU 上の処理完了は別。既に提出した処理の寿命管理はバックエンドが担当する。`Record` では記録後に命令を実行するため、一時資源の作成はできない。従来どおり実行まで有効な外部資源を使う。
+- 番号の解放と GPU 上の処理完了は別。既に提出した処理の寿命管理はバックエンドが担当する。`Record` では次の記録用の関数を使う。
 - 設計資料は [Epic の Render Dependency Graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine) と [Microsoft のフェンスによる資源管理](https://learn.microsoft.com/en-us/windows/win32/direct3d12/fence-based-resource-management)。
+
+## 命令を記録して後から実行する場合
+
+固定モデルの `ModelSceneGraphSetup` など、`Record` を使うグラフには次の三つの関数がある。作成はゲームスレッドで行う。失敗すると無効な番号が返る。直接実行用の作成関数とは同じグラフで混ぜられない。
+
+| 関数 | 使い方 |
+| --- | --- |
+| `CreateDrawTarget( Backend, Desc )` | `FRenderTargetDesc` の色と専用深度を使う。最初に `Writes` で全面を描く。計算では入力専用。 |
+| `CreateDrawComputeImage( Backend, Width, Height )` | 計算で書き込める RGBA8。`BindComputeImage` で実際の GPU 番号を取得し、最初に `Write` で全面に書く。通常の描画では入力専用。 |
+| `CreateDrawBuffer( Buffers, Bytes, Access )` | `IRenderBufferResources` に初期値を複写する。長さは正の 4 の倍数。`Read` の場合は計算での書き込みを拒否する。 |
+
+例は合成後に読み出す画像を一度縮小する。`Backend` は `CAssetSubsystem::GetBackend()` で取得し、無効なら登録を中止する。名前を介さず毎回独立した画像を作る。
+
+```cpp
+FRenderTargetDesc Desc; // 縮小後の寸法。
+Desc.Width = 256;
+Desc.Height = 144;
+Desc.bDepth = false;
+const auto Preview = Graph.CreateDrawTarget( *Backend, Desc ); // 自動でグラフに登録される。
+if ( !Preview.IsValid() ) { return false; }
+
+FRenderGraphDrawPassDesc Resize; // 元の画面を読み、一時画像の全体を書く。
+Resize.Name = "Game.Downsample";
+Resize.Reads.Add( Images.Color );
+Resize.Writes.Add( Preview );
+if ( !Graph.InsertPassAfter( "Model.Composite", Resize, [Preview, Color = Images.Color]( FDrawContext& Draw )
+{
+    if ( !Draw.PushTarget( Preview ) ) { return false; }
+    Draw.Blend( EDrawBlend::Opaque );
+    Draw.ImageStretch( 0, 0, 256, 144, Color );
+    Draw.PopTarget();
+    return true;
+} ) ) { return false; }
+
+FRenderGraphDrawPassDesc Show; // 縮小後の画像を画面に出す。
+Show.Name = "Game.Preview";
+Show.Reads.Add( Preview );
+return Graph.InsertPassAfter( Resize.Name, Show, [Preview]( FDrawContext& Draw )
+{
+    Draw.Blend( EDrawBlend::Opaque );
+    Draw.ImageStretch( 40, 200, 296, 344, Preview );
+    return true;
+} );
+```
+
+- 命令が増えた場合だけ `Record` が一時資源の参照を `FDrawBuffer` に追加する。グラフの `Reset` 後も再生できる。同じグラフを繰り返し記録すると同じ資源を共有する。独立した内容が必要なら別々に作る。
+- `TryRecord` が失敗すると、その内側で追加した参照と命令だけが取り消される。バッファを再生しても自動では空にならない。最後の実行後に `Clear` するかバッファを破棄する。`FImmediateDraw` は `Flush` で実行して空にする。
+- `FDrawSpan` は参照先の寿命を延ばさない。呼び出しを越えて命令を複写する際は `FDrawBuffer` ごと複写するか、`Resources` が指す参照も複写する。シーンのオブジェクト収集と描画一覧はこの処理に対応している。参照の上限は命令バッファごとに 65,536 件。
+- 最後の参照をワーカーが手放したときは `NGameThread::Enqueue` でゲームスレッドへ返却を依頼する。作成元はすべてのグラフと記録を破棄し、[ゲームスレッドの残りの仕事](THREADING.md)を処理するまで生存させる。外部から取り込んだ画像・バッファや計算プログラムは呼び出し側が保持する。
+- 動作確認は `RunDrawDispatchTests.ps1` と `RunDeferredTests.ps1 -GraphOnly`。一時画像の計算と表示、入れ子の取り消し、収集後の再生、別スレッドでの破棄を調べ、固定モデルの四方式で `temporary` と `insert` の画素を比較する。
 
 ## 現在の範囲
 
-[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。命令記録での一時資源の所有、最終使用後の領域再利用、複数キューでの並行実行は未対応。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。最終使用後の領域再利用、複数キューでの並行実行は未対応。

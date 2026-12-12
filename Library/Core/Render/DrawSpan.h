@@ -3,6 +3,7 @@
 
 #include "Library/Core/Types/TypeDefinition.h"
 
+struct FDrawResourceOwners;
 class FShaderMeshSnapshot;
 class FModelPoseSnapshot;
 
@@ -17,4 +18,6 @@ struct FDrawSpan
 	const FShaderMeshSnapshot* ShaderMesh = nullptr;
 	// この範囲のModelPoseSnapshot3Dが参照する不変姿勢。呼び出し中だけ借りる。
 	const FModelPoseSnapshot* ModelPose = nullptr;
+	// 借用中の資源。後で再生するためにワードを複写する側は、この参照も複写する。
+	const FDrawResourceOwners* Resources = nullptr;
 };

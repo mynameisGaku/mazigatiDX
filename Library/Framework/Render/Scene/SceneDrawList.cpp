@@ -120,6 +120,7 @@ bool CSceneDrawList::Add( const FDrawSpan& Commands, ESceneDrawClass Class, cons
 	FSceneDrawSnapshotData::FItem Item; // ここから追加完了まで入力を所有コピーする。
 	Item.Words = Data->CameraWords;
 	Item.Words.Append( Commands.Words, Commands.NumWords );
+	if ( Commands.Resources ) { Item.Resources = *Commands.Resources; }
 	if ( bUsesMesh ) { Item.ShaderMesh = *Commands.ShaderMesh; }
 	if ( bUsesPose ) { Item.ModelPose = *Commands.ModelPose; }
 	Item.Words.Add( NDrawCommand::MakeHeader( EDrawCommand::PopCamera, 0, PopWords ) );

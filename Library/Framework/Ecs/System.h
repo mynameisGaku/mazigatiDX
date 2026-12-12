@@ -117,8 +117,7 @@ namespace NEcs
 			}
 
 			const FDrawBuffer& Buffer = Buffers[static_cast<size_t>( static_cast<uint32>( Index ) >> DrawBatchShift )];
-			Out.Words = Buffer.Words.GetData() + Range.Begin;
-			Out.NumWords = static_cast<int32>( Range.End - Range.Begin );
+			Out = { Buffer.Words.GetData() + Range.Begin, static_cast<int32>( Range.End - Range.Begin ), nullptr, nullptr, Buffer.Resources.References.IsEmpty() ? nullptr : &Buffer.Resources };
 			return true;
 		}
 

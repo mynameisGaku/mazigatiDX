@@ -45,6 +45,7 @@ void CSceneObjectDrawPass::Execute( const FDrawSpan& Span )
 	Words.Append( Span.Words, Span.NumWords );
 	FRange Range; // この範囲の付属データは、実行先の呼び出しが戻っても生存させる。
 	Range.End = Words.Num();
+	if ( Span.Resources ) { Range.Resources = Owners.Add( *Span.Resources ); }
 	if ( Span.ShaderMesh ) { Range.Mesh = Meshes.Add( *Span.ShaderMesh ); }
 	if ( Span.ModelPose ) { Range.Pose = Poses.Add( *Span.ModelPose ); }
 	Ranges.Add( Range );
@@ -56,7 +57,7 @@ void CSceneObjectDrawPass::MakeSpans()
 	int32 Begin = 0; // 直前の範囲の終端。
 	for ( const FRange& Range : Ranges )
 	{
-		Spans.Add( FDrawSpan { Words.GetData() + Begin, Range.End - Begin, Range.Mesh != INDEX_NONE ? &Meshes[Range.Mesh] : nullptr, Range.Pose != INDEX_NONE ? &Poses[Range.Pose] : nullptr } );
+		Spans.Add( FDrawSpan { Words.GetData() + Begin, Range.End - Begin, Range.Mesh != INDEX_NONE ? &Meshes[Range.Mesh] : nullptr, Range.Pose != INDEX_NONE ? &Poses[Range.Pose] : nullptr, Range.Resources != INDEX_NONE ? &Owners[Range.Resources] : nullptr } );
 		Begin = Range.End;
 	}
 }
@@ -69,6 +70,7 @@ void CSceneObjectDrawPass::Replay() const
 void CSceneObjectDrawPass::End()
 {
 	Spans.Reset();
+	Owners.Reset();
 	Poses.Reset();
 	Meshes.Reset();
 	Ranges.Reset();

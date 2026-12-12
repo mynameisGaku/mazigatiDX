@@ -16,6 +16,9 @@ bool CRenderGraphBuilder::Reset()
 	bExecuting = true;
 	// コールバックが参照していた資源はコールバックよりも長く保持する。
 	Passes.Reset();
+	RecordedOwners.References.Reset();
+	RecordedImages.Reset();
+	RecordedBuffers.Reset();
 	for ( const auto& Pair : OwnedTextures ) { Pair.Value.Owner->ReleaseTexture( FTextureResourceHandle( Pair.Key ) ); }
 	for ( const auto& Pair : OwnedBuffers ) { Pair.Value.Owner->ReleaseBuffer( FBufferResourceHandle( Pair.Key ) ); }
 	OwnedTextures.Reset();

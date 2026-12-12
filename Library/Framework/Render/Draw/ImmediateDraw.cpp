@@ -10,7 +10,7 @@ void FImmediateDraw::Flush()
 
 	if ( Executor != nullptr )
 	{
-		Executor->Execute( FDrawSpan { Storage.Words.GetData(), Storage.Words.Num() } );
+		Executor->Execute( GetCommands() );
 	}
 	Storage.Clear();
 }

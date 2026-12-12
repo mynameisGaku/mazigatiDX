@@ -416,7 +416,7 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 				SceneDraws[i].Function( CommandList );
 				if ( CommandList.GetNumWords() > 0 )
 				{
-					Executor->Execute( FDrawSpan { ObjectCommandList.Words.GetData(), ObjectCommandList.Words.Num() } );
+					Executor->Execute( CommandList.GetCommands() );
 				}
 			}
 		}

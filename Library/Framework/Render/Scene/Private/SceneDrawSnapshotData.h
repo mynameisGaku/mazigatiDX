@@ -3,6 +3,7 @@
 
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Memory/SharedPtr.h"
+#include "Library/Core/Render/DrawResourceOwners.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Core/Render/Scene/SceneDrawClass.h"
 #include "Library/Framework/Render/Mesh/ShaderMeshSnapshot.h"
@@ -15,6 +16,7 @@ struct FSceneDrawSnapshotData
 	struct FItem
 	{
 		TArray<uint32> Words; // カメラ・状態・描画の所有コピー。
+		FDrawResourceOwners Resources; // 再生時に必要な一時資源の参照。
 		FShaderMeshSnapshot ShaderMesh; // 参照命令が使う形状の共有所有。
 		FModelPoseSnapshot ModelPose; // 参照命令が使う姿勢とモデル画像の共有所有。
 		ESceneDrawClass Class = ESceneDrawClass::Opaque; // この項目の分類。

@@ -379,6 +379,7 @@ bool CRenderGraphBuilder::ValidateDrawPasses( FString* OutError ) const
 	{
 		if ( Pass.Compute )
 		{
+			if ( !RecordedOwners.References.IsEmpty() && !CheckRecordedAccess( *Pass.Compute ) ) { return Fail( OutError, Pass.GetName(), "recorded resource cannot be written by compute" ); }
 			if ( !ValidateCompute( *Pass.Compute, ReadyBuffers, [&]( uint64 Number ) { const int32* Image = ComputeImages.Find( Number ); return Image ? Ready.Find( *Image ) : nullptr; }, OutError ) ) { return false; }
 			continue;
 		}
@@ -393,6 +394,8 @@ bool CRenderGraphBuilder::ValidateDrawPasses( FString* OutError ) const
 		{
 			for ( const auto Image : *Targets )
 			{
+				const bool* Compute = RecordedImages.Find( Image.Value ); // 計算用の画像は描画先にできない。
+				if ( Compute && *Compute ) { return Fail( OutError, Desc.Name, "compute image cannot be a draw target" ); }
 				bool* Initialized = Ready.Find( Image.Value ); // 追記には既存の画像が必要。
 				if ( !Initialized || ( Targets == &Desc.Loads && !*Initialized ) || Desc.Reads.Contains( Image ) || Outputs.Contains( Image ) ) { return Fail( OutError, Desc.Name, "invalid output, conflicting access or load before initialization" ); }
 				Outputs.Add( Image );
@@ -409,6 +412,7 @@ bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
 	if ( bExecuting || Path == EPath::Direct ) { return Fail( OutError, "RenderGraph", "expected an idle draw graph" ); }
 	if ( !Validate( OutError ) ) { return false; }
 	bExecuting = true;
+	const int32 Begin = Draw.GetNumWords(); // 空の記録では一時資源を引き渡さない。
 	const bool bRecorded = Draw.TryRecord( [&]()
 	{
 		for ( const FPass& Pass : Passes )
@@ -431,6 +435,7 @@ bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
 			} );
 			if ( !bBalanced || Depth != 0 ) { return Fail( OutError, Pass.GetName(), "unbalanced draw targets" ); }
 		}
+		if ( Draw.GetNumWords() > Begin && !RecordedOwners.References.IsEmpty() && !Draw.RetainResources( RecordedOwners ) ) { return Fail( OutError, "RenderGraph", "too many recorded resource references" ); }
 		return true;
 	} );
 	bExecuting = false;

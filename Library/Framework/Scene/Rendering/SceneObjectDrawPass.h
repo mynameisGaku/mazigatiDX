@@ -24,6 +24,7 @@ private:
 	struct FRange
 	{
 		int32 End = 0; // ワード列の終端（次の範囲の先頭）。
+		int32 Resources = INDEX_NONE; // ここで複写した一時資源の参照の位置。
 		int32 Mesh = INDEX_NONE; // この範囲が借りていた形状の番号。
 		int32 Pose = INDEX_NONE; // この範囲が借りていた姿勢の番号。
 	};
@@ -40,6 +41,7 @@ private:
 	FDrawBuffer ObjectCommands; // オブジェクト一つ分の記録先。撮影用の再入とは分離する。
 	FDrawBuffer Output; // ビューの記録が成功した場合だけ実行する出力。
 	TArray<uint32> Words; // 収集した全範囲の命令を連続して所有する。
+	TArray<FDrawResourceOwners> Owners; // 元の命令バッファが空になっても再生終了まで保持する。
 	TArray<FRange> Ranges; // 元の独立した実行の境界。
 	TArray<FShaderMeshSnapshot> Meshes; // 借用参照のあった範囲の不変形状を共有する。
 	TArray<FModelPoseSnapshot> Poses; // 借用参照のあった範囲の不変姿勢を共有する。

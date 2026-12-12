@@ -87,7 +87,7 @@ void CStaticModelSample::OnEnter()
 	if ( PathError.IsEmpty() && GraphMode.IsSet() )
 	{
 		const FString& Mode = GraphMode.GetValue(); // 名前付きパスの操作を選ぶ。
-		if ( !Request.IsSet() || ( Mode != "standard" && Mode != "depth" && Mode != "depth-direct" && Mode != "insert" && Mode != "replace" ) ) { PathError = "--model-scene-graph needs a scene render path and standard, depth, depth-direct, insert or replace."; }
+		if ( !Request.IsSet() || ( Mode != "standard" && Mode != "depth" && Mode != "depth-direct" && Mode != "insert" && Mode != "temporary" && Mode != "replace" ) ) { PathError = "--model-scene-graph needs a scene render path and standard, depth, depth-direct, insert, temporary or replace."; }
 	}
 	if ( PathError.IsEmpty() && Surface.IsSet() )
 	{

@@ -989,6 +989,7 @@
     <ClInclude Include="Library\Core\Render\ComputeTextureFormat.h" />
     <ClInclude Include="Library\Core\Render\ComputeTextureSlot.h" />
     <ClInclude Include="Library\Core\Render\DrawSpan.h" />
+    <ClInclude Include="Library\Core\Render\DrawResourceOwners.h" />
     <ClInclude Include="Library\Core\Render\DrawVertex3D.h" />
     <ClInclude Include="Library\Core\Render\ForwardMeshDraw.h" />
     <ClInclude Include="Library\Core\Render\ForwardMeshInstance.h" />
@@ -2207,6 +2208,7 @@
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderOrder.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderResources.cpp" />
+    <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderRecording.cpp" />
     <ClCompile Include="Library\Platform\DX12\Pipeline\DX12BlendState.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Look\DX12RenderLook.cpp" />
   </ItemGroup>

@@ -18,6 +18,7 @@
 #include "Library/Framework/Render/Draw/DrawRibbon.h"
 #include "Library/Framework/Render/Scene/DrawSceneKeyData.h"
 #include "Library/Core/Memory/SharedPtr.h"
+#include "Library/Core/Render/DrawResourceOwners.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Render/Types/BufferRange.h"
 #include "Library/Framework/Render/Camera/Camera.h"
@@ -39,9 +40,10 @@
 struct FDrawBuffer
 {
 	TArray<uint32> Words;
+	FDrawResourceOwners Resources; // 記録した資源はこのバッファの最後の利用まで保持する。
 
 	// 中身を空にする（確保した領域は残す。毎フレーム使い回すため）
-	void Clear() { Words.Reset(); }
+	void Clear() { Words.Reset(); Resources.References.Reset(); }
 };
 
 //=============================================================================
@@ -57,14 +59,16 @@ public:
 	// これまでに記録したワード数（システムの実行機構が、オブジェクトごとの範囲を決めるのに使う）
 	FORCEINLINE int32 GetNumWords() const { return Buffer->Words.Num(); }
 	// 現在の記録を読み取り専用で借りる。この記録先を次に変更するまで有効。
-	FDrawSpan GetCommands() const { return { Buffer->Words.GetData(), Buffer->Words.Num() }; }
+	FDrawSpan GetCommands() const { return { Buffer->Words.GetData(), Buffer->Words.Num(), nullptr, nullptr, Buffer->Resources.References.IsEmpty() ? nullptr : &Buffer->Resources }; }
 
 	// 一連の命令を末尾へ記録する。処理が false を返したときは今回追加した命令だけを取り消す。
 	template<typename TRecord>
 	bool TryRecord( TRecord&& Record )
 	{
 		const int32 Begin = GetNumWords(); // 呼び出し前からある命令の終端。
+		const int32 Owners = Buffer->Resources.References.Num(); // 内側で成功したグラフも一緒に取り消す。
 		if ( Record() ) { return true; }
+		Buffer->Resources.References.SetNum( Owners );
 		Buffer->Words.SetNum( Begin );
 		return false;
 	}
@@ -241,5 +245,15 @@ protected:
 	}
 
 protected:
+	friend class CRenderGraphBuilder;
+	// 記録した分の所有を受け取る。上限を超えた記録は TryRecord が取り消す。
+	bool RetainResources( const FDrawResourceOwners& Owners )
+	{
+		constexpr int32 MaxReferences = 65536; // 一つの命令バッファが保持できる参照数。
+		if ( Owners.References.Num() > MaxReferences - Buffer->Resources.References.Num() ) { return false; }
+		Buffer->Resources.References.Append( Owners.References );
+		return true;
+	}
+
 	FDrawBuffer* Buffer;
 };

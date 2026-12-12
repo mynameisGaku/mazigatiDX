@@ -79,10 +79,37 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 			if ( GraphMode == "standard" ) { return true; }
 			// 置換時は不透明までの内容を保持し、半透明の合成を省いた結果を確認する。
 			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) ) { return false; }
-			FRenderGraphDrawPassDesc Pass; // 合成後の画面に、同じ HDR 画像を縮小して重ねる。
+			FImageHandle Preview = Images.Color; // 通常の追加では元の HDR 画像を直接読む。
+			FString Anchor = "Model.Composite"; // 合成後に縮小版を重ねる。
+			if ( GraphMode == "temporary" )
+			{
+				CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 既存の描画先の登録窓口を借りる。
+				IAssetBackend* Backend = Assets ? Assets->GetBackend() : nullptr; // グラフと命令列のどちらよりも長く生存する。
+				if ( !Backend ) { return false; }
+				FRenderTargetDesc Desc; // 表示と同じ寸法の一時画像に縮小する。
+				Desc.Width = 256;
+				Desc.Height = 144;
+				Desc.bDepth = false;
+				Preview = Graph.CreateDrawTarget( *Backend, Desc );
+				if ( !Preview.IsValid() ) { return false; }
+				FRenderGraphDrawPassDesc Resize; // 描画先の寿命は記録する命令バッファと共有する。
+				Resize.Name = "StaticModel.Downsample";
+				Resize.Reads.Add( Images.Color );
+				Resize.Writes.Add( Preview );
+				if ( !Graph.InsertPassAfter( Anchor, Resize, [Preview, Color = Images.Color]( FDrawContext& Draw )
+				{
+					if ( !Draw.PushTarget( Preview ) ) { return false; }
+					Draw.Blend( EDrawBlend::Opaque );
+					Draw.ImageStretch( 0.0f, 0.0f, 256.0f, 144.0f, Color );
+					Draw.PopTarget();
+					return true;
+				} ) ) { return false; }
+				Anchor = Resize.Name;
+			}
+			FRenderGraphDrawPassDesc Pass; // 一時画像を使う場合は等倍で表示する。
 			Pass.Name = "StaticModel.Preview";
-			Pass.Reads.Add( Images.Color );
-			return Graph.InsertPassAfter( "Model.Composite", Pass, [Color = Images.Color]( FDrawContext& Draw )
+			Pass.Reads.Add( Preview );
+			return Graph.InsertPassAfter( Anchor, Pass, [Color = Preview]( FDrawContext& Draw )
 			{
 				Draw.Blend( EDrawBlend::Opaque );
 				Draw.Box( 32, 192, 304, 352, FColor32( 24, 220, 172 ) );

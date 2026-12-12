@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Library/Core/Collection/Map.h"
+#include "Library/Core/Render/DrawResourceOwners.h"
 #include "Library/Core/Render/ComputeTextureFormat.h"
 #include "Library/Core/Render/RenderBufferShaderAccess.h"
 #include "Library/Core/Memory/SharedPtr.h"
@@ -17,6 +18,8 @@ class IRenderSurface;
 class IRenderTextureResources;
 class IRenderBufferResources;
 class ITextureDrawSource;
+class ITextureBackend;
+struct FRenderTargetDesc;
 
 // フレーム内の画像と描画パスを集め、宣言を検査して登録順に実行する。所有スレッドから使う。
 class CRenderGraphBuilder
@@ -27,7 +30,7 @@ public:
 	CRenderGraphBuilder( const CRenderGraphBuilder& ) = delete;
 	CRenderGraphBuilder& operator=( const CRenderGraphBuilder& ) = delete;
 
-	// 所有した資源の番号を無効にする。作成元の窓口より先に同じスレッドで破棄する。
+	// 直接実行の番号と記録用の共有参照を返す。作成元の窓口より先に同じスレッドで破棄する。
 	~CRenderGraphBuilder();
 	// パスと登録をすべて外し、自分で作った資源だけを返す。実行中は何も変更せず失敗する。
 	bool Reset();
@@ -49,6 +52,13 @@ public:
 	using PassCallback = TCallable<bool( const FRenderCommandContext& )>; // 描画先を借りる。失敗はfalseを返し、例外を投げない。
 
 	using DrawCallback = TCallable<bool( FDrawContext& )>; // 宣言した画像を使い、描画先の開閉も含めて記録する。
+
+	// 記録用の描画先を作る。任意の専用深度を含む。最初に Writes で全面を描く。失敗時は無効値。
+	FImageHandle CreateDrawTarget( ITextureBackend& Owner, const FRenderTargetDesc& Desc );
+	// 記録用の RGBA8 計算画像を作る。BindComputeImage で解決して全面に書く。失敗時は無効値。
+	FImageHandle CreateDrawComputeImage( ITextureBackend& Owner, int32 Width, int32 Height );
+	// 記録用の計算バッファ。初期値は空でない4バイト単位。作成元は命令を手放すまで保持する。
+	FBufferResourceHandle CreateDrawBuffer( IRenderBufferResources& Owner, TArrayView<const uint8> Bytes, ERenderBufferShaderAccess Access );
 
 	// アセット画像を取り込む。無効・重複・直接実行する GPU 資源との混在を拒む。
 	bool ImportImage( FImageHandle Image, bool bHasContents );
@@ -161,6 +171,13 @@ private:
 	FTextureResourceHandle OwnTexture( FTextureResourceHandle Texture, const FOwnedTexture& Info, bool bHasContents );
 	// 一時資源の用途とパス宣言を照合する。外から取り込んだ資源の情報は提出先が照合する。
 	bool CheckOwnedResources( const FPass& Pass ) const;
+	// 記録する画像を登録し、失敗した場合は作成元へ戻す。
+	FImageHandle OwnDrawImage( ITextureBackend& Owner, int32 Number, bool bCompute );
+	// 記録用の計算パスで描画先や読み取り専用のバッファを上書きしないか調べる。
+	bool CheckRecordedAccess( const FRenderGraphComputePassDesc& Pass ) const;
+	FDrawResourceOwners RecordedOwners; // 記録成功時に命令バッファと共有する。
+	TMap<int32, bool> RecordedImages; // 一時画像のうち計算で書き込めるものだけ true。
+	TMap<uint64, ERenderBufferShaderAccess> RecordedBuffers; // 記録用バッファの書き込み権限。
 	static constexpr int32 MaxResources = 1024; // 画像とバッファ、それぞれの登録上限。
 	TMap<uint64, FOwnedTexture> OwnedTextures; // 外部から借りた画像を含めない。
 	TMap<uint64, FOwnedBuffer> OwnedBuffers; // 画像と同じ番号でも別に扱う。

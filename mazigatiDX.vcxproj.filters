@@ -2583,6 +2583,9 @@
     <ClInclude Include="Library\Core\Render\DrawSpan.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Render\DrawResourceOwners.h">
+      <Filter>Library\Core\Render</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Render\DrawVertex3D.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
@@ -6798,6 +6801,7 @@
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderOrder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderResources.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderRecording.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Library\Framework\Render\Deferred"><UniqueIdentifier>{7B09FB25-0794-4971-8186-16F4A3FE16DF}</UniqueIdentifier></Filter>
