@@ -40,13 +40,13 @@ namespace
 		for ( int32 Index = 0; Index < Bindings.Num(); ++Index )
 		{
 			const auto& Slot = Bindings[Index]; // 現在のスロットの番号と用途。
-			if ( !Slot.Resource.IsValid() || Slot.Access > EAccess::ReadWrite )
+			if ( !Slot.IsValid() || Slot.Access > EAccess::ReadWrite )
 			{
 				return false;
 			}
 			for ( int32 Previous = 0; Previous < Index; ++Previous )
 			{
-				if ( Bindings[Previous].Resource == Slot.Resource )
+				if ( Bindings[Previous].Matches( Slot ) )
 				{
 					return false;
 				}
@@ -77,7 +77,7 @@ namespace
 		};
 		for ( const auto& Slot : Desc.Buffers )
 		{
-			if ( !Use( ReadyBuffers.Find( Slot.Resource.Value ), Slot.Access ) )
+			if ( !Slot.Transient.IsValid() && !Use( ReadyBuffers.Find( Slot.Resource.Value ), Slot.Access ) )
 			{
 				return Fail( OutError, Desc.Name, "uninitialized or missing compute buffer" );
 			}
@@ -92,28 +92,52 @@ namespace
 		return true;
 	}
 
-	// 提出の間だけ番号の並びを借りる。描画面と命令列の両方に同じ順序で渡す。
-	template<typename TSubmit>
-	bool SubmitComputePass( const FRenderGraphComputePassDesc& Desc, TSubmit Submit )
+	// 連続する計算を順序どおりにまとめる。描画・コピーの境界と提出可能な命令数を越えない。
+	template<typename TPasses, typename TResolve, typename TSubmit>
+	bool SubmitComputePasses( const TPasses& Passes, int32& Index, TResolve Resolve, TSubmit Submit )
 	{
-		FBufferResourceHandle Buffers[NDrawDispatch::MaxResourcesPerDispatch]; // 計算プログラムに登録したバッファ順。
-		FTextureResourceHandle Textures[NDrawDispatch::MaxResourcesPerDispatch]; // 同じく画像の登録順。
-		for ( int32 Index = 0; Index < Desc.Buffers.Num(); ++Index )
+		constexpr int32 MaxBatch = 32; // 共通経路の一回の提出量。命令の記録上限以内で区切る。
+		static_assert( MaxBatch <= NDrawDispatch::MaxDispatches );
+		int32 Count = 0; // 連続する計算の数。
+		int32 BufferCount = 0; // 番号の配列を途中で移動させないために先に合計する。
+		int32 TextureCount = 0; // 同じく画像スロットの総数。
+		while ( Count < MaxBatch && Index + Count < Passes.Num() && Passes[Index + Count].Compute )
 		{
-			Buffers[Index] = Desc.Buffers[Index].Resource;
+			const auto& Desc = *Passes[Index + Count].Compute; // 登録済みの配列は各命令の上限を検査済み。
+			BufferCount += Desc.Buffers.Num();
+			TextureCount += Desc.Textures.Num();
+			++Count;
 		}
-		for ( int32 Index = 0; Index < Desc.Textures.Num(); ++Index )
+		FComputeDispatch Commands[MaxBatch]; // 提出先は呼び出し中だけこの配列を借りる。
+		TArray<FBufferResourceHandle> Buffers; // 実体を確定したバッファの番号。
+		TArray<FTextureResourceHandle> Textures; // 画像の番号。
+		Buffers.Reserve( BufferCount );
+		Textures.Reserve( TextureCount );
+		for ( int32 Offset = 0; Offset < Count; ++Offset )
 		{
-			Textures[Index] = Desc.Textures[Index].Resource;
+			const auto& Desc = *Passes[Index + Offset].Compute; // 元のパス順と各スロットの順序を保つ。
+			const int32 FirstBuffer = Buffers.Num(); // この命令に渡すバッファの先頭。
+			const int32 FirstTexture = Textures.Num(); // この命令に渡す画像の先頭。
+			for ( const auto& Slot : Desc.Buffers )
+			{
+				Buffers.Add( Slot.Transient.IsValid() ? Resolve( Slot.Transient ) : Slot.Resource );
+			}
+			for ( const auto& Slot : Desc.Textures )
+			{
+				Textures.Add( Slot.Resource );
+			}
+			const TArrayView<const FBufferResourceHandle> BufferView( Desc.Buffers.IsEmpty() ? nullptr : Buffers.GetData() + FirstBuffer, Desc.Buffers.Num() ); // この命令だけの参照。
+			const TArrayView<const FTextureResourceHandle> TextureView( Desc.Textures.IsEmpty() ? nullptr : Textures.GetData() + FirstTexture, Desc.Textures.Num() ); // 空なら番号を渡さない。
+			Commands[Offset] = FComputeDispatch{ Desc.Pipeline, BufferView, Desc.GroupsX, Desc.GroupsY, Desc.GroupsZ, TextureView };
 		}
-		const FComputeDispatch Dispatch{ Desc.Pipeline, { Buffers, Desc.Buffers.Num() }, Desc.GroupsX, Desc.GroupsY, Desc.GroupsZ, { Textures, Desc.Textures.Num() } }; // 一つの名前に一つの計算を対応させる。
-		return Submit( TArrayView<const FComputeDispatch>( &Dispatch, 1 ) );
+		Index += Count - 1;
+		return Submit( TArrayView<const FComputeDispatch>( Commands, Count ) );
 	}
 }
 
 bool CRenderGraphBuilder::ImportBuffer( FBufferResourceHandle Buffer, bool bHasContents )
 {
-	if ( bExecuting || !Buffer.IsValid() || Buffers.Num() >= MaxResources || Buffers.Contains( Buffer.Value ) )
+	if ( bExecuting || !Buffer.IsValid() || Buffers.Num() + GetTransientRequestCount() >= MaxResources || Buffers.Contains( Buffer.Value ) )
 	{
 		return false;
 	}
@@ -156,7 +180,7 @@ bool CRenderGraphBuilder::BindComputeImage( FImageHandle Image, ITextureDrawSour
 
 bool CRenderGraphBuilder::InsertComputeAt( int32 Position, const FRenderGraphComputePassDesc& Desc )
 {
-	if ( bExecuting || Position < 0 || !ValidCompute( Desc ) )
+	if ( bExecuting || Position < 0 || !ValidCompute( Desc ) || !AcceptsBuffers( Desc ) )
 	{
 		return false;
 	}
@@ -183,7 +207,7 @@ bool CRenderGraphBuilder::InsertComputePassAfter( const FString& Anchor, const F
 
 bool CRenderGraphBuilder::ReplaceComputePass( const FRenderGraphComputePassDesc& Desc )
 {
-	if ( bExecuting || !ValidCompute( Desc ) )
+	if ( bExecuting || !ValidCompute( Desc ) || !AcceptsBuffers( Desc ) )
 	{
 		return false;
 	}
@@ -192,6 +216,7 @@ bool CRenderGraphBuilder::ReplaceComputePass( const FRenderGraphComputePassDesc&
 	{
 		return false;
 	}
+	InvalidateTransientBuffers();
 	Passes[Position].Compute = MakeShared<FRenderGraphComputePassDesc>( Desc );
 	return true;
 }
@@ -234,6 +259,10 @@ bool CRenderGraphBuilder::InsertAt( int32 Position, FPass Pass )
 			return false;
 		}
 		Path = Required;
+	}
+	if ( Pass.Compute )
+	{
+		InvalidateTransientBuffers();
 	}
 	Pass.Serial = Passes.Num();
 	Passes.Insert( MoveTemp( Pass ), Position );
@@ -313,7 +342,7 @@ bool CRenderGraphBuilder::ReplacePass( const FRenderGraphPassDesc& Desc, PassCal
 
 bool CRenderGraphBuilder::Validate( FString* OutError ) const
 {
-	if ( !ValidateLifetimes( OutError ) )
+	if ( !ValidateLifetimes( OutError ) || !ValidateTransientBuffers( OutError ) )
 	{
 		return false;
 	}
@@ -406,17 +435,18 @@ bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 	{
 		return Fail( OutError, "RenderGraph", "draw passes require Record" );
 	}
-	if ( !Validate( OutError ) )
+	if ( !PrepareTransientBuffers( OutError ) )
 	{
 		return false;
 	}
 	bExecuting = true;
 	bool bSuccess = true; // 失敗時にフラグを戻してから返す。
-	for ( const FPass& Pass : Passes )
+	for ( int32 Index = 0; Index < Passes.Num(); ++Index )
 	{
+		const FPass& Pass = Passes[Index]; // 計算をまとめる場合は先頭のパス名で報告する。
 		if ( Pass.Compute )
 		{
-			if ( !SubmitComputePass( *Pass.Compute, [&]( auto Commands ) { return Surface.RecordCompute( Commands ); } ) )
+			if ( !SubmitComputePasses( Passes, Index, [this]( FRenderGraphBufferHandle Buffer ) { return ResolveTransientBuffer( Buffer ); }, [&]( auto Commands ) { return Surface.RecordCompute( Commands ); } ) )
 			{
 				bSuccess = Fail( OutError, Pass.GetName(), "compute recording failed" );
 				break;
@@ -572,7 +602,7 @@ bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
 	{
 		return Fail( OutError, "RenderGraph", "expected an idle draw graph" );
 	}
-	if ( !Validate( OutError ) )
+	if ( !PrepareTransientBuffers( OutError ) )
 	{
 		return false;
 	}
@@ -580,11 +610,12 @@ bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
 	const int32 Begin = Draw.GetNumWords(); // 空の記録では一時資源を引き渡さない。
 	const bool bRecorded = Draw.TryRecord( [&]()
 	{
-		for ( const FPass& Pass : Passes )
+		for ( int32 Index = 0; Index < Passes.Num(); ++Index )
 		{
+			const FPass& Pass = Passes[Index]; // 計算をまとめる場合は先頭のパス名で報告する。
 			if ( Pass.Compute )
 			{
-				if ( !SubmitComputePass( *Pass.Compute, [&]( auto Commands ) { return Draw.Dispatch( Commands ); } ) )
+				if ( !SubmitComputePasses( Passes, Index, [this]( FRenderGraphBufferHandle Buffer ) { return ResolveTransientBuffer( Buffer ); }, [&]( auto Commands ) { return Draw.Dispatch( Commands ); } ) )
 				{
 					return Fail( OutError, Pass.GetName(), "dispatch encoding failed" );
 				}
@@ -618,7 +649,7 @@ bool CRenderGraphBuilder::Record( FDrawContext& Draw, FString* OutError )
 				return Fail( OutError, Pass.GetName(), "unbalanced draw targets" );
 			}
 		}
-		if ( Draw.GetNumWords() > Begin && !RecordedOwners.References.IsEmpty() && !Draw.RetainResources( RecordedOwners ) )
+		if ( Draw.GetNumWords() > Begin && ( ( !RecordedOwners.References.IsEmpty() && !Draw.RetainResources( RecordedOwners ) ) || !RetainTransientBuffers( Draw ) ) )
 		{
 			return Fail( OutError, "RenderGraph", "too many recorded resource references" );
 		}

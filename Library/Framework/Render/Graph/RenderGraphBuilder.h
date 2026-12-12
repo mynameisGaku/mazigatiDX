@@ -69,8 +69,16 @@ public:
 	// 直接実行または命令記録用の作業バッファ。長さは正の4の倍数で最大64 MiB。失敗時は無効値。
 	FBufferResourceHandle CreateScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes );
 	FBufferResourceHandle CreateDrawScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes );
-	// グラフの構築時に、新規作成を省けた回数。Reset でゼロに戻る。
-	int32 GetReuseCount() const { return ReuseCount; }
+	// 計算用の作業領域を宣言する。正の 4 バイト単位で最大 64 MiB。失敗時は無効値。
+	// 作成元はグラフと記録済み命令の返却完了まで保持する。EndLifetime の指定は不要。
+	FRenderGraphBufferHandle DeclareTransientBuffer( IRenderBufferResources& Owner, int32 NumBytes );
+	// 確定したパス順で利用期間を調べ、実体を準備する。初回確保はゲームスレッドで行う。
+	// Execute と Record からも呼ぶ。ワーカーへ渡す場合は最後の編集後に先に呼んでおく。
+	bool PrepareTransientBuffers( FString* OutError = nullptr );
+	// 現在の順序で準備済みの実体数。手動管理の作業領域を含めない。
+	int32 GetTransientBufferCount() const;
+	// 手動での再利用と、現在の割り当てで省けた実体の合計。Reset でゼロに戻る。
+	int32 GetReuseCount() const;
 
 	// アセット画像を取り込む。無効・重複・直接実行する GPU 資源との混在を拒む。
 	bool ImportImage( FImageHandle Image, bool bHasContents );
@@ -225,6 +233,25 @@ private:
 	FImageHandle ReuseDrawImage( ITextureBackend& Owner, const FRenderTargetDesc& Desc, bool bCompute );
 	// 一致する作業バッファがない場合だけ指定の経路で新しく作る。
 	FBufferResourceHandle AcquireScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes, EPath Required );
+	// 手動と自動の両方で同じ転送上限を使う。
+	static bool IsScratchSizeValid( int32 NumBytes );
+	// 一時領域も含めてバッファの登録上限を守る。
+	int32 GetTransientRequestCount() const;
+	// 作成元への返却をゲームスレッドで一度だけ行う共有参照を追加する。
+	static void KeepResource( FDrawResourceOwners& Owners, TCallable<void()> Release );
+	// グラフごとの論理番号と、準備が完了したときだけ使える割り当て。
+	struct FTransientBuffers;
+	TSharedPtr<FTransientBuffers> Transients; // 作業領域を宣言した場合だけ確保する。
+	// 別のグラフや Reset 前の作業領域を拒否する。
+	bool AcceptsBuffers( const FRenderGraphComputePassDesc& Pass ) const;
+	// 計算パスの変更時に以前の実行順での割り当てを無効にする。
+	void InvalidateTransientBuffers();
+	// 作業領域の初回の読み取りや部分更新を拒否する。
+	bool ValidateTransientBuffers( FString* OutError ) const;
+	// 計算命令を作る間だけ論理番号を実体に置き換える。
+	FBufferResourceHandle ResolveTransientBuffer( FRenderGraphBufferHandle Buffer ) const;
+	// 記録先がグラフより長く生存する場合も、使用した実体を保持する。
+	bool RetainTransientBuffers( FDrawContext& Draw ) const;
 	FLifetimes ImageLifetimes; // 直接実行では GPU 番号、命令記録ではアセット番号。
 	FLifetimes BufferLifetimes; // 画像と同じ番号でも別の履歴。
 	TMap<uint64, FScratchBuffer> ScratchBuffers; // 初期データを受け取るバッファは含めない。

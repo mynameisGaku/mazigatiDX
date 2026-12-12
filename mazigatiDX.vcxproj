@@ -2206,12 +2206,14 @@
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphDrawPassDesc.h" />
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphComputePassDesc.h" />
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h" />
+    <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBufferHandle.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Look\DX12RenderLook.h" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderOrder.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderResources.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderRecording.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderReuse.cpp" />
+    <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderTransient.cpp" />
     <ClCompile Include="Library\Platform\DX12\Pipeline\DX12BlendState.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Look\DX12RenderLook.cpp" />
   </ItemGroup>

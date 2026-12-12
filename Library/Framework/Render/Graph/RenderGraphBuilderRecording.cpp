@@ -24,14 +24,14 @@ namespace
 			}
 		}
 	};
+}
 
-	// 参照を手放す処理は全ての複製で共有し、命令列からは内容を変更させない。
-	void KeepResource( FDrawResourceOwners& Owners, TCallable<void()> Release )
-	{
-		const auto Resource = MakeShared<FRecordedResource>(); // この番号の最後の所有者だけが解放する。
-		Resource->Release = MoveTemp( Release );
-		Owners.References.Add( TSharedPtr<const uint8>( Resource, reinterpret_cast<const uint8*>( Resource.Get() ) ) );
-	}
+// 参照を手放す処理は全ての複製で共有し、命令列からは内容を変更させない。
+void CRenderGraphBuilder::KeepResource( FDrawResourceOwners& Owners, TCallable<void()> Release )
+{
+	const auto Resource = MakeShared<FRecordedResource>(); // この番号の最後の所有者だけが解放する。
+	Resource->Release = MoveTemp( Release );
+	Owners.References.Add( TSharedPtr<const uint8>( Resource, reinterpret_cast<const uint8*>( Resource.Get() ) ) );
 }
 
 FImageHandle CRenderGraphBuilder::OwnDrawImage( ITextureBackend& Owner, int32 Number, const FRenderTargetDesc& Desc, bool bCompute )
@@ -90,7 +90,7 @@ FImageHandle CRenderGraphBuilder::CreateDrawComputeImage( ITextureBackend& Owner
 
 FBufferResourceHandle CRenderGraphBuilder::CreateDrawBuffer( IRenderBufferResources& Owner, TArrayView<const uint8> Bytes, ERenderBufferShaderAccess Access )
 {
-	if ( bExecuting || Path == EPath::Direct || !IsInGameThread() || Buffers.Num() >= MaxResources || !Bytes.GetData() || Bytes.Num() <= 0 || Bytes.Num() % 4 != 0 )
+	if ( bExecuting || Path == EPath::Direct || !IsInGameThread() || Buffers.Num() + GetTransientRequestCount() >= MaxResources || !Bytes.GetData() || Bytes.Num() <= 0 || Bytes.Num() % 4 != 0 )
 	{
 		return {};
 	}

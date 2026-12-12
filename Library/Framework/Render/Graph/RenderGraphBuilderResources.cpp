@@ -22,6 +22,7 @@ bool CRenderGraphBuilder::Reset()
 	ImageLifetimes.Reset();
 	BufferLifetimes.Reset();
 	ScratchBuffers.Reset();
+	Transients.Reset();
 	ReuseCount = 0;
 	RecordedOwners.References.Reset();
 	RecordedImages.Reset();
@@ -163,7 +164,7 @@ FTextureResourceHandle CRenderGraphBuilder::CreateComputeTexture( IRenderTexture
 
 FBufferResourceHandle CRenderGraphBuilder::CreateBuffer( IRenderBufferResources& Owner, TArrayView<const uint8> Bytes, ERenderBufferShaderAccess Access )
 {
-	if ( bExecuting || Path == EPath::Draw || Buffers.Num() >= MaxResources || !Bytes.GetData() || Bytes.Num() <= 0 || Bytes.Num() % 4 != 0 )
+	if ( bExecuting || Path == EPath::Draw || Buffers.Num() + GetTransientRequestCount() >= MaxResources || !Bytes.GetData() || Bytes.Num() <= 0 || Bytes.Num() % 4 != 0 )
 	{
 		return {};
 	}

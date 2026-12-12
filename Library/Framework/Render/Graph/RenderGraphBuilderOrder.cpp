@@ -63,7 +63,10 @@ void CRenderGraphBuilder::VisitUses( const FPass& Pass, TVisitor Visit ) const
 	{
 		for ( const auto& Slot : Pass.Compute->Buffers )
 		{
-			Visit( Slot.Resource.Value, true, Slot.Access );
+			if ( !Slot.Transient.IsValid() )
+			{
+				Visit( Slot.Resource.Value, true, Slot.Access );
+			}
 		}
 		for ( const auto& Slot : Pass.Compute->Textures )
 		{
@@ -218,9 +221,20 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 
 	const int32 Count = Passes.Num(); // 登録上限 256 のため依存表は最大 64 KiB。
 	TMap<uint64, TArray<FUse>> ImageUses; // 記録用グラフはアセット番号、直接実行は GPU 画像番号。
+	TMap<uint64, TArray<FUse>> TransientUses; // 論理番号は外部のバッファ番号と区別する。
 	TMap<uint64, TArray<FUse>> BufferUses; // 画像とバッファは同じ数値を持てる。
 	for ( int32 Index = 0; Index < Count; ++Index )
 	{
+		if ( Transients && Passes[Index].Compute )
+		{
+			for ( const auto& Slot : Passes[Index].Compute->Buffers )
+			{
+				if ( Slot.Transient.IsValid() )
+				{
+					TransientUses.FindOrAdd( Slot.Transient.Value ).Add( { Index, Slot.Access } );
+				}
+			}
+		}
 		VisitUses( Passes[Index], [&]( uint64 Key, bool bBuffer, EAccess Access )
 		{
 			( bBuffer ? BufferUses : ImageUses ).FindOrAdd( Key ).Add( { Index, Access } );
@@ -282,6 +296,10 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 		const bool* Initial = Buffers.Find( Pair.Key ); // バッファの取り込み時点の状態。
 		OrderUses( Pair.Value, BufferLifetimes.Find( Pair.Key ), Initial && *Initial );
 	}
+	for ( const auto& Pair : TransientUses )
+	{
+		AddDependencies( Pair.Value, false, Count, Edges );
+	}
 	TArray<int32> Pending; // 各パスが待つ先行パス数。選択済みは負にする。
 	Pending.Init( 0, Count );
 	for ( int32 Index = 0; Index < Edges.Num(); ++Index )
@@ -327,6 +345,7 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 	}
 	if ( Validate( OutError ) )
 	{
+		InvalidateTransientBuffers();
 		return true;
 	}
 	for ( int32 Index = 0; Index < Count; ++Index )

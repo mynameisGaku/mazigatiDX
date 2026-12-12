@@ -445,6 +445,42 @@ return Graph.InsertPassAfter( Resize.Name, Show, [Preview]( FDrawContext& Draw )
 - 最後の参照をワーカーが手放したときは `NGameThread::Enqueue` でゲームスレッドへ返却を依頼する。作成元はすべてのグラフと記録を破棄し、[ゲームスレッドの残りの仕事](THREADING.md)を処理するまで生存させる。外部から取り込んだ画像・バッファや計算プログラムは呼び出し側が保持する。
 - 動作確認は `RunDrawDispatchTests.ps1` と `RunDeferredTests.ps1 -GraphOnly`。一時画像の計算と表示、入れ子の取り消し、収集後の再生、別スレッドでの破棄を調べ、固定モデルの四方式で `temporary` と `insert` の画素を比較する。
 
+## 計算用バッファの利用期間を自動で求める
+
+`DeclareTransientBuffer` で計算パスに必要な長さを宣言すると、登録時点では GPU メモリを確保しない。戻り値はそのグラフだけで有効な `FRenderGraphBufferHandle`。パスを挿入、差し替え、並べ替えた後の順序から、最初と最後の利用を求める。`EndLifetime` は不要。
+
+次は同じ大きさの二つの作業領域を使う例。`Fill` は 1 グループで 4 バイト全体を書き込むプログラム、`Update` は同じ 4 バイトを読み書きするプログラムとする。
+
+```cpp
+CRenderGraphBuilder Graph; // パスと作業領域の宣言を保持する。
+using EAccess = FRenderGraphComputePassDesc::EAccess; // スロットの読み書きの区別。
+const auto First = Graph.DeclareTransientBuffer( Buffers, 4 ); // 最初の計算の作業領域。
+const auto Next = Graph.DeclareTransientBuffer( Buffers, 4 ); // 次の計算は初期値を引き継がない。
+FRenderGraphComputePassDesc Init; // 最初の全体書き込み。
+Init.Name = "Init";
+Init.Pipeline = Fill;
+Init.Buffers.Add( { First, EAccess::Write } );
+FRenderGraphComputePassDesc Adjust; // 最初の領域の最後の利用。
+Adjust.Name = "Adjust";
+Adjust.Pipeline = Update;
+Adjust.Buffers.Add( { First, EAccess::ReadWrite } );
+FRenderGraphComputePassDesc Restart; // 同じ実体を新しい用途に使える。
+Restart.Name = "Restart";
+Restart.Pipeline = Fill;
+Restart.Buffers.Add( { Next, EAccess::Write } );
+if ( !Graph.AddComputePass( Init ) || !Graph.AddComputePass( Adjust ) || !Graph.AddComputePass( Restart ) || !Graph.PrepareTransientBuffers( &Error ) )
+{
+    return false;
+}
+return Graph.Execute( Surface, &Error );
+```
+
+- `Validate` では確保しない。最初の利用には必ず `Write` を指定し、全体を書き込む。宣言は正の 4 バイト単位で最大 64 MiB。取り込み済みのバッファと合わせて 1,024 件まで。使わなかった宣言には実体を作らない。
+- 同じ作成元、同じ長さで、前の最後の利用が次の初回より前なら共有できる。同じパスで両方を使う場合は別々に確保する。準備後の `GetTransientBufferCount` は実体数、`GetReuseCount` は手動の再利用も合わせて節約した個数を返す。上の例ではそれぞれ 1。
+- `Execute` と `Record` は必要に応じて準備する。確保に失敗した場合はその回の作成分を返し、提出前に失敗を伝える。ワーカーで記録する場合は、編集と必要な `SortByDependencies` を終えてからゲームスレッドで `PrepareTransientBuffers` を呼び、同じグラフを同時に変更しない。
+- `Reset` 後は古い論理番号を使えない。記録済み命令は実体への参照を保持する。最後の参照をワーカーで放した場合はゲームスレッドに返却を依頼する。作成元は返却まで保持する。
+- 連続する計算は順序を保って最大 32 件ずつ提出し、描画・コピーの前で区切る。直接提出を拒否された場合は該当する組の先頭名を返し、後続を止める。すでに提出した処理は取り消さない。DX12 は未完了の提出を 8 件まで保持し、空きがなければ拒否する。命令への記録成功は再生時の提出成功まで保証しない。
+
 ## 同じグラフで一時領域を再利用する
 
 最後の利用パスまで登録したところで `EndLifetime` を呼ぶ。次に同じ仕様で作ると、空いている番号があれば新規確保を省く。パスの登録を終えた段階で呼ぶもので、GPU の完了待ちや資源の解放は行わない。宣言しなければこれまでどおり個別に確保する。
@@ -491,4 +527,4 @@ return Graph.AddPass( Next, [B]( FDrawContext& Draw )
 
 ## 現在の範囲
 
-[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。全パスから利用終了を自動推定する処理、同じヒープに異なる資源を重ねる処理、複数キューでの並行実行は未対応。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。一時画像の利用終了を自動推定する処理、同じヒープに異なる資源を重ねる処理、複数キューでの並行実行は未対応。

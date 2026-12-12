@@ -74,10 +74,15 @@ FBufferResourceHandle CRenderGraphBuilder::CreateDrawScratchBuffer( IRenderBuffe
 	return AcquireScratchBuffer( Owner, NumBytes, EPath::Draw );
 }
 
-FBufferResourceHandle CRenderGraphBuilder::AcquireScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes, EPath Required )
+bool CRenderGraphBuilder::IsScratchSizeValid( int32 NumBytes )
 {
 	constexpr int32 Limit = 64 * 1024 * 1024; // 初回転送のための CPU 側の確保を制限する。
-	if ( bExecuting || ( Path != EPath::Undecided && Path != Required ) || ( Required == EPath::Draw && !IsInGameThread() ) || NumBytes <= 0 || NumBytes > Limit || NumBytes % 4 != 0 )
+	return NumBytes > 0 && NumBytes <= Limit && NumBytes % 4 == 0;
+}
+
+FBufferResourceHandle CRenderGraphBuilder::AcquireScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes, EPath Required )
+{
+	if ( bExecuting || ( Path != EPath::Undecided && Path != Required ) || ( Required == EPath::Draw && !IsInGameThread() ) || !IsScratchSizeValid( NumBytes ) )
 	{
 		return {};
 	}
@@ -96,7 +101,7 @@ FBufferResourceHandle CRenderGraphBuilder::AcquireScratchBuffer( IRenderBufferRe
 		++ReuseCount;
 		return FBufferResourceHandle( Pair.Key );
 	}
-	if ( Buffers.Num() >= MaxResources )
+	if ( Buffers.Num() + GetTransientRequestCount() >= MaxResources )
 	{
 		return {};
 	}
