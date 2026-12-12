@@ -65,6 +65,7 @@ bool CShaderCommandExecutor::Draw( FShaderDrawRequest& Request, bool bAlphaBlend
 	{
 		Request.Textures[Stage] = Textures[Stage];
 	}
+	Request.DepthTextureStages = DepthTextureStages;
 	if ( Prepare && !Prepare( Request ) )
 	{
 		return false;
@@ -151,9 +152,12 @@ bool CShaderCommandExecutor::DrawShadowPreview( const FDrawPreviewShadowMapData&
 	Rect.U1 = 1.0f;
 	Rect.V1 = 1.0f;
 	const int32 OldTexture = Textures[1]; // 影の絵は t1（組み込みのシェーダーの置き場）。利用者の画像の置き場は、元に戻す。
+	const uint32 OldDepthStages = DepthTextureStages; // 一時的な色画像に差し替える間だけ深度指定を外す。
+	DepthTextureStages &= ~( 1u << 1 );
 	Textures[1] = Data.Handle;
 	const EResult Result = DrawRect( Rect, EBuiltInPixelShader::ShadowPreview, bAlphaBlend );
 	Textures[1] = OldTexture;
+	DepthTextureStages = OldDepthStages;
 	return Result == EResult::Executed;
 }
 
@@ -222,7 +226,10 @@ CShaderCommandExecutor::EResult CShaderCommandExecutor::Execute( const FDrawComm
 		{
 			return EResult::Rejected;
 		}
-		Textures[Data.Stage] = Data.Handle; // 解放済みの番号は、描くときに、空の画像になる。
+		Textures[Data.Stage] = Data.Handle; // 解放済みの色画像の番号は、描くときに空の画像になる。
+		const uint32 Mask = 1u << Data.Stage; // この段だけ色と深度を切り替える。
+		DepthTextureStages &= ~Mask;
+		if ( Data.Handle >= 0 && View.Has( FDrawShaderTextureData::DepthFlag ) ) { DepthTextureStages |= Mask; }
 		return EResult::Executed;
 	}
 	case EDrawCommand::ShaderOutputTarget:

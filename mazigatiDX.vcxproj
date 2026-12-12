@@ -2274,6 +2274,8 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceInputs.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h" />
@@ -2283,6 +2285,7 @@
     <ClInclude Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.h" />
     <None Include="EngineContent\Shaders\ModelScene\ModelDeferred.hlsl" />
     <None Include="EngineContent\Shaders\ModelScene\ModelForward.hlsl" />
+    <None Include="EngineContent\Shaders\ModelScene\ModelSceneOpaqueDepth.hlsl" />
     <None Include="EngineContent\Shaders\ModelScene\ModelLighting.hlsli" />
   </ItemGroup>
 </Project>

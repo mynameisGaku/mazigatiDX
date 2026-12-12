@@ -759,7 +759,12 @@ struct FDrawUseShaderData { int32 Stage = 0; int32 Handle = -1; };
 // 後ろに、中身が NumBytes / 4 ワード続く
 struct FDrawShaderConstantsData { int32 Stage = 0; int32 Slot = NDrawShader::FirstUserSlot; int32 NumBytes = 0; };
 // シェーダーの段 Stage（0〜15）に、画像 Handle を置く。Handle が負なら、その段を空にする
-struct FDrawShaderTextureData { int32 Stage = 0; int32 Handle = -1; };
+struct FDrawShaderTextureData
+{
+	static constexpr uint8 DepthFlag = 1; // 色画像番号から、同じ描画先の専用深度を解決する。
+	int32 Stage = 0; // シェーダーの画像番号。
+	int32 Handle = -1; // 描画先または画像の番号。負なら解除する。
+};
 // ピクセルシェーダーの出力 Index（1〜7。SV_TargetN の N）を、描画先 Handle に書く。Handle が負なら、その出力を書かない
 struct FDrawShaderOutputTargetData { int32 Index = 1; int32 Handle = -1; };
 

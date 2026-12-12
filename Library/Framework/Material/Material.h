@@ -111,8 +111,10 @@ struct FMaterialSceneState
 	int32 ViewportHeight = 720;
 	// 後ろの不透明な物の深度（null なら、水は、どこでも Far まで深いものとして描かれる）。先に、不透明な形を描いておく（CMaterialSceneDepth。同じカメラ・同じ描く先の大きさで）
 	TSharedPtr<CMaterialSceneDepth> OpaqueDepth;
-	// ガラス用。現在の描画先と別の単一サンプルRGBA16F画像に不透明シーンを複写して渡す。
+	// ガラス用。現在の描画先と別の単一サンプル RGBA16F 画像に、この面より奥までの色を複写して渡す。
 	TSharedPtr<CRenderTarget> OpaqueColor;
+	// ビューで生成済みの単一サンプル R32Float にある、前方距離 / Far。設定済みなら OpaqueDepth より優先する。
+	TSharedPtr<CRenderTarget> OpaqueDepthImage;
 
 	// カメラ（行列・位置・手前と奥の面・向き・射影の種類）と、描く先の大きさを決める
 	void SetCamera( const FCamera& Camera, const FCameraViewport& Viewport );
@@ -159,6 +161,8 @@ public:
 	const TSharedPtr<CMaterial>& GetParent() const { return Parent; }
 	const FMaterialDefinition& GetDefinition() const { return GetCompiled().Definition; }
 	const FMaterialProgram& GetProgram() const { return GetCompiled().Program; }
+	// 材質定義でモデルビューの分類と場面画像の要求を設定する。Manual または背景を読む不透明材質なら変更せず false。
+	bool ConfigureModelSceneSurface( struct FModelSceneSurfaceDraw& Out ) const;
 	EMaterialDomain GetDomain() const { return GetCompiled().Program.Domain; }
 	// 生成した HLSL（エディタ・確認用。HLSL の直指定は、宣言のあとに本文が付いたもの）。場面の画像（環境マップ・影）を読まない版
 	const FString& GetHlsl() const { return GetCompiled().Hlsl; }

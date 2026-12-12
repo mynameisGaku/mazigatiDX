@@ -6913,6 +6913,8 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceInputs.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h">
       <Filter>Library\Framework\Render\Scene\Model</Filter>
     </ClInclude>
@@ -6924,6 +6926,7 @@
     <ClInclude Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.h"><Filter>Library\Framework\Render\Scene\Lighting</Filter></ClInclude>
     <None Include="EngineContent\Shaders\ModelScene\ModelDeferred.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
     <None Include="EngineContent\Shaders\ModelScene\ModelForward.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
+    <None Include="EngineContent\Shaders\ModelScene\ModelSceneOpaqueDepth.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
     <None Include="EngineContent\Shaders\ModelScene\ModelLighting.hlsli"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
   </ItemGroup>
 </Project>

@@ -12,7 +12,7 @@
 namespace
 {
 	// ゲーム側は読み込み・描画・見た目の共通窓口だけを使う。
-	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models, cutout for a masked grate, or mixed-glass for transparent materials interleaved across models. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
+	const TSampleRegistrar<CStaticModelSample> Registrar( FSampleInfo { "StaticModel", "StaticModel: shared geometry", "Load an OBJ, create two instances and change opacity independently. On DX12, --model-scene-path=forward|forward+|deferred|deferred+ compares one game object and one ECS model under the same lights. Add --model-scene-transparency=layers to view overlapping translucent models, cutout for a masked grate, or mixed-glass for transparent materials interleaved across models. Add --model-scene-refraction=front to include a Substrate glass surface. --model-scene-timings displays lights and GPU time per pass. --model-scene-lights=24 or 25 compares the cluster limit with fixed point lights.", 17 } );
 }
 
 void CStaticModelSample::OnEnter()
@@ -22,7 +22,8 @@ void CStaticModelSample::OnEnter()
 	bool bShowTimings = false; // 指定時だけビューの GPU 計測と表示を有効にする。
 	TOptional<FString> RequestedLights; // 明示した灯数で同じ位置に光を置き、一覧の上限を比較する。
 	TOptional<FString> Transparency; // 指定された場合は不透明な板にガラスを重ねる。
-	TOptional<FString> ForwardMaterial; // 同じビューへ追加する特殊材質の位置。
+	TOptional<FString> ForwardMaterial; // 同じビューへ追加する不透明な特殊材質の位置。
+	TOptional<FString> Refraction; // モデルに重ねる Substrate ガラスの位置。
 	for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
 	{
 		if ( Argument == "--model-scene-timings" )
@@ -44,6 +45,7 @@ void CStaticModelSample::OnEnter()
 		ReadOption( "--model-scene-transparency", Transparency );
 		ReadOption( "--model-scene-lights", RequestedLights );
 		ReadOption( "--model-scene-forward-material", ForwardMaterial );
+		ReadOption( "--model-scene-refraction", Refraction );
 		if ( !PathError.IsEmpty() ) { break; }
 	}
 	if ( PathError.IsEmpty() && !Request.IsSet() )
@@ -78,6 +80,12 @@ void CStaticModelSample::OnEnter()
 		if ( !Request.IsSet() || ( Position != "front" && Position != "behind" ) ) { PathError = "--model-scene-forward-material needs a scene render path and front or behind."; }
 		else if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
 	}
+	if ( PathError.IsEmpty() && Refraction.IsSet() )
+	{
+		const FString& Position = Refraction.GetValue(); // 板の前後関係と中性ガラスの対照を切り替える。
+		if ( !Request.IsSet() || ( Position != "front" && Position != "middle" && Position != "behind" && Position != "neutral" && Position != "layers" ) ) { PathError = "--model-scene-refraction needs a scene render path and front, middle, behind, neutral or layers."; }
+		else if ( !Transparency.IsSet() ) { Transparency = FString( "refraction" ); }
+	}
 	if ( !Request.IsSet() )
 	{
 		if ( PathError.IsEmpty() ) { SpawnObject<CStaticModelGallery>(); }
@@ -87,7 +95,7 @@ void CStaticModelSample::OnEnter()
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), PathError ) )
+		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), Refraction.Get( FString() ), PathError ) )
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}

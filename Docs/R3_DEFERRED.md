@@ -108,13 +108,25 @@ SetModelSceneView( [this]() { return Camera; }, FColor32( 22, 27, 37 ) );
 
 ## 不透明な特殊材質を Forward で描く
 
-`CScene::SetModelSceneView` の第四引数か `CModelSceneView::Record` の最後の引数に `ModelSceneForwardOpaquePass` を渡すと、固定モデルを描いた後に不透明な特殊材質を記録できます。Deferred 系では G-buffer を照明した後、Forward 系では通常の不透明モデルを描いた後です。どちらも半透明のモデルを描く前に実行します。
+`CScene::SetModelSceneView` の第四引数か `CModelSceneView::Record` の `ForwardOpaque` に `ModelSceneForwardOpaquePass` を渡すと、固定モデルを描いた後に不透明な特殊材質を記録できます。Deferred 系では G-buffer を照明した後、Forward 系では通常の不透明モデルを描いた後です。どちらも半透明のモデルを描く前に実行します。
 
 色の描画先を切り替えるときは `PushTargetWithDepth` で G-buffer の Albedo が持つ D32 を借ります。パス開始時に色だけを背景色に初期化し、Deferred 照明では深度を変えず、特殊材質はそこへ深度を書き足し、半透明面は読み取り専用で比較します。G-buffer の R32Float に保持する線形深度は、引き続き照明と位置の再構成に使います。[Epic Games のメッシュパス分類](https://dev.epicgames.com/documentation/unreal-engine/mesh-drawing-pipeline-in-unreal-engine)・[Unity URP の Forward 専用材質](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/introduction/urp-concepts/rendering-paths/deferred-rendering-path/make-shader-compatible-with-deferred)
 
-コールバックは借りたカメラと描画先寸法を使い、シェーダーの設定、画像、カリング、フィルターと三次元のシェーダー描画を記録します。深度・ブレンド・描画先の切り替えや画面の消去が混ざった場合は、ビューの命令をまとめて取り消します。材質とシェーダーはゲームスレッドで事前に準備し、描画が実行されるまでゲーム側で保持します。記録が再試行されても設定やゲームの状態を変えない処理を登録してください。材質からの自動分類と、背景色・深度を入力とする屈折の合成は残件です。
+コールバックは借りたカメラと描画先寸法を使い、シェーダーの設定、画像、カリング、フィルターと三次元のシェーダー描画を記録します。深度・ブレンド・描画先の切り替えや画面の消去が混ざった場合は、ビューの命令をまとめて取り消します。材質とシェーダーはゲームスレッドで事前に準備し、描画が実行されるまでゲーム側で保持します。記録が再試行されても設定やゲームの状態を変えない処理を登録してください。材質定義から分類する場合は、以下の `FModelSceneSurfaceDraw` を使えます。
 
 `StaticModel` を `--scene-render-path=deferred+ --model-scene-forward-material=front` で起動すると、通常の板に重なる Substrate の `RustedMetal` を表示します。`behind` は錆板を通常の不透明板の後ろ、既存の半透明板の手前に置きます。`--model-scene-transparency=opaque` を加えると半透明板のない画像を比較できます。画像検査は `Source/SelfTest/RunDeferredTests.ps1 -ForwardOpaqueOnly` を使います。
+
+## 特殊材質の分類と屈折
+
+`FModelSceneSurfaceDraw` を材質範囲ごとに作り、`CMaterial::ConfigureModelSceneSurface` で gxmaterial の `SurfaceBlend` とシェーダーが使う場面画像を反映します。`Opaque` と `Masked` は通常モデルと共用の深度へ色と深度を書きます。`Translucent` は `WorldCenter` のカメラ前方距離で通常モデルの半透明範囲と一緒に並び、遠い順に合成します。同じ距離では通常モデルが先で、特殊材質同士は登録順です。`Manual` の材質は呼び出し元で合成規則を決めます。
+
+シーンが保持する配列を `SetModelSceneView` の第五引数で毎フレーム渡すか、`CModelSceneView::Record` の最後の引数に渡します。配列とカメラを読むのはゲームスレッドです。`Record` の中では、借りたカメラ・描画先寸法を `FMaterialSceneState::SetCamera` に設定し、入力の `OpaqueDepth` を `OpaqueDepthImage`、`BackgroundColor` を `OpaqueColor` に渡します。コールバックでの状態変更の制限は不透明パスと同じです。材質と形状は命令の実行まで呼び出し元が保持します。レンダラーを直接使う場合は、ゲームスレッドで `PrepareSurfaceInputs` を先に呼んでください。
+
+ガラスなどが深度を要求するビューでは、不透明の描画をすべて終えて D32 を書き込み先から外し、透視投影の逆算で `Near / (Near + (Far - Near) * (1 - deviceDepth))` を R32Float に一度だけ書きます。これはカメラ前方距離を Far で割った値で、最遠面と背景は 1 です。切り抜きの穴や Forward で追加した不透明材質も、実際に深度を書いた画素の通りに反映されます。再度開いた HDR 描画先へ合成する際は、色も深度も保持します。[Microsoft の D3D12 資源状態の規則](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)
+
+場面の色を読む面の直前では、現在までの色を別の RGBA16F 画像へ GPU 内で複写します。この色には、その面より奥にある通常の半透明や先に描いたガラスも含まれます。屈折先の深度探索は不透明面を使います。画面外や深度を取得できない光線は既存のガラスシェーダーが環境光で補います。交差する透明物も範囲の中心で順序を決めます。深度画像と色の複写先は要求時だけ作り、同じビュー内で再利用します。
+
+DX12 の `StaticModel` を `--scene-render-path=deferred+ --model-scene-refraction=front` で起動すると、通常モデルに重ねた Substrate ガラスを確認できます。`middle` と `behind` は通常モデルの半透明板と不透明板の前後を変え、`layers` はガラスを二枚重ね、`neutral` は屈折率と透過率が 1 の板を使います。必要に応じて `--model-scene-transparency=refraction-opaque` を指定すると、通常の半透明を省いて比較できます。四方式は `Source/SelfTest/RunDeferredTests.ps1 -RefractionOnly` から撮影できます。
 
 ## G-buffer の中身
 

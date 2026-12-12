@@ -43,14 +43,14 @@ void CModelSceneGpuTimings::Reset()
 	DroppedSamples = 0;
 }
 
-FModelSceneGpuTimingQueries CModelSceneGpuTimings::Prepare( ESceneRenderPath Path, const CModelSceneCommands& Scene )
+FModelSceneGpuTimingQueries CModelSceneGpuTimings::Prepare( ESceneRenderPath Path, const CModelSceneCommands& Scene, bool bExtraTranslucent )
 {
 	if ( !IsInGameThread() || !Resources || !Scene.IsValid() || Path > ESceneRenderPath::DeferredPlus ) { return {}; }
 	++Sequence;
 	Poll();
 	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // 区画一覧を実際に作る方式。
 	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // G-buffer を全画面で照らす方式。
-	const bool bTranslucent = !Scene.GetTranslucentRanges().IsEmpty(); // 個体が不透明でも、選択段に半透明材質があれば合成区間を測る。
+	const bool bTranslucent = bExtraTranslucent || !Scene.GetTranslucentRanges().IsEmpty(); // 個体が不透明でも、選択段に半透明材質があれば合成区間を測る。
 	const bool bOpaque = !Scene.GetOpaqueRanges().IsEmpty(); // 実際に深度を書く材質があるときだけ計測する。
 	if ( !bClustered && !bDeferred && !bTranslucent && !bOpaque ) { return {}; }
 	for ( auto& Sample : Pending )

@@ -63,6 +63,9 @@ public:
 	// 無効な画像・段が範囲の外のときは、何も記録せず false を返す
 	bool ShaderTexture( int32 Stage, FImageHandle Image );
 
+	// 現在の描画先から外した単一サンプルの D32 を、対応するバックエンドで R32Float として読む。無効な番号は記録せず false。
+	bool ShaderTargetDepth( int32 Stage, FImageHandle Target );
+
 	template<typename TImage, typename = TEnableIfT<!bIsSame<TImage, FImageHandle>>>
 	bool ShaderTexture( int32 Stage, const TImage& Source )
 	{

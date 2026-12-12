@@ -38,14 +38,7 @@ bool FMaterialSurfaceSnapshot::IsValid() const { return Data.IsValid(); }
 
 bool FMaterialSurfaceSnapshot::TryGetDrawClass( ESceneDrawClass& Out ) const
 {
-	if ( !Data ) { return false; }
-	switch ( Data->Blend )
-	{
-	case EMaterialSurfaceBlend::Opaque: Out = ESceneDrawClass::Opaque; return true;
-	case EMaterialSurfaceBlend::Masked: Out = ESceneDrawClass::Masked; return true;
-	case EMaterialSurfaceBlend::Translucent: Out = ESceneDrawClass::Translucent; return true;
-	default: return false;
-	}
+	return Data && NMaterialSurfaceBlend::TryGetDrawClass( Data->Blend, Out );
 }
 
 bool FMaterialSurfaceSnapshot::AcceptsDrawClass( ESceneDrawClass Class ) const

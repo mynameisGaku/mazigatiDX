@@ -62,4 +62,5 @@ private:
 	int32 PixelShader = -1;                  // 置いたピクセルシェーダーの番号。
 	TArray<FStoredConstants> Constants;      // 置いた定数（段と番号ごと）。
 	int32 Textures[NDrawShader::NumTextureStages] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };   // 段ごとの画像の番号。
+	uint32 DepthTextureStages = 0; // 各番号を深度として解決するか。
 };

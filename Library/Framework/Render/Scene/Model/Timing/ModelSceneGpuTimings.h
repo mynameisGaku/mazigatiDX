@@ -30,7 +30,7 @@ public:
 	const FModelSceneGpuTimingResult& GetLatest() const { return Latest; }
 	// 前の完了分を回収し、一回の描画で実行する区間だけを確保する。未対応・枠不足では無効値。
 	// 標準のモデル描画は内部で呼ぶ。個別に記録する場合は各区間を同じ描画先の中で一度ずつ開閉する。
-	FModelSceneGpuTimingQueries Prepare( ESceneRenderPath Path, const CModelSceneCommands& Scene );
+	FModelSceneGpuTimingQueries Prepare( ESceneRenderPath Path, const CModelSceneCommands& Scene, bool bExtraTranslucent = false );
 	// 指定した番号の未提出の命令を破棄したときに、その計測を取り消す。
 	void Cancel( uint64 SampleId );
 	// GPU を待たずに、全区間が完了した最も新しい記録を公開する。

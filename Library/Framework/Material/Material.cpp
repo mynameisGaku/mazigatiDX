@@ -10,6 +10,7 @@
 #include "Library/Framework/Material/MaterialSceneConstants.h"
 #include "Library/Framework/Material/Surface/Private/MaterialSurfaceSnapshotData.h"
 #include "Library/Framework/Render/Draw/ShaderMeshSplit.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceDraw.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
 
 namespace
@@ -817,19 +818,21 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Constants.ShadowOptions = FVector4( static_cast<float32>( Scene.ShadowMap->GetSize() ), Scene.ShadowMap->DepthBias, Scene.ShadowMap->GetNormalOffset(), 0.0f );
 	}
 	// 後ろの不透明な物までの距離（OpaqueThickness）を読むマテリアルだけが使う。深度の画像が、描く先と同じ大きさでなくても、画素の位置を、大きさの比で合わせる
-	const bool bOpaqueDepth = Data.Program.bUsesOpaqueDepth && Scene.OpaqueDepth && Scene.OpaqueDepth->GetTarget() && Scene.ViewportWidth > 0 && Scene.ViewportHeight > 0;
+	const auto DepthImage = Scene.OpaqueDepthImage ? Scene.OpaqueDepthImage : ( Scene.OpaqueDepth ? Scene.OpaqueDepth->GetTarget() : TSharedPtr<CRenderTarget>() ); // ビューが持つ深度または呼び出し元が描いた深度。
+	const auto* Depth = DepthImage ? &DepthImage->GetDesc() : nullptr; // 元の解像度と値の形式。
+	const bool bOpaqueDepth = Data.Program.bUsesOpaqueDepth && Depth && DepthImage->GetImageHandle().IsValid() && Depth->Format == ERenderTargetFormat::Float32 && Depth->Channels == 1 && Depth->MultiSamples <= 1 && Scene.ViewportWidth > 0 && Scene.ViewportHeight > 0;
 	if ( Data.Program.bUsesGlassTransmission )
 	{
 		const auto* Color = Scene.OpaqueColor ? &Scene.OpaqueColor->GetDesc() : nullptr; // 合成先を読む事故や、色と深度の画素ずれを避けるための入力。
-		if ( !bOpaqueDepth || !Scene.OpaqueColor || !Scene.OpaqueColor->GetImageHandle().IsValid() || Color->Format != ERenderTargetFormat::Float16 || Color->Channels != 4 || Color->MultiSamples > 1 || Color->Width != Scene.ViewportWidth || Color->Height != Scene.ViewportHeight || Scene.OpaqueDepth->GetWidth() != Color->Width || Scene.OpaqueDepth->GetHeight() != Color->Height )
+		if ( !bOpaqueDepth || !Scene.OpaqueColor || !Scene.OpaqueColor->GetImageHandle().IsValid() || Color->Format != ERenderTargetFormat::Float16 || Color->Channels != 4 || Color->MultiSamples > 1 || Color->Width != Scene.ViewportWidth || Color->Height != Scene.ViewportHeight || Depth->Width != Color->Width || Depth->Height != Color->Height )
 		{
-			return Fail( "GlassTransmission requires a separate RGBA16F opaque color copy and opaque depth at the view size" );
+			return Fail( "GlassTransmission requires a separate RGBA16F background color copy and opaque depth at the view size" );
 		}
 	}
 	Constants.CameraForward = FVector4( Scene.CameraForward, Scene.bOrthographic ? 1.0f : 0.0f );
 	if ( bOpaqueDepth )
 	{
-		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Scene.OpaqueDepth->GetWidth() ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Scene.OpaqueDepth->GetHeight() ) / static_cast<float32>( Scene.ViewportHeight ), 0.0f );
+		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Depth->Width ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Depth->Height ) / static_cast<float32>( Scene.ViewportHeight ), 0.0f );
 	}
 	Draw.ShaderConstants( EShaderStage::Vertex, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 4, Constants );
@@ -851,15 +854,27 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	if ( Data.Program.bUsesOpaqueDepth )
 	{
 		// 宣言した画像は、必ず置く（深度の画像が無いときは、外しておく。シェーダーは、g_OpaqueDepth.x が 0 なら、読まない）
-		BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ), bOpaqueDepth ? Scene.OpaqueDepth->GetTarget() : TSharedPtr<IImage>(), Capture, false );
+		BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ), bOpaqueDepth ? DepthImage : TSharedPtr<IImage>(), Capture, false );
 	}
 	if ( Data.Program.bUsesGlassTransmission && !BindImage( Draw, NMaterialHlsl::GetOpaqueColorRegister( Data.Program, Features ), Scene.OpaqueColor, Capture, false ) )
 	{
-		return Fail( "could not bind opaque color for GlassTransmission" );
+		return Fail( "could not bind background color for GlassTransmission" );
 	}
 	Draw.UseVertexShader( Data.Vertex );
 	Draw.UsePixelShader( Pixel );
 	LastError.Empty();
+	return true;
+}
+
+bool CMaterial::ConfigureModelSceneSurface( FModelSceneSurfaceDraw& Out ) const
+{
+	ESceneDrawClass Class; // 定義で指定された不透明度の扱い。
+	if ( !NMaterialSurfaceBlend::TryGetDrawClass( GetDefinition().SurfaceBlend, Class ) ) { return false; }
+	const FMaterialProgram& Program = GetProgram(); // 生成したシェーダーが必要とする画像を反映する。
+	if ( Class != ESceneDrawClass::Translucent && ( Program.bUsesOpaqueDepth || Program.bUsesGlassTransmission ) ) { return false; }
+	Out.Class = Class;
+	Out.bNeedsOpaqueDepth = Program.bUsesOpaqueDepth;
+	Out.bNeedsBackgroundColor = Program.bUsesGlassTransmission;
 	return true;
 }
 

@@ -3,6 +3,7 @@
 #include "DX12ShaderService.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/Memory.h"
+#include "Library/Core/Render/RenderTargetDrawView.h"
 #include "Library/Core/Types/CString.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Platform/DX12/DX12Log.h"
@@ -665,36 +666,42 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 	{
 		AddConstant( Info, false );
 	}
-	TArray<FGraphicsTextureSlot> TextureSlots;
+	// 画像の段を指定できる範囲で、描画先の専用深度を要求しているか。
+	const auto UsesTargetDepth = [&]( uint32 Binding ) { return Binding < static_cast<uint32>( FShaderDrawRequest::NumTextureStages ) && ( Request.DepthTextureStages & ( 1u << Binding ) ) != 0; };
+	TArray<FGraphicsTextureSlot> TextureSlots; // パイプラインが期待する段と画素形式。
 	for ( const uint32 Binding : Pixel->Textures )
 	{
-		FGraphicsTextureSlot Slot;
+		FGraphicsTextureSlot Slot; // 未設定の段は空の RGBA8 画像を読む。
 		Slot.Binding = Binding;
-		Slot.Format = EComputeTextureFormat::RGBA8; // 段に置いた画像の形式（置いていなければ、空の画像のRGBA8）。
-		if ( Binding < static_cast<uint32>( FShaderDrawRequest::NumTextureStages ) && Request.Textures[Binding] >= 0 )
+		Slot.Format = EComputeTextureFormat::RGBA8;
+		if ( UsesTargetDepth( Binding ) )
+		{
+			Slot.Format = EComputeTextureFormat::R32Float;
+		}
+		else if ( Binding < static_cast<uint32>( FShaderDrawRequest::NumTextureStages ) && Request.Textures[Binding] >= 0 )
 		{
 			Textures->GetShaderFormat( Request.Textures[Binding], Slot.Format );
 		}
 		TextureSlots.Add( Slot );
 	}
-	FGraphicsPipelineHandle ScenePipeline; // 標準見た目の 3D の区間で使う版（無ければ無効）
+	FGraphicsPipelineHandle ScenePipeline; // 標準見た目の 3D の区間で使う版（無ければ無効）。
 	const FGraphicsPipelineHandle Pipeline = GetPipeline( Request, *Vertex, *Pixel, BufferSlots, TextureSlots, ScenePipeline );
-	if ( !Pipeline.IsValid() )
-	{
-		return false;
-	}
-	// 画像: 段に置いてあるものか、無ければ空の画像
+	if ( !Pipeline.IsValid() ) { return false; }
+	// パイプラインを準備してから、各段の実体または未指定時の空画像を解決する。
 	TArray<FTextureResourceHandle> SlotTextures;
 	for ( const FGraphicsTextureSlot& Slot : TextureSlots )
 	{
-		FTextureResourceHandle Resource;
-		const int32 Asset = Slot.Binding < static_cast<uint32>( FShaderDrawRequest::NumTextureStages ) ? Request.Textures[Slot.Binding] : -1;
-		if ( Asset < 0 || !Textures->GetResource( Asset, Resource ) )
+		FTextureResourceHandle Resource; // この段が読む GPU 資源。
+		const int32 Asset = Slot.Binding < static_cast<uint32>( FShaderDrawRequest::NumTextureStages ) ? Request.Textures[Slot.Binding] : -1; // 色画像または描画先の番号。
+		if ( UsesTargetDepth( Slot.Binding ) )
 		{
-			if ( !GetEmptyTexture( Resource ) )
-			{
-				return false;
-			}
+			FRenderTargetDrawView Target; // 色画像番号に対応する本来の深度。
+			if ( Asset < 0 || !Textures->GetRenderTargetDrawView( Asset, Target ) || !Target.Depth.IsValid() ) { return false; }
+			Resource = Target.Depth;
+		}
+		else if ( ( Asset < 0 || !Textures->GetResource( Asset, Resource ) ) && !GetEmptyTexture( Resource ) )
+		{
+			return false;
 		}
 		SlotTextures.Add( Resource );
 	}

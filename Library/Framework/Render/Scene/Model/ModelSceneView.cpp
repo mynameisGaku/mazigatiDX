@@ -12,7 +12,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 
-bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque )
+bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces )
 {
 	if ( !IsInGameThread() )
 	{
@@ -40,5 +40,6 @@ bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& O
 		if ( Timings ) { Timings->Initialize( GetAppSubsystem<IGpuTimestampResources>() ); }
 	}
 
-	return Renderer.Record( Output, Commands, Background, &OutError, Timings, true, ForwardOpaque );
+	if ( !Surfaces.IsEmpty() && !Renderer.PrepareSurfaceInputs( *Assets, Surfaces, &OutError ) ) { return false; }
+	return Renderer.Record( Output, Commands, Background, &OutError, Timings, true, ForwardOpaque, Surfaces );
 }

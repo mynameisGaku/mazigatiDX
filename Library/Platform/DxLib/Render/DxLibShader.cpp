@@ -408,7 +408,7 @@ void FDxLibShader::SetTexture( const FDrawCommandView& Command )
 		return;
 	}
 	// DxLib が断る（解放済みの画像）なら、その段は空にする。空にするときは、-1 でなく、空の画像を置く（-1 では、直前の画像が残る）
-	if ( Data.Handle >= 0 && SetUseTextureToShader( Data.Stage, Data.Handle ) == 0 )
+	if ( !Command.Has( FDrawShaderTextureData::DepthFlag ) && Data.Handle >= 0 && SetUseTextureToShader( Data.Stage, Data.Handle ) == 0 )
 	{
 		bTextureUsed[Data.Stage] = true;
 		return;

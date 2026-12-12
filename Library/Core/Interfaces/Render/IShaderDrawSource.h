@@ -75,6 +75,7 @@ struct FShaderDrawRequest
 	int32 NumIndices = 0;
 	TArrayView<const FShaderConstantData> Constants;  // 置いてある定数。
 	int32 Textures[NumTextureStages] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };   // 段ごとの画像の番号（-1 は、空）。
+	uint32 DepthTextureStages = 0; // ビットの立った段は、その描画先に属する D32 を参照する。
 };
 
 class IShaderDrawSource
