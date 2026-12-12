@@ -33,6 +33,14 @@ bool FDrawContextTargets::PushTarget( FImageHandle Target )
 	return true;
 }
 
+bool FDrawContextTargets::PushTargetWithDepth( FImageHandle Target, FImageHandle DepthOwner, TOptional<FColor32> ClearColor )
+{
+	if ( !Target.IsValid() || !DepthOwner.IsValid() || Target.Value == DepthOwner.Value ) { return false; }
+	const FDrawTargetWithDepthData Data{ Target.Value, DepthOwner.Value, ClearColor.IsSet() ? ClearColor.GetValue().ToRGBA() : 0u, ClearColor.IsSet() ? 1 : 0 }; // 二つの描画先の資源を実行時に解決する。
+	Push( EDrawCommand::PushTarget, FDrawTargetWithDepthData::Flag, Data );
+	return true;
+}
+
 void FDrawContextTargets::PopTarget()
 {
 	const FDrawPopTargetData Data;

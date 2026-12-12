@@ -6,6 +6,8 @@
 #include "Library/Framework/Asset/Model/Model.h"
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Material/MaterialSubsystem.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/Render/Draw/DrawScopes.h"
 #include "Library/Framework/Render/LightCulling/TileLightListStats.h"
@@ -46,7 +48,7 @@ namespace
 	};
 }
 
-bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, FString& OutError )
+bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, FString& OutError )
 {
 	Path = InPath;
 	bShowTimings = bInShowTimings;
@@ -60,6 +62,21 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 	const bool bReady = Transparency.IsEmpty() ? AddPyramids( GameScene, OutError ) : AddTransparencyCards( GameScene, Transparency, OutError ); // 資源と配置が揃った時だけビューを差し替える。
 	if ( !bReady ) { return false; }
 	if ( bCompareLights ) { PrepareComparisonLights( LightCount.GetValue() ); }
+	ForwardOpaqueMaterial.Reset();
+	ForwardOpaque = {};
+	if ( !ForwardPosition.IsEmpty() )
+	{
+		CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 既存の材質ライブラリから錆を読み込む。
+		ForwardOpaqueMaterial = Materials ? Materials->LoadMaterial( "Engine:/Materials/Surface/RustedMetal.gxmaterial" ) : nullptr;
+		if ( !ForwardOpaqueMaterial || !ForwardOpaqueMaterial->PrepareShaders() )
+		{
+			OutError = "Could not prepare RustedMetal for the forward-only opaque pass.";
+			ForwardOpaqueMaterial.Reset();
+			return false;
+		}
+		ForwardMaterialDepth = ForwardPosition == "front" ? -0.5f : 0.5f;
+		ForwardOpaque = [this]( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) { return RecordForwardMaterial( Draw, InCamera, Viewport ); };
+	}
 	GameScene.SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
 	{
 		FString Reason; // 今のフレームで通常の描画へ戻る理由。
@@ -73,6 +90,7 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		if ( !bReportedReady )
 		{
 			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), View.GetNumModels(), Spans.Num(), Lights.Num() );
+			if ( ForwardOpaque ) { LOG( LogTemp, Log, "StaticModel: forward-only opaque pass recorded RustedMetal at z=%g", static_cast<double>( ForwardMaterialDepth ) ); }
 			bReportedReady = true;
 		}
 		DrawError.Reset();
@@ -252,10 +270,30 @@ void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const
 	for ( int32 Index = 0; Index < NumPushed; ++Index ) { Draw.PopLight(); }
 }
 
+bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) const
+{
+	FMaterialSceneState Scene; // モデルと同じ投影を材質の頂点シェーダーへ渡す。
+	Scene.SetCamera( InCamera, Viewport );
+	Scene.LightDirection = FVector3( -0.3f, -0.6f, 0.74f ).Normalized();
+	const FVector3 Normal( 0.0f, 0.0f, -1.0f ); // カメラ側を向いた板。
+	const FShaderVertex3D Vertices[] = {
+		FShaderVertex3D::Make( FVector3( -1.35f, -0.50f, 0.0f ), Normal, FColor32::White, 0.0f, 1.0f ),
+		FShaderVertex3D::Make( FVector3( -1.35f, 0.50f, 0.0f ), Normal, FColor32::White, 0.0f, 0.0f ),
+		FShaderVertex3D::Make( FVector3( 1.35f, 0.50f, 0.0f ), Normal, FColor32::White, 1.0f, 0.0f ),
+		FShaderVertex3D::Make( FVector3( 1.35f, -0.50f, 0.0f ), Normal, FColor32::White, 1.0f, 1.0f )
+	}; // 小さい不透明板の左右からはみ出すように置き、同じ板で遮蔽と表示を比較する。
+	const uint16 Indices[] = { 0, 1, 2, 0, 2, 3 }; // 一枚の四角形。
+	const FMatrix4x4 World = FMatrix4x4::Translate( FVector3( 0.0f, 0.0f, ForwardMaterialDepth ) ); // 既存モデルの前後を切り替える。
+	if ( !ForwardOpaqueMaterial->BeginSurface( Draw, Scene ) ) { return false; }
+	const bool bRecorded = ForwardOpaqueMaterial->DrawSurfaceMesh( Draw, Vertices, 4, Indices, 6, World, FColor32::White ); // この材質のシェーダーで直接 HDR へ描く。
+	ForwardOpaqueMaterial->EndSurface( Draw );
+	return bRecorded;
+}
+
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
-	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr ) ) { return false; }
+	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque ) ) { return false; }
 	if ( Previous != View.GetGeneration() )
 	{
 		LightListText.Reset();

@@ -17,10 +17,11 @@ public:
 	bool Initialize( CAssetSubsystem& Assets, const FString& Name, const FCameraViewport& InViewport, bool bClustered, bool bDeferred, FString* OutMessage = nullptr );
 
 	// 透視カメラに対するライトとシーン環境色を記録する。上限超過、不正な入力または未初期化なら失敗する。
-	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery = {} ) const;
+	// 既に一覧を作った後で別の材質が束縛を変えた場合は、bBuildLightList を false にして束縛だけを戻す。
+	bool RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery = {}, bool bBuildLightList = true ) const;
 
 	// 材質の拡散画像（t0）の有無に対応する照明シェーダー。Deferred の不透明面は無効を返し、標準の G-buffer 出力を選ぶ。
-	// Deferred の半透明面は、同じ画素の不透明面の法線（t1）と線形深度（t2）を参照する。bMasked のときは b12 の設定で切り抜き、それ以外は材質・画像・個体の不透明度を掛け合わせる。
+	// 半透明面の遮蔽には描画先に束縛した深度を使う。bMasked のときは b12 の設定で切り抜き、それ以外は材質・画像・個体の不透明度を掛け合わせる。
 	FShaderHandle GetForwardPixel( bool bTextured, bool bTranslucent = false, bool bMasked = false ) const;
 
 	// GPU が作った一覧の上限超過を数える。区画を使わない方式や読み戻せない場合は false。

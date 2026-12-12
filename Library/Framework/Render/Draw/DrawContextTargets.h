@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Collection/Optional.h"
 #include "Library/Framework/Render/Draw/DrawContext2DImages.h"
 #include "Library/Core/Render/GpuTimestampHandle.h"
 
@@ -28,6 +29,16 @@ public:
 	FORCEINLINE bool PushTarget( const TImage& Target )
 	{
 		return PushTarget( ToHandle( Target ) );
+	}
+
+	// 色を書き込む画像と、同じ寸法の別の描画先が持つ深度を束縛する。深度の内容を保持して始める。ClearColor を指定した場合は色だけを消去する。
+	// 無効な番号や同じ画像は記録しない。実行先が共有に対応しない場合や深度が無い場合は、対の PopTarget まで描画を飛ばす。
+	bool PushTargetWithDepth( FImageHandle Target, FImageHandle DepthOwner, TOptional<FColor32> ClearColor = NullOpt );
+
+	template<typename TColor, typename TDepth>
+	FORCEINLINE bool PushTargetWithDepth( const TColor& Target, const TDepth& DepthOwner, TOptional<FColor32> ClearColor = NullOpt )
+	{
+		return PushTargetWithDepth( ToHandle( Target ), ToHandle( DepthOwner ), ClearColor );
 	}
 
 	// 1 つ前の描画先へ戻す。PushTarget の数より多く呼んでも、何も起きない

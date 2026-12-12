@@ -16,6 +16,33 @@ namespace
 		if ( OutMessage ) { *OutMessage = Reason; }
 		return false;
 	}
+
+	// 特殊材質は描画先と深度・ブレンドの契約を変えず、三次元のシェーダー描画だけを記録する。
+	bool IsForwardOpaqueRange( const FDrawSpan& Span, int32 Start )
+	{
+		bool bValid = true; // 対象外の操作が一つでもあればビュー全体を中止する。
+		int32 NumWords = 0; // 壊れた並びで途中までしか読めなかった場合も拒否する。
+		ForEachDrawCommand( FDrawSpan{ Span.Words + Start, Span.NumWords - Start }, [&]( const FDrawCommandView& Command )
+		{
+			NumWords += Command.NumDataWords + 1;
+			switch ( Command.Type )
+			{
+			case EDrawCommand::UseShader:
+			case EDrawCommand::ShaderConstants:
+			case EDrawCommand::ShaderTexture:
+			case EDrawCommand::PrimitiveShader3D:
+			case EDrawCommand::ShaderQuad3D:
+			case EDrawCommand::Culling:
+			case EDrawCommand::Filter:
+			case EDrawCommand::TextureAddress:
+				break;
+			default:
+				bValid = false;
+				break;
+			}
+		} );
+		return bValid && NumWords == Span.NumWords - Start;
+	}
 }
 
 bool CModelSceneRenderer::CheckSupport( ESceneRenderPath Path, FString* OutMessage )
@@ -64,12 +91,7 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 	if ( bTranslucent )
 	{
 		Draw.Blend( EDrawBlend::Alpha );
-		if ( GBuffer.IsValid() )
-		{
-			Draw.Depth( FDepthState::Disabled() ); // HDR 描画先には深度がないため、先に描いた G-buffer の画素と比較する。
-			if ( !Draw.ShaderTexture( 1, GBuffer.GetTarget( EGBufferTarget::Normal ) ) || !Draw.ShaderTexture( 2, GBuffer.GetTarget( EGBufferTarget::Depth ) ) ) { return false; }
-		}
-		else { Draw.Depth( FDepthState::ReadOnly() ); }
+		Draw.Depth( FDepthState::ReadOnly() ); // 両方式の半透明面は、不透明な通常材質と特殊材質の深度で遮る。
 	}
 	else { Draw.Depth( FDepthState::Normal() ); }
 	Draw.Culling( EDrawCulling::None );
@@ -94,7 +116,7 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 	return true;
 }
 
-bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings, bool bCompositeToOutput ) const
+bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings, bool bCompositeToOutput, const ModelSceneForwardOpaquePass& ForwardOpaque ) const
 {
 	if ( !Color || Scene.GetNumModels() == 0 ) { return Fail( OutMessage, "Initialize the renderer and capture a model scene before recording." ); }
 	const FCameraViewport& Viewport = Scene.GetViewport(); // カメラによる描画と全画面照明は同じ解像度で記録する。
@@ -118,8 +140,8 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			if ( !GBuffer.BeginGeometryPass( Draw ) || !RecordOpaque() ) { return Fail( OutMessage, "Could not record model geometry into the G-buffer." ); }
 			GBuffer.EndGeometryPass( Draw );
 		}
-		if ( !Draw.PushTarget( Color ) ) { return Fail( OutMessage, "Invalid model scene color target." ); }
-		Draw.Clear( Background );
+		const bool bColorReady = GBuffer.IsValid() ? Draw.PushTargetWithDepth( Color, GBuffer.GetTarget( EGBufferTarget::Albedo ), Background ) : Draw.PushTarget( Color ); // 方式が違っても不透明面の深度を合成へ渡す。
+		if ( !bColorReady ) { return Fail( OutMessage, "Invalid model scene color or depth target." ); }
 		if ( GBuffer.IsValid() )
 		{
 			Draw.Depth( FDepthState::Disabled() );
@@ -127,20 +149,28 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		}
 		else
 		{
+			Draw.Clear( Background );
 			Draw.ClearDepth();
 			if ( !RecordOpaque() ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
 		}
+		if ( ForwardOpaque )
+		{
+			Draw.Depth( FDepthState::Normal() );
+			Draw.Culling( EDrawCulling::None );
+			Draw.Filter( EDrawFilter::Bilinear );
+			Draw.TextureAddress( EDrawTextureAddress::Clamp );
+			const int32 Start = Draw.GetNumWords(); // コールバックが加えた命令だけを検査する。
+			if ( !ForwardOpaque( Draw, Scene.GetCamera(), Viewport ) || !IsForwardOpaqueRange( Draw.GetCommands(), Start ) ) { return Fail( OutMessage, "Could not record the forward-only opaque material pass." ); }
+			Draw.Filter( EDrawFilter::Nearest );
+		}
 		if ( !Scene.GetTranslucentRanges().IsEmpty() )
 		{
+			// 特殊材質が上書きした定数・テクスチャを戻す。生成済みのライト一覧は再計算しない。
+			if ( ForwardOpaque && !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), {}, false ) ) { return Fail( OutMessage, "Could not restore lighting for translucent materials." ); }
 			if ( !Timed( Queries.Translucency, [&]() { return RecordModels( Draw, Scene, true ); } ) ) { return Fail( OutMessage, "Could not record translucent model geometry." ); }
 			Draw.Blend( EDrawBlend::Opaque );
-			if ( GBuffer.IsValid() )
-			{
-				Draw.StopUsingShaderTexture( 1 );
-				Draw.StopUsingShaderTexture( 2 );
-				Draw.Filter( EDrawFilter::Nearest ); // 全画面照明を終えたときの設定へ戻す。
-			}
-			else { Draw.Depth( FDepthState::Normal() ); }
+			Draw.Depth( FDepthState::Normal() );
+			if ( GBuffer.IsValid() ) { Draw.Filter( EDrawFilter::Nearest ); }
 		}
 		Draw.StopUsingVertexShader();
 		Draw.StopUsingPixelShader();

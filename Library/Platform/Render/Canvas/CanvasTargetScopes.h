@@ -8,7 +8,7 @@ class CCanvasTargetScopes
 public:
 	explicit CCanvasTargetScopes( FCanvasExecution& InRun );
 	// 描画先を替える前の、いまの描画先のパスを始める（主画面なら何もしない）。キャンバスと3Dの実行先を取り直す。
-	bool EnterTarget( const FRenderTargetDrawView& Target );
+	bool EnterTarget( const FRenderTargetDrawView& Target, const FColor32* ClearColor = nullptr );
 	// 描画先・影の絵の、始まりと終わりの命令なら実行して true。
 	bool ExecuteScope( const FDrawCommandView& View );
 	// 影の絵へ描いている間に使えない命令か、描かない範囲の中か。

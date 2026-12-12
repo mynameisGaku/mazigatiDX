@@ -2274,6 +2274,7 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingQueries.h" />

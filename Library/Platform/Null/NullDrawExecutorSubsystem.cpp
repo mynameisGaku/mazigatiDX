@@ -262,6 +262,12 @@ void CNullDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 			return;
 		}
 
+		if ( Command.Type == EDrawCommand::PushTarget && Command.Flags == FDrawTargetWithDepthData::Flag )
+		{
+			FDrawTargetWithDepthData Target; // Null では書式だけを確認して描画しない。
+			if ( !TryReadDrawTarget( Command, Target ) ) { ++Stats.NumBrokenCommands; return; }
+		}
+
 		EPair Pair = EPair::Target;
 		int32 Step = 0;
 		if ( TryGetPair( Command.Type, Pair, Step ) )

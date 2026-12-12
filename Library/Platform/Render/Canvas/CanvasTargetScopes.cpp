@@ -80,7 +80,7 @@ void CCanvasTargetScopes::ApplyMask()
 }
 
 // いまの描画先のパスを始める（主画面なら何もしない）。キャンバスと3Dの実行先を取り直す。
-bool CCanvasTargetScopes::EnterTarget( const FRenderTargetDrawView& Target )
+bool CCanvasTargetScopes::EnterTarget( const FRenderTargetDrawView& Target, const FColor32* ClearColor )
 {
 	bool bEntered = true; // 主画面は、常に成功。
 	if ( Target.Color.IsValid() )
@@ -88,7 +88,8 @@ bool CCanvasTargetScopes::EnterTarget( const FRenderTargetDrawView& Target )
 		FRenderTargetPassDesc Desc; // すでに描いてある内容を保って、続きを描く。
 		Desc.ColorTarget = Target.Color;
 		Desc.DepthTarget = Target.Depth;
-		Desc.bClearColor = false;
+		Desc.bClearColor = ClearColor != nullptr;
+		if ( ClearColor ) { Desc.ClearColor = *ClearColor; }
 		Desc.bClearDepth = false;
 		bEntered = Surface.BeginRenderTargetPass( Desc );
 	}
@@ -213,8 +214,19 @@ bool CCanvasTargetScopes::ExecuteScope( const FDrawCommandView& View )
 	// 描けない描画先・シャドウマップへ描く範囲は、対になる終わりまで、まとめて飛ばす（画面へ描いてしまわないように）。
 	if ( View.Type == EDrawCommand::PushTarget )
 	{
-		FRenderTargetDrawView Next; // 替える先の描画先。
-		if ( SkipTargetDepth > 0 || SkipShadowDepth > 0 || !View.CanRead<FDrawTargetData>() || !Targets || !Targets->GetRenderTargetDrawView( View.Read<FDrawTargetData>().Handle, Next ) )
+		FRenderTargetDrawView Next; // 替える先の色と、そのパスで使う深度。
+		FDrawTargetWithDepthData Data; // 通常の変更では色の番号だけを読む。
+		const bool bShared = View.Flags == FDrawTargetWithDepthData::Flag; // 共有深度形式だけを厳密に検査する。
+		const bool bHasTarget = bShared ? TryReadDrawTarget( View, Data ) : View.CanRead<FDrawTargetData>();
+		if ( bHasTarget && !bShared ) { Data.Handle = View.Read<FDrawTargetData>().Handle; }
+		bool bReady = SkipTargetDepth == 0 && SkipShadowDepth == 0 && Targets && bHasTarget && Targets->GetRenderTargetDrawView( Data.Handle, Next );
+		if ( bReady && Data.DepthOwner >= 0 )
+		{
+			FRenderTargetDrawView Owner; // 深度だけを借りる。色はこのパスに束縛しない。
+			bReady = Targets->GetRenderTargetDrawView( Data.DepthOwner, Owner ) && Owner.Depth.IsValid() && Owner.Width == Next.Width && Owner.Height == Next.Height;
+			if ( bReady ) { Next.Depth = Owner.Depth; }
+		}
+		if ( !bReady )
 		{
 			++SkipTargetDepth;
 			Unsupported( View, "Drawing into this render target is skipped" );
@@ -232,7 +244,8 @@ bool CCanvasTargetScopes::ExecuteScope( const FDrawCommandView& View )
 		Scope.ClipDepth = ClipDepth;
 		Scope.MaskStack = MaskStack;
 		MaskStack.Reset(); // 替えた先は、マスクなしから始まる。
-		if ( !EnterTarget( Next ) )
+		const FColor32 ClearColor = FColor32::FromHex( Data.ClearRgba ); // このパスを始めるときだけ適用し、復帰では使わない。
+		if ( !EnterTarget( Next, Data.bClearColor ? &ClearColor : nullptr ) )
 		{
 			// 始められなかったら、元の描画先へ戻して、この範囲を飛ばす。
 			MaskStack = Scope.MaskStack;

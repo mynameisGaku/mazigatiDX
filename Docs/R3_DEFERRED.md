@@ -29,7 +29,7 @@ if ( GBuffer.BeginGeometryPass( Draw ) )
 ```
 
 - 各ビューのカメラから段を選び、頂点色と拡散画像、ワールド行列の逆転置で変換した法線、カメラ前方の奥行き、発光ゼロを四枚に書く。下位段を持たないモデルは元の形状を使う。描画先とカメラの画面サイズを揃え、透視カメラを指定する。
-- 標準の G-buffer への一括記録は、選択した詳細度の不透明・切り抜き範囲を扱う。半透明の範囲を含むモデルは `CModelSceneRenderer` へ渡す。個別に組む場合は `RecordSection` で不透明・切り抜き範囲だけを G-buffer に記録し、半透明範囲は深度を照合する Forward の画素シェーダーで合成する。画像は全域を使用する。部分画像やスキニングのある個体では準備に失敗する。透過する画像・頂点を使う材質には切り抜きか半透明の指定が必要。個体の外観を変えたときは再取得する。描画が実行されるまでパス、準備済みの形状、指定したシェーダーを保持する。
+- 標準の G-buffer への一括記録は、選択した詳細度の不透明・切り抜き範囲を扱う。半透明の範囲を含むモデルは `CModelSceneRenderer` へ渡す。個別に組む場合は `RecordSection` で不透明・切り抜き範囲だけを G-buffer に記録し、半透明範囲は同じ描画先の深度でテストする Forward パスで合成する。画像は全域を使用する。部分画像やスキニングのある個体では準備に失敗する。透過する画像・頂点を使う材質には切り抜きか半透明の指定が必要。個体の外観を変えたときは再取得する。描画が実行されるまでパス、準備済みの形状、指定したシェーダーを保持する。
 - 直接照明を計算する場合は、単色・拡散画像用の二つの画素シェーダーと画像段を `Record` に渡す。切り抜きを含む段には追加の画素シェーダーを末尾の MaskedPixel に渡す。b12.x にしきい値、b12.y に画像の有無（1 または 0）が入る。シェーダーが足りない場合は命令を追加する前に失敗する。サンプルの Forward+ はライト一覧を t0、モデルの画像を t1 で読み、Deferred+ は G-buffer を照らすときに同じ一覧を読む。`EngineContent/SampleShaders/Deferred/SampleForwardModel.hlsl` が差し替えの例。
 
 ## ゲームのモデルとライトを四方式で描く
@@ -105,6 +105,16 @@ SetModelSceneView( [this]() { return Camera; }, FColor32( 22, 27, 37 ) );
 ```
 
 `StaticModel` はゲームの既定方式を継承します。`--model-scene-path` を指定すると見本のビューだけ方式を上書きできます。計測を組み合わせるビューは `CModelSceneView::Record` を `SetObjectDrawPass` の中で呼び出せます。
+
+## 不透明な特殊材質を Forward で描く
+
+`CScene::SetModelSceneView` の第四引数か `CModelSceneView::Record` の最後の引数に `ModelSceneForwardOpaquePass` を渡すと、固定モデルを描いた後に不透明な特殊材質を記録できます。Deferred 系では G-buffer を照明した後、Forward 系では通常の不透明モデルを描いた後です。どちらも半透明のモデルを描く前に実行します。
+
+色の描画先を切り替えるときは `PushTargetWithDepth` で G-buffer の Albedo が持つ D32 を借ります。パス開始時に色だけを背景色に初期化し、Deferred 照明では深度を変えず、特殊材質はそこへ深度を書き足し、半透明面は読み取り専用で比較します。G-buffer の R32Float に保持する線形深度は、引き続き照明と位置の再構成に使います。[Epic Games のメッシュパス分類](https://dev.epicgames.com/documentation/unreal-engine/mesh-drawing-pipeline-in-unreal-engine)・[Unity URP の Forward 専用材質](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/introduction/urp-concepts/rendering-paths/deferred-rendering-path/make-shader-compatible-with-deferred)
+
+コールバックは借りたカメラと描画先寸法を使い、シェーダーの設定、画像、カリング、フィルターと三次元のシェーダー描画を記録します。深度・ブレンド・描画先の切り替えや画面の消去が混ざった場合は、ビューの命令をまとめて取り消します。材質とシェーダーはゲームスレッドで事前に準備し、描画が実行されるまでゲーム側で保持します。記録が再試行されても設定やゲームの状態を変えない処理を登録してください。材質からの自動分類と、背景色・深度を入力とする屈折の合成は残件です。
+
+`StaticModel` を `--scene-render-path=deferred+ --model-scene-forward-material=front` で起動すると、通常の板に重なる Substrate の `RustedMetal` を表示します。`behind` は錆板を通常の不透明板の後ろ、既存の半透明板の手前に置きます。`--model-scene-transparency=opaque` を加えると半透明板のない画像を比較できます。画像検査は `Source/SelfTest/RunDeferredTests.ps1 -ForwardOpaqueOnly` を使います。
 
 ## G-buffer の中身
 

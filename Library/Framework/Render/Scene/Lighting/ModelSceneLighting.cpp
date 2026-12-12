@@ -59,7 +59,7 @@ bool CModelSceneLighting::Initialize( CAssetSubsystem& Assets, const FString& Na
 		Next.DeferredPixel = CShader::Compile( EShaderStage::Pixel, Source, "main", OutMessage );
 		if ( !Next.DeferredPixel ) { return false; }
 	}
-	const FString Surface = FString::Printf( "#define MODEL_SCENE_GBUFFER_DEPTH %d\n", bDeferred ? 1 : 0 ) + Common + "\n" + NDeferredShaders::GetStaticModelInterfaceSource() + "\n" + NEngineShaderSources::ModelScene_ModelForward; // 半透明面もこのビューの光の一覧で照らす。
+	const FString Surface = Common + "\n" + NDeferredShaders::GetStaticModelInterfaceSource() + "\n" + NEngineShaderSources::ModelScene_ModelForward; // 半透明面もこのビューの光の一覧で照らす。
 	Next.ForwardSolid = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 0\n" ) + Surface, "main", OutMessage );
 	if ( !Next.ForwardSolid ) { return false; }
 	Next.ForwardTextured = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n" ) + Surface, "main", OutMessage );
@@ -82,7 +82,7 @@ FShaderHandle CModelSceneLighting::GetForwardPixel( bool bTextured, bool bTransl
 	return Pixel ? Pixel->GetShaderHandle() : FShaderHandle();
 }
 
-bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery ) const
+bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camera, const FLight* Lights, int32 NumLights, const FColor& Ambient, FGpuTimestampHandle LightListQuery, bool bBuildLightList ) const
 {
 	if ( ( !ForwardSolid && !DeferredPixel ) || !Camera.IsValid() || Camera.Projection != ECameraProjection::Perspective || NumLights < 0 || NumLights > MaxLights || ( NumLights > 0 && !Lights ) ) { return false; }
 	if ( !NMath::IsFinite( Ambient.r ) || !NMath::IsFinite( Ambient.g ) || !NMath::IsFinite( Ambient.b ) ) { return false; }
@@ -102,7 +102,7 @@ bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camer
 		const FLight& Light = Lights[Index]; // 元の順序は光源の種類ごとに保つ。
 		const bool bDirectional = Light.Type == EDrawLightType::Directional; // すべての区画で照らすか。
 		const bool bSpot = Light.Type == EDrawLightType::Spot; // 円錐の境界を必要とするか。
-		if ( !bDirectional && Builder.IsValid() && !FCullLight::FromLight( Light, LocalLights[LocalIndex] ) ) { return false; }
+		if ( !bDirectional && bBuildLightList && Builder.IsValid() && !FCullLight::FromLight( Light, LocalLights[LocalIndex] ) ) { return false; }
 		const int32 Slot = bDirectional ? DirectionIndex++ : NumDirectional + LocalIndex++; // シェーダーが参照する番号。
 		const FVector3 Axis = bDirectional || bSpot ? Light.Direction.Normalized() : FVector3::Zero; // 点の光に向きはない。
 		Data.Positions[Slot] = bDirectional ? FVector4() : FVector4( Light.Position, Light.Range );
@@ -113,7 +113,8 @@ bool CModelSceneLighting::RecordLights( FDrawContext& Draw, const FCamera& Camer
 	}
 	if ( Builder.IsValid() )
 	{
-		if ( !Builder.Record( Draw, Camera, LocalLights, LocalIndex, LightListQuery ) || !Draw.ShaderTexture( ListTextureSlot, Builder.GetTexture() ) ) { return false; }
+		if ( bBuildLightList && !Builder.Record( Draw, Camera, LocalLights, LocalIndex, LightListQuery ) ) { return false; }
+		if ( !Draw.ShaderTexture( ListTextureSlot, Builder.GetTexture() ) ) { return false; }
 	}
 	FModelLightingView View; // ビューの境界は一覧生成と同じ値を使う。
 	View.Ambient = FVector4( Ambient.r, Ambient.g, Ambient.b, static_cast<float32>( NumDirectional ) );

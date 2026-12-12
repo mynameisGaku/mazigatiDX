@@ -6913,6 +6913,9 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h">
+      <Filter>Library\Framework\Render\Scene\Model</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingQueries.h"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClInclude>

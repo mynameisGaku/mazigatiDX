@@ -22,6 +22,7 @@ void CStaticModelSample::OnEnter()
 	bool bShowTimings = false; // 指定時だけビューの GPU 計測と表示を有効にする。
 	TOptional<FString> RequestedLights; // 明示した灯数で同じ位置に光を置き、一覧の上限を比較する。
 	TOptional<FString> Transparency; // 指定された場合は不透明な板にガラスを重ねる。
+	TOptional<FString> ForwardMaterial; // 同じビューへ追加する特殊材質の位置。
 	for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
 	{
 		if ( Argument == "--model-scene-timings" )
@@ -42,6 +43,7 @@ void CStaticModelSample::OnEnter()
 		ReadOption( "--model-scene-path", Request );
 		ReadOption( "--model-scene-transparency", Transparency );
 		ReadOption( "--model-scene-lights", RequestedLights );
+		ReadOption( "--model-scene-forward-material", ForwardMaterial );
 		if ( !PathError.IsEmpty() ) { break; }
 	}
 	if ( PathError.IsEmpty() && !Request.IsSet() )
@@ -70,6 +72,12 @@ void CStaticModelSample::OnEnter()
 			if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
 		}
 	}
+	if ( PathError.IsEmpty() && ForwardMaterial.IsSet() )
+	{
+		const FString& Position = ForwardMaterial.GetValue(); // 不透明板の手前か奥を選ぶ。
+		if ( !Request.IsSet() || ( Position != "front" && Position != "behind" ) ) { PathError = "--model-scene-forward-material needs a scene render path and front or behind."; }
+		else if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
+	}
 	if ( !Request.IsSet() )
 	{
 		if ( PathError.IsEmpty() ) { SpawnObject<CStaticModelGallery>(); }
@@ -79,7 +87,7 @@ void CStaticModelSample::OnEnter()
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
 	if ( PathError.IsEmpty() && NSceneRenderPath::TryParse( Request.GetValue(), Path ) )
 	{
-		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, PathError ) )
+		if ( !ModelView.Open( *this, Path, Transparency.IsSet() ? Transparency.GetValue() : FString(), LightCount, bShowTimings, ForwardMaterial.Get( FString() ), PathError ) )
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}
@@ -104,6 +112,7 @@ void CStaticModelSample::OnSampleDraw( FImmediateDraw& Screen )
 	{
 		Screen.Text( 16, 64, *ModelView.GetTimingText(), FColor32::White );
 	}
+	if ( ModelView.HasForwardMaterial() ) { Screen.Text( 16, 108, "Forward opaque pass: Substrate / RustedMetal", FColor32::White ); }
 	if ( !ModelView.GetLightListText().IsEmpty() )
 	{
 		Screen.Text( 16, ModelView.GetTimingText().IsEmpty() ? 64 : 86, *ModelView.GetLightListText(), FColor32::White );

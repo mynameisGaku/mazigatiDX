@@ -272,7 +272,7 @@ void CScene::SetObjectDrawPass( FObjectDrawPass Pass )
 	ObjectDrawPass = Pass ? MakeShared<CSceneObjectDrawPass>( MoveTemp( Pass ) ) : nullptr;
 }
 
-void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Background, TOptional<ESceneRenderPath> OverridePath )
+void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Background, TOptional<ESceneRenderPath> OverridePath, ModelSceneForwardOpaquePass ForwardOpaque )
 {
 	if ( !GetCamera )
 	{
@@ -280,7 +280,7 @@ void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Backgro
 		return;
 	}
 	const auto View = MakeShared<CModelSceneView>(); // 登録中のビューが描画先と取り込み結果を保持する。
-	SetObjectDrawPass( [this, View, Camera = MoveTemp( GetCamera ), Background, OverridePath, LastError = FString()]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output ) mutable
+	SetObjectDrawPass( [this, View, Camera = MoveTemp( GetCamera ), Background, OverridePath, ForwardOpaque = MoveTemp( ForwardOpaque ), LastError = FString()]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output ) mutable
 	{
 		const CGameInstance* Game = GetGameInstance(); // このシーンを所有するゲームの設定を読む。
 		TOptional<ESceneRenderPath> Path = OverridePath; // ビューの指定を優先する。
@@ -288,7 +288,7 @@ void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Backgro
 		if ( !Path.IsSet() ) { return false; }
 
 		FString Error; // 元の描画へ戻る理由。
-		if ( !View->Record( Spans, Output, Path.GetValue(), Camera(), Background, Error ) )
+		if ( !View->Record( Spans, Output, Path.GetValue(), Camera(), Background, Error, nullptr, ForwardOpaque ) )
 		{
 			if ( Error != LastError )
 			{

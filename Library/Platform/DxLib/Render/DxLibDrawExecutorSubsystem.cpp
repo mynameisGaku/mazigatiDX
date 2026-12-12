@@ -1557,11 +1557,21 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 		}
 		case EDrawCommand::PushTarget:
 		{
-			if ( !Command.CanRead<FDrawTargetData>() )
+			if ( Command.Flags == FDrawTargetWithDepthData::Flag )
 			{
+				FDrawTargetWithDepthData Shared; // 完全な共有深度の指定だけ、範囲ごと飛ばす。
+				if ( TryReadDrawTarget( Command, Shared ) )
+				{
+					++NumInvalidTargets;
+					NBackendSupport::ReportUnsupported( "DxLib", "PushTargetWithDepth", "Shared depth is unavailable; the draw scope is skipped" );
+				}
 				break;
 			}
-			const FDrawTargetData Data = Command.Read<FDrawTargetData>();
+			if ( !Command.CanRead<FDrawTargetData>() )
+			{
+				break; // 壊れた旧形式は範囲を開始せず、続きは現在の描画先へ描く。
+			}
+			const FDrawTargetData Data = Command.Read<FDrawTargetData>(); // 従来の色と専用深度の指定。
 			if ( NumInvalidTargets > 0 || Data.Handle < 0 )
 			{
 				++NumInvalidTargets;
