@@ -370,6 +370,7 @@
     <ClCompile Include="Library\Framework\Engine\GameMain.cpp" />
     <ClCompile Include="Library\Framework\Engine\ScreenConfig.cpp" />
     <ClCompile Include="Library\Framework\Engine\TimeControl.cpp" />
+    <ClCompile Include="Library\Framework\Engine\GraphicsSettings.cpp" />
     <ClCompile Include="Library\Framework\GameInstance\GameInstance.cpp" />
     <ClCompile Include="Library\Framework\Input\GamepadState.cpp" />
     <ClCompile Include="Library\Framework\Input\Text\TextEditBuffer.cpp" />
@@ -1266,6 +1267,7 @@
     <ClInclude Include="Library\Framework\Engine\GameMain.h" />
     <ClInclude Include="Library\Framework\Engine\ScreenConfig.h" />
     <ClInclude Include="Library\Framework\Engine\TimeControl.h" />
+    <ClInclude Include="Library\Framework\Engine\GraphicsSettings.h" />
     <ClInclude Include="Library\Framework\GameInstance\GameInstance.h" />
     <ClInclude Include="Library\Framework\Input\EGamepadAxis.h" />
     <ClInclude Include="Library\Framework\Input\EGamepadButton.h" />
@@ -2218,6 +2220,7 @@
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h" />
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBufferHandle.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Look\DX12RenderLook.h" />
+    <ClInclude Include="Library\Platform\StartupBackend.h" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderOrder.cpp" />
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderResources.cpp" />
@@ -2226,6 +2229,7 @@
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderTransient.cpp" />
     <ClCompile Include="Library\Platform\DX12\Pipeline\DX12BlendState.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Look\DX12RenderLook.cpp" />
+    <ClCompile Include="Library\Platform\StartupBackend.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Library\Math\NativeMath.h" />

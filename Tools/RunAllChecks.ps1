@@ -157,6 +157,8 @@ foreach ($configuration in $Configurations)
     {
         Invoke-Step "self test $suite $configuration" (Join-Path $selfTest 'RunSelfTests.ps1') @('-Suite', $suite, '-Configuration', $configuration) $Retries
     }
+    Invoke-Step "portable core contracts $configuration" (Join-Path $selfTest 'RunPortableCoreTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
+    Invoke-Step "graphics API selection $configuration" (Join-Path $selfTest 'RunGraphicsAPITests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "thread execution contracts $configuration" (Join-Path $selfTest 'RunThreadExecutionTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "render thread contracts $configuration" (Join-Path $selfTest 'RunRenderThreadTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "render buffer contracts $configuration" (Join-Path $selfTest 'RunRenderBufferTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')

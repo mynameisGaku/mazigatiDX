@@ -715,6 +715,9 @@
     <ClCompile Include="Library\Framework\Engine\TimeControl.cpp">
       <Filter>Library\Framework\Engine</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Engine\GraphicsSettings.cpp">
+      <Filter>Library\Framework\Engine</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\GameInstance\GameInstance.cpp">
       <Filter>Library\Framework\GameInstance</Filter>
     </ClCompile>
@@ -3415,6 +3418,9 @@
       <Filter>Library\Framework\Engine</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\Engine\TimeControl.h">
+      <Filter>Library\Framework\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Engine\GraphicsSettings.h">
       <Filter>Library\Framework\Engine</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\GameInstance\GameInstance.h">
@@ -6835,7 +6841,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Library\Platform\Render\Shader\ShaderMeshBufferCache.h"><Filter>Library\Platform\Render\Shader</Filter></ClInclude>
+    <ClInclude Include="Library\Platform\StartupBackend.h">
+      <Filter>Library\Platform</Filter>
+    </ClInclude>
     <ClCompile Include="Library\Platform\Render\Shader\ShaderMeshBufferCache.cpp"><Filter>Library\Platform\Render\Shader</Filter></ClCompile>
+    <ClCompile Include="Library\Platform\StartupBackend.cpp">
+      <Filter>Library\Platform</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Library\Framework\Render\Graph"><UniqueIdentifier>{8CA6394E-AC22-4677-91AB-CF4079C2B962}</UniqueIdentifier></Filter>

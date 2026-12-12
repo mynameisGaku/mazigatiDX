@@ -1,4 +1,7 @@
 ﻿{
+  "Rendering": {
+    "GraphicsAPI": "Auto"
+  },
   "Viewport": {
     "Title": "__NAME__",
 

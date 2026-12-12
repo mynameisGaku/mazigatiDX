@@ -7,7 +7,7 @@
 //=============================================================================
 // NBackendInfo
 //   いま動いている実装（バックエンド）を、ゲームやフレームワークのコードから調べる窓口。
-//   起動の引数（--backend=dx12 / null。指定なしは DxLib）で決まり、実行中は変わらない。いつでも（起動の直後・サブシステムの初期化の前でも）呼べる。
+//   起動時に引数とプロジェクト設定から決まり、実行中は変わらない。設定を読む前の問い合わせでは起動引数だけを見る。
 //   ビルドで実装を固定したとき（/p:MazigatiBackend=dx12 など）は、その実装（--backend は無視）。
 //   プリプロセッサ（#if）で切り分けたいときは、Library/Core/Types/BackendMacros.h のマクロ（MAZIGATI_BACKEND_IS_DX12 など）を使う。
 //
@@ -26,6 +26,10 @@ namespace NBackendInfo
 	EPlatformBackend Get();
 	// 名前（"DxLib" / "Null" / "DX12"）
 	FString GetName();
+	// 設定の選択肢を表示するための名前。未登録なら空。
+	FString GetName( EPlatformBackend Backend );
+	// ビルドに含まれる実装。ハードウェアでの動作可否は初期化時に確かめる。
+	TArray<EPlatformBackend> GetAvailable();
 	// 名前から（大文字小文字は区別しない）。知らない名前は false
 	bool TryParse( const FString& Name, EPlatformBackend& Out );
 

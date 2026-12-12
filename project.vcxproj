@@ -64,7 +64,7 @@
   </ImportGroup>
   <!-- ソリューションからのx64起動で使う共有のデバッグ設定。 -->
   <PropertyGroup Condition="'$(Platform)'=='x64'">
-    <LocalDebuggerCommandArguments>--backend=dx12</LocalDebuggerCommandArguments>
+    <LocalDebuggerCommandArguments>--backend-default=dx12</LocalDebuggerCommandArguments>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
   <PropertyGroup Label="UserMacros" />

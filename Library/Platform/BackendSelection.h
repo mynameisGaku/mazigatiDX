@@ -1,10 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Core/Types/BackendMacros.h"
 #include "Library/Platform/PlatformServiceSelection.h"
 
-// 起動時に選ぶ実装。指定なし・未知の値は従来どおりDxLib。
+// エンジンが認識する実装。実際に起動できるものはビルド設定で絞り込む。
 enum class EPlatformBackend : uint8
 {
 	DxLib, // 従来の実装。
@@ -18,6 +19,14 @@ namespace NBackendSelection
 	EPlatformBackend GetRequested();
 	// 渡したコマンドラインを解析する。大文字小文字は区別しない。
 	EPlatformBackend GetRequested( const FString& CommandLine );
+	// 設定とログで共有する名前。未登録の値は空文字列。
+	const char* GetName( EPlatformBackend Backend );
+	// ビルドから除いた名前も認識する。未知の名前では出力を変更しない。
+	bool TryParse( const FString& Name, EPlatformBackend& Out );
+	// このビルドに実装が含まれるか。機器の初期化成功は別途確認する。
+	bool IsAvailable( EPlatformBackend Backend );
+	// このビルドで選べる実装を既定の優先順で列挙する。
+	TArray<EPlatformBackend> GetAvailable();
 	// 起動時に選んだ実装に対応する機能の組を返す。ビルドで固定した設定も反映する。
 	FPlatformServiceSelection GetServices();
 	// 指定した実装が使う機能の組を返す。未知の値ならどの機能も作らない。

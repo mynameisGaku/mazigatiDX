@@ -4,7 +4,8 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Version.h"
-#include "Library/Framework/Engine/BackendInfo.h"
+#include "Library/Framework/Engine/GraphicsSettings.h"
+#include "Library/Platform/StartupBackend.h"
 #include "Library/Framework/Engine/EngineCrashHandlers.h"
 #include "Library/Framework/Engine/ScreenConfig.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -65,11 +66,6 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 	const char* BuildConfiguration = "Release";
 #endif
 	LOG( LogMain, Log, "%s %s starting (%s, %s)", NVersion::ProductName, NVersion::String, BuildConfiguration, sizeof( void* ) == 8 ? "x64" : "x86" );
-	#if MAZIGATI_BACKEND_IS_FIXED
-	LOG( LogMain, Log, "Backend: %s (fixed at build time: --backend is ignored)", *NBackendInfo::GetName() );
-#else
-	LOG( LogMain, Log, "Backend: %s (--backend=dxlib / dx12 / null)", *NBackendInfo::GetName() );
-#endif
 	LOG( LogMain, Log, "Executable: %s", *NFileSystem::GetExecutableDirectory() );
 	LOG( LogMain, Log, "Working directory: %s", *NFileSystem::GetWorkingDirectory() );
 	if ( FileSink )
@@ -98,12 +94,15 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 	}
 
 	// 作業ディレクトリ -> exe のフォルダ -> その親 の順に探す（VS 実行・exe 直接起動・配布のどれでも見つかる）
-	FWindowSettings Settings = Options.DefaultWindow;
+	FWindowSettings Settings = Options.DefaultWindow; // 読み込めない項目にはゲームの初期値を使う。
+	FString ProjectAPI = "Auto"; // 古いプロジェクトは従来の起動設定を引き継ぐ。
 	const TOptional<FString> ScreenConfigPath = NFileSystem::FindFile( Options.ScreenConfigFile );
 	if ( ScreenConfigPath.IsSet() )
 	{
 		LOG( LogMain, Log, "Screen config: %s", *ScreenConfigPath.GetValue() );
-		Settings = FScreenConfig( ScreenConfigPath.GetValue() ).ToWindowSettings( Options.DefaultWindow );
+		const FScreenConfig Config( ScreenConfigPath.GetValue() ); // 画面と描画 API は同じファイルから一度だけ読む。
+		Settings = Config.ToWindowSettings( Options.DefaultWindow );
+		ProjectAPI = NGraphicsSettings::Read( Config );
 	}
 	else
 	{
@@ -120,7 +119,18 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 	{
 		Settings.bVSync = false;
 	}
-	const int32 ExitCode = RunEngine( Settings );
+	CStartupBackend Startup; // エンジンの起動前に確定し、終了処理が終わるまで保持する。
+	FString Reason; // 選べなかった指定と利用できる候補。
+	int32 ExitCode = -1; // 初期化を始めなかった場合も共通のログ終了処理を行う。
+	if ( Startup.Select( CommandLine, ProjectAPI, Reason ) )
+	{
+		LOG( LogMain, Log, "Backend: %s (%s)", *NBackendInfo::GetName(), Startup.GetSource() );
+		ExitCode = RunEngine( Settings );
+	}
+	else
+	{
+		LOG( LogMain, Error, "%s", *Reason );
+	}
 	LOG( LogMain, Log, "Exited with code %d", ExitCode );
 
 	CLogManager::Get().Flush();
