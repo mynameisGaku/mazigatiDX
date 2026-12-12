@@ -70,10 +70,12 @@ namespace
 bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, const FString& GraphMode, FString& OutError )
 {
 	SetupGraph = {};
-	if ( !GraphMode.IsEmpty() )
+	bDepthPrepass = GraphMode == "depth" || GraphMode == "depth-direct";
+	if ( !GraphMode.IsEmpty() && GraphMode != "depth-direct" )
 	{
 		SetupGraph = [GraphMode]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
 		{
+			if ( GraphMode == "depth" ) { return Graph.SortByDependencies(); }
 			if ( GraphMode == "standard" ) { return true; }
 			// 置換時は不透明までの内容を保持し、半透明の合成を省いた結果を確認する。
 			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) ) { return false; }
@@ -132,6 +134,7 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		{
 			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), View.GetNumModels(), Spans.Num(), Lights.Num() );
 			if ( ForwardOpaque ) { LOG( LogTemp, Log, "StaticModel: forward-only opaque pass recorded RustedMetal at z=%g", static_cast<double>( ForwardMaterialDepth ) ); }
+			if ( View.GetRenderer().HasDepthPrepass() ) { LOG( LogTemp, Log, "StaticModel: model depth prepass enabled" ); }
 			if ( !MaterialBindings.IsEmpty() ) { LOG( LogTemp, Log, "StaticModel: recorded %d bound model material surfaces", View.GetNumBoundSurfaces() ); }
 			if ( !Surfaces.IsEmpty() ) { LOG( LogTemp, Log, "StaticModel: model scene recorded %d refractive Substrate surfaces", Surfaces.Num() ); }
 			bReportedReady = true;
@@ -438,7 +441,7 @@ bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCa
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
-	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph ) ) { return false; }
+	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass ) ) { return false; }
 	if ( Previous != View.GetGeneration() )
 	{
 		LightListText.Reset();

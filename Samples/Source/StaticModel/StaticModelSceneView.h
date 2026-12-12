@@ -64,6 +64,7 @@ private:
 	TArray<FModelSceneMaterialBinding> MaterialBindings; // モデルの指定範囲にだけ使う材質。
 	TArray<FModelSceneSurfaceDraw> Surfaces; // 現在の見本がモデルと一緒に描く、分類済みの特殊材質の板。
 	TSharedPtr<CMaterial> GlassMaterial; // 背景の色と深度を読む Substrate 材質の個体。
+	bool bDepthPrepass = false; // 通常の固定モデルで深度を先に確定するか。
 	ModelSceneGraphSetup SetupGraph; // 標準パスの構築後に呼ばれる見本の拡張。
 	ModelSceneForwardOpaquePass ForwardOpaque; // 見本の材質と板を既存のモデルビューに追加する記録処理。
 	float32 ForwardMaterialDepth = 0.0f; // 見本が板を置くワールド座標の Z。

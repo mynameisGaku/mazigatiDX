@@ -6796,6 +6796,7 @@
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphComputePassDesc.h"><Filter>Library\Framework\Render\Graph</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h"><Filter>Library\Framework\Render\Graph</Filter></ClInclude>
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderOrder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Library\Framework\Render\Deferred"><UniqueIdentifier>{7B09FB25-0794-4971-8186-16F4A3FE16DF}</UniqueIdentifier></Filter>
@@ -6933,6 +6934,7 @@
     <None Include="EngineContent\Shaders\ModelScene\ModelDeferred.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
     <None Include="EngineContent\Shaders\ModelScene\ModelForward.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
     <None Include="EngineContent\Shaders\ModelScene\ModelSceneOpaqueDepth.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
+    <None Include="EngineContent\Shaders\ModelScene\ModelDepthPrepass.hlsl"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
     <None Include="EngineContent\Shaders\ModelScene\ModelLighting.hlsli"><Filter>EngineContent\Shaders\ModelScene</Filter></None>
   </ItemGroup>
 </Project>

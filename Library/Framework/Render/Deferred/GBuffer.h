@@ -76,7 +76,8 @@ public:
 
 	// ジオメトリのパスの始まり: 4 枚を消し（地の色・自分で光る色は黒、法線は 0、深度は 1 = 何も描かれていない）、
 	// 地の色を描く先にして、法線・深度・自分で光る色を、出力 1〜3（SV_Target1〜3）へ置く。作れていなければ、何も記録せず false
-	bool BeginGeometryPass( FDrawContext& CommandList ) const;
+	// 先行パスで地の色を消去して深度を書いたときだけ bClearAlbedoAndDepth を false にする。
+	bool BeginGeometryPass( FDrawContext& CommandList, bool bClearAlbedoAndDepth = true ) const;
 
 	// ジオメトリのパスの終わり: 出力 1〜3 を外し、シェーダーを外し、描く先を戻す（このあと、4 枚を画像として読める）
 	void EndGeometryPass( FDrawContext& CommandList ) const;

@@ -31,9 +31,18 @@ Graph.InsertTextureCopyPassAfter( "Geometry", "SaveSceneColor", SceneColor, Save
 
 例の `RecordGeometry` などは `bool( const FRenderCommandContext& )` の処理。既存のフレーム内で実行し、渡された描画先の窓口は処理中だけ使う。各関数の戻り値を確認し、画像とパイプラインの所有を実行まで保つ。宣言と処理はグラフが値で保持する。処理が参照を取り込む場合は、その寿命を呼び出し側が保証する。
 
-登録順が実行順になる。同じ名前の重複を拒否し、前後への挿入は対象の名前を指定する。名前だけで処理を差し替える場合は元の位置と資源宣言を維持する。宣言を変える場合は同名の `FRenderGraphPassDesc` を渡す。取り込み時に内容があると宣言した画像と、先行パスで書いた画像を後続が読める。既存内容を保持する描画先も、先行書き込みか外部の初期内容が必要。重複する描画先、同一パス内の読み書き、未登録・初期化前の読み取りは、全件を検査して実行前に拒否する。グラフは最大256パス、1024画像、各パス色1〜8枚と任意の明示深度を扱う。画像の実在・寸法・形式は既存の描画先が検査する。
+既定では登録順が実行順になる。同じ名前の重複を拒否し、前後への挿入は対象の名前を指定する。名前だけで処理を差し替える場合は元の位置と資源宣言を維持する。宣言を変える場合は同名の `FRenderGraphPassDesc` を渡す。取り込み時に内容があると宣言した画像と、先行パスで書いた画像を後続が読める。既存内容を保持する描画先も、先行書き込みか外部の初期内容が必要。重複する描画先、同一パス内の読み書き、未登録・初期化前の読み取りは、全件を検査して実行前に拒否する。グラフは最大256パス、1024画像、各パス色1〜8枚と任意の明示深度を扱う。画像の実在・寸法・形式は既存の描画先が検査する。
 
 処理は宣言した画像だけを使い、パスの開閉を行わない。実行中のグラフ変更と再入は拒否する。開始後に処理が失敗した場合もパスを閉じ、後続は実行しない。開始・終了などの実行時失敗が起きるまでに提出した処理は残る。アプリの `IRenderSurface` を使う場合はゲームスレッドで組み立てて実行する。DX12では既存の窓口が描画スレッドへの引き渡し、単一キューの順序、画像の状態遷移とGPU完了までの保持を担当する。[スレッドの契約](THREADING.md)
+
+## 依存関係に従って並べ替える
+
+パスを別々の機能から登録し、入力を作るパスが後から決まる場合は、全件を登録した後、`Record` または `Execute` の前に `if ( !Graph.SortByDependencies( &Error ) ) { return false; }` を呼ぶ。既に検査を通る順序は変わらない。実行中には呼べない。
+
+- 初期内容のない画像・バッファでは最初の全面上書きを初期化として扱い、それを必要とする読み取りと部分更新の前に置く。例えば、コピー元を計算で作り、その入力を描画で作る場合、逆順に登録しても描画、計算、コピーの順に実行できる。
+- 取り込み時の初期内容を読む処理は次の上書きより前に置く。初期化後も同じ資源の書き込み順を保ち、読み取りが終わるまで次の書き込みを待つ。`Loads` と `ReadWrite` は前の内容を保持したまま更新する。
+- 実行できる候補が複数あれば登録位置の早いパスを選ぶ。循環、未登録の資源、初期化漏れなどで検査に失敗すると、順序を変えずに `false` を返す。
+- 名前による挿入位置は並べ替え前の位置。宣言にない画面への描画、外部状態の変更、計測区間の順序は推定しない。これらの前後関係が必要な場合は登録順を使うか、関連する読み書きを明示する。
 
 ## DX12 で同じフレームの深度を使って遮蔽を判定する
 
@@ -75,13 +84,14 @@ return Graph.Execute( RenderSurface, &Error );
 
 ## 固定モデルビューの標準パスを拡張する
 
-`CScene::SetModelSceneView`、`CModelSceneView::Record`、`CModelSceneRenderer::Record` の末尾に `ModelSceneGraphSetup` を渡す。指定したときだけ、ビューごとに標準パスを登録し、利用者の組み立て処理を一度呼ぶ。省略時は同じ描画処理を続けて記録し、途中で色の描画先を開き直す回数を抑える。
+`CScene::SetModelSceneView`、`CModelSceneView::Record`、`CModelSceneRenderer::Record` の `SetupGraph` に `ModelSceneGraphSetup` を渡す。指定したときだけ、ビューごとに標準パスを登録し、利用者の組み立て処理を一度呼ぶ。省略時は同じ描画処理を続けて記録し、途中で色の描画先を開き直す回数を抑える。
 
 | 登録順 | 処理と画像 |
 | --- | --- |
 | `Model.Lights` | 照明の定数を用意する。Forward+ と Deferred+ では区画ごとのライト一覧も作る。 |
+| `Model.DepthPrepass` | 有効時のみ。色と深度を初期化し、通常材質の不透明・切り抜き面の深度を先に書く。 |
 | `Model.GBuffer` | Deferred 系のみ。通常材質と標準 Surface の不透明・切り抜き面を四枚の画像と深度へ書く。 |
-| `Model.Opaque` | Forward 系は不透明・切り抜き面を描く。Deferred 系は G-buffer を照らす。どちらも HDR の色を初期化する。 |
+| `Model.Opaque` | Forward 系は不透明・切り抜き面を描く。Deferred 系は G-buffer を照らす。Forward 系で先行描画がある場合は初期色を保持し、それ以外は HDR の色を初期化する。 |
 | `Model.SpecialOpaque` | 既存の色と深度を保持し、特殊材質の不透明・切り抜き面を描く。 |
 | `Model.OpaqueDepth` | 材質が要求した場合のみ。共有した D32 を線形距離の画像に変換する。 |
 | `Model.Translucency` | 不透明深度を保ち、通常の半透明面と屈折ガラスなどを奥から合成する。 |
@@ -111,6 +121,23 @@ Scene.SetModelSceneView( GetCamera, Background, NullOpt, {}, {}, {}, Setup );
 - 組み立て中にグラフを実行せず、記録時に使う画像番号などは値で捕まえる。各パスは自分が開いた描画先だけを閉じる。`Record` は記録先のスレッドで同期的に呼び、失敗時はグラフが追加した命令だけを取り消す。外部への副作用は取り消せない。計測付きの記録が失敗すると計測を外して再試行するため、同じ入力から同じ命令を作る。置換時は元の計測範囲を保証できないのでそのビューの標準 GPU 計測を省く。
 
 見本は `StaticModel --model-scene-path=deferred+ --model-scene-refraction=layers` に `--model-scene-graph=standard`（分割だけ）、`insert`（縮小表示を追加）、`replace`（半透明を省いて縮小表示）を加える。`RunDeferredTests.ps1 -GraphOnly` で四方式を比較できる。
+
+## 固定モデルの深度を先に描く
+
+`CScene::SetModelSceneView` と `CModelSceneView::Record` の末尾の `bDepthPrepass` は既定で無効。描画側を直接使う場合は `CModelSceneRenderer::Initialize` で指定する。設定変更時にビューの描画資源を作り直す。
+
+```cpp
+// グラフの拡張なしで、ビュー単位で有効にする。
+Scene.SetModelSceneView( GetCamera, Background, NullOpt, {}, {}, {}, {}, true );
+```
+
+1. Forward 系は HDR 色、Deferred 系は G-buffer の地の色を初期化し、その画像に付属する D32 深度を消去する。描画先の色一枚を接続したまま、DX12 の [RenderTargetWriteMask](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_render_target_blend_desc) を 0 にして深度だけを更新する。
+2. `ModelDepthPrepass.hlsl` は本描画と同じ頂点変換と切り抜き判定を使う。本描画では通常材質を深度一致、書き込みなしで描く。パスを置換する場合は初期化、頂点位置、表裏の判定、切り抜き条件を両パスで一致させる。
+3. 個別に指定した Surface、特殊材質、半透明は先行描画に含めず、従来の深度判定を使う。屈折で使う `Model.OpaqueDepth` は特殊材質も反映した後の深度から作る。
+
+重なった面の照明を減らせる一方、頂点の変換と切り抜き判定が増える。先行描画の時間は不透明描画の GPU 計測に含まれないため、この値だけでは有効化の効果を比較できない。
+
+`StaticModel --model-scene-path=deferred+ --model-scene-transparency=cutout --model-scene-graph=depth` は名前付きパスで深度を先に描く。`depth-direct` はグラフを組み立てずに同じ処理を行う。`RunDeferredTests.ps1 -DepthPrepassOnly` で四方式とも無効時の色と比較できる。
 
 ## 描画の間に計算パスを挟む
 
@@ -143,7 +170,7 @@ bool AddDisplayPass( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& I
 | `ReadWrite` | 読み書きや一部の更新。保持する値が必要。 |
 
 - 直接実行する場合は GPU 画像を `ImportTexture` で取り込み、`Execute` から描画面の `RecordCompute` へ渡す。命令記録では `ImportImage` 済みの画像を `BindComputeImage` で解決し、`Record` から `FDrawContext::Dispatch` へ渡す。両経路とも `ImportBuffer` でバッファを取り込める。画像とバッファの同じ数値は別々に検査する。
-- グラフが複写するのは番号と宣言。所有者は提出まで資源とプログラムを保持し、番号の対応を変えない。先に宣言だけ行い、全件が揃ってから実行できる。使用順は登録順。DX12 では描画先を閉じた後、同じキューに先行描画、計算、後続描画を並べる。途中で CPU へ結果を読み戻さない。
+- グラフが複写するのは番号と宣言。所有者は提出まで資源とプログラムを保持し、番号の対応を変えない。先に宣言だけ行い、全件が揃ってから実行できる。既定では登録順に使う。DX12 では描画先を閉じた後、同じキューに先行描画、計算、後続描画を並べる。途中で CPU へ結果を読み戻さない。
 - グループ数は各軸 1～65,535。画像とバッファは各 64 スロットまで。画像は先頭ミップ一段で、同一計算内で同じ資源の複数指定は不可。画像配列や別のミップを使う場合は従来の `FComputeDispatch::TextureViews` を使う。宣言と実際のシェーダー処理を合わせる責任は登録側にあり、実行先でプログラムのスロット・形式・資源の有効性を照合する。
 - `Execute` が失敗した場合は後続を止める。`Record` の成功は命令への記録までを表す。GPU での実行時に発生するエラーは記録時には検出できない。
 - 検査は `Tools/RunAllChecks.ps1 -SkipBuild -Filter "draw dispatch contracts *"`。DXC で検査用シェーダーをコンパイルし、実 GPU と WARP の一フレーム内で、描画→計算→コピー→描画と、描画→計算→描画の両方を照合する。
@@ -152,4 +179,4 @@ bool AddDisplayPass( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& I
 
 ## 現在の範囲
 
-[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。グラフによる資源生成、深度だけの先行パス、複数キューでの並行実行、パスの自動並べ替えは今後の作業。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。グラフによる資源生成と複数キューでの並行実行は今後の作業。

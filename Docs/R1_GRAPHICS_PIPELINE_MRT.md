@@ -43,6 +43,7 @@
 3. **ステージ間・複数 `SV_Target` 出力照合（`ValidateStageOutputs`）**:
    - VSは `SV_Position` を必須とし、PSの各非システム入力（`SV_Position`・`SV_IsFrontFace` 以外のシステム値は拒否）がVS出力から互換供給されること。
    - `NumRenderTargets` は1〜8、`RenderTargetFormats[0..N-1]` はすべて `ERenderTargetColorFormat::RGBA8`、PS出力は `SV_Target0..N-1` が過不足なくすべて `float4`（`ComponentType == D3D_REGISTER_COMPONENT_FLOAT32`、`Mask == 0xF`）で宣言されていることを要求します。
+   - [深度先行描画](R3_RENDER_GRAPH.md#固定モデルの深度を先に描く)では、出力が一つもない PS を例外として許可します。色一枚、D32 の深度テスト・書き込みあり、`bAlphaBlend` と `bSceneLinear` が無効の場合に限り、色の書き込みを禁止します。
 4. **バッファ・画像・静的サンプラスロット照合とRootSignature**:
    - `BufferSlots.Num() + TextureSlots.Num() <= 16`、スロット番号重複や `t` スロット間でのバッファ／画像番号衝突を禁止。
    - `Constant`（`b0..b15`、Root CBV）は定数バッファ最小サイズ `MinimumBytes` をreflectionから取得します。`Raw`（`t0..t127`）は4byteアライン、`Structured`（`t0..t127`）は `ElementStride`（4〜2048の4の倍数）とreflectionの `NumSamples` 一致を要求します。

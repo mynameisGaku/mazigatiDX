@@ -631,7 +631,8 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 		NBackendSupport::ReportUnsupported( "DX12", "Shader resources", "Only constant buffers and Texture2D in the pixel shader are supported" );
 		return false;
 	}
-	if ( Request.NumTargets < 1 || Request.NumTargets > 8 || Pixel->NumOutputs != Request.NumTargets )
+	const bool bDepthOnly = Pixel->NumOutputs == 0 && Request.NumTargets == 1 && Request.bUseDepth && Request.State.bTestDepth && Request.State.bWriteDepth && !Request.State.bAlphaBlend; // 色出力なしの深度専用描画。
+	if ( Request.NumTargets < 1 || Request.NumTargets > 8 || ( !bDepthOnly && Pixel->NumOutputs != Request.NumTargets ) )
 	{
 		NBackendSupport::ReportUnsupported( "DX12", "Shader outputs", "The number of outputs of the pixel shader (SV_Target) must match the number of render targets" );
 		return false;

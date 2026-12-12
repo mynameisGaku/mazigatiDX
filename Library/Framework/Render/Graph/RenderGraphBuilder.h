@@ -68,6 +68,8 @@ public:
 	bool ReplacePass( const FString& Name, PassCallback Callback );
 	// 同じ名前と順序の位置で設定と処理を差し替える。存在しない名前は拒否。
 	bool ReplacePass( const FRenderGraphPassDesc& Desc, PassCallback Callback );
+	// 画像・バッファの依存順に並べ直す。循環や未登録参照などで失敗した場合は元の順序を保つ。
+	bool SortByDependencies( FString* OutError = nullptr );
 	// 未登録参照、初期化前の読み取り・保持、同一パス内の衝突を検査する。
 	bool Validate( FString* OutError = nullptr ) const;
 	// 全件を検査してから、フレーム内で一回ずつ実行する。途中失敗では後続を呼ばない。

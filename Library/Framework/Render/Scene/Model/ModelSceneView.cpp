@@ -12,7 +12,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 
-bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, TArrayView<const FModelSceneMaterialBinding> MaterialBindings, const ModelSceneGraphSetup& SetupGraph )
+bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, TArrayView<const FModelSceneMaterialBinding> MaterialBindings, const ModelSceneGraphSetup& SetupGraph, bool bDepthPrepass )
 {
 	if ( !IsInGameThread() )
 	{
@@ -31,10 +31,10 @@ bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& O
 	const FCameraViewport Viewport { Platform->GetScreenWidth(), Platform->GetScreenHeight() }; // このフレームの記録サイズ。
 	if ( !Commands.CaptureSpans( Spans, {}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError, MaterialBindings ) ) { return false; }
 	const auto& Color = Renderer.GetColor(); // 現在の方式で使っている描画先。
-	if ( !Color || PreparedPath != Path || Color->GetDesc().Width != Viewport.Width || Color->GetDesc().Height != Viewport.Height )
+	if ( !Color || PreparedPath != Path || Renderer.HasDepthPrepass() != bDepthPrepass || Color->GetDesc().Width != Viewport.Width || Color->GetDesc().Height != Viewport.Height )
 	{
 		const FString Name = FString::Printf( "ModelSceneView.%p.%llu", static_cast<void*>( this ), static_cast<unsigned long long>( Generation + 1 ) ); // 同時に存在するビューと旧版を分ける名前。
-		if ( !Renderer.Initialize( *Assets, Name, Path, Viewport, &OutError ) ) { return false; }
+		if ( !Renderer.Initialize( *Assets, Name, Path, Viewport, &OutError, bDepthPrepass ) ) { return false; }
 		PreparedPath = Path;
 		++Generation;
 		if ( Timings ) { Timings->Initialize( GetAppSubsystem<IGpuTimestampResources>() ); }

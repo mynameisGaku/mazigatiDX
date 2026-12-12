@@ -121,7 +121,7 @@ const TSharedPtr<CRenderTarget>& CGBuffer::GetTarget( EGBufferTarget Target ) co
 	return Index >= 0 && Index < NumTargets ? Targets[Index] : NoTarget;
 }
 
-bool CGBuffer::BeginGeometryPass( FDrawContext& CommandList ) const
+bool CGBuffer::BeginGeometryPass( FDrawContext& CommandList, bool bClearAlbedoAndDepth ) const
 {
 	if ( !IsValid() )
 	{
@@ -139,8 +139,11 @@ bool CGBuffer::BeginGeometryPass( FDrawContext& CommandList ) const
 	{
 		return false;
 	}
-	CommandList.Clear( FColor32( 0, 0, 0, 255 ) );
-	CommandList.ClearDepth();
+	if ( bClearAlbedoAndDepth )
+	{
+		CommandList.Clear( FColor32( 0, 0, 0, 255 ) );
+		CommandList.ClearDepth();
+	}
 	CommandList.ShaderOutputTarget( 1, GetTarget( EGBufferTarget::Normal ) );
 	CommandList.ShaderOutputTarget( 2, GetTarget( EGBufferTarget::Depth ) );
 	CommandList.ShaderOutputTarget( 3, GetTarget( EGBufferTarget::Emission ) );
