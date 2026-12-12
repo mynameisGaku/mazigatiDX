@@ -1,5 +1,7 @@
 # R3 描画パスの登録と依存検査
 
+モデルの描画に自分の処理を挟む場合は、[登録例と呼び出し順](#描画の途中に自分のパスを追加する)と [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) から読む。
+
 `CRenderGraphBuilder` は外部画像や一時画像を使う描画パスを集め、宣言を検査してからフレーム内で実行する。各パスは名前、読み取る画像、書き込む色と深度、実行処理を持つ。パスを組み立てるコードを描画方式から分け、利用側は `AddPass`、`InsertPassBefore`、`InsertPassAfter`、`ReplacePass` で組み合わせる。
 
 ```cpp
@@ -82,9 +84,65 @@ return Graph.Execute( RenderSurface, &Error );
 
 コピー元には、先行パスの書き込みか、取り込み時の内容が必要。コピー先は取り込み済みであればよく、全面を上書きするので初期内容は不要で、コピー後は読める。元と先が同じ、無効な画像、存在しない対象の名前は登録時に拒否する。コピーの名前は描画パスと同じ空間にあり、`ReplacePass` で処理を差し替えられない。形式違い・深度・書き込み中の画像など、記録できないコピーは実行時に名前つきの失敗になり、後続のパスは実行しない。利用者がコピー先を記録直後に解放しても、元と先はフレームの完了まで保持される。アプリの `IRenderSurface` ではゲームスレッドで実行し、`RecordTextureCopy` が描画スレッドの先行する命令の後に記録する。DxLibとNullは未対応で、失敗を返す。
 
+## 描画の途中に自分のパスを追加する
+
+描画順は [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) の `BuildModelSceneRenderGraph` を上から読む。`Graph.AddPass` が標準パスの登録、`Broadcast` が利用者に登録を任せる場所。そこで `Graph.AddPass` や `Graph.AddComputePass` を呼ぶと、その位置に自分のパスが入る。標準パスの文字列を知らなくても追加できる。
+
+### 例　描画の最後に縮小画像を重ねる
+
+`Engine.h`、`Render/Graph/RenderGraphBuilder.h`、`Render/Draw/DrawContext.h`、[RenderPassSubsystem.h](../Library/Framework/Render/Scene/Model/Passes/RenderPassSubsystem.h) を使う。登録者が `uint64 PreviewHandle = 0;` を持ち、開始時に一度登録する。
+
+```cpp
+auto* Passes = GetAppSubsystem<CRenderPassSubsystem>(); // アプリが共有する各段階の登録先。
+if ( !Passes || PreviewHandle ) { return false; }
+PreviewHandle = Passes->GetPostRenderDelegateEx().Add( []( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& View )
+{
+    if ( !View.bCompositeToOutput ) { return true; } // 画面に合成しないビューは対象外。
+    FRenderGraphDrawPassDesc Preview; // このパスが読む画像を宣言する。
+    Preview.Name = "MyGame.Preview";
+    Preview.Reads.Add( View.Color );
+    return Graph.AddPass( Preview, [Color = View.Color]( FDrawContext& Draw )
+    {
+        Draw.ImageStretch( 16, 16, 272, 160, Color );
+        return true;
+    } );
+} );
+return PreviewHandle != 0;
+```
+
+終了時は同じ段階から外す。シーンやオブジェクトを参照する場合、その破棄より先に解除する。
+
+```cpp
+if ( auto* Passes = GetAppSubsystem<CRenderPassSubsystem>() )
+{
+    Passes->GetPostRenderDelegateEx().Remove( PreviewHandle );
+}
+PreviewHandle = 0;
+```
+
+### どの段階を選ぶか
+
+| 順序 | デリゲート（処理の登録先） | その位置までにできているもの |
+| --- | --- | --- |
+| 1 | `GetPostLightsDelegate()` | 光の準備。Forward+ / Deferred+ では区画別の一覧。 |
+| 2 | `GetPostDepthPrepassDelegate()` | 深度先行描画。先行描画を有効にした場合だけ呼ぶ。 |
+| 3 | `GetPostGBufferDelegate()` | 照明前の面情報。Deferred / Deferred+ だけで呼ぶ。 |
+| 4 | `GetPostOpaqueRenderDelegate()` | 通常材質と特殊材質の不透明色と深度。線形深度の変換前。 |
+| 5 | `GetPreTranslucencyDelegate()` | 半透明の合成直前。材質が要求した場合は線形深度も読める。 |
+| 6 | `GetPreCompositeDelegate()` | 半透明を含むシーン色。元の描画先へ貼る前。 |
+| 7 | `GetPostRenderDelegateEx()` | ビューの最後。合成を指定した場合は元の描画先へ貼った直後。 |
+
+- 登録先はアプリで共有する。ゲームスレッドで組み立てるモデルビューごとに呼ぶ。`View.Renderer` で対象のビューを、`View.Path` で描画方式を選べる。`View.Scene` からカメラと寸法を参照できる。ビューとグラフは組み立て中だけ借り、後で記録する処理には必要な値を複写する。
+- 画像番号が有効でもその段階で書き終わっているとは限らない。表の位置を守り、入力を `Reads`、全面上書きを `Writes`、追記を `Loads` に宣言する。読みながら同じ画像に書く効果には一時画像を使う。
+- 登録・解除・通知はゲームスレッド専用。同じ段階では登録順に処理する。通知中に外した未実行の処理は飛ばし、その段階へ新しく追加した処理は次回の通知から呼ぶ。処理が false を返すとその段階で組み立てを止め、ビューの描画命令を記録しない。アプリの終了時にも登録を外す。
+- ビューごとの `SetupGraph` は最後に呼ぶ。全標準パスを見て差し替えたい場合や、ワーカーで直接記録する場合はこちらを使う。どちらの拡張も使わないときは従来の一括記録を保つ。一般の 2D 描画や互換の `Draw.Model` 単体、ImGui の表示後には通知しない。
+- [StaticModelSceneView.cpp](../Samples/Source/StaticModel/StaticModelSceneView.cpp) の `insert` と `temporary` は、対象のビューを記録する間だけ最後の段階へ登録する。`replace` はビュー単位の差し替え例。
+
+設計の参考は Epic の [UEngine](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UEngine?application_version=5.8) と [IRendererModule](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/RenderCore/IRendererModule?application_version=5.8)。このフレームワークでは `CEngine` が所有するアプリ用サブシステムに登録先を置き、共通の描画グラフを渡す。
+
 ## 固定モデルビューの標準パスを拡張する
 
-`CScene::SetModelSceneView`、`CModelSceneView::Record`、`CModelSceneRenderer::Record` の `SetupGraph` に `ModelSceneGraphSetup` を渡す。指定したときだけ、ビューごとに標準パスを登録し、利用者の組み立て処理を一度呼ぶ。省略時は同じ描画処理を続けて記録し、途中で色の描画先を開き直す回数を抑える。
+`CScene::SetModelSceneView`、`CModelSceneView::Record`、`CModelSceneRenderer::Record` の `SetupGraph` に `ModelSceneGraphSetup` を渡す。そのビューの全パスを登録した直後に一度呼ぶ。段階ごとの登録もこの指定もないときは同じ描画処理を続けて記録し、途中で色の描画先を開き直す回数を抑える。
 
 | 登録順 | 処理と画像 |
 | --- | --- |
@@ -258,6 +316,41 @@ return Graph.InsertPassAfter( Resize.Name, Show, [Preview]( FDrawContext& Draw )
 - 最後の参照をワーカーが手放したときは `NGameThread::Enqueue` でゲームスレッドへ返却を依頼する。作成元はすべてのグラフと記録を破棄し、[ゲームスレッドの残りの仕事](THREADING.md)を処理するまで生存させる。外部から取り込んだ画像・バッファや計算プログラムは呼び出し側が保持する。
 - 動作確認は `RunDrawDispatchTests.ps1` と `RunDeferredTests.ps1 -GraphOnly`。一時画像の計算と表示、入れ子の取り消し、収集後の再生、別スレッドでの破棄を調べ、固定モデルの四方式で `temporary` と `insert` の画素を比較する。
 
+## 同じグラフで一時領域を再利用する
+
+最後の利用パスまで登録したところで `EndLifetime` を呼ぶ。次に同じ仕様で作ると、空いている番号があれば新規確保を省く。パスの登録を終えた段階で呼ぶもので、GPU の完了待ちや資源の解放は行わない。宣言しなければこれまでどおり個別に確保する。
+
+```cpp
+// A の描画と、A を読み取って画面に表示するパスを登録済みとする。
+if ( !Graph.EndLifetime( A ) ) { return false; }
+const auto B = Graph.CreateDrawTarget( Backend, Desc ); // 同じ作成元、同じ仕様なら A の領域も候補。
+if ( !B.IsValid() ) { return false; }
+FRenderGraphDrawPassDesc Next; // 以前の画素を使わずに初期化する。
+Next.Name = "Preview.Second";
+Next.Writes.Add( B );
+return Graph.AddPass( Next, [B]( FDrawContext& Draw )
+{
+    if ( !Draw.PushTarget( B ) ) { return false; }
+    Draw.Clear( FColor32::White );
+    Draw.PopTarget();
+    return true;
+} );
+```
+
+| 操作 | 再利用の条件 |
+| --- | --- |
+| `CreateRenderTarget`、`CreateDepthTexture`、初期画素を渡さない `CreateComputeTexture` | 作成元・用途・画素形式・幅と高さが一致する。色と深度は区別する。 |
+| `CreateDrawTarget`、`CreateDrawComputeImage` | 作成元・用途・幅と高さが一致する。描画先は形式・チャンネル数・アルファ・専用深度・サンプル数も照合する。 |
+| `CreateScratchBuffer`、`CreateDrawScratchBuffer` | 同じ作成元・同じバイト数で読み書きできる作業領域。長さは正の4の倍数で最大64 MiB。初回作成時だけ既存の転送処理にゼロ列を渡す。 |
+
+- 外部から取り込んだ資源、初期データを渡した資源、未使用の番号、返却済みの番号は返せない。再取得した後の最初の操作は全面書き込みにする。描画では消去、記録では `Writes`、計算では `Write`、コピーではコピー先が該当する。専用深度を使う場合は深度も初期化する。
+- `EndLifetime` の前後で登録したパスを別の世代として扱う。挿入は登録した時点の世代、置換は元のパスの世代に属する。`SortByDependencies` は各世代の最初の全面書き込みを探し、前の世代の最後の読み取りも終わってから次の世代を書けるように並べる。返却中に登録された参照や、初期化のない世代は検査で拒む。
+- 再取得時は同じ実体の番号が戻る。返却後は古い変数を後続パスに渡さない。新しい用途と古い変数は数値だけでは区別できず、コールバック内の未宣言の読み書きや部分書き込みも検出できない。実体の返却時期と記録した命令の所有権は変わらない。
+- `GetReuseCount()` は構築中に省けた作成回数で、再生回数や GPU の割り当てバイト数を表さない。`Reset` でゼロに戻る。
+- `StaticModel --model-scene-path=deferred+ --model-scene-graph=temporary` は 256×144 の表示を左右に分け、128×144 の一時画像に縮小して片側ずつ表示する。一時画像は 36,864 画素から 18,432 画素になる。縮小と表示のパス数は合計2から4に増える。GPU の配置単位があるため実際のメモリ使用量が半分になるとは限らない。
+
+参考にしたのは [Unreal Engine の Render Dependency Graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine) と [Direct3D 12 のリソースバリア](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)。ここでは同じ資源の実体を順番に使い、状態遷移と GPU 完了までの保持は既存のバックエンドに任せる。
+
 ## 現在の範囲
 
-[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。最終使用後の領域再利用、複数キューでの並行実行は未対応。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。全パスから利用終了を自動推定する処理、同じヒープに異なる資源を重ねる処理、複数キューでの並行実行は未対応。

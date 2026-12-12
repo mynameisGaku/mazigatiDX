@@ -16,6 +16,10 @@ bool CRenderGraphBuilder::Reset()
 	bExecuting = true;
 	// コールバックが参照していた資源はコールバックよりも長く保持する。
 	Passes.Reset();
+	ImageLifetimes.Reset();
+	BufferLifetimes.Reset();
+	ScratchBuffers.Reset();
+	ReuseCount = 0;
 	RecordedOwners.References.Reset();
 	RecordedImages.Reset();
 	RecordedBuffers.Reset();
@@ -35,7 +39,7 @@ bool CRenderGraphBuilder::Reset()
 
 bool CRenderGraphBuilder::CanCreateTexture( int32 Width, int32 Height ) const
 {
-	return !bExecuting && Path != EPath::Draw && Textures.Num() < MaxResources && Width > 0 && Height > 0 && Width <= FRenderTargetDesc::MaxSize && Height <= FRenderTargetDesc::MaxSize;
+	return !bExecuting && Path != EPath::Draw && Width > 0 && Height > 0 && Width <= FRenderTargetDesc::MaxSize && Height <= FRenderTargetDesc::MaxSize;
 }
 
 FTextureResourceHandle CRenderGraphBuilder::OwnTexture( FTextureResourceHandle Texture, const FOwnedTexture& Info, bool bHasContents )
@@ -53,30 +57,33 @@ FTextureResourceHandle CRenderGraphBuilder::OwnTexture( FTextureResourceHandle T
 FTextureResourceHandle CRenderGraphBuilder::CreateRenderTarget( IRenderTextureResources& Owner, int32 Width, int32 Height, ERenderTargetColorFormat Format )
 {
 	if ( !CanCreateTexture( Width, Height ) ) { return {}; }
-	// 作成時の消去色に依存させず、グラフを再実行するときも最初の書き込みを必須にする。
-	switch ( Format )
-	{
-	case ERenderTargetColorFormat::RGBA8:
-		return OwnTexture( Owner.CreateRenderTargetRGBA8( Width, Height ), { &Owner, ETextureUse::Color, EComputeTextureFormat::RGBA8, Width, Height }, false );
-	case ERenderTargetColorFormat::RGBA16F:
-		return OwnTexture( Owner.CreateRenderTargetRGBA16F( Width, Height ), { &Owner, ETextureUse::Color, EComputeTextureFormat::RGBA16F, Width, Height }, false );
-	case ERenderTargetColorFormat::R32Float:
-		return OwnTexture( Owner.CreateRenderTargetR32Float( Width, Height ), { &Owner, ETextureUse::Color, EComputeTextureFormat::R32Float, Width, Height }, false );
-	default:
-		return {};
-	}
+	FOwnedTexture Info{ &Owner, ETextureUse::Color, EComputeTextureFormat::RGBA8, Width, Height }; // GPU 側の形式で照合する。
+	if ( Format == ERenderTargetColorFormat::RGBA16F ) { Info.Format = EComputeTextureFormat::RGBA16F; }
+	else if ( Format == ERenderTargetColorFormat::R32Float ) { Info.Format = EComputeTextureFormat::R32Float; }
+	else if ( Format != ERenderTargetColorFormat::RGBA8 ) { return {}; }
+	const auto Reused = ReuseTexture( Info ); // 再利用では物理資源の数が増えない。
+	if ( Reused.IsValid() || Textures.Num() >= MaxResources ) { return Reused; }
+	if ( Format == ERenderTargetColorFormat::RGBA16F ) { return OwnTexture( Owner.CreateRenderTargetRGBA16F( Width, Height ), Info, false ); }
+	if ( Format == ERenderTargetColorFormat::R32Float ) { return OwnTexture( Owner.CreateRenderTargetR32Float( Width, Height ), Info, false ); }
+	return OwnTexture( Owner.CreateRenderTargetRGBA8( Width, Height ), Info, false );
 }
 
 FTextureResourceHandle CRenderGraphBuilder::CreateDepthTexture( IRenderTextureResources& Owner, int32 Width, int32 Height )
 {
 	if ( !CanCreateTexture( Width, Height ) ) { return {}; }
-	return OwnTexture( Owner.CreateDepthTextureD32( Width, Height ), { &Owner, ETextureUse::Depth, EComputeTextureFormat::R32Float, Width, Height }, false );
+	const FOwnedTexture Info{ &Owner, ETextureUse::Depth, EComputeTextureFormat::R32Float, Width, Height }; // 形式や用途の異なる領域は使い回さない。
+	const auto Reused = ReuseTexture( Info ); // 登録上限に達しても再利用は可能。
+	if ( Reused.IsValid() || Textures.Num() >= MaxResources ) { return Reused; }
+	return OwnTexture( Owner.CreateDepthTextureD32( Width, Height ), Info, false );
 }
 
 FTextureResourceHandle CRenderGraphBuilder::CreateComputeTexture( IRenderTextureResources& Owner, int32 Width, int32 Height, EComputeTextureFormat Format )
 {
 	if ( !CanCreateTexture( Width, Height ) ) { return {}; }
 	const FOwnedTexture Info{ &Owner, ETextureUse::Compute, Format, Width, Height }; // この二形式は初期転送が不要。
+	if ( Format != EComputeTextureFormat::R8UNorm && Format != EComputeTextureFormat::R32UInt ) { return {}; }
+	const auto Reused = ReuseTexture( Info ); // 初期転送を要求しない場合だけ再利用する。
+	if ( Reused.IsValid() || Textures.Num() >= MaxResources ) { return Reused; }
 	if ( Format == EComputeTextureFormat::R8UNorm ) { return OwnTexture( Owner.CreateComputeTextureR8UNorm( Width, Height ), Info, false ); }
 	if ( Format == EComputeTextureFormat::R32UInt ) { return OwnTexture( Owner.CreateComputeTextureR32UInt( Width, Height, 1 ), Info, false ); }
 	return {};
@@ -84,13 +91,13 @@ FTextureResourceHandle CRenderGraphBuilder::CreateComputeTexture( IRenderTexture
 
 FTextureResourceHandle CRenderGraphBuilder::CreateComputeTexture( IRenderTextureResources& Owner, int32 Width, int32 Height, TArrayView<const FColor32> Pixels )
 {
-	if ( !CanCreateTexture( Width, Height ) || !Pixels.GetData() || Pixels.Num() != Width * Height ) { return {}; }
+	if ( !CanCreateTexture( Width, Height ) || Textures.Num() >= MaxResources || !Pixels.GetData() || Pixels.Num() != Width * Height ) { return {}; }
 	return OwnTexture( Owner.CreateComputeTextureRGBA8( Width, Height, Pixels.GetData() ), { &Owner, ETextureUse::Compute, EComputeTextureFormat::RGBA8, Width, Height }, true );
 }
 
 FTextureResourceHandle CRenderGraphBuilder::CreateComputeTexture( IRenderTextureResources& Owner, int32 Width, int32 Height, TArrayView<const FColor> Pixels )
 {
-	if ( !CanCreateTexture( Width, Height ) || !Pixels.GetData() || Pixels.Num() != Width * Height ) { return {}; }
+	if ( !CanCreateTexture( Width, Height ) || Textures.Num() >= MaxResources || !Pixels.GetData() || Pixels.Num() != Width * Height ) { return {}; }
 	return OwnTexture( Owner.CreateComputeTextureRGBA16F( Width, Height, Pixels.GetData() ), { &Owner, ETextureUse::Compute, EComputeTextureFormat::RGBA16F, Width, Height }, true );
 }
 

@@ -169,6 +169,7 @@ bool CRenderGraphBuilder::InsertAt( int32 Position, FPass Pass )
 		if ( Path != EPath::Undecided && Path != Required ) { return false; }
 		Path = Required;
 	}
+	Pass.Serial = Passes.Num();
 	Passes.Insert( MoveTemp( Pass ), Position );
 	return true;
 }
@@ -224,12 +225,14 @@ bool CRenderGraphBuilder::ReplacePass( const FRenderGraphPassDesc& Desc, PassCal
 	if ( bExecuting || !Callback || !ValidDesc( Desc ) ) { return false; }
 	const int32 Position = FindPass( Desc.Name ); // 元の前後関係を維持する。
 	if ( Position == INDEX_NONE || !Passes[Position].Callback ) { return false; }
-	Passes[Position] = FPass{ Desc, MoveTemp( Callback ), {}, {}, {}, {}, {} };
+	Passes[Position].Desc = Desc;
+	Passes[Position].Callback = MoveTemp( Callback );
 	return true;
 }
 
 bool CRenderGraphBuilder::Validate( FString* OutError ) const
 {
+	if ( !ValidateLifetimes( OutError ) ) { return false; }
 	if ( Path == EPath::Draw ) { return ValidateDrawPasses( OutError ); }
 	const bool bHasOwned = OwnedTextures.Num() != 0 || OwnedBuffers.Num() != 0; // 借用だけのグラフでは追加の検索を省く。
 	TMap<uint64, bool> Ready = Textures; // 検査は取り込み時の状態を変更しない。
@@ -394,8 +397,8 @@ bool CRenderGraphBuilder::ValidateDrawPasses( FString* OutError ) const
 		{
 			for ( const auto Image : *Targets )
 			{
-				const bool* Compute = RecordedImages.Find( Image.Value ); // 計算用の画像は描画先にできない。
-				if ( Compute && *Compute ) { return Fail( OutError, Desc.Name, "compute image cannot be a draw target" ); }
+				const auto* Compute = RecordedImages.Find( Image.Value ); // 計算用の画像は描画先にできない。
+				if ( Compute && Compute->bCompute ) { return Fail( OutError, Desc.Name, "compute image cannot be a draw target" ); }
 				bool* Initialized = Ready.Find( Image.Value ); // 追記には既存の画像が必要。
 				if ( !Initialized || ( Targets == &Desc.Loads && !*Initialized ) || Desc.Reads.Contains( Image ) || Outputs.Contains( Image ) ) { return Fail( OutError, Desc.Name, "invalid output, conflicting access or load before initialization" ); }
 				Outputs.Add( Image );

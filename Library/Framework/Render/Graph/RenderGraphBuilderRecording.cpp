@@ -28,7 +28,7 @@ namespace
 	}
 }
 
-FImageHandle CRenderGraphBuilder::OwnDrawImage( ITextureBackend& Owner, int32 Number, bool bCompute )
+FImageHandle CRenderGraphBuilder::OwnDrawImage( ITextureBackend& Owner, int32 Number, const FRenderTargetDesc& Desc, bool bCompute )
 {
 	if ( Number < 0 ) { return {}; }
 	const FImageHandle Image( Number ); // 初回の内容は書き込みパスで決める。
@@ -37,21 +37,28 @@ FImageHandle CRenderGraphBuilder::OwnDrawImage( ITextureBackend& Owner, int32 Nu
 		Owner.DeleteTexture( Number );
 		return {};
 	}
-	RecordedImages.Add( Number, bCompute );
+	RecordedImages.Add( Number, FRecordedImage{ &Owner, Desc, bCompute } );
 	KeepResource( RecordedOwners, [&Owner, Number]() { Owner.DeleteTexture( Number ); } );
 	return Image;
 }
 
 FImageHandle CRenderGraphBuilder::CreateDrawTarget( ITextureBackend& Owner, const FRenderTargetDesc& Desc )
 {
-	if ( bExecuting || Path == EPath::Direct || !IsInGameThread() || Images.Num() >= MaxResources || !Desc.IsValid() ) { return {}; }
-	return OwnDrawImage( Owner, Owner.CreateRenderTarget( Desc ), false );
+	if ( bExecuting || Path == EPath::Direct || !IsInGameThread() || !Desc.IsValid() ) { return {}; }
+	const auto Reused = ReuseDrawImage( Owner, Desc, false ); // 同じ仕様で返却済みなら新しい番号は不要。
+	if ( Reused.IsValid() ) { return Reused; }
+	if ( Images.Num() >= MaxResources ) { return {}; }
+	return OwnDrawImage( Owner, Owner.CreateRenderTarget( Desc ), Desc, false );
 }
 
 FImageHandle CRenderGraphBuilder::CreateDrawComputeImage( ITextureBackend& Owner, int32 Width, int32 Height )
 {
-	if ( bExecuting || Path == EPath::Direct || !IsInGameThread() || Images.Num() >= MaxResources || Width <= 0 || Height <= 0 || Width > FRenderTargetDesc::MaxSize || Height > FRenderTargetDesc::MaxSize ) { return {}; }
-	return OwnDrawImage( Owner, Owner.CreateComputeTexture( Width, Height ), true );
+	if ( bExecuting || Path == EPath::Direct || !IsInGameThread() || Width <= 0 || Height <= 0 || Width > FRenderTargetDesc::MaxSize || Height > FRenderTargetDesc::MaxSize ) { return {}; }
+	const FRenderTargetDesc Desc{ Width, Height, true, false }; // 計算画像は常に RGBA8 で深度を持たない。
+	const auto Reused = ReuseDrawImage( Owner, Desc, true ); // 同じ仕様で返却済みなら新しい番号は不要。
+	if ( Reused.IsValid() ) { return Reused; }
+	if ( Images.Num() >= MaxResources ) { return {}; }
+	return OwnDrawImage( Owner, Owner.CreateComputeTexture( Width, Height ), Desc, true );
 }
 
 FBufferResourceHandle CRenderGraphBuilder::CreateDrawBuffer( IRenderBufferResources& Owner, TArrayView<const uint8> Bytes, ERenderBufferShaderAccess Access )
@@ -81,8 +88,8 @@ bool CRenderGraphBuilder::CheckRecordedAccess( const FRenderGraphComputePassDesc
 	for ( const auto& Slot : Pass.Textures )
 	{
 		const auto* Image = ComputeImages.Find( Slot.Resource.Value ); // GPU の番号から記録用の番号へ戻す。
-		const bool* Compute = Image ? RecordedImages.Find( *Image ) : nullptr; // 描画先は計算で上書きできない。
-		if ( Compute && !*Compute && Slot.Access != FRenderGraphComputePassDesc::EAccess::Read ) { return false; }
+		const auto* Compute = Image ? RecordedImages.Find( *Image ) : nullptr; // 描画先は計算で上書きできない。
+		if ( Compute && !Compute->bCompute && Slot.Access != FRenderGraphComputePassDesc::EAccess::Read ) { return false; }
 	}
 	return true;
 }

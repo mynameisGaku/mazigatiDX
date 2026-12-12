@@ -12,6 +12,8 @@
 #include "Library/Framework/Render/Graph/RenderGraphPassDesc.h"
 #include "Library/Framework/Render/Graph/RenderGraphDrawPassDesc.h"
 
+#include "Library/Framework/Render/Types/RenderTargetTypes.h"
+
 class FDrawContext;
 
 class IRenderSurface;
@@ -19,7 +21,6 @@ class IRenderTextureResources;
 class IRenderBufferResources;
 class ITextureDrawSource;
 class ITextureBackend;
-struct FRenderTargetDesc;
 
 // フレーム内の画像と描画パスを集め、宣言を検査して登録順に実行する。所有スレッドから使う。
 class CRenderGraphBuilder
@@ -59,6 +60,17 @@ public:
 	FImageHandle CreateDrawComputeImage( ITextureBackend& Owner, int32 Width, int32 Height );
 	// 記録用の計算バッファ。初期値は空でない4バイト単位。作成元は命令を手放すまで保持する。
 	FBufferResourceHandle CreateDrawBuffer( IRenderBufferResources& Owner, TArrayView<const uint8> Bytes, ERenderBufferShaderAccess Access );
+
+	// 最後の利用パスを登録したら番号を返す。次の同条件の作成で再利用する。以後、古い用途で番号を渡さない。
+	// 外部資源・初期値付き・未使用・二重返却は拒否する。新しい用途の先頭では必ず全面に書く。
+	bool EndLifetime( FTextureResourceHandle Texture );
+	bool EndLifetime( FImageHandle Image );
+	bool EndLifetime( FBufferResourceHandle Buffer );
+	// 直接実行または命令記録用の作業バッファ。長さは正の4の倍数で最大64 MiB。失敗時は無効値。
+	FBufferResourceHandle CreateScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes );
+	FBufferResourceHandle CreateDrawScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes );
+	// グラフの構築時に、新規作成を省けた回数。Reset でゼロに戻る。
+	int32 GetReuseCount() const { return ReuseCount; }
 
 	// アセット画像を取り込む。無効・重複・直接実行する GPU 資源との混在を拒む。
 	bool ImportImage( FImageHandle Image, bool bHasContents );
@@ -128,6 +140,7 @@ private:
 		FRenderGraphDrawPassDesc DrawDesc; // 記録するパスの画像宣言。直接実行では空。
 		DrawCallback Draw; // FDrawContext に記録する場合だけ有効。
 		TSharedPtr<const FRenderGraphComputePassDesc> Compute; // 計算の場合だけ宣言を保持する。
+		int32 Serial = 0; // 挿入や並べ替え後も変わらない登録順。
 		// 登録方法に対応する宣言から名前を取得する。
 		const FString& GetName() const { return Compute ? Compute->Name : ( Draw ? DrawDesc.Name : Desc.Name ); }
 	};
@@ -172,11 +185,52 @@ private:
 	// 一時資源の用途とパス宣言を照合する。外から取り込んだ資源の情報は提出先が照合する。
 	bool CheckOwnedResources( const FPass& Pass ) const;
 	// 記録する画像を登録し、失敗した場合は作成元へ戻す。
-	FImageHandle OwnDrawImage( ITextureBackend& Owner, int32 Number, bool bCompute );
+	FImageHandle OwnDrawImage( ITextureBackend& Owner, int32 Number, const FRenderTargetDesc& Desc, bool bCompute );
 	// 記録用の計算パスで描画先や読み取り専用のバッファを上書きしないか調べる。
 	bool CheckRecordedAccess( const FRenderGraphComputePassDesc& Pass ) const;
+	// 命令に記録する画像の互換性を判定する情報。
+	struct FRecordedImage
+	{
+		ITextureBackend* Owner; // 番号を発行した窓口。
+		FRenderTargetDesc Desc; // 深度や形式を含めて照合する。
+		bool bCompute; // 計算用の画像と描画先を区別する。
+	};
+	// 同一番号の使い道を分ける登録番号の半開区間。
+	struct FInterval
+	{
+		int32 First; // この用途で登録できる最初のパス番号。
+		int32 End; // 返却時のパス数。
+	};
+	// 一度でも返された資源の履歴。実体は従来どおりグラフまたは命令列が所有する。
+	struct FLifetime
+	{
+		TArray<FInterval> Closed; // 終了した用途を順に保持する。
+		int32 Start = 0; // 現在の用途の開始位置。返却中だけ INDEX_NONE。
+	};
+	// バッファの用途や初期データの取り違えを防ぐため作業用だけを登録する。
+	struct FScratchBuffer
+	{
+		IRenderBufferResources* Owner; // 番号を発行した窓口。
+		int32 Size; // 全面書き込みが必要なバイト数。
+	};
+	using FLifetimes = TMap<uint64, FLifetime>; // 画像とバッファで別々に管理する。
+	// 並べ替えと寿命の検査で同じ読み書きの解釈を使う。
+	template<typename TVisitor> void VisitUses( const FPass& Pass, TVisitor Visit ) const;
+	// 現在の用途に一つ以上の利用パスがある場合だけ返却する。
+	bool CloseLifetime( uint64 Key, bool bBuffer );
+	// 実行順で用途が逆転したり、前の用途の内容を読んだりする場合は失敗する。
+	bool ValidateLifetimes( FString* OutError ) const;
+	// 同じ窓口で作った同一仕様の返却済み画像だけを再利用する。
+	FTextureResourceHandle ReuseTexture( const FOwnedTexture& Info );
+	FImageHandle ReuseDrawImage( ITextureBackend& Owner, const FRenderTargetDesc& Desc, bool bCompute );
+	// 一致する作業バッファがない場合だけ指定の経路で新しく作る。
+	FBufferResourceHandle AcquireScratchBuffer( IRenderBufferResources& Owner, int32 NumBytes, EPath Required );
+	FLifetimes ImageLifetimes; // 直接実行では GPU 番号、命令記録ではアセット番号。
+	FLifetimes BufferLifetimes; // 画像と同じ番号でも別の履歴。
+	TMap<uint64, FScratchBuffer> ScratchBuffers; // 初期データを受け取るバッファは含めない。
+	int32 ReuseCount = 0; // 再利用に成功した総数。
 	FDrawResourceOwners RecordedOwners; // 記録成功時に命令バッファと共有する。
-	TMap<int32, bool> RecordedImages; // 一時画像のうち計算で書き込めるものだけ true。
+	TMap<int32, FRecordedImage> RecordedImages; // 記録用の一時画像の用途と仕様。
 	TMap<uint64, ERenderBufferShaderAccess> RecordedBuffers; // 記録用バッファの書き込み権限。
 	static constexpr int32 MaxResources = 1024; // 画像とバッファ、それぞれの登録上限。
 	TMap<uint64, FOwnedTexture> OwnedTextures; // 外部から借りた画像を含めない。

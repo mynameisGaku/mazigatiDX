@@ -1,4 +1,5 @@
 ﻿// SPDX-License-Identifier: MIT
+#include "Library/Framework/Render/Scene/Model/Passes/RenderPassSubsystem.h"
 #include "StaticModelSceneView.h"
 
 #include "Library/Core/Log/Log.h"
@@ -70,52 +71,56 @@ namespace
 bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, const FString& GraphMode, FString& OutError )
 {
 	SetupGraph = {};
+	PostRender = {};
 	bDepthPrepass = GraphMode == "depth" || GraphMode == "depth-direct";
 	if ( !GraphMode.IsEmpty() && GraphMode != "depth-direct" )
 	{
-		SetupGraph = [GraphMode]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
+		ModelSceneGraphSetup& Setup = GraphMode == "insert" || GraphMode == "temporary" ? PostRender : SetupGraph; // 追加だけなら描画の最後に登録する。
+		Setup = [GraphMode]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
 		{
 			if ( GraphMode == "depth" ) { return Graph.SortByDependencies(); }
 			if ( GraphMode == "standard" ) { return true; }
 			// 置換時は不透明までの内容を保持し、半透明の合成を省いた結果を確認する。
 			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) ) { return false; }
-			FImageHandle Preview = Images.Color; // 通常の追加では元の HDR 画像を直接読む。
-			FString Anchor = "Model.Composite"; // 合成後に縮小版を重ねる。
-			if ( GraphMode == "temporary" )
+			const bool bTiled = GraphMode == "temporary"; // 左右の縮小画像を同じ一時描画先で順に作る。
+			CAssetSubsystem* Assets = bTiled ? GetAppSubsystem<CAssetSubsystem>() : nullptr; // 描画先の登録窓口を借りる。
+			IAssetBackend* Backend = Assets ? Assets->GetBackend() : nullptr; // 記録した命令が使い終わるまで生存する。
+			if ( bTiled && !Backend ) { return false; }
+			const int32 Width = bTiled ? 128 : 256; // 一度に表示する範囲の幅。
+			for ( int32 X = 0; X < 256; X += Width )
 			{
-				CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 既存の描画先の登録窓口を借りる。
-				IAssetBackend* Backend = Assets ? Assets->GetBackend() : nullptr; // グラフと命令列のどちらよりも長く生存する。
-				if ( !Backend ) { return false; }
-				FRenderTargetDesc Desc; // 表示と同じ寸法の一時画像に縮小する。
-				Desc.Width = 256;
-				Desc.Height = 144;
-				Desc.bDepth = false;
-				Preview = Graph.CreateDrawTarget( *Backend, Desc );
-				if ( !Preview.IsValid() ) { return false; }
-				FRenderGraphDrawPassDesc Resize; // 描画先の寿命は記録する命令バッファと共有する。
-				Resize.Name = "StaticModel.Downsample";
-				Resize.Reads.Add( Images.Color );
-				Resize.Writes.Add( Preview );
-				if ( !Graph.InsertPassAfter( Anchor, Resize, [Preview, Color = Images.Color]( FDrawContext& Draw )
+				FImageHandle Preview = Images.Color; // 通常は元の HDR 画像を直接読む。
+				if ( bTiled )
 				{
-					if ( !Draw.PushTarget( Preview ) ) { return false; }
+					FRenderTargetDesc Desc{ Width, 144, false, false }; // 片側だけの面積で済ませる。
+					Preview = Graph.CreateDrawTarget( *Backend, Desc );
+					if ( !Preview.IsValid() ) { return false; }
+					FRenderGraphDrawPassDesc Resize; // 描画先の外に出た半分は切り取られる。
+					Resize.Name = X == 0 ? "StaticModel.Downsample" : "StaticModel.DownsampleRight";
+					Resize.Reads.Add( Images.Color );
+					Resize.Writes.Add( Preview );
+					if ( !Graph.AddPass( Resize, [Preview, X, Color = Images.Color]( FDrawContext& Draw )
+					{
+						if ( !Draw.PushTarget( Preview ) ) { return false; }
+						Draw.Blend( EDrawBlend::Opaque );
+						Draw.ImageStretch( -static_cast<float>( X ), 0.0f, 256.0f - X, 144.0f, Color );
+						Draw.PopTarget();
+						return true;
+					} ) ) { return false; }
+				}
+				FRenderGraphDrawPassDesc Pass; // 表示が終わった側の作業領域を次の縮小に返す。
+				Pass.Name = X == 0 ? "StaticModel.Preview" : "StaticModel.PreviewRight";
+				Pass.Reads.Add( Preview );
+				if ( !Graph.AddPass( Pass, [Preview, X, Width]( FDrawContext& Draw )
+				{
 					Draw.Blend( EDrawBlend::Opaque );
-					Draw.ImageStretch( 0.0f, 0.0f, 256.0f, 144.0f, Color );
-					Draw.PopTarget();
+					if ( X == 0 ) { Draw.Box( 32, 192, 304, 352, FColor32( 24, 220, 172 ) ); }
+					Draw.ImageStretch( 40.0f + X, 200.0f, 40.0f + X + Width, 344.0f, Preview );
 					return true;
 				} ) ) { return false; }
-				Anchor = Resize.Name;
+				if ( bTiled && !Graph.EndLifetime( Preview ) ) { return false; }
 			}
-			FRenderGraphDrawPassDesc Pass; // 一時画像を使う場合は等倍で表示する。
-			Pass.Name = "StaticModel.Preview";
-			Pass.Reads.Add( Preview );
-			return Graph.InsertPassAfter( Anchor, Pass, [Color = Preview]( FDrawContext& Draw )
-			{
-				Draw.Blend( EDrawBlend::Opaque );
-				Draw.Box( 32, 192, 304, 352, FColor32( 24, 220, 172 ) );
-				Draw.ImageStretch( 40.0f, 200.0f, 296.0f, 344.0f, Color );
-				return true;
-			} );
+			return !bTiled || Graph.GetReuseCount() > 0;
 		};
 	}
 	Path = InPath;
@@ -468,7 +473,16 @@ bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCa
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
-	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass ) ) { return false; }
+	// この記録の間だけ、合成後の入口へ追加する。別ビューには重ねない。
+	auto* Passes = PostRender ? GetAppSubsystem<CRenderPassSubsystem>() : nullptr; // アプリが終了するまで共有される登録先。
+	const uint64 Handle = Passes ? Passes->GetPostRenderDelegateEx().Add( [this]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
+	{
+		return Images.Renderer != &View.GetRenderer() || PostRender( Graph, Images );
+	} ) : 0;
+	if ( PostRender && !Handle ) { OutError = "Could not register the model preview."; return false; }
+	const bool bRecorded = View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass ); // 失敗時も登録を外す。
+	if ( Handle ) { Passes->GetPostRenderDelegateEx().Remove( Handle ); }
+	if ( !bRecorded ) { return false; }
 	if ( Previous != View.GetGeneration() )
 	{
 		LightListText.Reset();

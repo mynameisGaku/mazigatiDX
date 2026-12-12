@@ -6,6 +6,24 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## R3 モデルビューに利用者の描画パスを追加する
+
+描画順と公開した七つの登録先は [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) にまとめた。[登録と解除の例](R3_RENDER_GRAPH.md#描画の途中に自分のパスを追加する) と `StaticModelSceneView.cpp` の `GetPostRenderDelegateEx()` を参照する。アプリ所有の `CRenderPassSubsystem` がゲームスレッドで登録を管理する。ビュー単位の `SetupGraph` は最終調整用に残した。ワーカーでは共有の登録先に触れない。
+
+`DrawDispatchContractMain.cpp` では標準パスと利用者の実行順、条件付きの段階、通知中の変更、誤ったスレッドからの操作、失敗した場合の中断を確認する。再利用する計算バッファも二つの異なる値を順に転送し、直接実行と命令記録の両方で GPU から読み戻す。
+
+## R3 同じグラフ内の一時領域の再利用
+
+[描画グラフの再利用手順](R3_RENDER_GRAPH.md) を追加した。直接実行でも命令記録でも最後の利用パスまで登録して `EndLifetime` を呼べる。同じ作成元と仕様の画像、または同じ長さの作業バッファが空いていれば再利用する。実際の番号は変わらないので、古い変数を後続パスに渡さない。資源を作るときに初期データを渡したものと外部資源は対象外。
+
+`RenderGraphBuilderOrder.cpp` で登録時の番号と実行順を別々に扱う。世代をまたぐ並べ替えは前の全利用から次の全面書き込みへ依存を張る。パスを差し替えたり、利用者を先に登録してから作成者を追加したりしても、前の世代の内容を暗黙に読み込めない。`RenderGraphBuilderReuse.cpp` が互換性の照合と作業バッファ作成を担う。
+
+`StaticModel` の `temporary` は一時画像を左右で共用する。縮小と表示が一組増え、一時画像の画素数は半分になる。実際のメモリ量や GPU 時間の改善は未測定。`DrawDispatchContractMain.cpp` は二組の描画先と計算出力を二枚で処理し、黄色と白の領域を読み戻して確認する。
+
+次の R3 は複数キューでの実行。現状の `CDX12Device` は描画用の DIRECT キューを計算にも渡している。`CDX12GameSurface::RecordCompute` は先行する描画を提出し、同じ列に計算を並べる。`CDX12ComputeQueue::Initialize` は画像・バッファ・時刻計測が同じキューを使うことを要求する。キューの種類だけを変更しても動かない。
+
+次の実装では [Direct3D 12 の複数エンジン間の同期](https://learn.microsoft.com/en-us/windows/win32/direct3d12/user-mode-heap-synchronization) を参照する。利用者が登録したパスを含め、先のキューの書き込みから別キューの読み取りへ、また最後の読み取りから次世代の上書きへ、完了番号を使って GPU 同士を同期させる。再利用した画像とバッファの実体は両側の利用が終わるまで保持する。全パスからの寿命の自動推定には実体の作成を遅らせる設計も必要になる。
+
 ## R3 命令記録用グラフの一時資源
 
 `CRenderGraphBuilder` に `CreateDrawTarget`、`CreateDrawComputeImage`、`CreateDrawBuffer` を追加した。ゲームスレッドで作成し、`Record` に成功したら `FDrawBuffer` にも参照を渡す。グラフを先に破棄でき、入れ子の記録を取り消すと追加した分だけを手放す。シーンのオブジェクト収集と描画一覧はワード列に付く参照も複写する。最後の参照をワーカーで手放したときはゲームスレッドへ返却を依頼する。作成元は返却まで保持する。`FDrawSpan` と `FDrawBuffer` の配置が変わるため、ライブラリと利用側を合わせてビルドする。[利用例と制約](R3_RENDER_GRAPH.md#命令を記録して後から実行する場合)
@@ -13,8 +31,6 @@
 `StaticModel --model-scene-path=deferred+ --model-scene-refraction=layers --model-scene-graph=temporary` で、合成後に一時描画先へ 256×144 で縮小し、別パスで画面に重ねる。`insert` では一時画像を使わずに縮小する。通常起動での描画経路は変えていない。
 
 Debug・Release とも、描画と計算の契約は実 GPU と WARP で各 123 項目、固定モデルのグラフ画像は各構成 48 項目に合格。縮小表示は表示領域と周囲の 1280×520 画素を比較し、色成分の差が 2 を超えた画素はなかった。Deferred 契約 228 項目、描画順 50 項目と画像 15 項目、描画一覧 131 項目と画像 18 項目に合格した。確定したキャラクターの姿勢は実 GPU、WARP、CPU 変換の三経路で元の姿勢と一致。描画一覧の変異検査は一時資源の複写漏れを含め 7 件すべて検出した。
-
-次は資源の最終使用位置を調べ、同じ形式・寸法で利用期間が重ならない一時資源の領域を再利用する。現在は作成のたびに確保し、グラフと命令バッファの全参照が消えるまで保持する。複数キューでの並行実行も未対応。
 
 ## R3 直接実行する描画グラフの一時資源
 
