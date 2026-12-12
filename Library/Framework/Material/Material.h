@@ -134,8 +134,9 @@ struct FMaterialCompiled
 	TSharedPtr<CShader> Vertex;                      // Surface だけ
 	TSharedPtr<CShader> MaskedShadowPixel; // この版の不透明度で深度を書くシェーダー。
 	bool bMaskedShadowTried = false; // 同じ版で失敗したコンパイルの再試行を防ぐ。
-	bool bShadersTried = false;
-	bool bShadersOk = false;
+	bool bShadersTried = false; // 場面の画像を読まない版の準備を試したか。
+	bool bShadersOk = false; // 場面の画像を読まない版で描画できるか。
+	bool bSurfaceVertexTried = false; // 各Surface版で共有する頂点シェーダーの準備を試したか。
 	// 場面の画像（環境マップ・影のマップ）を読む版のピクセルシェーダー（番号は、環境マップ = 1、影 = 2 の和。0 は Pixel。初めて使うときに作る）
 	TSharedPtr<CShader> LitPixels[4];
 	bool bLitPixelsTried[4] = { false, false, false, false };
@@ -201,7 +202,11 @@ public:
 	// 場面の画像（環境マップ・影のマップ）を読む版のシェーダーも、作っておく。BeginSurface は、メインスレッドなら、初めて使うときに自分で作るが、
 	// ほかのスレッドで記録する描画（描画システムが、オブジェクトの Draw を並列に記録するとき）では作れないので、先に、これを呼んでおく（作っていなければ、その画像を使わずに描く）
 	bool PrepareShaders( const FMaterialHlslFeatures& Features );
-	bool IsReady() const { return GetCompiled().bShadersOk; }
+	// ゲームスレッドで指定されたSurface版だけを準備する。ほかの組み合わせをワーカーで使う場合は先に準備する。
+	// Surface以外や、必要なシェーダーを用意できなければfalse。
+	bool PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features );
+	// 少なくとも一つの描画用シェーダーの組が準備済みならtrue。
+	bool IsReady() const;
 
 	// UI・Particle: 矩形に描く。ドメインが違う・シェーダーが作れないなら、何も記録せず false
 	bool DrawRect( FDrawContext& Draw, float32 X, float32 Y, float32 Width, float32 Height, const FColor32& Tint, const FMaterialFrameState& State );
@@ -259,6 +264,8 @@ private:
 	bool RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Scene, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages );
 	// 画像の参照を固定する経路と、CPU画素の版を取得する経路の共通処理。
 	FMaterialSurfaceSnapshot CaptureSurface( const FMaterialSceneState& Scene, bool bCaptureCpuImages );
+	// 各Surface版の頂点シェーダーを共有し、未作成ならゲームスレッドで準備する。失敗ならfalse。
+	bool PrepareSurfaceVertexShader();
 	// 場面の画像を読む版のピクセルシェーダー（初めてなら作る。作れなければ null）
 	TSharedPtr<CShader> FindLitPixel( const FMaterialHlslFeatures& Features );
 	void UnbindTextures( FDrawContext& Draw ) const;

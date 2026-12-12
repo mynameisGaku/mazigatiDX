@@ -164,7 +164,7 @@ bool CMaterial::Reload( const FMaterialDefinition& Definition )
 	const TArray<FValue> OldValues = Values;
 	const FMaterialCapabilities Capabilities = Compiled->Capabilities;
 	// 作ってあったシェーダーの版（場面の画像を読む版も）を、覚えておく
-	const bool bHadShaders = Compiled->bShadersOk;
+	const bool bHadBaseShaders = Compiled->bShadersOk; // 場面の画像を読まない版も準備していたか。
 	const bool bHadMaskedShadow = Compiled->MaskedShadowPixel.IsValid(); // Reload前に準備済みだった影の版。
 	bool bHadLitPixels[4];
 	for ( int32 Index = 0; Index < 4; ++Index )
@@ -174,7 +174,7 @@ bool CMaterial::Reload( const FMaterialDefinition& Definition )
 	Compile( Definition, Capabilities );
 	// 作り直す前に、シェーダーを作ってあったなら、同じ版を、ここ（メインスレッド）で作り直す。
 	// ほかのスレッドで記録する描画は、シェーダーを作れないので、ここで作らないと、環境マップ・影を読まなくなる
-	if ( bHadShaders && IsInGameThread() && PrepareShaders() )
+	if ( IsInGameThread() && ( !bHadBaseShaders || PrepareShaders() ) )
 	{
 		for ( int32 Index = 1; Index < 4; ++Index )
 		{
@@ -183,7 +183,7 @@ bool CMaterial::Reload( const FMaterialDefinition& Definition )
 				FMaterialHlslFeatures Features;
 				Features.bEnvironmentMap = ( Index & 1 ) != 0;
 				Features.bShadowMap = ( Index & 2 ) != 0;
-				PrepareShaders( Features );
+				PrepareSurfaceShaderVariant( Features );
 			}
 		}
 	}
@@ -520,8 +520,8 @@ bool CMaterial::PrepareShaders()
 	{
 		return Data.bShadersOk;
 	}
+	if ( !IsInGameThread() ) { return false; }
 	Data.bShadersTried = true;
-	Data.ShaderDiagnostics.Empty();
 	if ( !Data.Program.bValid )
 	{
 		return false;
@@ -545,18 +545,24 @@ bool CMaterial::PrepareShaders()
 		Report( EMaterialSeverity::Error, FString( "the pixel shader could not be compiled: " ) + Message );
 		return false;
 	}
-	if ( Data.Program.Domain == EMaterialDomain::Surface )
-	{
-		// 頂点を動かすマテリアル（WorldPositionOffset）は、そのマテリアルだけの頂点シェーダー
-		Data.Vertex = CShader::Compile( EShaderStage::Vertex, NMaterialHlsl::GetSurfaceVertexSource( Data.Program ), "main", &Message );
-		if ( !Data.Vertex )
-		{
-			Report( EMaterialSeverity::Error, FString( "the surface vertex shader could not be compiled: " ) + Message );
-			return false;
-		}
-	}
+	if ( Data.Program.Domain == EMaterialDomain::Surface && !PrepareSurfaceVertexShader() ) { return false; }
 	Data.bShadersOk = true;
 	return true;
+}
+
+bool CMaterial::PrepareSurfaceVertexShader()
+{
+	FMaterialCompiled& Data = GetCompiled(); // インスタンスが共有する頂点シェーダーと準備状態。
+	if ( Data.bSurfaceVertexTried ) { return Data.Vertex.IsValid(); }
+	if ( !IsInGameThread() ) { return false; }
+	Data.bSurfaceVertexTried = true;
+	FString Message; // 頂点シェーダーのコンパイルが失敗したときの理由。
+	Data.Vertex = CShader::Compile( EShaderStage::Vertex, NMaterialHlsl::GetSurfaceVertexSource( Data.Program ), "main", &Message );
+	if ( !Data.Vertex )
+	{
+		Data.ShaderDiagnostics.Add( FMaterialDiagnostic{ EMaterialSeverity::Error, FString( "the surface vertex shader could not be compiled: " ) + Message } );
+	}
+	return Data.Vertex.IsValid();
 }
 
 bool CMaterial::PrepareMaskedShadowShader()
@@ -586,6 +592,23 @@ bool CMaterial::PrepareShaders( const FMaterialHlslFeatures& Features )
 		return true;
 	}
 	return FindLitPixel( Features ).IsValid();
+}
+
+bool CMaterial::PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features )
+{
+	const FMaterialCompiled& Data = GetCompiled(); // 材質の種類と、描画先が許可するシェーダーを調べる。
+	if ( Data.Program.Domain != EMaterialDomain::Surface ) { return false; }
+	if ( !Data.Capabilities.bPixelShaders || !NMaterialHlsl::UsesSceneLighting( Data.Program ) || ( !Features.bEnvironmentMap && !Features.bShadowMap ) )
+	{
+		return PrepareShaders();
+	}
+	return Data.Program.bValid && PrepareSurfaceVertexShader() && FindLitPixel( Features ).IsValid();
+}
+
+bool CMaterial::IsReady() const
+{
+	const FMaterialCompiled& Data = GetCompiled(); // 場面の画像の有無を問わず、用意された描画の組があれば準備済み。
+	return Data.bShadersOk || ( Data.Vertex && ( Data.LitPixels[1] || Data.LitPixels[2] || Data.LitPixels[3] ) );
 }
 
 bool CMaterial::BindTextures( FDrawContext& Draw, const TSharedPtr<IImage>& Scene, const TSharedPtr<IImage>& Depth, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages ) const
@@ -737,13 +760,30 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	{
 		return Fail( "BeginSurface is for Surface materials" );
 	}
-	if ( !IsValid() || !PrepareShaders() )
+	if ( !IsValid() )
 	{
 		return Fail( "the material has errors or its shaders are not available" );
 	}
+	FMaterialCompiled& Data = GetCompiled(); // シェーダーとパラメーターの配置を持つ材質の版。
+	// 場面にある画像の組み合わせに合う版を選ぶ。先に準備してあれば、その版をそのまま使う。
+	FMaterialHlslFeatures Features;
+	if ( NMaterialHlsl::UsesSceneLighting( Data.Program ) )
+	{
+		Features.bEnvironmentMap = Scene.EnvironmentMap && Scene.EnvironmentMap->GetTexture() && Scene.EnvironmentMap->GetEnvironment().IsValid();
+		Features.bShadowMap = Scene.ShadowMap && Scene.ShadowMap->GetTarget();
+	}
+	if ( !Data.Vertex && !PrepareShaders() ) { return Fail( "the material has errors or its shaders are not available" ); }
+	TSharedPtr<CShader> Pixel = FindLitPixel( Features ); // 頂点と組み合わせて使う画素シェーダー。
+	if ( !Pixel )
+	{
+		// 画像を読む版を用意できなければ、画像を読まない版で描く。
+		if ( !PrepareShaders() ) { return Fail( "the material has errors or its shaders are not available" ); }
+		Features = FMaterialHlslFeatures();
+		Pixel = Data.Pixel;
+	}
+
 	TArray<FVector4> Block;
 	BuildParamBlock( Block );
-	FMaterialCompiled& Data = GetCompiled();
 	FMaterialSceneConstants Constants;
 	Constants.ViewProjection = Scene.ViewProjection;
 	Constants.LightDirection = FVector4( Scene.LightDirection, 0.0f );
@@ -761,20 +801,6 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Constants.PointLightColors[Index] = bUsed ? FVector4( Scene.PointLights[Index].Color, Scene.PointLights[Index].Intensity - 1.0f ) : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	}
 
-	// 場面の画像（環境マップ・影のマップ）: 光を計算するマテリアルだけが読む。読む組み合わせごとの、ピクセルシェーダーを使う
-	FMaterialHlslFeatures Features;
-	if ( NMaterialHlsl::UsesSceneLighting( Data.Program ) )
-	{
-		Features.bEnvironmentMap = Scene.EnvironmentMap && Scene.EnvironmentMap->GetTexture() && Scene.EnvironmentMap->GetEnvironment().IsValid();
-		Features.bShadowMap = Scene.ShadowMap && Scene.ShadowMap->GetTarget();
-	}
-	TSharedPtr<CShader> Pixel = FindLitPixel( Features );
-	if ( !Pixel )
-	{
-		// 作れなければ、場面の画像を読まない版で描く
-		Features = FMaterialHlslFeatures();
-		Pixel = Data.Pixel;
-	}
 	if ( Features.bEnvironmentMap )
 	{
 		Constants.Environment = FVector4( static_cast<float32>( FSubstrateEnvironment::LevelWidth ), static_cast<float32>( FSubstrateEnvironment::LevelHeight ), static_cast<float32>( FSubstrateEnvironment::NumLevels ), Scene.EnvironmentIntensity );
