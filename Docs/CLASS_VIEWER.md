@@ -6,12 +6,18 @@ Visual Studio の C++ ソリューションを開き、ある型がどの型を�
 
 Windows x64 と Visual Studio 2022 17.8 以降の MSBuild、C++ デスクトップ開発、Windows SDK、Windows 用 C++ Clang ツールを使う。Visual Studio の同じインストールに MSBuild と x64 版の libclang.dll が必要。動作を確認した環境は Visual Studio 18 Community、Clang 22.1.3、Python 3.11 x64。
 
-1. exe を作る場合はリポジトリのルートで次を実行する。初回は Python とネットワークが必要。専用の仮想環境に PyInstaller と Python 用の Clang バインディングを用意し、Saved/Tools に ClassViewer.exe を出力する。生成した exe の実行に Python の別途インストールは不要。
+1. `Saved\Tools\ClassViewer.exe` があれば、そのままダブルクリックして起動できる。初回の作成や更新には、エクスプローラーで `Tools\ClassViewer\Build.cmd` をダブルクリックする。PowerShell からはリポジトリのルートで次を実行する。
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File Tools/ClassViewer/Build.ps1
+   .\Tools\ClassViewer\Build.cmd
    .\Saved\Tools\ClassViewer.exe
    ```
+
+   ビルドには Python と初回のネットワーク接続が必要。`Saved\ClassViewerBuild` の専用の仮想環境に PyInstaller と Python 用の Clang バインディングを用意する。実行だけなら Python のインストールは不要。
+
+   起動中の exe は上書きできないため、既定の出力先が使用中なら `Saved\Tools\Next\ClassViewer.exe` に出力する。元の解析は継続する。通常の出力先を更新するときはビューアの「終了」を押してから再ビルドする。`-Output` を指定した場合は指定先を使う。
+
+   `Build.ps1` を直接実行して `PSSecurityException` になった場合も `Build.cmd` を使う。内部で `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` を使い、このビルド用プロセスだけに指定する。PC やユーザーの実行ポリシーは変更しない。組織のグループポリシーがある場合はそちらが優先される。[Microsoft の実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)
 
 2. 「ソリューションを開く」で信頼できる .sln を選ぶ。構成とプラットフォームを選んで「解析開始」を押す。MSBuild の設定評価を行うので、入手元の不明なプロジェクトを開かない。ソリューションのビルドは行わない。生成ヘッダーが必要なプロジェクトは先に通常の手順で用意する。
 3. 既定では VendorModules、ThirdParty、node_modules などを起点から外す。登録された外部コードも調べる場合はチェックを入れる。どの .cpp にも取り込まれない登録ヘッダーは別途解析する。テスト用 CortaoNativeProbe.h のように別の検査専用設定が必要な場合は「単独ヘッダー用の追加 include フォルダー」に CORTAOParameters.h を含むフォルダーを指定する。
@@ -48,9 +54,17 @@ Windows x64 と Visual Studio 2022 17.8 以降の MSBuild、C++ デスクトッ�
 
 - 構成別に .sln の ActiveCfg と .vcxproj の ClCompile・ClInclude を評価する。C++ の言語規格、プリプロセッサー定義、インクルード、強制インクルードを反映する。追加オプションの全解釈、独自ビルド、C++ モジュール、プリコンパイル済みヘッダー、.slnx、C# は未対応。MSVC と Clang で解析結果が異なる場合がある。
 - 型、構造体、テンプレートの宣言を識別子で統合する。値メンバー、単独所有、共有保持、生ポインター・参照、要素、型引数、引数・戻り値、ローカル変数、呼び出し、サブシステム取得などを区別する。スマートポインターは型名で判定する。自由関数からの参照や仮想呼び出し先の実行時の確定、マクロ・テンプレートの全展開を保証しない。複数プロジェクトで共有する型は一つにまとめ、代表の所属を表示する。
-- 解析は低優先度の最大 4 ワーカーで行う。各翻訳単位の解析結果は %LOCALAPPDATA%/mazigatiDX/ClassViewer の SQLite に保存する。解析中のキャンセルでは直前の確定済みキャッシュを維持する。失敗した単位は次回再試行し、古い参照を新しい図に混ぜない。「解析範囲」で診断を確認する。
+- 関数内の構文木の走査は libclang に任せ、必要な節だけを取り出す。解決した宣言は同じ翻訳単位の中だけで再利用する。異なる定義や include 順序で読み込まれるヘッダーを、ファイル名だけで同一とみなさない。
+- 各翻訳単位の解析結果は %LOCALAPPDATA%/mazigatiDX/ClassViewer の SQLite に保存する。解析中のキャンセルでは直前の確定済みキャッシュを維持する。失敗した単位は次回再試行し、古い参照を新しい図に混ぜない。「解析範囲」で診断を確認する。
 - 自動更新は対象ファイルの更新時刻とサイズを約 2 秒間隔で確認する。保存された .cpp、取り込まれたローカルヘッダー、登録ファイルと主なプロジェクト設定を監視する。変更された単位とそのヘッダーを使う単位を再解析し、全体の表示を再構成する。外部 SDK、未登録ファイル追加、特殊なインポート、時刻とサイズが同じ変更では全件再解析を使う。
 - UI との通信は 127.0.0.1 のランダムなポートに限定する。起動ごとに URL を生成し、操作は同一オリジンからのみ受ける。解析結果、索引、JSON はプロジェクト内部の型名やパスを含む。
+
+## 並列数と再解析
+
+- 「ソリューションの解析」の「解析の並列数」で自動または 1～32 を選ぶ。起動引数では `--workers 0` が自動、`--workers 6` は最大 6。変更監視も同じ指定で動く。操作が重ければ少なめに設定する。
+- 解析開始時に、論理 CPU 数の 75%（最低 1、最大 16）を自動設定の候補とする。手動指定時も論理 CPU 数を超えず、空きメモリから 2 GiB を引き、1 プロセス 768 MiB と見積もって上限を決める。メモリ使用量を保証する値ではない。空き容量を取得できない場合の上限は 4。低優先度の別プロセスで Clang を並行実行し、SQLite への書き込みは親だけが行う。
+- 全件成功した場合は、型・依存・ソース位置を統合した結果も保存する。ファイルの更新日時とサイズ、ソリューションの構成・所属・コンパイル引数、追加 include、解析器の版が一致すれば、ワーカーを起動せずに読み出す。並列数を変えただけでは再解析しない。変更があれば以前の単位別の索引を使って差分更新する。
+- 「キャッシュを使わずに全件を再解析する」または `--fresh` で両方の再利用を無効にできる。保存に失敗した場合やキャンセルした場合には前回の確定版を残す。個別の解析失敗がある場合は次回もその単位を試すため、統合結果は再利用しない。
 
 ## 検査
 
@@ -64,6 +78,7 @@ python -B Tools/ClassViewer/viewer.py --index --solution project.sln --config "R
 
 ## 参考資料
 
+- [Python のプロセスプール](https://docs.python.org/3.11/library/concurrent.futures.html#processpoolexecutor)、[Windows の空きメモリ取得](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-globalmemorystatusex)、[libclang の構文木の走査](https://clang.llvm.org/doxygen/group__CINDEX__CURSOR__TRAVERSAL.html) を並列化と参照抽出の参考にした。
 - [Unreal Engine Reference Viewer](https://dev.epicgames.com/documentation/en-us/unreal-engine/reference-viewer-in-unreal-engine) の参照方向・深さ・幅の扱いを参考にした。
 - [MSBuild の評価](https://learn.microsoft.com/en-us/visualstudio/msbuild/evaluate-items-and-properties?view=visualstudio) と [MSBuild の信頼範囲](https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild-security-best-practices?view=visualstudio) を確認した。
 - [Clang のインターフェース選択](https://clang.llvm.org/docs/Tooling.html)、[Clang USR](https://clang.llvm.org/doxygen/group__CINDEX__CURSOR__XREF.html)、[clangd のインデックス](https://clangd.llvm.org/design/indexing) を解析と保存の参考にした。

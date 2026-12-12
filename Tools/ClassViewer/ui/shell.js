@@ -24,6 +24,11 @@ function options(sel) {
   $("path").textContent = sel.name;
   $("config").replaceChildren(...sel.configs.map((name) => new Option(name, name)));
   $("config").value = sel.config || sel.configs.find((x) => x === "Release|x64") || sel.configs[0];
+  $("workers").replaceChildren(
+    new Option("自動（現在の目安 " + sel.recommended + "）", "0"),
+    ...Array.from({ length: 32 }, (_, i) => new Option("最大 " + (i + 1), String(i + 1))),
+  );
+  $("workers").value = String(sel.workers ?? 0);
   $("vendor").checked = !!sel.vendor;
   $("include").value = sel.include || "";
   $("fresh").checked = false;
@@ -47,6 +52,7 @@ $("scan").onclick = async () => {
     ...selection,
     include: $("include").value.trim(),
     config: $("config").value,
+    workers: Number($("workers").value),
     vendor: $("vendor").checked,
     fresh: $("fresh").checked,
     auto: $("auto").checked,

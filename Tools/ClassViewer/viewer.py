@@ -11,7 +11,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from indexdb import rebuild, stamp
+from indexdb import rebuild, stamp, worker_limit, MAX_WORKERS
 from solution import HIDDEN, solution
 
 HERE = Path(__file__).resolve().parent
@@ -68,6 +68,7 @@ class Session:
         self.shutdown = threading.Event()
         self.busy = self.auto = False
         self.version = 0
+        self.workers = 0  # 0 なら解析のたびに空きメモリと論理 CPU 数から決定する。
         self.selection = self.current = None
         self.files = {}
         self.status = "ソリューションを選択してください"
@@ -79,7 +80,7 @@ class Session:
         configs = solution(path)[1]
         with self.lock:
             self.selection = path
-        return {"name": str(path), "configs": configs}
+        return {"name": str(path), "configs": configs, "workers": self.workers, "recommended": worker_limit()}
 
     def start(self, options, fresh=False):
         with self.lock:
@@ -97,7 +98,7 @@ class Session:
 
         path, config, vendor, extra = options
         try:
-            data, files, locations, editor = rebuild(path, config, update, self.cancel.is_set, vendor, fresh, header_include=extra)
+            data, files, locations, editor = rebuild(path, config, update, self.cancel.is_set, vendor, fresh, workers=self.workers, header_include=extra)
             rules = Path(sys.executable).with_name("rules.json") if getattr(sys, "frozen", False) else HERE / "rules.json"
             data["rules"] = json.loads((rules if rules.is_file() else HERE / "rules.json").read_text(encoding="utf-8-sig"))
             if not isinstance(data["rules"], list) or any(
@@ -113,7 +114,8 @@ class Session:
                 self.files, self.locations, self.editor = files, locations, editor
                 self.snapshot = snapshot
                 self.version += 1
-                self.status = f"{path.name}　{config}　解析 {data['scanned']}　再利用 {data['reused']}　失敗 {len(data['errors'])}　{data['seconds']} 秒"
+                mode = "統合済み" if data["merged"] else (f"最大 {data['workers']} 並列" if data["workers"] else "再統合")
+                self.status = f"{path.name}　{config}　{mode}　解析 {data['scanned']}　再利用 {data['reused']}　失敗 {len(data['errors'])}　{data['seconds']} 秒"
         except Exception as exc:
             with self.lock:
                 self.auto = False
@@ -131,6 +133,11 @@ class Session:
                 if not self.selection or (body.get("name") != str(self.selection) and
                                           (not self.current or body.get("name") != str(self.current[0]))):
                     raise ValueError("ソリューションを選択してください。")
+                if self.busy or self.shutdown.is_set():
+                    raise ValueError("既に解析中です。")
+                workers = body.get("workers", self.workers)
+                worker_limit(workers)
+                self.workers = workers
                 self.start((Path(body["name"]), body["config"], bool(body.get("vendor")), body.get("include", "")), bool(body.get("fresh")))
                 self.auto = bool(body.get("auto"))
             elif op == "watch":
@@ -152,7 +159,7 @@ class Session:
             current = None
             if self.current:
                 sln, config, vendor, extra = self.current
-                current = dict(name=str(sln), config=config, vendor=vendor, include=extra, configs=self.available)
+                current = dict(name=str(sln), config=config, vendor=vendor, include=extra, configs=self.available, workers=self.workers, recommended=worker_limit())
             return dict(busy=self.busy, version=self.version, status=self.status, auto=self.auto, current=current)
 
     def monitor(self, server):
@@ -250,15 +257,18 @@ def main():
     parser.add_argument("--vendor", action="store_true")
     parser.add_argument("--header-include", default="")
     parser.add_argument("--fresh", action="store_true")
+    parser.add_argument("--workers", type=int, choices=range(MAX_WORKERS+1), default=0, metavar="0..32",
+                        help="解析の並列数の上限。0 は CPU と空きメモリから自動決定")
     args = parser.parse_args()
     if args.index and not args.solution:
         parser.error("--index には --solution が必要です。")
     session = Session()
+    session.workers = args.workers
     if args.solution:
         session.choose(args.solution)
         options = (session.selection, args.config, args.vendor, args.header_include)
         if args.index:
-            data = rebuild(options[0], args.config, vendor=args.vendor, fresh=args.fresh, header_include=args.header_include)[0]
+            data = rebuild(options[0], args.config, vendor=args.vendor, fresh=args.fresh, workers=args.workers, header_include=args.header_include)[0]
             print(f"{len(data['nodes'])} 型 / {len(data['edges'])} 件 / {data['seconds']} 秒 / 再利用 {data['reused']}")
             for file, error in data["errors"].items():
                 print(file, error)

@@ -38,6 +38,25 @@ def initialize(dll, root, members, excludes):
         return ""
 
 
+# 関数本体では必要な節だけ Python 側に残す。子への再帰は libclang 内で実行する。
+METHOD_USES = {k.value for k in (K.CALL_EXPR, K.PARM_DECL, K.VAR_DECL, K.MEMBER_REF_EXPR, K.TYPE_REF)}
+
+
+@c.callbacks["cursor_visit"]
+def collect_use(child, parent, output):
+    if child._kind_id in METHOD_USES:
+        output.append(child)
+    return 2  # CXChildVisit_Recurse
+
+
+def method_uses(cursor):
+    uses = []
+    c.conf.lib.clang_visitChildren(cursor, collect_use, uses)
+    for child in uses:
+        child._tu = cursor.translation_unit
+        yield child
+
+
 def extract(tu):
     """翻訳単位内では USR で型を統合する。呼び出しは静的に解決できた宣言に限る。"""
     nodes, edges = {}, set()
@@ -46,8 +65,24 @@ def extract(tu):
         file = cursor.location.file
         return local_file(file.name) if file else ""
 
+    # 同一翻訳単位内の同じ宣言だけを再利用する。マクロや設定が違う別の単位に持ち越さない。
+    declarations = {}
+
     def register(cursor):
-        if not cursor or cursor._kind_id not in CLASSES or not cursor.spelling:
+        if not cursor or cursor._kind_id not in CLASSES:
+            return ""
+        code = cursor.hash
+        hit = declarations.get(code)
+        if hit and hit[0] == cursor:
+            return hit[1]
+        usr = resolve(cursor)
+        # 定義がない前方宣言は、同じ型のどの宣言位置を表示するかが走査順で変わる。
+        if not usr or nodes[usr][3]:
+            declarations[code] = (cursor, usr)
+        return usr
+
+    def resolve(cursor):
+        if not cursor.spelling:
             return ""
         if cursor._kind_id in (K.CLASS_DECL.value, K.STRUCT_DECL.value):
             cursor = c.conf.lib.clang_getSpecializedCursorTemplate(cursor) or cursor
@@ -105,7 +140,7 @@ def extract(tu):
 
         for dest, relation in types(x.result_type, "戻り値"):
             add(dest, relation, x.result_type.spelling, x)
-        for y in x.walk_preorder():
+        for y in method_uses(x):
             kind = y._kind_id
             if kind == K.CALL_EXPR.value:
                 ref = y.referenced
@@ -151,6 +186,7 @@ def extract(tu):
     for cursor in tu.cursor.get_children():
         if location(cursor):
             visit(cursor)
+    declarations.clear()
     return nodes, sorted(edges)
 
 
