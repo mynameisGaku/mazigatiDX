@@ -6797,6 +6797,7 @@
     <ClInclude Include="Library\Framework\Render\Graph\RenderGraphBuilder.h"><Filter>Library\Framework\Render\Graph</Filter></ClInclude>
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderOrder.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Graph\RenderGraphBuilderResources.cpp"><Filter>Library\Framework\Render\Graph</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Library\Framework\Render\Deferred"><UniqueIdentifier>{7B09FB25-0794-4971-8186-16F4A3FE16DF}</UniqueIdentifier></Filter>

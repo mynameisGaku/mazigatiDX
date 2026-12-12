@@ -1,6 +1,6 @@
 # R3 描画パスの登録と依存検査
 
-`CRenderGraphBuilder` は既存の画像を使う描画パスを集め、宣言を検査してからフレーム内で実行する。各パスは名前、読み取る画像、書き込む色と深度、実行処理を持つ。パスを組み立てるコードを描画方式から分け、利用側は `AddPass`、`InsertPassBefore`、`InsertPassAfter`、`ReplacePass` で組み合わせる。
+`CRenderGraphBuilder` は外部画像や一時画像を使う描画パスを集め、宣言を検査してからフレーム内で実行する。各パスは名前、読み取る画像、書き込む色と深度、実行処理を持つ。パスを組み立てるコードを描画方式から分け、利用側は `AddPass`、`InsertPassBefore`、`InsertPassAfter`、`ReplacePass` で組み合わせる。
 
 ```cpp
 CRenderGraphBuilder Graph;
@@ -170,13 +170,44 @@ bool AddDisplayPass( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& I
 | `ReadWrite` | 読み書きや一部の更新。保持する値が必要。 |
 
 - 直接実行する場合は GPU 画像を `ImportTexture` で取り込み、`Execute` から描画面の `RecordCompute` へ渡す。命令記録では `ImportImage` 済みの画像を `BindComputeImage` で解決し、`Record` から `FDrawContext::Dispatch` へ渡す。両経路とも `ImportBuffer` でバッファを取り込める。画像とバッファの同じ数値は別々に検査する。
-- グラフが複写するのは番号と宣言。所有者は提出まで資源とプログラムを保持し、番号の対応を変えない。先に宣言だけ行い、全件が揃ってから実行できる。既定では登録順に使う。DX12 では描画先を閉じた後、同じキューに先行描画、計算、後続描画を並べる。途中で CPU へ結果を読み戻さない。
+- 外部資源とプログラムについては番号と宣言を複写する。呼び出し側は提出までそれらを保持し、番号の対応を変えない。先に宣言だけ行い、全件が揃ってから実行できる。既定では登録順に使う。DX12 では描画先を閉じた後、同じキューに先行描画、計算、後続描画を並べる。途中で CPU へ結果を読み戻さない。
 - グループ数は各軸 1～65,535。画像とバッファは各 64 スロットまで。画像は先頭ミップ一段で、同一計算内で同じ資源の複数指定は不可。画像配列や別のミップを使う場合は従来の `FComputeDispatch::TextureViews` を使う。宣言と実際のシェーダー処理を合わせる責任は登録側にあり、実行先でプログラムのスロット・形式・資源の有効性を照合する。
 - `Execute` が失敗した場合は後続を止める。`Record` の成功は命令への記録までを表す。GPU での実行時に発生するエラーは記録時には検出できない。
 - 検査は `Tools/RunAllChecks.ps1 -SkipBuild -Filter "draw dispatch contracts *"`。DXC で検査用シェーダーをコンパイルし、実 GPU と WARP の一フレーム内で、描画→計算→コピー→描画と、描画→計算→描画の両方を照合する。
 
 設計の参考にした資料は [Epic の RDG](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine)、Microsoft の [Dispatch](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-dispatch) と [資源の状態遷移と同期](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)。
 
+## 一時画像とバッファをグラフで管理する
+
+直接実行するグラフでは、途中だけで使う画像とバッファをその場で作成できる。次の例は一時的な色と深度を使って描画し、結果だけを同じ寸法の外部 RGBA8 画像に残す。`Textures`、`RenderSurface`、`Output` は同じ描画デバイスのものを使う。
+
+```cpp
+CRenderGraphBuilder Graph; // 作成元の Textures より先に破棄する。
+const auto Color = Graph.CreateRenderTarget( Textures, Width, Height ); // 一時的な RGBA8。
+const auto Depth = Graph.CreateDepthTexture( Textures, Width, Height ); // 一時的な D32。
+if ( !Color.IsValid() || !Depth.IsValid() || !Graph.ImportTexture( Output, false ) ) { return false; }
+
+FRenderGraphPassDesc Scene; // 初回は色と深度を消去する。
+Scene.Name = "Game.Scene";
+Scene.Colors.Add( { Color, FColor32::Black, true } );
+Scene.Depth = Depth;
+if ( !Graph.AddPass( Scene, RecordGeometry ) || !Graph.AddTextureCopyPass( "Game.Publish", Color, Output ) ) { return false; }
+return Graph.Execute( RenderSurface, &Error );
+```
+
+| 作成関数 | 形式と初期状態 |
+| --- | --- |
+| `CreateRenderTarget` | RGBA8、RGBA16F、R32Float。消去または画像全体のコピー後に読める。 |
+| `CreateDepthTexture` | D32。初回に消去する。 |
+| `CreateComputeTexture` に形式を指定 | R8UNorm または R32UInt の一段。最初に `Write` で全面を埋める。 |
+| `CreateComputeTexture` に画素を指定 | `FColor32` は RGBA8、`FColor` は RGBA16F。幅×高さの初期値を渡す。 |
+| `CreateBuffer` | 4 バイトの倍数で空でない初期値を渡す。`Read` は入力専用、`ReadWrite` は入出力に使用できる。 |
+
+- 作成は即時。未対応の形式や確保失敗は無効な番号を返す。作成済みの資源は自動で登録される。`Validate` は同時に使う一時描画先の寸法と用途、一時画像間のコピー形式・寸法、計算の書き込み権限を調べる。外部画像の寸法やシェーダーとの一致は提出先で確認する。
+- `Execute` 後も資源は残り、同じグラフを再実行できる。初期データの転送は作成時だけ。毎回同じ初期値が必要な場合は初期化パスを登録する。`Reset` または破棄でパスを外し、作成した番号だけを元の管理先に返す。実行中の `Reset` は失敗する。作成元の窓口はグラフより長く保持し、同じ所有スレッドで操作する。
+- 番号の解放と GPU 上の処理完了は別。既に提出した処理の寿命管理はバックエンドが担当する。`Record` では記録後に命令を実行するため、一時資源の作成はできない。従来どおり実行まで有効な外部資源を使う。
+- 設計資料は [Epic の Render Dependency Graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine) と [Microsoft のフェンスによる資源管理](https://learn.microsoft.com/en-us/windows/win32/direct3d12/fence-based-resource-management)。
+
 ## 現在の範囲
 
-[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。グラフによる資源生成と複数キューでの並行実行は今後の作業。
+[固定モデルの四方式](R3_DEFERRED.md) が対象。互換用の描画命令は従来の順序で動く。命令記録での一時資源の所有、最終使用後の領域再利用、複数キューでの並行実行は未対応。

@@ -2,6 +2,8 @@
 #pragma once
 
 #include "Library/Core/Collection/Map.h"
+#include "Library/Core/Render/ComputeTextureFormat.h"
+#include "Library/Core/Render/RenderBufferShaderAccess.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Framework/Render/Graph/RenderGraphComputePassDesc.h"
 #include "Library/Core/Render/RenderCommandContext.h"
@@ -12,6 +14,8 @@
 class FDrawContext;
 
 class IRenderSurface;
+class IRenderTextureResources;
+class IRenderBufferResources;
 class ITextureDrawSource;
 
 // フレーム内の画像と描画パスを集め、宣言を検査して登録順に実行する。所有スレッドから使う。
@@ -22,6 +26,25 @@ public:
 	CRenderGraphBuilder() = default;
 	CRenderGraphBuilder( const CRenderGraphBuilder& ) = delete;
 	CRenderGraphBuilder& operator=( const CRenderGraphBuilder& ) = delete;
+
+	// 所有した資源の番号を無効にする。作成元の窓口より先に同じスレッドで破棄する。
+	~CRenderGraphBuilder();
+	// パスと登録をすべて外し、自分で作った資源だけを返す。実行中は何も変更せず失敗する。
+	bool Reset();
+
+	// 以下の作成は直接実行用。作成失敗は無効値。所有元は Reset またはグラフ破棄まで必要。
+	// 色描画先を作る。最初のパスでは全面を消去するか、コピーで初期化する。
+	FTextureResourceHandle CreateRenderTarget( IRenderTextureResources& Owner, int32 Width, int32 Height, ERenderTargetColorFormat Format = ERenderTargetColorFormat::RGBA8 );
+	// D32 深度を作る。最初の使用時は必ず深度を消去する。
+	FTextureResourceHandle CreateDepthTexture( IRenderTextureResources& Owner, int32 Width, int32 Height );
+	// 未初期化の R8UNorm または R32UInt 一段を作る。計算パスで全面に書いてから読む。
+	FTextureResourceHandle CreateComputeTexture( IRenderTextureResources& Owner, int32 Width, int32 Height, EComputeTextureFormat Format );
+	// 初期画素を複写する RGBA8 計算画像。画素数は幅と高さの積に一致させる。
+	FTextureResourceHandle CreateComputeTexture( IRenderTextureResources& Owner, int32 Width, int32 Height, TArrayView<const FColor32> Pixels );
+	// 初期画素を複写する RGBA16F 計算画像。同じく寸法と画素数の不一致を拒む。
+	FTextureResourceHandle CreateComputeTexture( IRenderTextureResources& Owner, int32 Width, int32 Height, TArrayView<const FColor> Pixels );
+	// 初期値を複写した計算バッファを作る。長さは正の4の倍数。Read は書き込み不可。
+	FBufferResourceHandle CreateBuffer( IRenderBufferResources& Owner, TArrayView<const uint8> Bytes, ERenderBufferShaderAccess Access );
 
 	using PassCallback = TCallable<bool( const FRenderCommandContext& )>; // 描画先を借りる。失敗はfalseを返し、例外を投げない。
 
@@ -110,6 +133,37 @@ private:
 	bool ValidateDrawPasses( FString* OutError ) const;
 	// コピーの宣言を検査して指定位置へ入れる。元と先が同じ場合は拒否する。
 	bool InsertCopyAt( int32 Position, const FString& Name, FTextureResourceHandle Source, FTextureResourceHandle Destination );
+	// 同じ画素形式でも、描画先と計算用の画像では許される書き込みが異なる。
+	enum class ETextureUse : uint8
+	{
+		Color, // 色描画先。
+		Depth, // D32 深度。
+		Compute // 計算による書き込み。
+	};
+	// 自分で作成した画像の返却先と、実行前の用途照合に必要な情報。
+	struct FOwnedTexture
+	{
+		IRenderTextureResources* Owner; // 作成時に使った窓口。
+		ETextureUse Use; // 書き込み先の種類。
+		EComputeTextureFormat Format; // コピーの互換性を調べるための形式。
+		int32 Width; // 画像の幅。
+		int32 Height; // 画像の高さ。
+	};
+	// グラフのバッファが持つ権限と返却先。
+	struct FOwnedBuffer
+	{
+		IRenderBufferResources* Owner; // 作成時に使った窓口。
+		ERenderBufferShaderAccess Access; // 計算から書き込めるか。
+	};
+	// 作成元に要求する前に混在、寸法、登録上限を検査する。
+	bool CanCreateTexture( int32 Width, int32 Height ) const;
+	// 新規画像だけを所有する。取り込めなかった場合は直ちに返却する。
+	FTextureResourceHandle OwnTexture( FTextureResourceHandle Texture, const FOwnedTexture& Info, bool bHasContents );
+	// 一時資源の用途とパス宣言を照合する。外から取り込んだ資源の情報は提出先が照合する。
+	bool CheckOwnedResources( const FPass& Pass ) const;
+	static constexpr int32 MaxResources = 1024; // 画像とバッファ、それぞれの登録上限。
+	TMap<uint64, FOwnedTexture> OwnedTextures; // 外部から借りた画像を含めない。
+	TMap<uint64, FOwnedBuffer> OwnedBuffers; // 画像と同じ番号でも別に扱う。
 	TArray<FPass> Passes; // 外部から指定した安定した順序。
 	TMap<uint64, bool> Textures; // 取り込んだ画像と、実行前から有効な内容の有無。
 	EPath Path = EPath::Undecided; // 直接実行と命令記録の混在を防ぐ。

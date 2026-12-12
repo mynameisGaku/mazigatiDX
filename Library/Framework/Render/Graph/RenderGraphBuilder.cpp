@@ -9,12 +9,12 @@
 namespace
 {
 	constexpr int32 MaxPasses = 256; // 1グラフで保持する描画パス数。
-	constexpr int32 MaxTextures = 1024; // 取り込む画像数と各パスの入力数。
+	constexpr int32 MaxInputs = 1024; // 各パスに宣言できる入力の上限。
 
 	// 登録時に確認できる設定を調べる。
 	bool ValidDesc( const FRenderGraphPassDesc& Desc )
 	{
-		return !Desc.Name.IsEmpty() && Desc.Reads.Num() <= MaxTextures && Desc.Colors.Num() > 0 && Desc.Colors.Num() <= static_cast<int32>( FRenderTargetPassDesc::MaxColorTargets ) && NMath::IsFinite( Desc.ClearDepth ) && Desc.ClearDepth >= 0.0f && Desc.ClearDepth <= 1.0f;
+		return !Desc.Name.IsEmpty() && Desc.Reads.Num() <= MaxInputs && Desc.Colors.Num() > 0 && Desc.Colors.Num() <= static_cast<int32>( FRenderTargetPassDesc::MaxColorTargets ) && NMath::IsFinite( Desc.ClearDepth ) && Desc.ClearDepth >= 0.0f && Desc.ClearDepth <= 1.0f;
 	}
 
 	// 検査対象のパス名と拒否理由を返す。
@@ -86,7 +86,7 @@ namespace
 
 bool CRenderGraphBuilder::ImportBuffer( FBufferResourceHandle Buffer, bool bHasContents )
 {
-	if ( bExecuting || !Buffer.IsValid() || Buffers.Num() >= MaxTextures || Buffers.Contains( Buffer.Value ) ) { return false; }
+	if ( bExecuting || !Buffer.IsValid() || Buffers.Num() >= MaxResources || Buffers.Contains( Buffer.Value ) ) { return false; }
 	Buffers.Add( Buffer.Value, bHasContents );
 	return true;
 }
@@ -145,7 +145,7 @@ bool CRenderGraphBuilder::ReplaceComputePass( const FRenderGraphComputePassDesc&
 
 bool CRenderGraphBuilder::ImportTexture( FTextureResourceHandle Texture, bool bHasContents )
 {
-	if ( bExecuting || Path == EPath::Draw || !Texture.IsValid() || Textures.Num() >= MaxTextures || Textures.Contains( Texture.Value ) ) { return false; }
+	if ( bExecuting || Path == EPath::Draw || !Texture.IsValid() || Textures.Num() >= MaxResources || Textures.Contains( Texture.Value ) ) { return false; }
 	Path = EPath::Direct;
 	Textures.Add( Texture.Value, bHasContents );
 	return true;
@@ -231,10 +231,12 @@ bool CRenderGraphBuilder::ReplacePass( const FRenderGraphPassDesc& Desc, PassCal
 bool CRenderGraphBuilder::Validate( FString* OutError ) const
 {
 	if ( Path == EPath::Draw ) { return ValidateDrawPasses( OutError ); }
+	const bool bHasOwned = OwnedTextures.Num() != 0 || OwnedBuffers.Num() != 0; // 借用だけのグラフでは追加の検索を省く。
 	TMap<uint64, bool> Ready = Textures; // 検査は取り込み時の状態を変更しない。
 	TMap<uint64, bool> ReadyBuffers = Buffers; // 検査のたびに取り込み時の状態から始める。
 	for ( const FPass& Pass : Passes )
 	{
+		if ( bHasOwned && !CheckOwnedResources( Pass ) ) { return Fail( OutError, Pass.GetName(), "incompatible graph resource use, format or size" ); }
 		if ( Pass.Compute )
 		{
 			if ( !ValidateCompute( *Pass.Compute, ReadyBuffers, [&]( uint64 Number ) { return Ready.Find( Number ); }, OutError ) ) { return false; }
@@ -328,7 +330,7 @@ bool CRenderGraphBuilder::Execute( IRenderSurface& Surface, FString* OutError )
 
 bool CRenderGraphBuilder::ImportImage( FImageHandle Image, bool bHasContents )
 {
-	if ( bExecuting || Path == EPath::Direct || !Image.IsValid() || Images.Num() >= MaxTextures || Images.Contains( Image.Value ) ) { return false; }
+	if ( bExecuting || Path == EPath::Direct || !Image.IsValid() || Images.Num() >= MaxResources || Images.Contains( Image.Value ) ) { return false; }
 	Path = EPath::Draw;
 	Images.Add( Image.Value, bHasContents );
 	return true;
@@ -336,7 +338,7 @@ bool CRenderGraphBuilder::ImportImage( FImageHandle Image, bool bHasContents )
 
 bool CRenderGraphBuilder::InsertDrawAt( int32 Position, const FRenderGraphDrawPassDesc& Desc, DrawCallback Callback )
 {
-	if ( !Callback || Desc.Name.IsEmpty() || Desc.Reads.Num() > MaxTextures || Desc.Writes.Num() > MaxTextures || Desc.Loads.Num() > MaxTextures ) { return false; }
+	if ( !Callback || Desc.Name.IsEmpty() || Desc.Reads.Num() > MaxInputs || Desc.Writes.Num() > MaxInputs || Desc.Loads.Num() > MaxInputs ) { return false; }
 	FPass Pass; // 描画対象と記録処理を一緒に所有する。
 	Pass.DrawDesc = Desc;
 	Pass.Draw = MoveTemp( Callback );
