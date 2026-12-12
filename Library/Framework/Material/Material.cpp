@@ -11,7 +11,11 @@
 #include "Library/Framework/Material/Surface/Private/MaterialSurfaceSnapshotData.h"
 #include "Library/Framework/Render/Draw/ShaderMeshSplit.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceDraw.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneSurfaceInputs.h"
+#include "Library/Framework/Render/Mesh/ShaderMeshSnapshot.h"
+#include "Library/Framework/Render/State/Lighting.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
+#include "MazigatiEngineShaderSources.generated.h"
 
 namespace
 {
@@ -761,7 +765,7 @@ bool CMaterial::BeginSurface( FDrawContext& Draw, const FMaterialSceneState& Sce
 	return RecordSurface( Draw, Scene, nullptr, false );
 }
 
-bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Scene, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages )
+bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Scene, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages, const TSharedPtr<CShader>& PixelOverride )
 {
 	if ( GetDomain() != EMaterialDomain::Surface )
 	{
@@ -780,7 +784,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Features.bShadowMap = Scene.ShadowMap && Scene.ShadowMap->GetTarget();
 	}
 	if ( !Data.Vertex && !PrepareShaders() ) { return Fail( "the material has errors or its shaders are not available" ); }
-	TSharedPtr<CShader> Pixel = FindLitPixel( Features ); // 頂点と組み合わせて使う画素シェーダー。
+	TSharedPtr<CShader> Pixel = PixelOverride ? PixelOverride : FindLitPixel( Features ); // 頂点と組み合わせて使う画素シェーダー。
 	if ( !Pixel )
 	{
 		// 画像を読む版を用意できなければ、画像を読まない版で描く。
@@ -888,6 +892,57 @@ bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderVertex3D* Vert
 	Draw.ShaderConstants( EShaderStage::Pixel, 5, Object );
 	// 1 つの命令に収まらない大きなメッシュ（地形・水面の格子）は、分けて描く
 	return NShaderMeshSplit::DrawTriangles( Draw, Vertices, NumVertices, Indices, NumIndices );
+}
+
+bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSurfaceInputs& Inputs, TArrayView<const FShaderMeshSnapshot> Meshes, const FMatrix4x4& World, float32 Opacity )
+{
+	if ( !IsInGameThread() || Meshes.IsEmpty() || !( Opacity > 0.0f && Opacity <= 1.0f ) ) { return false; }
+	FMaterialCompiled& Data = GetCompiled(); // 同じ定義を使う個体で画素シェーダーを共有する。
+	const bool bFade = Opacity < 1.0f; // 通常の Surface のソースと同梱シェーダーはそのまま利用する。
+	if ( bFade && !Data.bModelFadeShaderTried )
+	{
+		Data.bModelFadeShaderTried = true;
+		FString Reason; // 不透明度を掛ける版のコンパイル結果。
+		const FString Source = FString( "#define main MatBoundSurface\n" ) + Data.Hlsl + "\n" + NEngineShaderSources::Material_ModelSurfaceFade; // 切り抜きを評価した後で、残った画素の不透明度に掛ける。
+		Data.ModelFadePixel = CompileMaterialPixel( Data.Program, Source, Reason );
+		if ( !Data.ModelFadePixel ) { return Fail( Reason ); }
+	}
+	if ( bFade && !Data.ModelFadePixel ) { return false; }
+
+	FMaterialSceneState Scene; // ビューとカメラ、合成先、既存の Surface 照明を共有する。
+	Scene.SetCamera( Inputs.Camera, Inputs.Viewport );
+	Scene.OpaqueColor = Inputs.BackgroundColor;
+	Scene.OpaqueDepthImage = Inputs.OpaqueDepth;
+	if ( Inputs.Ambient ) { Scene.AmbientColor = FVector3( Inputs.Ambient->r, Inputs.Ambient->g, Inputs.Ambient->b ); }
+	Scene.LightColor = FVector3::Zero;
+	bool bHasDirection = false; // Surface の平行光はビューの最初の一灯を使う。
+	for ( const FLight& Light : Inputs.Lights )
+	{
+		const FVector3 Color( Light.Diffuse.r, Light.Diffuse.g, Light.Diffuse.b ); // ビューで指定した光の色。
+		if ( Light.Type == EDrawLightType::Directional && !bHasDirection )
+		{
+			Scene.LightDirection = Light.Direction;
+			Scene.LightColor = Color;
+			bHasDirection = true;
+		}
+		else if ( Light.Type == EDrawLightType::Point && Scene.NumPointLights < FSubstrateLighting::MaxPointLights )
+		{
+			Scene.PointLights[Scene.NumPointLights++] = FSubstratePointLight{ Light.Position, Color, Light.Range, 1.0f };
+		}
+	}
+	if ( !RecordSurface( Draw, Scene, nullptr, false, bFade ? Data.ModelFadePixel : TSharedPtr<CShader>() ) ) { return false; }
+
+	FMaterialObjectConstants Object; // 元の頂点色を保ち、モデルの不透明度は画素側で一度だけ使う。
+	Object.World = World;
+	Object.Color = FVector4( 1.0f );
+	Object.Options = FVector4( 0.0f, Opacity, 0.0f, 0.0f );
+	if ( !Draw.ShaderConstants( EShaderStage::Vertex, 5, Object ) || !Draw.ShaderConstants( EShaderStage::Pixel, 5, Object ) ) { return false; }
+	for ( const FShaderMeshSnapshot& Mesh : Meshes )
+	{
+		if ( !Draw.PrimitiveShader3D( Mesh ) ) { return false; }
+	}
+	EndSurface( Draw );
+	return true;
 }
 
 void CMaterial::EndSurface( FDrawContext& Draw )

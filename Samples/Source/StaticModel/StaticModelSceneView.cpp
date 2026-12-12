@@ -95,7 +95,7 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		ForwardMaterialDepth = ForwardPosition == "front" ? -0.5f : 0.5f;
 		ForwardOpaque = [this]( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) { return RecordForwardMaterial( Draw, InCamera, Viewport ); };
 	}
-	if ( !PrepareRefraction( RefractionPosition, OutError ) ) { return false; }
+	if ( !PrepareRefraction( GameScene, RefractionPosition, OutError ) ) { return false; }
 	GameScene.SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
 	{
 		FString Reason; // 今のフレームで通常の描画へ戻る理由。
@@ -110,7 +110,8 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		{
 			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), View.GetNumModels(), Spans.Num(), Lights.Num() );
 			if ( ForwardOpaque ) { LOG( LogTemp, Log, "StaticModel: forward-only opaque pass recorded RustedMetal at z=%g", static_cast<double>( ForwardMaterialDepth ) ); }
-			if ( GlassMaterial ) { LOG( LogTemp, Log, "StaticModel: model scene recorded %d refractive Substrate surfaces", Surfaces.Num() ); }
+			if ( !MaterialBindings.IsEmpty() ) { LOG( LogTemp, Log, "StaticModel: recorded %d bound model material surfaces", View.GetNumBoundSurfaces() ); }
+			if ( !Surfaces.IsEmpty() ) { LOG( LogTemp, Log, "StaticModel: model scene recorded %d refractive Substrate surfaces", Surfaces.Num() ); }
 			bReportedReady = true;
 		}
 		DrawError.Reset();
@@ -301,22 +302,26 @@ void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const
 	for ( int32 Index = 0; Index < NumPushed; ++Index ) { Draw.PopLight(); }
 }
 
-bool CStaticModelSceneView::PrepareRefraction( const FString& Position, FString& OutError )
+bool CStaticModelSceneView::PrepareRefraction( CScene& GameScene, const FString& Position, FString& OutError )
 {
 	Surfaces.Reset();
+	MaterialBindings.Reset();
 	GlassMaterial.Reset();
 	if ( Position.IsEmpty() ) { return true; }
+	if ( Position == "slot-base" ) { return AddBoundGlassCard( GameScene, Position, OutError ); }
 
 	CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 見本とゲームで共有する実際のガラス材質。
 	const auto Glass = Materials ? Materials->LoadMaterial( "Engine:/Materials/Surface/Glass.gxmaterial" ) : nullptr; // 生成済みの Substrate 材質定義。
 	GlassMaterial = Glass ? CMaterial::CreateInstance( Glass ) : nullptr;
+	const bool bModelSlot = Position.StartsWith( "slot" ); // モデルの指定材質を置き換える比較配置。
 	const bool bNeutral = Position == "neutral"; // 同じ板を色や方向を変えずに透過させる対照。
 	const FVector4 Tint = bNeutral ? FVector4( 1.0f ) : FVector4( 0.55f, 0.86f, 0.97f, 1.0f ); // 背景色への吸収を比較できるガラスの色。
-	if ( !GlassMaterial || !GlassMaterial->SetVector( "Transmittance", Tint ) || !GlassMaterial->SetScalar( "ReferenceDistance", 0.2f ) || !GlassMaterial->SetScalar( "Thickness", 0.16f ) || !GlassMaterial->SetScalar( "SphereRadius", 0.0f ) || !GlassMaterial->SetScalar( "IOR", bNeutral ? 1.0f : 1.52f ) || !GlassMaterial->SetScalar( "Roughness", bNeutral ? 0.0f : 0.16f ) || !GlassMaterial->SetScalar( "MicroNormalStrength", bNeutral ? 0.0f : 0.002f ) || !GlassMaterial->PrepareShaders() )
+	if ( !GlassMaterial || !GlassMaterial->SetVector( "Transmittance", Tint ) || !GlassMaterial->SetScalar( "ReferenceDistance", 0.2f ) || !GlassMaterial->SetScalar( "Thickness", 0.16f ) || !GlassMaterial->SetScalar( "SphereRadius", 0.0f ) || !GlassMaterial->SetScalar( "IOR", bNeutral || bModelSlot ? 1.0f : 1.52f ) || !GlassMaterial->SetScalar( "Roughness", bNeutral ? 0.0f : 0.16f ) || !GlassMaterial->SetScalar( "MicroNormalStrength", bNeutral ? 0.0f : 0.002f ) || !GlassMaterial->PrepareShaders() )
 	{
 		OutError = "Could not prepare the refractive Substrate Glass material.";
 		return false;
 	}
+	if ( bModelSlot ) { return AddBoundGlassCard( GameScene, Position, OutError ); }
 	const float32 FirstDepth = Position == "behind" || Position == "layers" ? 0.5f : Position == "middle" ? -0.5f : -1.5f; // 不透明板または通常の半透明板の前後に置く。
 	const auto Add = [&]( float32 Depth )
 	{
@@ -343,6 +348,25 @@ bool CStaticModelSceneView::PrepareRefraction( const FString& Position, FString&
 	return true;
 }
 
+bool CStaticModelSceneView::AddBoundGlassCard( CScene& GameScene, const FString& Position, FString& OutError )
+{
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 二材質を持つ既存の見本モデルを共有する。
+	const auto Source = Assets ? Assets->LoadModel( "StaticModel/TwoToneCard.obj" ) : nullptr; // ガラスの個体と比較用の個体の元形状。
+	const auto Card = Source ? Source->CreateInstance() : nullptr; // 左半分の Gold だけを置き換える個体。
+	const auto Twin = Source ? Source->CreateInstance() : nullptr; // 同じ形状を持ち、通常材質を両方描く個体。
+	const int32 Gold = Source ? Source->FindMaterial( "Gold" ) : INDEX_NONE; // モデルの材質名から得た番号。
+	const float32 Opacity = Position == "slot-zero" ? 0.0f : Position == "slot-fade" ? 0.5f : 1.0f; // 置換した材質にも適用する個体の不透明度。
+	if ( !Card || !Twin || Gold == INDEX_NONE || !Card->GetAppearance().SetOpacity( Opacity ) )
+	{
+		OutError = "Could not prepare two shared model cards and the Gold material slot.";
+		return false;
+	}
+	PlaceSceneModel( GameScene, *this, Card, FTransform( FVector3( 0.0f, 0.0f, -1.5f ), FQuaternion::Identity, FVector3( 1.35f, 0.50f, 1.0f ) ) );
+	PlaceSceneModel( GameScene, *this, Twin, FTransform( FVector3( 2.1f, 0.0f, -1.5f ), FQuaternion::Identity, FVector3( 0.38f, 0.50f, 1.0f ) ) );
+	if ( GlassMaterial ) { MaterialBindings.Add( { Card, Gold, GlassMaterial } ); }
+	return true;
+}
+
 bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) const
 {
 	FMaterialSceneState Scene; // モデルと同じ投影を材質の頂点シェーダーへ渡す。
@@ -354,7 +378,7 @@ bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCa
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
-	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces ) ) { return false; }
+	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings ) ) { return false; }
 	if ( Previous != View.GetGeneration() )
 	{
 		LightListText.Reset();

@@ -134,6 +134,8 @@ struct FMaterialCompiled
 	TArray<FMaterialDiagnostic> ShaderDiagnostics;   // シェーダーのコンパイルの失敗など（実行のときに足される）
 	TSharedPtr<CShader> Pixel;
 	TSharedPtr<CShader> Vertex;                      // Surface だけ
+	TSharedPtr<CShader> ModelFadePixel; // モデル個体の不透明度を掛ける Surface 用の追加版。
+	bool bModelFadeShaderTried = false; // 同じ材質版でコンパイル失敗を繰り返さない。
 	TSharedPtr<CShader> MaskedShadowPixel; // この版の不透明度で深度を書くシェーダー。
 	bool bMaskedShadowTried = false; // 同じ版で失敗したコンパイルの再試行を防ぐ。
 	bool bShadersTried = false; // 場面の画像を読まない版の準備を試したか。
@@ -233,6 +235,9 @@ public:
 	// 固定材質の動的画像には、最後にCPUから反映した画素の版を使う。版作成の失敗時は無効値。
 	FMaterialSurfaceSnapshot CreateSurfaceSnapshotWithCpuImageVersions( const FMaterialSceneState& Scene );
 	bool DrawSurfaceMesh( FDrawContext& Draw, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint );
+	// 固定モデルの選択範囲を、ビューの光・色・深度で描く。不透明度は材質出力に一度だけ掛ける。
+	// ゲームスレッドで呼ぶ。非対応のシェーダーや容量不足では false を返す。
+	bool RecordBoundModelSurface( FDrawContext& Draw, const struct FModelSceneSurfaceInputs& Inputs, TArrayView<const class FShaderMeshSnapshot> Meshes, const FMatrix4x4& World, float32 Opacity );
 	void EndSurface( FDrawContext& Draw );
 
 	// 直近の描画が失敗した理由（成功なら空）
@@ -266,7 +271,7 @@ private:
 	// 各画像を描画へ渡す。捕捉時は動的画像の版を保持し、作成できなければfalse。
 	bool BindTextures( FDrawContext& Draw, const TSharedPtr<IImage>& Scene, const TSharedPtr<IImage>& Depth, FMaterialSurfaceSnapshotData* Capture = nullptr, bool bCaptureCpuImages = false ) const;
 	// 既存のSurface記録を使い、指定された場合は画像の版も捕捉する。
-	bool RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Scene, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages );
+	bool RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Scene, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages, const TSharedPtr<CShader>& PixelOverride = {} );
 	// 画像の参照を固定する経路と、CPU画素の版を取得する経路の共通処理。
 	FMaterialSurfaceSnapshot CaptureSurface( const FMaterialSceneState& Scene, bool bCaptureCpuImages );
 	// 各Surface版の頂点シェーダーを共有し、未作成ならゲームスレッドで準備する。失敗ならfalse。

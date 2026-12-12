@@ -6735,6 +6735,7 @@
     <None Include="EngineContent\Shaders\Material\ShadowFunction.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\OpaqueDepth.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\GlassTransmission.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
+    <None Include="EngineContent\Shaders\Material\ModelSurfaceFade.hlsl"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SubstrateFunctions.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
     <None Include="EngineContent\Shaders\Material\SurfaceDeclarations.hlsli"><Filter>EngineContent\Shaders\Material</Filter></None>
@@ -6914,6 +6915,7 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceInputs.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneMaterialBinding.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h">
       <Filter>Library\Framework\Render\Scene\Model</Filter>

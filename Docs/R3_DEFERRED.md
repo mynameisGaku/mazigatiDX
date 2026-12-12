@@ -128,6 +128,16 @@ SetModelSceneView( [this]() { return Camera; }, FColor32( 22, 27, 37 ) );
 
 DX12 の `StaticModel` を `--scene-render-path=deferred+ --model-scene-refraction=front` で起動すると、通常モデルに重ねた Substrate ガラスを確認できます。`middle` と `behind` は通常モデルの半透明板と不透明板の前後を変え、`layers` はガラスを二枚重ね、`neutral` は屈折率と透過率が 1 の板を使います。必要に応じて `--model-scene-transparency=refraction-opaque` を指定すると、通常の半透明を省いて比較できます。四方式は `Source/SelfTest/RunDeferredTests.ps1 -RefractionOnly` から撮影できます。
 
+## モデル個体の材質スロットに Surface 材質を割り当てる
+
+ゲームスレッドで、描く `CModelInstance`、元の材質番号、読み込んだ Surface 材質を `FModelSceneMaterialBinding` に渡します。元の材質番号は `Model->GetSource()->FindMaterial( "Gold" )` などで取得できます。割り当ての一覧は `SetModelSceneView` の第六引数に取得関数として渡すか、`CModelSceneView::Record` の `MaterialBindings` に渡します。 レンダラーを直接使う場合は、`CaptureSpans` で取り込んだ `GetBoundSurfaces()` を `PrepareSurfaceInputs` の第四引数へ渡し、同じゲームスレッドで記録します。
+
+同じ `Draw.Model` から形状・配置・個体不透明度を取得し、一致する範囲へだけ Surface 材質を割り当てます。範囲の置換は一体ごとです。複数の個体は固定頂点データを共有し、配置を変えて複数回描いた場合は各配置に同じ割り当てが適用されます。個体が破棄されると適用を解除します。元の材質に戻すには、一覧からその割り当てを外します。割り当てには分類が明示された生成 Surface 材質を使います。同じ個体・同じ段・同じ材質を二重に登録すると、ビューは通常描画へ戻ります。
+
+`Level` の既定値 0 は元の形状です。別々に作った下位段では材質番号もその形状のものなので、下位段に同じ材質を使う場合は段と材質番号を組にして追加します。照明は Surface シェーダーが受け取れる最初の平行光、先頭の点光源最大四灯、ビューの環境光を使います。半透明は選択した範囲の中心、または明示した 3D 描画キーの奥行きで合成します。不透明度が 0.5 の個体では、ガラスの描画結果を背景と半分ずつ混ぜます。不透明度 0 ではその個体の描画を省きます。
+
+`StaticModel` の `--scene-render-path=deferred+ --model-scene-refraction=slot` は二色のモデルの片側だけにガラスを割り当てます。`slot-base` は割り当てを外した比較用、`slot-fade` と `slot-zero` は個体の不透明度の比較用です。`Source/SelfTest/RunDeferredTests.ps1 -MaterialBindingOnly` で四方式を検査できます。
+
 ## G-buffer の中身
 
 ジオメトリのパスのピクセルシェーダーが `PackGBuffer` の結果を返すと、1 回の描画で次の 4 枚へ書かれる（`EGBufferTarget` の並びが、出力 `SV_Target0〜3` と、ライティングで画像を置く段 `t0〜t3` に対応する）。

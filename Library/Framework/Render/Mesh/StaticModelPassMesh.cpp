@@ -14,6 +14,7 @@ struct FStaticModelPassMeshData
 	// 同じ画像を使う連続した三角形と、命令サイズに合わせた分割。
 	struct FSection
 	{
+		int32 MaterialIndex = INDEX_NONE; // 元モデルの材質番号。
 		FImageHandle Texture; // 元モデルが所有する画像。未指定は頂点色だけで描く。
 		float32 OpacityCutoff = -1.0f; // 負なら不透明、それ以外は画素を残す被覆率の下限。
 		FVector3 Center; // この材質の三角形を囲む局所座標の箱の中心。
@@ -66,7 +67,7 @@ namespace
 		for ( int32 Index = 0; Index < View.NumSections; ++Index )
 		{
 			const FStaticModelDrawSection& Current = View.Sections[Index]; // 画像や閾値は、頂点版が同じまま更新されることがある。
-			if ( Current.Texture != Level.Sections[Index].Texture.Value || Current.bTranslucent != Level.Sections[Index].bTranslucent || Current.OpacityCutoff != Level.Sections[Index].OpacityCutoff || !CanDrawSection( Current, Textures ) ) { return false; }
+			if ( Current.MaterialIndex != Level.Sections[Index].MaterialIndex || Current.Texture != Level.Sections[Index].Texture.Value || Current.bTranslucent != Level.Sections[Index].bTranslucent || Current.OpacityCutoff != Level.Sections[Index].OpacityCutoff || !CanDrawSection( Current, Textures ) ) { return false; }
 		}
 		return true;
 	}
@@ -85,6 +86,7 @@ namespace
 		{
 			if ( Source.FirstIndex != First || Source.NumIndices <= 0 || Source.NumIndices % 3 != 0 || Source.NumIndices > View.NumIndices - First ) { return false; }
 			FStaticModelPassMeshData::FSection Section; // 完成した範囲だけを段に追加する。
+			Section.MaterialIndex = Source.MaterialIndex;
 			Section.Texture = FImageHandle( Source.Texture );
 			if ( !CanDrawSection( Source, Textures ) ) { return false; }
 			Section.OpacityCutoff = Source.OpacityCutoff;
@@ -186,6 +188,16 @@ int32 FStaticModelPassMesh::SelectLevel( const FMatrix4x4& World, const FCamera&
 int32 FStaticModelPassMesh::GetNumSections( int32 Level ) const
 {
 	return Data && Data->Levels.IsValidIndex( Level ) ? Data->Levels[Level].Sections.Num() : 0;
+}
+
+int32 FStaticModelPassMesh::GetSectionMaterial( int32 Level, int32 Section ) const
+{
+	return Section >= 0 && Section < GetNumSections( Level ) ? Data->Levels[Level].Sections[Section].MaterialIndex : INDEX_NONE;
+}
+
+TArrayView<const FShaderMeshSnapshot> FStaticModelPassMesh::GetSectionMeshes( int32 Level, int32 Section ) const
+{
+	return Section >= 0 && Section < GetNumSections( Level ) ? TArrayView<const FShaderMeshSnapshot>( Data->Levels[Level].Sections[Section].Meshes ) : TArrayView<const FShaderMeshSnapshot>();
 }
 
 bool FStaticModelPassMesh::HasTranslucentSection( int32 Level ) const

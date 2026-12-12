@@ -1,11 +1,13 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Interfaces/Render/IShader.h"
 #include "Library/Core/Memory/SharedPtr.h"
 
 class FDrawContext;
 class ITextureDrawSource;
+class FShaderMeshSnapshot;
 struct FCamera;
 struct FMatrix4x4;
 struct FVector3;
@@ -30,6 +32,10 @@ public:
 	int32 SelectLevel( const FMatrix4x4& World, const FCamera& Camera ) const;
 	// 指定段の材質範囲数を返す。無効な段は0。
 	int32 GetNumSections( int32 Level ) const;
+	// 元モデルの材質番号を返す。段または範囲が無効なら INDEX_NONE。
+	int32 GetSectionMaterial( int32 Level, int32 Section ) const;
+	// 準備済みの形状を借りる。段または範囲が無効なら空。値の所有者は記録中に生存させる。
+	TArrayView<const FShaderMeshSnapshot> GetSectionMeshes( int32 Level, int32 Section ) const;
 	// 指定段が半透明材質を含むかを返す。無効な段は false。
 	bool HasTranslucentSection( int32 Level ) const;
 	// 指定範囲が材質で半透明を宣言しているかを返す。無効な段・範囲は false。

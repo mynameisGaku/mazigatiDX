@@ -38,7 +38,9 @@ private:
 	// 一つのモデルの二枚のガラスの間に別の半透明モデルを置く。資源の準備に失敗したら理由を返す。
 	bool AddMaterialGlass( CScene& GameScene, const FString& Layout, FString& OutError );
 	// ガラスの板を指定の深度に配置し、Substrate 材質から分類と必要な背景画像を設定する。
-	bool PrepareRefraction( const FString& Position, FString& OutError );
+	bool PrepareRefraction( CScene& GameScene, const FString& Position, FString& OutError );
+	// 一体の Gold だけをガラスへ替え、別個体と同じモデルの Blue は通常の経路で描く。
+	bool AddBoundGlassCard( CScene& GameScene, const FString& Position, FString& OutError );
 	// ビューのカメラで、通常のモデルに重なる板へ Substrate の材質を記録する。
 	bool RecordForwardMaterial( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) const;
 	// 現在の画面サイズに合わせて必要なときだけ描画先を作り、成功時に完成画像を貼る。
@@ -57,6 +59,7 @@ private:
 	TArray<FLight> Lights; // 通常の二灯、または比較用の全個体で共有する点光源。
 	CModelSceneView View; // 描画命令の取り込みと、画面サイズに対応した描画先。
 	TSharedPtr<CMaterial> ForwardOpaqueMaterial; // Forward パスで使う Substrate 材質。
+	TArray<FModelSceneMaterialBinding> MaterialBindings; // モデルの指定範囲にだけ使う材質。
 	TArray<FModelSceneSurfaceDraw> Surfaces; // 現在の見本がモデルと一緒に描く、分類済みの特殊材質の板。
 	TSharedPtr<CMaterial> GlassMaterial; // 背景の色と深度を読む Substrate 材質の個体。
 	ModelSceneForwardOpaquePass ForwardOpaque; // 見本の材質と板を既存のモデルビューに追加する記録処理。

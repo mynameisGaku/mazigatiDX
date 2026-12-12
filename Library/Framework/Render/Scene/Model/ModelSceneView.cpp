@@ -12,7 +12,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 
-bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces )
+bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, TArrayView<const FModelSceneMaterialBinding> MaterialBindings )
 {
 	if ( !IsInGameThread() )
 	{
@@ -29,7 +29,7 @@ bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& O
 	}
 
 	const FCameraViewport Viewport { Platform->GetScreenWidth(), Platform->GetScreenHeight() }; // このフレームの記録サイズ。
-	if ( !Commands.CaptureSpans( Spans, {}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError ) ) { return false; }
+	if ( !Commands.CaptureSpans( Spans, {}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError, MaterialBindings ) ) { return false; }
 	const auto& Color = Renderer.GetColor(); // 現在の方式で使っている描画先。
 	if ( !Color || PreparedPath != Path || Color->GetDesc().Width != Viewport.Width || Color->GetDesc().Height != Viewport.Height )
 	{
@@ -40,6 +40,6 @@ bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& O
 		if ( Timings ) { Timings->Initialize( GetAppSubsystem<IGpuTimestampResources>() ); }
 	}
 
-	if ( !Surfaces.IsEmpty() && !Renderer.PrepareSurfaceInputs( *Assets, Surfaces, &OutError ) ) { return false; }
+	if ( ( !Surfaces.IsEmpty() || !Commands.GetBoundSurfaces().IsEmpty() ) && !Renderer.PrepareSurfaceInputs( *Assets, Surfaces, &OutError, Commands.GetBoundSurfaces() ) ) { return false; }
 	return Renderer.Record( Output, Commands, Background, &OutError, Timings, true, ForwardOpaque, Surfaces );
 }

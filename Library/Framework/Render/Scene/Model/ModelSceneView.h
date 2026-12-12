@@ -11,10 +11,12 @@ class CModelSceneView
 {
 public:
 	// ゲームスレッドでオブジェクト描画を取り込み、現在の画面に貼る。変換できない範囲や準備の失敗はfalseで返す。
-	bool Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings = nullptr, const ModelSceneForwardOpaquePass& ForwardOpaque = {}, TArrayView<const FModelSceneSurfaceDraw> Surfaces = {} );
+	bool Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings = nullptr, const ModelSceneForwardOpaquePass& ForwardOpaque = {}, TArrayView<const FModelSceneSurfaceDraw> Surfaces = {}, TArrayView<const FModelSceneMaterialBinding> MaterialBindings = {} );
 
 	// 最後に取り込んだ個体数を返す。
 	int32 GetNumModels() const { return Commands.GetNumModels(); }
+	// 最後に取り込んだ、元の材質から置き換えた範囲数を返す。
+	int32 GetNumBoundSurfaces() const { return Commands.GetBoundSurfaces().Num(); }
 	// 表示中の版が使う描画先と、ライト一覧の計測を参照する。
 	const CModelSceneRenderer& GetRenderer() const { return Renderer; }
 	// 方式またはサイズによって描画先を作り直すたびに進む番号。

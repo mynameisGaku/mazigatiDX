@@ -22,8 +22,8 @@ public:
 	// ゲームスレッドで準備する。Name は同時に使うビューごとに一意にする。失敗時は直前の設定を保つ。
 	bool Initialize( CAssetSubsystem& Assets, const FString& Name, ESceneRenderPath Path, const FCameraViewport& Viewport, FString* OutMessage = nullptr );
 	// ゲームスレッドで、登録した材質が読む画像を必要な場合だけ準備する。失敗時は確保済みの資源を保持する。
-	bool PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayView<const FModelSceneSurfaceDraw> Surfaces, FString* OutMessage = nullptr );
-	// 初期状態の独立した描画範囲で使う。記録はワーカーでも可。失敗時は命令を追加せず理由を返す。
+	bool PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayView<const FModelSceneSurfaceDraw> Surfaces, FString* OutMessage = nullptr, TArrayView<const FModelSceneSurfaceDraw> BoundSurfaces = {} );
+	// 初期状態の独立した描画範囲で使う。個体に Surface 材質を割り当てたビューはゲームスレッドで記録する。失敗時は命令を追加せず理由を返す。
 	// 記録済みの命令を実行するまで、このビューと入力が所有する資源を保持する。
 	// ゲームスレッドでビュー専用の Timings を渡すと、区間ごとの GPU 時間を待たずに取得できる。
 	// bCompositeToOutput が true なら、完成画像の貼り付けも同じ記録で行う。

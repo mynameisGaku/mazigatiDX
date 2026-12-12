@@ -1,9 +1,12 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "ModelSceneCommands.h"
+#include "ModelSceneSurfaceDraw.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Core/Interfaces/Render/IStaticModelSource.h"
 #include "Library/Core/Thread/GameThread.h"
+#include "Library/Framework/Asset/Model/Model.h"
+#include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Framework/Render/Mesh/ModelPoseSnapshot.h"
@@ -29,6 +32,7 @@ struct FModelSceneCommandsData
 	TArray<FInstance> Instances; // 命令順の個体。
 	TArray<FModelSceneDrawRange> OpaqueRanges; // 入力順で先に深度を書く範囲。
 	TArray<FModelSceneDrawRange> TranslucentRanges; // 完全透明を除いた合成範囲。全入力を受け取ってから遠い順に並べる。
+	TArray<FModelSceneSurfaceDraw> BoundSurfaces; // 通常パスから外した範囲だけを所有する。
 	TArray<int32> TranslucentOrder; // 半透明の範囲が登場する順に、元の個体番号を一度ずつ保持する。
 	TMap<const FDrawVertex3D*, FStaticModelPassMesh> ByGeometry; // この版で使う不変形状だけを次の取り込みで再利用する。
 	const IStaticModelSource* ModelSource = nullptr; // モデル番号を発行した登録元の同一性。
@@ -137,6 +141,29 @@ namespace
 		CModelSceneReader( FModelSceneCommandsData& InNext, const FModelSceneCommandsData* InPrevious, IStaticModelSource& InModels, ITextureDrawSource* InTextures )
 			: Next( InNext ), Previous( InPrevious ), Models( InModels ), Textures( InTextures ), CameraForward( InNext.Camera.GetForward() ) {}
 
+		// 生存中の個体を引き、同じ段・同じ材質を二重登録していないか調べる。
+		bool ReadBindings( TArrayView<const FModelSceneMaterialBinding> Bindings, FString* Out )
+		{
+			for ( const auto& Binding : Bindings )
+			{
+				const auto Model = Binding.Model.Pin(); // 記録中に解放された番号を別の個体へ適用しない。
+				if ( !Model ) { continue; }
+				const auto& Surface = Binding.Surface; // 定義済み Surface と、場面画像の要求を確認する。
+				FModelSceneSurfaceDraw Draw; // 選択段ごとの配置を作るときに再利用する分類。
+				if ( Model->GetHandle() < 0 || Binding.MaterialIndex < 0 || Binding.Level < 0 || !Surface || !Surface->IsValid() || Surface->GetDomain() != EMaterialDomain::Surface || Surface->GetProgram().bCustomHlsl || !Surface->ConfigureModelSceneSurface( Draw ) )
+				{
+					return Reject( Out, "モデル材質の指定には、有効な個体・材質番号・段と、分類済みの生成 Surface 材質が必要です。" );
+				}
+				auto& ByModel = BoundMaterials.FindOrAdd( Model->GetHandle() ); // 個体内の段・材質番号の組。
+				for ( const auto& Existing : ByModel )
+				{
+					if ( Existing.Level == Binding.Level && Existing.Index == Binding.MaterialIndex ) { return Reject( Out, "同じ個体の段と材質が二重に指定されています。" ); }
+				}
+				ByModel.Add( { Binding.Level, Binding.MaterialIndex, Model, Surface, MoveTemp( Draw ) } );
+			}
+			return true;
+		}
+
 		// 全命令・照明・範囲を検査する。失敗時に作業中の一覧は公開しない。
 		bool Read( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, FString* Out )
 		{
@@ -158,13 +185,16 @@ namespace
 				if ( bInScene || bPendingKey ) { return Reject( Out, "3Dシーンまたは描画キーが閉じていません。" ); }
 			}
 			if ( Next.Instances.IsEmpty() ) { return Reject( Out, "固定モデルの描画がありません。" ); }
-			Next.TranslucentRanges.Sort( []( const FModelSceneDrawRange& A, const FModelSceneDrawRange& B )
+			const auto ByDepth = []( const FModelSceneDrawRange& A, const FModelSceneDrawRange& B )
 			{
 				if ( A.SortDepth != B.SortDepth ) { return A.SortDepth > B.SortDepth; }
 				if ( A.ModelIndex != B.ModelIndex ) { return A.ModelIndex < B.ModelIndex; }
 				return A.SectionIndex < B.SectionIndex;
-			} );
-			for ( const auto& Range : Next.TranslucentRanges )
+			};
+			Next.TranslucentRanges.Sort( ByDepth );
+			BoundTranslucent.Sort( ByDepth );
+			int32 NextBound = 0; // 同じ深度では、描画と同じく通常のモデル範囲を先にする。
+			const auto List = [&]( const FModelSceneDrawRange& Range )
 			{
 				auto& Instance = Next.Instances[Range.ModelIndex]; // 材質をまたいでも旧来の個体一覧に重複を作らない。
 				if ( !Instance.bListed )
@@ -172,7 +202,13 @@ namespace
 					Next.TranslucentOrder.Add( Range.ModelIndex );
 					Instance.bListed = true;
 				}
+			};
+			for ( const auto& Range : Next.TranslucentRanges )
+			{
+				while ( NextBound < BoundTranslucent.Num() && BoundTranslucent[NextBound].SortDepth > Range.SortDepth ) { List( BoundTranslucent[NextBound++] ); }
+				List( Range );
 			}
+			while ( NextBound < BoundTranslucent.Num() ) { List( BoundTranslucent[NextBound++] ); }
 			FirstLights.Store( Next );
 			return true;
 		}
@@ -237,16 +273,58 @@ namespace
 			return &ByHandle.Add( Handle, FResolvedModel{ MoveTemp( Mesh ), LocalCenter, View->Opacity } );
 		}
 
+		// 個体に登録された一段の一つの置換。適用中は元の個体番号も生存させる。
+		struct FBoundMaterial
+		{
+			int32 Level; // 0 は元の形状。
+			int32 Index; // 対象段の材質番号。
+			TSharedPtr<CModelInstance> Model; // 取り込み中の番号の所有者。
+			TSharedPtr<CMaterial> Surface; // 置換先の材質。記録処理にも渡す。
+			FModelSceneSurfaceDraw Draw; // 対象となる材質の分類と入力量。
+		};
+
+		// 置換した範囲は通常のパスに入れず、既存の特殊材質パスへ渡す。
+		bool AddBoundSurface( const FBoundMaterial& Binding, const FResolvedModel& Model, const FMatrix4x4& World, int32 Level, FModelSceneDrawRange Range )
+		{
+			FModelSceneSurfaceDraw Surface = Binding.Draw; // この範囲の描画と奥行きを追加する。
+			if ( Model.Opacity < 1.0f ) { Surface.Class = ESceneDrawClass::Translucent; }
+			if ( Surface.Class == ESceneDrawClass::Translucent )
+			{
+				const FVector3 Center = World.TransformPoint( Model.Mesh.GetSectionCenter( Level, Range.SectionIndex ) ); // 選択段の材質範囲の中心。
+				Range.SortDepth = bPendingKey ? PendingKey.Depth : FVector3::Dot( Center - Next.Camera.Position, CameraForward );
+				if ( !NMath::IsFinite( Range.SortDepth ) ) { return false; }
+				Surface.SortDepth = Range.SortDepth;
+				BoundTranslucent.Add( Range );
+			}
+			Surface.Record = [Material = Binding.Surface, Mesh = Model.Mesh, World, Level, Section = Range.SectionIndex, Opacity = Model.Opacity]( FDrawContext& Draw, const FModelSceneSurfaceInputs& Inputs )
+			{
+				return Material->RecordBoundModelSurface( Draw, Inputs, Mesh.GetSectionMeshes( Level, Section ), World, Opacity );
+			};
+			Next.BoundSurfaces.Add( MoveTemp( Surface ) );
+			return true;
+		}
+
 		// 選択段の描画範囲を一度ずつ振り分ける。容量・変換後の奥行きが不正な場合は今回の取り込み全体を拒む。
-		const char* AddRanges( const FResolvedModel& Model, const FMatrix4x4& World, int32 Level, bool bMaterialBlend )
+		const char* AddRanges( const FResolvedModel& Model, const FMatrix4x4& World, int32 Level, bool bMaterialBlend, const TArray<FBoundMaterial>* Bindings, bool& bHasTranslucent )
 		{
 			if ( Model.Opacity == 0.0f ) { return nullptr; }
 			constexpr int32 MaxRanges = 1024 * 1024; // 多数の共有モデル配置が展開する材質一覧を、ビューあたり約16 MiB以内に保つ。
 			const int32 Count = bMaterialBlend ? Model.Mesh.GetNumSections( Level ) : 1; // 既存の不透明・切り抜きだけのモデルはまとめて描く。
-			if ( Count > MaxRanges - Next.OpaqueRanges.Num() - Next.TranslucentRanges.Num() ) { return "ビューの材質描画範囲が上限を超えています。"; }
+			if ( Count > MaxRanges - Next.OpaqueRanges.Num() - Next.TranslucentRanges.Num() - Next.BoundSurfaces.Num() ) { return "ビューの材質描画範囲が上限を超えています。"; }
 			for ( int32 Index = 0; Index < Count; ++Index )
 			{
 				FModelSceneDrawRange Range{ Next.Instances.Num(), bMaterialBlend ? Index : INDEX_NONE }; // 元の配置と選択段に対応する範囲。
+				if ( Bindings )
+				{
+					const int32 Material = Model.Mesh.GetSectionMaterial( Level, Index ); // 下位段も、その段に登録された材質番号を使う。
+					const auto* Binding = Bindings->FindByPredicate( [&]( const FBoundMaterial& Candidate ) { return Candidate.Level == Level && Candidate.Index == Material; } ); // 一つの範囲につき最大一つ。
+					if ( Binding )
+					{
+						if ( !AddBoundSurface( *Binding, Model, World, Level, Range ) ) { return "置換した半透明材質の奥行きが有限ではありません。"; }
+						bHasTranslucent |= Next.BoundSurfaces.Last().Class == ESceneDrawClass::Translucent;
+						continue;
+					}
+				}
 				if ( Model.Opacity == 1.0f && ( !bMaterialBlend || !Model.Mesh.IsSectionTranslucent( Level, Index ) ) )
 				{
 					Next.OpaqueRanges.Add( Range );
@@ -255,6 +333,7 @@ namespace
 				const FVector3 Center = bMaterialBlend ? Model.Mesh.GetSectionCenter( Level, Index ) : Model.LocalCenter; // 明示材質は選択範囲、従来の個体フェードは基準形状の中心。
 				Range.SortDepth = bPendingKey ? PendingKey.Depth : FVector3::Dot( World.TransformPoint( Center ) - Next.Camera.Position, CameraForward );
 				if ( !NMath::IsFinite( Range.SortDepth ) ) { return "半透明範囲の奥行きが有限ではありません。"; }
+				bHasTranslucent = true;
 				Next.TranslucentRanges.Add( Range );
 			}
 			return nullptr;
@@ -277,10 +356,13 @@ namespace
 			const FResolvedModel* Model = Resolve( Data.Handle ); // 同一個体の複数配置は準備結果を共有する。
 			if ( !Model ) { return "固定モデルを取得できません。所有付きの固定形状、有効な材質・個体不透明度と境界が必要です。"; }
 			const int32 Level = Model->Mesh.SelectLevel( World, Next.Camera ); // この配置の材質範囲と描画の両方に使う詳細度。
-			const bool bMaterialBlend = Model->Mesh.HasTranslucentSection( Level ); // 選択段に半透明を明示した材質があるか。
-			const ESceneDrawClass Class = Model->Opacity == 1.0f && !bMaterialBlend ? ESceneDrawClass::Opaque : ESceneDrawClass::Translucent; // キーの深度は半透明範囲だけに適用する。
+			const auto* Bindings = BoundMaterials.Find( Data.Handle ); // 個体が存続する間の、明示的な材質の置換。
+			if ( Bindings && !Bindings->ContainsByPredicate( [Level]( const FBoundMaterial& Item ) { return Item.Level == Level; } ) ) { Bindings = nullptr; }
+			const bool bMaterialBlend = Bindings || Model->Mesh.HasTranslucentSection( Level ); // 置換か半透明がある段だけ、範囲単位に展開する。
+			bool bHasTranslucent = Model->Opacity < 1.0f; // 個体と選択された各材質の分類を合わせる。
+			if ( const char* Error = AddRanges( *Model, World, Level, bMaterialBlend, Bindings, bHasTranslucent ) ) { return Error; }
+			const ESceneDrawClass Class = bHasTranslucent ? ESceneDrawClass::Translucent : ESceneDrawClass::Opaque; // キーの深度をどの範囲に渡したか検証する。
 			if ( bPendingKey && PendingKey.Class != Class ) { return "3D描画キーの分類が個体の不透明度または選択段の材質と一致しません。"; }
-			if ( const char* Error = AddRanges( *Model, World, Level, bMaterialBlend ) ) { return Error; }
 			Next.Instances.Add( FModelSceneCommandsData::FInstance{ Model->Mesh, World, Model->Opacity, Level } );
 			bPendingKey = false;
 			return nullptr;
@@ -353,6 +435,8 @@ namespace
 		const FModelSceneCommandsData* Previous; // 同じ登録元の前回の結果。初回は空。
 		IStaticModelSource& Models; // 現在の個体をゲームスレッドで照会する窓口。
 		ITextureDrawSource* Textures; // 画像の不透明度を確認する窓口。
+		TMap<int32, TArray<FBoundMaterial>> BoundMaterials; // 個体を発行した番号ごとの置換。
+		TArray<FModelSceneDrawRange> BoundTranslucent; // 通常と置換を合わせた個体順を作る作業領域。
 		FVector3 CameraForward; // 配置の奥行きを同じ単位で比較するカメラの前方。
 		TMap<int32, FResolvedModel> ByHandle; // 同じ形状の別個体でも、不透明度は個体ごとに保持する。
 		FSceneLightState CurrentLights; // 現在の照明状態。
@@ -372,7 +456,7 @@ bool CModelSceneCommands::Capture( const FDrawSpan& Commands, const FCamera& Cam
 	return CaptureSpans( { &Commands, 1 }, {}, Camera, Viewport, Models, Textures, OutMessage );
 }
 
-bool CModelSceneCommands::CaptureSpans( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage )
+bool CModelSceneCommands::CaptureSpans( TArrayView<const FDrawSpan> Spans, const FDrawSpan& ViewState, const FCamera& Camera, const FCameraViewport& Viewport, IStaticModelSource& Models, ITextureDrawSource* Textures, FString* OutMessage, TArrayView<const FModelSceneMaterialBinding> MaterialBindings )
 {
 	if ( !IsInGameThread() ) { return Reject( OutMessage, "モデルシーンの取り込みにはゲームスレッドが必要です。" ); }
 	if ( !Camera.IsValid() || Camera.Projection != ECameraProjection::Perspective || !Viewport.IsValid() ) { return Reject( OutMessage, "有効な透視カメラと描画先の大きさを指定してください。" ); }
@@ -384,7 +468,7 @@ bool CModelSceneCommands::CaptureSpans( TArrayView<const FDrawSpan> Spans, const
 	Next->TextureSource = Textures;
 	const bool bSameSource = Data && Data->ModelSource == &Models && Data->TextureSource == Textures; // 別のバックエンドで発行した画像番号を混在させない。
 	CModelSceneReader Reader( *Next, bSameSource ? Data.Get() : nullptr, Models, Textures ); // この命令列だけに有効な照明・形状の作業領域。
-	if ( !Reader.Read( Spans, ViewState, OutMessage ) ) { return false; }
+	if ( !Reader.ReadBindings( MaterialBindings, OutMessage ) || !Reader.Read( Spans, ViewState, OutMessage ) ) { return false; }
 	Data = MoveTemp( Next );
 	if ( OutMessage ) { OutMessage->Reset(); }
 	return true;
@@ -409,6 +493,11 @@ const TArray<FModelSceneDrawRange>& CModelSceneCommands::GetTranslucentRanges() 
 	static const TArray<FModelSceneDrawRange> Empty; // 初回取り込み前には合成する面がない。
 	return Data ? Data->TranslucentRanges : Empty;
 }
+TArrayView<const FModelSceneSurfaceDraw> CModelSceneCommands::GetBoundSurfaces() const
+{
+	return Data ? TArrayView<const FModelSceneSurfaceDraw>( Data->BoundSurfaces ) : TArrayView<const FModelSceneSurfaceDraw>();
+}
+
 const TArray<int32>& CModelSceneCommands::GetTranslucentOrder() const
 {
 	static const TArray<int32> Empty; // 初回取り込み前には描く個体がない。

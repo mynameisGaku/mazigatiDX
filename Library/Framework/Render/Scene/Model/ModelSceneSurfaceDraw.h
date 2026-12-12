@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Core/Collection/Optional.h"
 #include "Library/Core/Render/Scene/SceneDrawClass.h"
 #include "Library/Core/Types/Callable.h"
 #include "Library/Math/Vector3.h"
@@ -17,4 +18,5 @@ struct FModelSceneSurfaceDraw
 	bool bNeedsBackgroundColor = false; // 半透明の材質が、描画直前の場面の色を読むか。
 	// シェーダーと三次元形状だけを記録する。失敗時は false を返す。再試行される場合がある。
 	TCallable<bool( FDrawContext&, const FModelSceneSurfaceInputs& )> Record;
+	TOptional<float32> SortDepth; // 設定時は通常モデルの描画キーと同じカメラ前方の奥行きを使う。
 };
