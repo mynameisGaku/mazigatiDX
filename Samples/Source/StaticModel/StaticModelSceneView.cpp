@@ -1,10 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "StaticModelSceneView.h"
 
-#include "Library/Core/Interfaces/Platform/IPlatform.h"
-#include "Library/Core/Interfaces/Render/IGpuTimestampResources.h"
-#include "Library/Core/Interfaces/Render/IStaticModelSource.h"
-#include "Library/Core/Interfaces/Render/ITextureDrawSource.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Asset/Model/Model.h"
@@ -76,7 +72,7 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		}
 		if ( !bReportedReady )
 		{
-			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), Commands.GetNumModels(), Spans.Num(), Lights.Num() );
+			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), View.GetNumModels(), Spans.Num(), Lights.Num() );
 			bReportedReady = true;
 		}
 		DrawError.Reset();
@@ -258,24 +254,13 @@ void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const
 
 bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
 {
-	const IPlatform* Platform = GetAppSubsystem<IPlatform>(); // 現在の画面サイズ。
-	IStaticModelSource* Models = GetAppSubsystem<IStaticModelSource>(); // 描画命令のモデル番号を解決する窓口。
-	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // サイズ変更時に新しい描画先を用意する窓口。
-	if ( !Platform || !Models || !Assets )
+	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
+	if ( !View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr ) ) { return false; }
+	if ( Previous != View.GetGeneration() )
 	{
-		OutError = "The backend must provide model geometry, asset loading and a drawable window.";
-		return false;
-	}
-	const FCameraViewport Viewport { Platform->GetScreenWidth(), Platform->GetScreenHeight() }; // 撮影による描き直しにはこの画面用のビューを使わない。
-	const auto& Color = Renderer.GetColor(); // 初回または寸法が変わった時だけ描画先を作る。
-	if ( !Color || Color->GetDesc().Width != Viewport.Width || Color->GetDesc().Height != Viewport.Height )
-	{
-		const FString ViewName = FString::Printf( "StaticModel.Scene.%p.%dx%d", static_cast<void*>( this ), Viewport.Width, Viewport.Height ); // 同じ見本を二つ開いた場合やサイズ変更時に描画先の名前が重ならないようにする。
-		if ( !Renderer.Initialize( *Assets, ViewName, Path, Viewport, &OutError ) ) { return false; }
 		LightListText.Reset();
 		if ( bShowTimings )
 		{
-			Timings.Initialize( GetAppSubsystem<IGpuTimestampResources>() );
 			DisplayedSample = 0;
 			DisplayedDrops = 0;
 			LoggedSample = 0;
@@ -287,11 +272,7 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 		// 初期化直後の空画像は読まない。前回の描画で生成した静止シーンの一覧を採取する。
 		ReadLightList();
 	}
-	// 通常経路用のカメラと光は各範囲に記録済みなので、ビューに追加する状態は空。
-	if ( !Commands.CaptureSpans( Spans, FDrawSpan{}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError ) ) { return false; }
-	if ( !Renderer.Record( Output, Commands, FColor32( 22, 27, 37 ), &OutError, bShowTimings ? &Timings : nullptr ) ) { return false; }
 	if ( bShowTimings ) { UpdateTimingDisplay(); }
-	Output.Image( 0.0f, 0.0f, Renderer.GetColor() );
 	return true;
 }
 
@@ -304,7 +285,7 @@ void CStaticModelSceneView::ReadLightList()
 		return;
 	}
 	FTileLightListStats Stats; // 前回の GPU 描画で全灯評価の印が付いた区画を数える。
-	if ( !Renderer.ReadLightListStats( Stats ) )
+	if ( !View.GetRenderer().ReadLightListStats( Stats ) )
 	{
 		LightListText = "GPU light-list readback unavailable.";
 		LOG( LogTemp, Warning, "StaticModel: GPU light-list unavailable for path=%s", PathName );

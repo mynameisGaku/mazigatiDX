@@ -1,5 +1,7 @@
 ﻿#pragma once
 #include "Library/Core/Types/CompilerMacros.h"
+#include "Library/Core/Collection/Optional.h"
+#include "Library/Framework/Render/Scene/Model/SceneRenderPath.h"
 #include "Library/Framework/Object/Object.h"
 #include "Library/Framework/Scene/SceneManager.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
@@ -38,6 +40,11 @@ public:
 	FORCEINLINE CSceneManager& GetSceneManager() { return SceneManager; }
 	FORCEINLINE const CSceneManager& GetSceneManager() const { return SceneManager; }
 
+	// 指定を継承するモデルビューで使う方式を返す。未設定ならシーン本来の描画を使う。
+	TOptional<ESceneRenderPath> GetSceneRenderPath() const { return SceneRenderPath; }
+	// ゲームスレッドで既定の方式を変更する。無効な要求では前の値を保つ。空の値で設定を外す。
+	bool SetSceneRenderPath( TOptional<ESceneRenderPath> Path, FString* OutError = nullptr );
+
 	// このゲームインスタンスのサブシステム（T はクラスでもインターフェースでもよい）
 	template<typename T>
 	FORCEINLINE T* GetSubsystem() const { return Subsystems.Get<T>(); }
@@ -62,5 +69,6 @@ private:
 private:
 	CEngine* Engine = nullptr;
 	CSceneManager SceneManager;
+	TOptional<ESceneRenderPath> SceneRenderPath; // 設定を共有するモデルビューの既定方式。
 	FSubsystemCollection Subsystems;
 };

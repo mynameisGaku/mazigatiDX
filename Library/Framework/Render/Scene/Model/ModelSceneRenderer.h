@@ -13,12 +13,16 @@ class CModelSceneGpuTimings;
 class CModelSceneRenderer
 {
 public:
+	// バックエンドの描画先の能力から指定方式を検証し、対応外なら理由を返す。
+	static bool CheckSupport( ESceneRenderPath Path, FString* OutMessage = nullptr );
+
 	// ゲームスレッドで準備する。Name は同時に使うビューごとに一意にする。失敗時は直前の設定を保つ。
 	bool Initialize( CAssetSubsystem& Assets, const FString& Name, ESceneRenderPath Path, const FCameraViewport& Viewport, FString* OutMessage = nullptr );
 	// 初期状態の独立した描画範囲で使う。記録はワーカーでも可。失敗時は命令を追加せず理由を返す。
 	// 記録済みの命令を実行するまで、このビューと入力が所有する資源を保持する。
 	// ゲームスレッドでビュー専用の Timings を渡すと、区間ごとの GPU 時間を待たずに取得できる。
-	bool Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage = nullptr, CModelSceneGpuTimings* Timings = nullptr ) const;
+	// bCompositeToOutput が true なら、完成画像の貼り付けも同じ記録で行う。
+	bool Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage = nullptr, CModelSceneGpuTimings* Timings = nullptr, bool bCompositeToOutput = false ) const;
 	// ゲームスレッドから GPU 上の直近のライト一覧を同期して読む。全局所光を評価する区画数を返す。
 	// Record した命令を実行してから呼ぶ。未生成・一覧を使わない方式・読み戻し失敗時は Out を保持して false。
 	bool ReadLightListStats( FTileLightListStats& Out ) const { return Lighting.ReadLightListStats( Out ); }

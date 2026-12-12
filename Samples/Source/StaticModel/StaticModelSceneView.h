@@ -4,8 +4,7 @@
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/Optional.h"
 #include "Library/Framework/Render/Camera/Camera.h"
-#include "Library/Framework/Render/Scene/Model/ModelSceneCommands.h"
-#include "Library/Framework/Render/Scene/Model/ModelSceneRenderer.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneView.h"
 #include "Library/Framework/Render/Scene/Model/Timing/ModelSceneGpuTimings.h"
 #include "Library/Framework/Render/State/Lighting.h"
 
@@ -49,8 +48,7 @@ private:
 	FCamera Camera; // 左右の模型を一緒に映す視点。
 	FColor Ambient; // 局所光の当たらない部分の明るさ。
 	TArray<FLight> Lights; // 通常の二灯、または比較用の全個体で共有する点光源。
-	CModelSceneCommands Commands; // 前回使った形状を次フレームの取り込みでも共有する。
-	CModelSceneRenderer Renderer; // ゲームスレッドが初期化する、このビューの描画先。
+	CModelSceneView View; // 描画命令の取り込みと、画面サイズに対応した描画先。
 	FString DrawError; // 最新の描画で通常の経路に戻った理由。
 	CModelSceneGpuTimings Timings; // このビューで使い、サイズ変更時に作り直す GPU 計測。
 	uint64 DisplayedSample = 0; // 画面に反映した最新の計測番号。0 は未完了。

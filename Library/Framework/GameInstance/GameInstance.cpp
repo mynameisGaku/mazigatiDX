@@ -1,10 +1,35 @@
 ﻿#include "GameInstance.h"
 
+#include "Library/Core/Interfaces/Render/IStaticModelSource.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Thread/GameThread.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneRenderer.h"
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Framework/Subsystem/GameInstanceSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogGameInstance, Log )
+
+bool CGameInstance::SetSceneRenderPath( TOptional<ESceneRenderPath> Path, FString* OutError )
+{
+	if ( !IsInGameThread() )
+	{
+		if ( OutError ) { *OutError = "A scene render path must be changed on the game thread."; }
+		return false;
+	}
+	if ( Path.IsSet() )
+	{
+		if ( !GetAppSubsystem<IStaticModelSource>() )
+		{
+			if ( OutError ) { *OutError = "The active backend cannot provide static models for this scene render path."; }
+			return false;
+		}
+		if ( !CModelSceneRenderer::CheckSupport( Path.GetValue(), OutError ) ) { return false; }
+	}
+	SceneRenderPath = Path;
+	if ( OutError ) { OutError->Reset(); }
+	return true;
+}
 
 void CGameInstance::Init( CEngine* InEngine )
 {

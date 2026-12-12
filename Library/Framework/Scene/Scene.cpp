@@ -9,6 +9,8 @@
 #include "Library/Framework/Scene/Rendering/SceneObjectDrawPass.h"
 #include "Library/Framework/Ecs/BuiltinSystems.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Render/Camera/Camera.h"
+#include "Library/Framework/Render/Scene/Model/ModelSceneView.h"
 #include "Library/Framework/Scene/SceneManager.h"
 #include "Library/Framework/Subsystem/SceneSubsystem.h"
 
@@ -268,6 +270,36 @@ void CScene::SetObjectDrawPass( FObjectDrawPass Pass )
 {
 	GAME_THREAD_ONLY();
 	ObjectDrawPass = Pass ? MakeShared<CSceneObjectDrawPass>( MoveTemp( Pass ) ) : nullptr;
+}
+
+void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Background, TOptional<ESceneRenderPath> OverridePath )
+{
+	if ( !GetCamera )
+	{
+		SetObjectDrawPass( {} );
+		return;
+	}
+	const auto View = MakeShared<CModelSceneView>(); // 登録中のビューが描画先と取り込み結果を保持する。
+	SetObjectDrawPass( [this, View, Camera = MoveTemp( GetCamera ), Background, OverridePath, LastError = FString()]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output ) mutable
+	{
+		const CGameInstance* Game = GetGameInstance(); // このシーンを所有するゲームの設定を読む。
+		TOptional<ESceneRenderPath> Path = OverridePath; // ビューの指定を優先する。
+		if ( !Path.IsSet() && Game ) { Path = Game->GetSceneRenderPath(); }
+		if ( !Path.IsSet() ) { return false; }
+
+		FString Error; // 元の描画へ戻る理由。
+		if ( !View->Record( Spans, Output, Path.GetValue(), Camera(), Background, Error ) )
+		{
+			if ( Error != LastError )
+			{
+				LOG( LogScene, Warning, "Model view in '%s' could not record '%s': %s. Replaying the original draw commands.", *GetName(), NSceneRenderPath::GetName( Path.GetValue() ), *Error );
+			}
+			LastError = MoveTemp( Error );
+			return false;
+		}
+		LastError.Reset();
+		return true;
+	} );
 }
 
 void CScene::AddSceneDraw( const char* Name, const TCallable<void( FDrawContext& )>& Function )

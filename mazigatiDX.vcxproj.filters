@@ -6907,12 +6907,14 @@
     <ClCompile Include="Library\Framework\Render\Scene\Model\SceneRenderPath.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneView.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.cpp"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp"><Filter>Library\Framework\Render\Scene\Lighting</Filter></ClCompile>
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingQueries.h"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingResult.h"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.h"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClInclude>

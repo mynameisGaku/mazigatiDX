@@ -2,6 +2,7 @@
 #include "StaticModelSample.h"
 
 #include "Library/Core/Log/Log.h"
+#include "Library/Framework/GameInstance/GameInstance.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Library/Framework/Render/LightCulling/TileLightGrid.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -43,10 +44,16 @@ void CStaticModelSample::OnEnter()
 		ReadOption( "--model-scene-lights", RequestedLights );
 		if ( !PathError.IsEmpty() ) { break; }
 	}
-	if ( PathError.IsEmpty() && bShowTimings && !Request.IsSet() ) { PathError = "--model-scene-timings needs --model-scene-path."; }
+	if ( PathError.IsEmpty() && !Request.IsSet() )
+	{
+		const CGameInstance* Game = GetGameInstance(); // 他の対応ビューと共通の起動設定。
+		const TOptional<ESceneRenderPath> Path = Game ? Game->GetSceneRenderPath() : TOptional<ESceneRenderPath>(); // 見本独自の指定が空のときに継承する。
+		if ( Path.IsSet() ) { Request = FString( NSceneRenderPath::GetName( Path.GetValue() ) ); }
+	}
+	if ( PathError.IsEmpty() && bShowTimings && !Request.IsSet() ) { PathError = "--model-scene-timings needs --model-scene-path or --scene-render-path."; }
 	if ( PathError.IsEmpty() && Transparency.IsSet() && ( !Request.IsSet() || Transparency.GetValue().IsEmpty() ) )
 	{
-		PathError = "--model-scene-transparency needs a layout and --model-scene-path.";
+		PathError = "--model-scene-transparency needs a layout and a scene render path.";
 	}
 	TOptional<int32> LightCount; // 指定がなければ元の二灯を使う。
 	if ( PathError.IsEmpty() && RequestedLights.IsSet() )
@@ -54,7 +61,7 @@ void CStaticModelSample::OnEnter()
 		const TOptional<int64> Count = RequestedLights.GetValue().TryParseInt(); // int32 への変換前にビューの上限を確かめる。
 		if ( !Request.IsSet() || !Count.IsSet() || Count.GetValue() < 0 || Count.GetValue() > CTileLightGrid::MaxLights )
 		{
-			PathError = FString::Printf( "--model-scene-lights needs --model-scene-path and a count from 0 to %d.", CTileLightGrid::MaxLights );
+			PathError = FString::Printf( "--model-scene-lights needs a scene render path and a count from 0 to %d.", CTileLightGrid::MaxLights );
 		}
 		else
 		{

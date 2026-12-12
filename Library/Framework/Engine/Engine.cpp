@@ -13,6 +13,33 @@
 
 DEFINE_LOG_CATEGORY_STATIC( LogEngine, Log )
 
+namespace
+{
+	// 起動引数から方式を一度だけ読む。値なし・重複・未知の名前は起動エラーにする。
+	bool ReadSceneRenderPath( TOptional<ESceneRenderPath>& OutPath, FString& OutError )
+	{
+		const FString Prefix = "--scene-render-path="; // 明示指定の値の直前まで。
+		for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
+		{
+			if ( Argument != "--scene-render-path" && !Argument.StartsWith( Prefix ) ) { continue; }
+			if ( OutPath.IsSet() )
+			{
+				OutError = "Specify --scene-render-path only once.";
+				return false;
+			}
+			const FString Name = Argument.Mid( Prefix.Len() ); // 方式の名前。引数だけの場合は空。
+			ESceneRenderPath Parsed = ESceneRenderPath::Forward; // 名前を認識したときだけ採用する。
+			if ( !NSceneRenderPath::TryParse( Name, Parsed ) )
+			{
+				OutError = FString::Printf( "Unknown --scene-render-path '%s'. Choose forward, forward+, deferred or deferred+.", *Name );
+				return false;
+			}
+			OutPath = Parsed;
+		}
+		return true;
+	}
+}
+
 CEngine* CEngine::RunningEngine = nullptr;
 
 CEngine::~CEngine()
@@ -38,6 +65,14 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 		return -1;
 	}
 
+	TOptional<ESceneRenderPath> RequestedScenePath; // 指定した場合だけゲームの既定方式を設定する。
+	FString ScenePathError; // 誤った指定やバックエンドで使えない指定の理由。
+	if ( !ReadSceneRenderPath( RequestedScenePath, ScenePathError ) )
+	{
+		LOG( LogEngine, Error, "%s", *ScenePathError );
+		return -1;
+	}
+
 	RunningEngine = this;
 	StartupSettings = InStartupSettings;
 
@@ -56,6 +91,18 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 		Subsystems.Deinitialize();
 		RunningEngine = nullptr;
 		return -1;
+	}
+
+	if ( RequestedScenePath.IsSet() )
+	{
+		if ( !InGameInstance->SetSceneRenderPath( RequestedScenePath, &ScenePathError ) )
+		{
+			LOG( LogEngine, Error, "Scene render path '%s' is unavailable: %s", NSceneRenderPath::GetName( RequestedScenePath.GetValue() ), *ScenePathError );
+			Subsystems.Deinitialize();
+			RunningEngine = nullptr;
+			return -1;
+		}
+		LOG( LogEngine, Log, "Default scene render path: %s", NSceneRenderPath::GetName( RequestedScenePath.GetValue() ) );
 	}
 
 	// 無くてもよい（無ければ計測しない）

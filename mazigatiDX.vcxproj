@@ -2268,12 +2268,14 @@
     <ClCompile Include="Library\Framework\Render\Scene\Model\SceneRenderPath.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.cpp" />
+    <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneView.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\SceneRenderPath.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneDrawRange.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingQueries.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimingResult.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.h" />

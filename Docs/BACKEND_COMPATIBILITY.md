@@ -570,7 +570,7 @@
 |[Sample.Shadows](../Samples/Source/Shadows/ShadowsSample.cpp#L15)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Shapes](../Samples/Source/Shapes/ShapesSample.cpp#L10)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Shapes3D](../Samples/Source/Shapes3D/Shapes3DSample.cpp#L15)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
-|[Sample.StaticModel](../Samples/Source/StaticModel/StaticModelSample.cpp#L14)|Partial|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|DX12 固定モデルの四方式に対応。24 灯と 25 灯で GPU のライト一覧の超過印を数え、不透明・半透明の画像を全灯評価と比較する。切り抜き材質の格子越しに壁とガラスを描き、原画の穴と照合する。モデルをまたぐ半透明材質を独立した合成色と比較する。|Source/SelfTest/RunDeferredTests.ps1 (-ClusterBoundaryOnly / -CutoutOnly / -MaterialBlendOnly)|
+|[Sample.StaticModel](../Samples/Source/StaticModel/StaticModelSample.cpp#L15)|Partial|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|DX12 固定モデルの四方式に対応。24 灯と 25 灯で GPU のライト一覧の超過印を数え、不透明・半透明の画像を全灯評価と比較する。切り抜き材質の格子越しに壁とガラスを描き、原画の穴と照合する。モデルをまたぐ半透明材質を独立した合成色と比較する。|Source/SelfTest/RunDeferredTests.ps1 (-ClusterBoundaryOnly / -CutoutOnly / -MaterialBlendOnly)|
 |[Sample.Text](../Samples/Source/Text/TextSample.cpp#L14)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.UI](../Samples/Source/UI/UISample.cpp#L10)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||
 |[Sample.Village](../Samples/Source/Village/VillageSample.cpp#L19)|Unreviewed|R9|DxLib／DX12で起動・規定frame・操作・撮影・終了を確認。機能の未対応を起動成功と数えない|必要な描画・アセット・入力等の依存機能と操作手順を照合する||

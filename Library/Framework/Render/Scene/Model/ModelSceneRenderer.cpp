@@ -18,10 +18,9 @@ namespace
 	}
 }
 
-bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Name, ESceneRenderPath Path, const FCameraViewport& Viewport, FString* OutMessage )
+bool CModelSceneRenderer::CheckSupport( ESceneRenderPath Path, FString* OutMessage )
 {
-	if ( !IsInGameThread() ) { return Fail( OutMessage, "Model scene resources must be initialized on the game thread." ); }
-	if ( Name.IsEmpty() || !Viewport.IsValid() || Viewport.Width > FRenderTargetDesc::MaxSize || Viewport.Height > FRenderTargetDesc::MaxSize ) { return Fail( OutMessage, "A model scene needs a view name and a valid target size." ); }
+	if ( OutMessage ) { OutMessage->Reset(); }
 	if ( Path > ESceneRenderPath::DeferredPlus ) { return Fail( OutMessage, "Unknown model scene render path." ); }
 	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // 面を記録してから光を当てる方式。
 	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // GPU で区画別の光を絞る方式。
@@ -31,6 +30,16 @@ bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Na
 	if ( !Caps.bRGBA16FRenderTarget ) { return Fail( OutMessage, "A model scene requires an RGBA16F color target." ); }
 	if ( bClustered && !Caps.bRGBA8RenderTarget ) { return Fail( OutMessage, "Clustered lighting requires an RGBA8 light-list target." ); }
 	if ( bDeferred && ( Caps.MaxColorTargets < CGBuffer::NumTargets || !Caps.bRGBA8RenderTarget || !Caps.bR32FloatRenderTarget ) ) { return Fail( OutMessage, "Deferred model rendering requires four simultaneous targets with RGBA8, RGBA16F and R32Float support." ); }
+	return true;
+}
+
+bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Name, ESceneRenderPath Path, const FCameraViewport& Viewport, FString* OutMessage )
+{
+	if ( !IsInGameThread() ) { return Fail( OutMessage, "Model scene resources must be initialized on the game thread." ); }
+	if ( Name.IsEmpty() || !Viewport.IsValid() || Viewport.Width > FRenderTargetDesc::MaxSize || Viewport.Height > FRenderTargetDesc::MaxSize ) { return Fail( OutMessage, "A model scene needs a view name and a valid target size." ); }
+	if ( !CheckSupport( Path, OutMessage ) ) { return false; }
+	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // 面を記録してから光を当てる方式。
+	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // GPUで区画別の光を絞る方式。
 
 	CModelSceneRenderer Prepared; // 全資源の準備に成功してから入れ替える。
 	const bool bModelsReady = bDeferred ? Prepared.Models.Initialize( OutMessage ) : Prepared.Models.InitializeVertex( OutMessage ); // Forward は照明側の画素シェーダーを使う。
@@ -85,7 +94,7 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 	return true;
 }
 
-bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings ) const
+bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings, bool bCompositeToOutput ) const
 {
 	if ( !Color || Scene.GetNumModels() == 0 ) { return Fail( OutMessage, "Initialize the renderer and capture a model scene before recording." ); }
 	const FCameraViewport& Viewport = Scene.GetViewport(); // カメラによる描画と全画面照明は同じ解像度で記録する。
@@ -137,6 +146,12 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		Draw.StopUsingPixelShader();
 		Draw.StopUsingShaderTexture( 4 ); // 次のパスが再びこの画像へ一覧を書けるようにする。
 		Draw.PopTarget();
+		if ( bCompositeToOutput )
+		{
+			const int32 BeforeImage = Draw.GetNumWords(); // 貼り付けに失敗したときもパス全体を戻す。
+			Draw.Image( 0.0f, 0.0f, Color );
+			if ( Draw.GetNumWords() == BeforeImage ) { return Fail( OutMessage, "Could not record the model scene image." ); }
+		}
 		return true;
 	};
 	if ( !Draw.TryRecord( RecordView ) )

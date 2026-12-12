@@ -94,6 +94,18 @@ SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Outp
 
 ビューごとに描画情報を集めて各パスへ渡す設計では、Unreal Engine のシーンプロキシとメッシュパスの責務分担を参照した。このエンジンでは既存のゲームスレッド記録と ECS の並列記録を利用する。[Epic Games の Mesh Drawing Pipeline](https://dev.epicgames.com/documentation/unreal-engine/mesh-drawing-pipeline-in-unreal-engine)
 
+## ゲームの既定方式
+
+`--scene-render-path=forward|forward+|deferred|deferred+` で、ゲームが所有するモデルビューの既定方式を指定できます。空の値・不明な名前・重複指定や、バックエンドの能力で使えない指定はログに理由を出して起動を中止します。ゲームスレッドでは `CGameInstance::SetSceneRenderPath` からも、対応を確認したうえで設定できます。無効な要求は直前の設定を保持します。空のオプションを渡すと設定を解除できます。
+
+シーンで `SetModelSceneView` に透視カメラの取得関数と背景色を渡すと、既定方式を継承するビューを登録できます。第三引数でビュー固有の方式を指定するとそちらを使います。画面サイズまたは方式が変わると描画先を作り直します。通常の表示で対応外の命令が混ざったときは、取得した範囲を元の順に実行し、理由をログに出します。オーバーレイはビューの後に描き、撮影用の再描画は `RedrawForCapture` の規則で行います。
+
+```cpp
+SetModelSceneView( [this]() { return Camera; }, FColor32( 22, 27, 37 ) );
+```
+
+`StaticModel` はゲームの既定方式を継承します。`--model-scene-path` を指定すると見本のビューだけ方式を上書きできます。計測を組み合わせるビューは `CModelSceneView::Record` を `SetObjectDrawPass` の中で呼び出せます。
+
 ## G-buffer の中身
 
 ジオメトリのパスのピクセルシェーダーが `PackGBuffer` の結果を返すと、1 回の描画で次の 4 枚へ書かれる（`EGBufferTarget` の並びが、出力 `SV_Target0〜3` と、ライティングで画像を置く段 `t0〜t3` に対応する）。
