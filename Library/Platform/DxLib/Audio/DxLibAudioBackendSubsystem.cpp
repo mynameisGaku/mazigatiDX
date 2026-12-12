@@ -15,7 +15,7 @@ REGISTER_SUBSYSTEM( CDxLibAudioBackendSubsystem )
 
 bool CDxLibAudioBackendSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DxLib;
+	return NBackendSelection::GetServices().Audio == EPlatformServiceProvider::DxLib;
 }
 
 void CDxLibAudioBackendSubsystem::Initialize( FSubsystemCollection& Collection )

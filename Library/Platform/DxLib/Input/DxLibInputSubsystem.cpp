@@ -42,7 +42,7 @@ namespace
 
 bool CDxLibInputSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DxLib;
+	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::DxLib;
 }
 
 void CDxLibInputSubsystem::Initialize( FSubsystemCollection& Collection )

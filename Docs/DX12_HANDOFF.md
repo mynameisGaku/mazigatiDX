@@ -6,6 +6,14 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## R3 計算の作業領域とバックエンドの交換
+
+[計算用バッファの宣言](R3_RENDER_GRAPH.md#計算用バッファの利用期間を自動で求める) を追加した。`RenderGraphBuilderTransient.cpp` はパスの確定順から作業領域の利用期間を求める。同じパスで両方を使う場合は共有しない。描画とコピーをまたがない範囲で計算を 32 件ずつまとめる。画像の利用終了は引き続き明示する。複数キューを導入する際は、前の用途の読み取り完了から次の用途の書き込みまでの同期も必要。
+
+[描画 API と OS の役割分担](BACKEND_PORTABILITY.md) を整理した。環境遮蔽のプログラムを選ぶ `IComputeShaderAssets` と、音声・入力・ウィンドウ操作・動画を選ぶ `GetServices` を追加した。後者は Windows、DxLib、Null の計 24 か所の生成条件が使う。実装を増やす場合は未対応時の動作も検査する。
+
+Debug・Release とも実機と WARP の計算命令検査は各 232 項目が通った。`RunDeferredTests.ps1 -AmbientOcclusionOnly` は両構成で、遮蔽の切り替えにより実機 29,522 画素、WARP 29,589 画素が 1 階調を超えて変わった。自動検査で使う実行ファイルにも通常ビルドと同じ DXC の DLL を添える。
+
 ## R3 主ビューの描画方式を差し替える
 
 [共通の順序](../Library/Framework/Render/Scene/SceneRenderer.cpp) は `CSceneRenderer::BuildView` に集めた。`ISceneRenderPasses` で必要な段階を実装する。モデルの直接記録とグラフ記録が同じ順序を使う。既存の方式を拡張するときは [七つの登録先と独自ビューの例](R3_RENDER_GRAPH.md#シーン共通の描画段階) を参照。モデルやオブジェクトがゼロでも `SetSceneViewPass` から描き始められる。撮影用の再描画は対象外。影・空は追加場所を用意した段階。

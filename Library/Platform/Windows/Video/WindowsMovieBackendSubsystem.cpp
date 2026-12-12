@@ -29,7 +29,7 @@ namespace
 
 bool CWindowsMovieBackendSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Video == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsMovieBackendSubsystem::Initialize( FSubsystemCollection& Collection )

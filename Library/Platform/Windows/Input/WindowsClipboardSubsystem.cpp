@@ -40,7 +40,7 @@ namespace
 
 bool CWindowsClipboardSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::Windows;
 }
 
 bool CWindowsClipboardSubsystem::GetText( FString& OutText ) const

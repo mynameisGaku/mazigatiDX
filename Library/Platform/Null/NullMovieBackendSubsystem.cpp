@@ -11,7 +11,7 @@ REGISTER_SUBSYSTEM( CNullMovieBackendSubsystem )
 
 bool CNullMovieBackendSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::IsNullRequested();
+	return NBackendSelection::GetServices().Video == EPlatformServiceProvider::Null;
 }
 
 int32 CNullMovieBackendSubsystem::OpenMovie( const FString& Path )

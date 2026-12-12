@@ -9,6 +9,7 @@
 #include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
 #include "Library/Core/Interfaces/Render/IRenderBufferResources.h"
 #include "Library/Core/Interfaces/Render/IComputePipelineResources.h"
+#include "Library/Core/Interfaces/Render/IComputeShaderAssets.h"
 #include "Library/Core/Interfaces/Render/IGraphicsPipelineResources.h"
 #include "Library/Core/Interfaces/Render/IGpuTimestampResources.h"
 #include "Library/Core/Interfaces/Render/IComputeQueue.h"
@@ -29,7 +30,7 @@ class CDX12GameCapture;
 class CDX12RenderTargetPass;
 
 // Windowsの窓とフレーム進行を所有する。GPUを所有し、ImGuiへは描画に必要な参照だけを貸す。
-class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IRenderSurface, public IRenderTextureResources, public IRenderBufferResources, public IComputePipelineResources, public IGraphicsPipelineResources, public IGpuTimestampResources, public IComputeQueue, public IRenderCommandQueue, public INativeWindow, public IGpuMemoryInfo
+class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IRenderSurface, public IRenderTextureResources, public IRenderBufferResources, public IComputePipelineResources, public IComputeShaderAssets, public IGraphicsPipelineResources, public IGpuTimestampResources, public IComputeQueue, public IRenderCommandQueue, public INativeWindow, public IGpuMemoryInfo
 {
   public:
 	// 途中の初期化失敗時も資源を解放する。
@@ -159,6 +160,8 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	bool GetBufferSize( FBufferResourceHandle Buffer, uint64 &OutSize ) const override;
 	// バッファの範囲を同期で読み戻す。初期化前・不正な範囲・GPU失敗時はOutを保つ。
 	bool ReadBuffer( FBufferResourceHandle Buffer, uint64 Offset, int32 NumBytes, TArray<uint8> &Out ) override;
+	// 拡張子を除いた計算シェーダー名から、DX12 用のバイナリの場所を返す。
+	FString GetComputeShaderAssetPath( const FString& LogicalPath ) const override;
 	// バイナリとslot定義を検査してからプログラムを登録する。失敗時は無効値。
 	FComputePipelineHandle CreateComputePipeline( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots ) override;
 	// ゲームスレッドから画像を含む配置を渡す。作成・検査は描画所有側で完了させる。

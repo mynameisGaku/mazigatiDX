@@ -941,6 +941,7 @@
     <ClInclude Include="Library\Core\Interfaces\Profiler\IProfiler.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderLookSettings.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IComputePipelineResources.h" />
+    <ClInclude Include="Library\Core\Interfaces\Render\IComputeShaderAssets.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IComputeQueue.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IDrawExecutor.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IFontDrawSource.h" />
@@ -1508,6 +1509,7 @@
     <ClInclude Include="Library\Physics\Layer\PhysicsLayerTypes.h" />
     <ClInclude Include="Library\Physics\Query\PhysicsQueryTypes.h" />
     <ClInclude Include="Library\Platform\BackendSelection.h" />
+    <ClInclude Include="Library\Platform\PlatformServiceSelection.h" />
     <ClInclude Include="Library\Platform\DX12\DX12Log.h" />
     <ClInclude Include="Library\Platform\DX12\Asset\DX12AssetBackendSubsystem.h" />
     <ClInclude Include="Library\Platform\DX12\Command\Compute\DX12ComputeQueue.h" />

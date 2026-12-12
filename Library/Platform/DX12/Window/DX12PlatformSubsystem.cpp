@@ -1282,6 +1282,11 @@ bool CDX12PlatformSubsystem::ReadBuffer( FBufferResourceHandle Buffer, uint64 Of
 	return ExecuteRender( MoveTemp( Work ) ) ? Result : false;
 }
 
+FString CDX12PlatformSubsystem::GetComputeShaderAssetPath( const FString& LogicalPath ) const
+{
+	return LogicalPath.IsEmpty() ? FString() : LogicalPath + ".dxil";
+}
+
 FComputePipelineHandle CDX12PlatformSubsystem::CreateComputePipeline( TArrayView<const uint8> Bytecode, TArrayView<const FComputeBufferSlot> Slots )
 {
 	GAME_THREAD_ONLY( FComputePipelineHandle() );

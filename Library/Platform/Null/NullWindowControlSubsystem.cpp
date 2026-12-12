@@ -22,7 +22,7 @@ namespace
 
 bool CNullWindowControlSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::IsNullRequested();
+	return NBackendSelection::GetServices().Window == EPlatformServiceProvider::Null;
 }
 
 bool CNullWindowControlSubsystem::GetWindowPosition( int32& OutX, int32& OutY ) const

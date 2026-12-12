@@ -11,7 +11,7 @@ REGISTER_SUBSYSTEM( CWindowsPcmStreamBackendSubsystem )
 
 bool CWindowsPcmStreamBackendSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Audio == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsPcmStreamBackendSubsystem::Initialize( FSubsystemCollection& Collection )

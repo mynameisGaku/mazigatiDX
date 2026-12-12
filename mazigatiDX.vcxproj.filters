@@ -2430,6 +2430,9 @@
     <ClInclude Include="Library\Core\Interfaces\Render\IComputePipelineResources.h">
       <Filter>Library\Core\Interfaces\Render</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Render\IComputeShaderAssets.h">
+      <Filter>Library\Core\Interfaces\Render</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Render\IComputeQueue.h">
       <Filter>Library\Core\Interfaces\Render</Filter>
     </ClInclude>
@@ -4138,6 +4141,9 @@
       <Filter>Library\Physics\Query</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\BackendSelection.h">
+      <Filter>Library\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\PlatformServiceSelection.h">
       <Filter>Library\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\DX12Log.h">

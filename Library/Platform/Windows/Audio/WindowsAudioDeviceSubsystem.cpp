@@ -14,7 +14,7 @@ DEFINE_LOG_CATEGORY_STATIC( LogWindowsAudio, Log )
 
 bool CWindowsAudioDeviceSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Audio == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsAudioDeviceSubsystem::Initialize( FSubsystemCollection& )

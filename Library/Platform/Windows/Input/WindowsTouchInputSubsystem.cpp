@@ -8,7 +8,7 @@ REGISTER_SUBSYSTEM( CWindowsTouchInputSubsystem )
 
 bool CWindowsTouchInputSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsTouchInputSubsystem::Initialize( FSubsystemCollection& Collection )

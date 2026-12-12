@@ -34,7 +34,7 @@ namespace
 
 bool CNullInputSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::IsNullRequested();
+	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::Null;
 }
 
 void CNullInputSubsystem::Tick( float32 DeltaTime )

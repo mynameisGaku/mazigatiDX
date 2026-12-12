@@ -9,7 +9,7 @@ REGISTER_SUBSYSTEM( CNullAudioBackendSubsystem )
 
 bool CNullAudioBackendSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::IsNullRequested();
+	return NBackendSelection::GetServices().Audio == EPlatformServiceProvider::Null;
 }
 
 bool CNullAudioBackendSubsystem::Play( int32 Voice, bool bLoop, bool bFromStart )

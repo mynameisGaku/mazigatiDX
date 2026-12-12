@@ -78,7 +78,7 @@ namespace
 
 bool CDxLibDisplayInfoSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DxLib;
+	return NBackendSelection::GetServices().Window == EPlatformServiceProvider::DxLib;
 }
 
 void CDxLibDisplayInfoSubsystem::Initialize( FSubsystemCollection& Collection )

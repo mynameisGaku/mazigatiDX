@@ -1,9 +1,5 @@
-﻿#include "JobSubsystem.h"
-
-
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <Windows.h>
+﻿// SPDX-License-Identifier: MIT
+#include "JobSubsystem.h"
 
 #include "Library/Core/Interfaces/Profiler/IProfiler.h"
 #include "Library/Core/Log/Log.h"

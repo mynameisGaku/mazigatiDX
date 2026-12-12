@@ -103,7 +103,7 @@ namespace
 
 bool CWindowsDisplayInfoSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Window == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsDisplayInfoSubsystem::Initialize( FSubsystemCollection& Collection )

@@ -33,6 +33,28 @@ EPlatformBackend NBackendSelection::GetRequested( const FString& CommandLine )
 	return EPlatformBackend::DxLib;
 }
 
+FPlatformServiceSelection NBackendSelection::GetServices()
+{
+	return GetServices( GetRequested() );
+}
+
+FPlatformServiceSelection NBackendSelection::GetServices( EPlatformBackend Backend )
+{
+	using EProvider = EPlatformServiceProvider;
+	// 音声、入力、ウィンドウ操作、動画の順に、同時に使用できる組み合わせを指定する。
+	switch ( Backend )
+	{
+	case EPlatformBackend::DxLib:
+		return { EProvider::DxLib, EProvider::DxLib, EProvider::DxLib, EProvider::DxLib };
+	case EPlatformBackend::DX12:
+		return { EProvider::Windows, EProvider::Windows, EProvider::Windows, EProvider::Windows };
+	case EPlatformBackend::Null:
+		return { EProvider::Null, EProvider::Null, EProvider::Null, EProvider::Null };
+	default:
+		return {};
+	}
+}
+
 bool NBackendSelection::IsNullRequested()
 {
 	return GetRequested() == EPlatformBackend::Null;

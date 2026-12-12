@@ -2,6 +2,7 @@
 
 #include "Library/Core/File/File.h"
 #include "Library/Core/Interfaces/Render/IComputePipelineResources.h"
+#include "Library/Core/Interfaces/Render/IComputeShaderAssets.h"
 #include "Library/Core/Interfaces/Render/IRenderBufferResources.h"
 #include "Library/Core/Interfaces/Render/IRenderTextureResources.h"
 #include "Library/Core/Interfaces/Render/ITextureDrawSource.h"
@@ -44,11 +45,14 @@ namespace
 		return Buffers.CreateBuffer( TArrayView<const uint8>( Bytes.GetData(), Bytes.Num() ), ERenderBufferShaderAccess::Read );
 	}
 
-	// 実行時に読むファイル（EngineContent/AmbientOcclusion/<Name>）
-	bool ReadContent( CAssetSubsystem& Assets, const char* Name, TArray<uint8>& OutBytes )
+	// 実行先が選んだシェーダーか、共通の遮蔽表を読む。未対応と空のファイルは拒否する。
+	bool ReadContent( CAssetSubsystem& Assets, const FString& VirtualPath, TArray<uint8>& OutBytes )
 	{
-		const FString VirtualPath = FString( ContentFolder ) + Name;
-		const TOptional<FString> Path = Assets.ResolvePath( VirtualPath );
+		if ( VirtualPath.IsEmpty() )
+		{
+			return false;
+		}
+		const TOptional<FString> Path = Assets.ResolvePath( VirtualPath ); // 仮想パスを配布先の実ファイルに変換する。
 		if ( !Path.IsSet() || !NFile::ReadAllBytes( Path.GetValue(), OutBytes ) || OutBytes.IsEmpty() )
 		{
 			LOG( LogAmbientOcclusion, Warning, "Cannot read %s", VirtualPath.GetData() );
@@ -178,7 +182,8 @@ bool CAmbientOcclusion::Create( CAssetSubsystem& Assets, const FString& Name, in
 	IRenderTextureResources* Textures = GetAppSubsystem<IRenderTextureResources>();
 	IRenderBufferResources* Buffers = GetAppSubsystem<IRenderBufferResources>();
 	IComputePipelineResources* Programs = GetAppSubsystem<IComputePipelineResources>();
-	if ( Textures == nullptr || Buffers == nullptr || Programs == nullptr )
+	const auto* ShaderAssets = GetAppSubsystem<IComputeShaderAssets>(); // この実行先に合う計算プログラムの場所。
+	if ( Textures == nullptr || Buffers == nullptr || Programs == nullptr || !ShaderAssets )
 	{
 		return Fail( "this backend has no compute shaders" );
 	}
@@ -214,14 +219,17 @@ bool CAmbientOcclusion::Create( CAssetSubsystem& Assets, const FString& Name, in
 		return Fail( "the images cannot be created" );
 	}
 
-	// 計算のプログラム（コンパイル済みの DXIL）
-	TArray<uint8> PrepassBytes;
-	TArray<uint8> MainBytes;
-	TArray<uint8> FilterBytes;
-	TArray<uint8> ExpandBytes;
-	TArray<uint8> TableBytes;
-	if ( !ReadContent( Assets, "OcclusionPrepass.dxil", PrepassBytes ) || !ReadContent( Assets, "OcclusionMain.dxil", MainBytes ) || !ReadContent( Assets, "OcclusionFilter.dxil", FilterBytes ) ||
-		!ReadContent( Assets, "OcclusionExpand.dxil", ExpandBytes ) || !ReadContent( Assets, "OcclusionTable.bin", TableBytes ) )
+	// 計算の内容だけを指定し、ファイル形式は実行先の実装に任せる。
+	const auto ReadProgram = [&]( const char* Program, TArray<uint8>& Bytes )
+	{
+		return ReadContent( Assets, ShaderAssets->GetComputeShaderAssetPath( FString( ContentFolder ) + Program ), Bytes );
+	};
+	TArray<uint8> PrepassBytes; // 深度と法線の準備。
+	TArray<uint8> MainBytes; // 遮蔽の判定。
+	TArray<uint8> FilterBytes; // 遮蔽の平滑化。
+	TArray<uint8> ExpandBytes; // 表示用の画像への変換。
+	TArray<uint8> TableBytes; // 実行先に依存しない遮蔽表。
+	if ( !ReadProgram( "OcclusionPrepass", PrepassBytes ) || !ReadProgram( "OcclusionMain", MainBytes ) || !ReadProgram( "OcclusionFilter", FilterBytes ) || !ReadProgram( "OcclusionExpand", ExpandBytes ) || !ReadContent( Assets, FString( ContentFolder ) + "OcclusionTable.bin", TableBytes ) )
 	{
 		return Fail( "the compute shader files are missing" );
 	}
@@ -245,7 +253,7 @@ bool CAmbientOcclusion::Create( CAssetSubsystem& Assets, const FString& Name, in
 	ExpandProgram = Programs->CreateComputePipelineWithTextures( ExpandBytes, BufferSlots, ExpandTextures );
 	if ( !PrepassProgram.IsValid() || !MainProgram.IsValid() || !FilterProgram.IsValid() || !ExpandProgram.IsValid() )
 	{
-		return Fail( "the compute programs are rejected (the DXC runtime dxcompiler.dll is needed next to the executable)" );
+		return Fail( "the backend rejected the compute programs or their resource bindings" );
 	}
 
 	// 計算の画像と、遮蔽の表

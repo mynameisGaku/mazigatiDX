@@ -37,7 +37,7 @@
 | 物理の接触通知 | [IPhysicsContactListener](../Library/Core/Interfaces/Physics/IPhysicsContacts.h) を所有者が登録し、破棄前に外す。通知中の解除と、次のステップからの追加を区別する。 | `AssetSelfTestPhysicsContacts.cpp` で通知中の登録変更を検査する。 |
 | AI からのアニメーション操作 | ゲームが所有する [IAIAnimationControl](../Library/Core/Interfaces/AI/AIAnimationControl.h) をコンポーネントに貸す。アニメーターがなくても判断は実行できる。 | `AssetSelfTestAIStateMachine.cpp` で制御先を省く場合と、試験用の制御先が受け取る再生要求を検査する。 |
 
-[CheckInterfaceDependencies.ps1](../Tools/CheckInterfaceDependencies.ps1) は上記の各分野、音声、コンソールの計七つの入口から自作の `#include` をたどる。たとえばシーンの段階を実装するためにモデルのヘッダーを読む、音声のために描画の定義を読む、といった依存の再発を検出する。対象はソースに直接書いた参照で、マクロの展開や条件分岐は評価しない。
+[CheckInterfaceDependencies.ps1](../Tools/CheckInterfaceDependencies.ps1) は上記の各分野に加え、音声、入力、動画、ウィンドウ操作、描画資源、計算、描画グラフ、コンソールの入口から自作の `#include` をたどる。[描画 API と OS の役割分担](BACKEND_PORTABILITY.md) に沿って、OS 機能の生成条件と環境遮蔽のシェーダー選択も調べる。たとえばシーンの段階を実装するためにモデルのヘッダーを読む、音声のために描画の定義を読む、といった依存の再発を検出する。対象はソースに直接書いた参照で、マクロの展開や条件分岐は評価しない。
 
 ## 改善の優先順位と確認方法
 

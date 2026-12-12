@@ -52,7 +52,7 @@ namespace
 
 bool CWindowsSoundStoreSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Audio == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsSoundStoreSubsystem::Deinitialize()

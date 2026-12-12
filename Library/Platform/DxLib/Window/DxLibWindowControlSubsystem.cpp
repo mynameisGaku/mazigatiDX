@@ -24,7 +24,7 @@ namespace
 
 bool CDxLibWindowControlSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DxLib;
+	return NBackendSelection::GetServices().Window == EPlatformServiceProvider::DxLib;
 }
 
 void CDxLibWindowControlSubsystem::Initialize( FSubsystemCollection& Collection )

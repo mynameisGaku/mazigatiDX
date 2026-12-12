@@ -14,7 +14,7 @@ REGISTER_SUBSYSTEM( CDxLibMovieBackendSubsystem )
 
 bool CDxLibMovieBackendSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DxLib;
+	return NBackendSelection::GetServices().Video == EPlatformServiceProvider::DxLib;
 }
 
 void CDxLibMovieBackendSubsystem::Initialize( FSubsystemCollection& Collection )

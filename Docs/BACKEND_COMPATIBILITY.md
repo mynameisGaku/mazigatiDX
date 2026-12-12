@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|402|9|1|205|186|0|1|
+|API|403|9|1|205|187|0|1|
 |Draw|109|0|0|65|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -56,6 +56,7 @@
 |[API.IComputeQueue.SubmitCompute](../Library/Core/Interfaces/Render/IComputeQueue.h#L16)|Implemented|R1|CPU参照とDX12の共通契約、SM5/5.1、既定GPU/WARP、Debug/Release、SDK診断、全入力拒否・順序・番号解放・未完了寿命・再待機を確認|RAW／構造体／定数のバッファと画像のミップ範囲を検査後に提出。画像は書き込む段だけを遷移し、完了まで実体を保持|Docs/R1_COMPUTE.md; Docs/R1_COMPUTE_BUFFER_LAYOUTS.md; Docs/R1_COMPUTE_TEXTURE_RESOURCES.md; Library/Platform/DX12/Command/Compute/DX12ComputeQueue.cpp|
 |[API.IComputeQueue.SubmitComputeWithTimestamp](../Library/Core/Interfaces/Render/IComputeQueue.h#L18)|Implemented|R1|CPU参照・既定GPU・WARP・デバイス喪失・アプリ起動で、同一DIRECTキューcompute前後のGPUタイムスタンプ記録と不正ハンドル拒否を確認|Dispatches全検証後にのみQueryHeap Begin/End・ResolveQueryData・専用Fenceを結合し、GPU完了後の遅延解放と非ゲームスレッド拒否を実施|Docs/R1_GPU_TIMESTAMPS.md; Library/Platform/DX12/Command/Compute/DX12ComputeQueue.cpp; Source/SelfTest/RunTimestampTests.ps1|
 |[API.IComputeQueue.WaitCompute](../Library/Core/Interfaces/Render/IComputeQueue.h#L23)|Implemented|R1|CPU参照とDX12の共通契約、SM5/5.1、既定GPU/WARP、Debug/Release、SDK診断、全入力拒否・順序・番号解放・未完了寿命・再待機を確認|RAWバッファのSRV/UAVと同じDIRECTキューへの非同期提出・完了照会・期限付き待機。複数キューは未接続|Docs/R1_COMPUTE.md|
+|[API.IComputeShaderAssets.GetComputeShaderAssetPath](../Library/Core/Interfaces/Render/IComputeShaderAssets.h#L12)|Implemented|R1|計算シェーダーの仮想パスを実装ごとのファイル名に変換する|DX12 の拡張子と空入力、他の実装での未提供を調べる|Library/Platform/DX12/Window/DX12PlatformSubsystem.cpp; Source/SelfTest/ComputePlatformSelfTest.cpp; Docs/BACKEND_PORTABILITY.md|
 |[API.ICursorControl.IsCursorVisible](../Library/Core/Interfaces/Input/ICursorControl.h#L20)|Partial|R8|作成、入出力、時系列、focusの変化、失敗と終了を比較|表示の状態はIPlatform（窓のWM_SETCURSOR）が持ち、CWindowsCursorControlSubsystemが貸す。実機の見た目の比較は未完了||
 |[API.ICursorControl.SetCursorPosition](../Library/Core/Interfaces/Input/ICursorControl.h#L23)|Partial|R8|作成、入出力、時系列、focusの変化、失敗と終了を比較|論理解像度の座標をクライアント座標へ直し、OSのカーソルを動かす。窓がフォーカスを持たない間・窓の大きさが0のときはfalse。実機での位置の比較は未完了||
 |[API.ICursorControl.SetCursorVisible](../Library/Core/Interfaces/Input/ICursorControl.h#L18)|Partial|R8|作成、入出力、時系列、focusの変化、失敗と終了を比較|表示の状態はIPlatform（窓のWM_SETCURSOR）が持ち、CWindowsCursorControlSubsystemが貸す。実機の見た目の比較は未完了||

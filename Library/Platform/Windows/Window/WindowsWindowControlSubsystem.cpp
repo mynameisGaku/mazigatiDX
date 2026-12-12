@@ -9,7 +9,7 @@ REGISTER_SUBSYSTEM( CWindowsWindowControlSubsystem )
 
 bool CWindowsWindowControlSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Window == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsWindowControlSubsystem::Initialize( FSubsystemCollection& Collection )

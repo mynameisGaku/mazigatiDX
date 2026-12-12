@@ -10,7 +10,7 @@ REGISTER_SUBSYSTEM( CNullPcmStreamBackendSubsystem )
 
 bool CNullPcmStreamBackendSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::IsNullRequested();
+	return NBackendSelection::GetServices().Audio == EPlatformServiceProvider::Null;
 }
 
 int32 CNullPcmStreamBackendSubsystem::CreatePcmStream( int32 SampleRate, int32 Channels )

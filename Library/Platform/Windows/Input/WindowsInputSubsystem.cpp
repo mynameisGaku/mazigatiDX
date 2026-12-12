@@ -93,7 +93,7 @@ namespace
 
 bool CWindowsInputSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsInputSubsystem::Initialize( FSubsystemCollection& Collection )

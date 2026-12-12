@@ -20,7 +20,7 @@ CNullDisplayInfoSubsystem::CNullDisplayInfoSubsystem()
 
 bool CNullDisplayInfoSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 {
-	return NBackendSelection::IsNullRequested();
+	return NBackendSelection::GetServices().Window == EPlatformServiceProvider::Null;
 }
 
 int32 CNullDisplayInfoSubsystem::GetDisplayCount() const

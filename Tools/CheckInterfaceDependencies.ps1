@@ -3,7 +3,18 @@
 param([string]$Root = (Join-Path $PSScriptRoot '..'))
 $ErrorActionPreference = 'Stop'
 $library = [IO.Path]::GetFullPath((Join-Path $Root 'Library')) + [IO.Path]::DirectorySeparatorChar # 検査する自作ソースの範囲。
+$excludedBackends = '^(Library/)?Platform/|(^|/)(d3d\w*|dxgi\w*|windows|dxlib|imgui)\.h$|(^|/)(vulkan|Metal|MetalKit|Jolt|SDL3)/' # 共通の窓口で直接扱わない実装と SDK。
 $rules = @(
+    @{ Entry = 'Core/Interfaces/Render/IRenderBufferResources.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Render/IComputeQueue.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Render/IComputePipelineResources.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Render/IGraphicsPipelineResources.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Render/IComputeShaderAssets.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Framework/Render/Graph/RenderGraphBuilder.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Audio/AudioBackend.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Input/IInput.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Platform/IWindowControl.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Video/MovieBackend.h'; Exclude = $excludedBackends },
     @{ Entry = 'Core/Interfaces/Asset/SoundBackend.h'; Exclude = 'Platform/|/Render/|/Model/|/AssetBackendTypes\.h$' },
     @{ Entry = 'Platform/Windows/Audio/WindowsSoundStoreSubsystem.cpp'; Exclude = '/Render/|/Model/|/AssetBackendTypes\.h$' },
     @{ Entry = 'Core/Interfaces/AI/AIAnimationControl.h'; Exclude = 'Platform/|Framework/(Animation|AI|Asset|Render)/' },
@@ -59,3 +70,19 @@ foreach ($rule in $rules)
     }
     Write-Output "PASS $($rule.Entry) ($($visited.Count) files)"
 }
+
+# 既存の OS 機能を新しい描画 API でも選べるように、生成条件が描画 API の名前を参照していないことを確かめる。
+$providers = Get-ChildItem -Path "$library/Platform/Windows", "$library/Platform/DxLib", "$library/Platform/Null" -Recurse -Filter '*Subsystem.cpp' | Where-Object { $_.FullName.Replace('\', '/') -match '/(Windows|DxLib)/(Audio|Input|Video|Window)/|/Null/Null(AudioBackend|PcmStreamBackend|MovieBackend|Input|WindowControl|DisplayInfo)Subsystem\.cpp$' }
+foreach ($source in $providers)
+{
+    if (Select-String -LiteralPath $source.FullName -Pattern 'NBackendSelection::(GetRequested|IsNullRequested)\s*\(|EPlatformBackend::|#\s*include\s*["<]Library/Platform/DX12/' -Quiet)
+    {
+        throw "Host service depends on graphics backend in $($source.FullName)"
+    }
+}
+Write-Output "PASS host service selection ($($providers.Count) files)"
+if (Select-String -LiteralPath (Join-Path $library 'Framework/Render/AmbientOcclusion/AmbientOcclusion.cpp') -Pattern '\.(dxil|cso|spv|metallib)\b' -Quiet)
+{
+    throw 'Ambient occlusion must select compiled shaders through IComputeShaderAssets'
+}
+Write-Output 'PASS ambient occlusion shader selection'

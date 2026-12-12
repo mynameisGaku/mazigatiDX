@@ -8,7 +8,7 @@ REGISTER_SUBSYSTEM( CWindowsCursorControlSubsystem )
 
 bool CWindowsCursorControlSubsystem::ShouldCreateSubsystem( CEngine& ) const
 {
-	return NBackendSelection::GetRequested() == EPlatformBackend::DX12;
+	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::Windows;
 }
 
 void CWindowsCursorControlSubsystem::Initialize( FSubsystemCollection& Collection )
