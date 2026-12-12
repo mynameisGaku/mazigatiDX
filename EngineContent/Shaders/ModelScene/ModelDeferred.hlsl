@@ -11,7 +11,10 @@ struct ModelLightingPixel
 float4 main( ModelLightingPixel input ) : SV_Target0
 {
 	GBufferSample surface = LoadGBuffer( input.Uv ); // 深度から世界位置を復元した面。
-	if ( !surface.bCovered ) { discard; }
+	if ( !surface.bCovered )
+	{
+		discard;
+	}
 	float viewDepth = surface.NormalizedDepth * g_GBufferCameraPosition.w; // 世界位置を復元した画素と同じ奥行きで区画を選ぶ。
 	if ( surface.Roughness >= 0.0 )
 	{

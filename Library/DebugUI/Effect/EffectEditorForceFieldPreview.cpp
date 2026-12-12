@@ -29,7 +29,10 @@ namespace
 	// 中心と半径の球を既存の保守boundsへ加える。途中失敗では出力を変えない。
 	bool AddForceFieldBoundsSphere( const FVector3& SphereCenter, float64 SphereRadius, FVector3& BoundsCenter, float64& BoundsRadius, bool& bHasBounds )
 	{
-		if ( !IsValidForceFieldSphere( SphereCenter, SphereRadius ) ) return false;
+		if ( !IsValidForceFieldSphere( SphereCenter, SphereRadius ) )
+		{
+			return false;
+		}
 		if ( !bHasBounds )
 		{
 			BoundsCenter = SphereCenter;
@@ -45,8 +48,14 @@ namespace
 		const float64 DeltaZ = static_cast<float64>( SphereCenter.z ) - BoundsCenter.z;
 		// 中心間の距離。
 		const float64 Distance = NMath::Sqrt( DeltaX * DeltaX + DeltaY * DeltaY + DeltaZ * DeltaZ );
-		if ( !NMath::IsFinite( Distance ) ) return false;
-		if ( Distance + SphereRadius <= BoundsRadius ) return true;
+		if ( !NMath::IsFinite( Distance ) )
+		{
+			return false;
+		}
+		if ( Distance + SphereRadius <= BoundsRadius )
+		{
+			return true;
+		}
 		if ( Distance + BoundsRadius <= SphereRadius )
 		{
 			BoundsCenter = SphereCenter;
@@ -68,7 +77,10 @@ namespace
 		const float64 NewY = static_cast<float64>( BoundsCenter.y ) + DeltaY * Move;
 		// floatへ丸める前の新しい中心座標。
 		const float64 NewZ = static_cast<float64>( BoundsCenter.z ) + DeltaZ * Move;
-		if ( !NMath::IsFinite( NewRadius ) || !NMath::IsFinite( NewX ) || !NMath::IsFinite( NewY ) || !NMath::IsFinite( NewZ ) || NewRadius > TNumericLimits<float32>::Max() ) return false;
+		if ( !NMath::IsFinite( NewRadius ) || !NMath::IsFinite( NewX ) || !NMath::IsFinite( NewY ) || !NMath::IsFinite( NewZ ) || NewRadius > TNumericLimits<float32>::Max() )
+		{
+			return false;
+		}
 		// float中心へ丸めた際に失う距離。
 		const FVector3 RoundedCenter( static_cast<float32>( NewX ), static_cast<float32>( NewY ), static_cast<float32>( NewZ ) );
 		// 丸め誤差の3成分。
@@ -79,7 +91,10 @@ namespace
 		const float64 RoundZ = NewZ - RoundedCenter.z;
 		// 丸めで中心がずれる距離。
 		const float64 RoundError = NMath::Sqrt( RoundX * RoundX + RoundY * RoundY + RoundZ * RoundZ );
-		if ( !NMath::IsFinite( RoundError ) || NewRadius + RoundError > TNumericLimits<float32>::Max() ) return false;
+		if ( !NMath::IsFinite( RoundError ) || NewRadius + RoundError > TNumericLimits<float32>::Max() )
+		{
+			return false;
+		}
 		BoundsCenter = RoundedCenter;
 		BoundsRadius = NewRadius + RoundError;
 		return true;
@@ -98,8 +113,14 @@ namespace
 		FVector2 Pixel;
 		// 中心の奥行き。
 		float32 Depth = 0.0f;
-		if ( !Camera.WorldToScreen( Viewport, Center, Pixel, &Depth ) || !NMath::IsFinite( Depth ) || !NMath::IsFinite( Pixel.x ) || !NMath::IsFinite( Pixel.y ) ) return false;
-		if ( Depth - Radius <= Viewport.Near || Depth + Radius >= Viewport.Far || Pixel.x < 1.0f || Pixel.y < 1.0f || Pixel.x > Viewport.Width - 1.0f || Pixel.y > Viewport.Height - 1.0f ) return false;
+		if ( !Camera.WorldToScreen( Viewport, Center, Pixel, &Depth ) || !NMath::IsFinite( Depth ) || !NMath::IsFinite( Pixel.x ) || !NMath::IsFinite( Pixel.y ) )
+		{
+			return false;
+		}
+		if ( Depth - Radius <= Viewport.Near || Depth + Radius >= Viewport.Far || Pixel.x < 1.0f || Pixel.y < 1.0f || Pixel.x > Viewport.Width - 1.0f || Pixel.y > Viewport.Height - 1.0f )
+		{
+			return false;
+		}
 		// 縦横のうち狭い側の半視野角。
 		const float32 HalfFovY = Viewport.FovY * 0.5f;
 		// 横方向の半視野角。
@@ -120,7 +141,10 @@ namespace
 	{
 		// 矢印の方向をdoubleで正規化するための長さ。
 		const float64 Magnitude = ForceFieldVectorLength( Direction );
-		if ( !NMath::IsFinite( Magnitude ) || Magnitude <= 1.0e-9 || !NMath::IsFinite( Length ) || Length <= 0.0f ) return;
+		if ( !NMath::IsFinite( Magnitude ) || Magnitude <= 1.0e-9 || !NMath::IsFinite( Length ) || Length <= 0.0f )
+		{
+			return;
+		}
 		// World方向の単位ベクトル。
 		const FVector3 Unit( static_cast<float32>( Direction.x / Magnitude ), static_cast<float32>( Direction.y / Magnitude ), static_cast<float32>( Direction.z / Magnitude ) );
 		// 矢印の先端。
@@ -164,15 +188,31 @@ namespace
 // 全emitterと有効な力場範囲を包む球へ一度だけcameraを合わせる。無効・空・過大なboundsでは変更しない。
 bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const FEditorViewport& Viewport )
 {
-	if ( !Viewport.IsValid() || !NMath::IsFinite( Viewport.FovY ) || Viewport.FovY <= 0.0f || Viewport.FovY >= 3.14159265f || !NMath::IsFinite( Viewport.Near ) || !NMath::IsFinite( Viewport.Far ) || Viewport.Near <= 0.0f || Viewport.Far <= Viewport.Near ) return false;
+	if ( !Viewport.IsValid() || !NMath::IsFinite( Viewport.FovY ) || Viewport.FovY <= 0.0f || Viewport.FovY >= 3.14159265f || !NMath::IsFinite( Viewport.Near ) || !NMath::IsFinite( Viewport.Far ) || Viewport.Near <= 0.0f || Viewport.Far <= Viewport.Near )
+	{
+		return false;
+	}
 	// 少なくとも一つの力場を持つ定義だけをfocus対象にする。
 	bool bHasForceField = false;
 	// 力場の有無を調べるemitter。
-	for ( const FParticleEmitterDefinition& Emitter : State.Document.Get().Emitters ) if ( !Emitter.ForceFields.IsEmpty() ) { bHasForceField = true; break; }
-	if ( !bHasForceField ) return false;
+	for ( const FParticleEmitterDefinition& Emitter : State.Document.Get().Emitters )
+	{
+		if ( !Emitter.ForceFields.IsEmpty() )
+		{
+			bHasForceField = true;
+			break;
+		}
+	}
+	if ( !bHasForceField )
+	{
+		return false;
+	}
 	// 画角計算に使う縦横比。
 	const float32 Aspect = Viewport.GetAspect();
-	if ( !NMath::IsFinite( Aspect ) || Aspect <= 0.0f ) return false;
+	if ( !NMath::IsFinite( Aspect ) || Aspect <= 0.0f )
+	{
+		return false;
+	}
 	// 力場を含む編集中の定義。
 	const FParticleEffectDefinition& Definition = State.Document.Get();
 	// cameraへ収める空間範囲の中心。
@@ -184,10 +224,22 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 	// いま空間範囲を計算するemitter。
 	for ( const FParticleEmitterDefinition& Emitter : Definition.Emitters )
 	{
-		if ( Emitter.ForceFields.Num() > FEffectForceFieldDefinition::MaxFields || !IsValidForceFieldRange( Emitter.Lifetime, true ) || !IsValidForceFieldRange( Emitter.Speed, false ) || !IsValidForceFieldRange( Emitter.StartSize, false ) || !IsValidForceFieldRange( Emitter.EndSize, false ) ) return false;
-		if ( !NMath::IsFinite( Emitter.Gravity.x ) || !NMath::IsFinite( Emitter.Gravity.y ) || !NMath::IsFinite( Emitter.Gravity.z ) || !NMath::IsFinite( Emitter.Direction.x ) || !NMath::IsFinite( Emitter.Direction.y ) || !NMath::IsFinite( Emitter.Direction.z ) || !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f || !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f || !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f ) return false;
-		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled || !Emitter.Mesh.IsValidSettings() ) ) return false;
-		if ( !Emitter.Appearance.Size.Validate().IsEmpty() ) return false;
+		if ( Emitter.ForceFields.Num() > FEffectForceFieldDefinition::MaxFields || !IsValidForceFieldRange( Emitter.Lifetime, true ) || !IsValidForceFieldRange( Emitter.Speed, false ) || !IsValidForceFieldRange( Emitter.StartSize, false ) || !IsValidForceFieldRange( Emitter.EndSize, false ) )
+		{
+			return false;
+		}
+		if ( !NMath::IsFinite( Emitter.Gravity.x ) || !NMath::IsFinite( Emitter.Gravity.y ) || !NMath::IsFinite( Emitter.Gravity.z ) || !NMath::IsFinite( Emitter.Direction.x ) || !NMath::IsFinite( Emitter.Direction.y ) || !NMath::IsFinite( Emitter.Direction.z ) || !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f || !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f || !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f )
+		{
+			return false;
+		}
+		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled || !Emitter.Mesh.IsValidSettings() ) )
+		{
+			return false;
+		}
+		if ( !Emitter.Appearance.Size.Validate().IsEmpty() )
+		{
+			return false;
+		}
 		// 寿命中の最大時間。
 		const float64 Lifetime = Emitter.Lifetime.Max;
 		// 重力加速度の長さ。
@@ -197,13 +249,19 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 		// このemitterに保存された場。
 		for ( const FEffectForceFieldDefinition& Field : Emitter.ForceFields )
 		{
-			if ( !Field.IsValidSettings() ) return false;
+			if ( !Field.IsValidSettings() )
+			{
+				return false;
+			}
 			if ( Field.Kind != FEffectForceFieldDefinition::EKind::Uniform )
 			{
 				// guideに含めるfield球の半径。
 				float64 GuideRadius = Field.Radius;
 				// Vortexだけが描く回転軸矢印は、強さに依らず含める。
-				if ( Field.Kind == FEffectForceFieldDefinition::EKind::Vortex ) GuideRadius = NMath::Max( GuideRadius, static_cast<float64>( GetForceFieldAxisArrowLength( Field.Radius ) ) );
+				if ( Field.Kind == FEffectForceFieldDefinition::EKind::Vortex )
+				{
+					GuideRadius = NMath::Max( GuideRadius, static_cast<float64>( GetForceFieldAxisArrowLength( Field.Radius ) ) );
+				}
 				if ( Field.Strength != 0.0f )
 				{
 					// wire球から出る方向矢印の長さ。
@@ -212,26 +270,53 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 					const float64 ArrowReach = Field.Kind == FEffectForceFieldDefinition::EKind::Turbulence ? GuideArrowLength : static_cast<float64>( Field.Radius ) * 0.52 + GuideArrowLength;
 					GuideRadius = NMath::Max( GuideRadius, ArrowReach );
 				}
-				if ( !AddForceFieldBoundsSphere( Field.Position, GuideRadius, BoundsCenter, BoundsRadius, bHasBounds ) ) return false;
+				if ( !AddForceFieldBoundsSphere( Field.Position, GuideRadius, BoundsCenter, BoundsRadius, bHasBounds ) )
+				{
+					return false;
+				}
 			}
-			else if ( ForceFieldVectorLength( Field.Acceleration ) > 1.0e-9 && !AddForceFieldBoundsSphere( FVector3::Zero, 1.25, BoundsCenter, BoundsRadius, bHasBounds ) ) return false;
-			if ( !Field.bEnabled ) continue;
+			else if ( ForceFieldVectorLength( Field.Acceleration ) > 1.0e-9 && !AddForceFieldBoundsSphere( FVector3::Zero, 1.25, BoundsCenter, BoundsRadius, bHasBounds ) )
+			{
+				return false;
+			}
+			if ( !Field.bEnabled )
+			{
+				continue;
+			}
 			// fieldの加速度上限。
 			float64 FieldMagnitude = Field.Kind == FEffectForceFieldDefinition::EKind::Uniform ? ForceFieldVectorLength( Field.Acceleration ) : NMath::Abs( static_cast<float64>( Field.Strength ) );
 			// 乱流は3軸それぞれが最大2|Strength|まで変わるため、大きさの上限は2*sqrt(3)倍になる。
-			if ( Field.Kind == FEffectForceFieldDefinition::EKind::Turbulence ) FieldMagnitude *= 3.4641016151377544;
-			if ( !NMath::IsFinite( FieldMagnitude ) ) return false;
+			if ( Field.Kind == FEffectForceFieldDefinition::EKind::Turbulence )
+			{
+				FieldMagnitude *= 3.4641016151377544;
+			}
+			if ( !NMath::IsFinite( FieldMagnitude ) )
+			{
+				return false;
+			}
 			ForceAcceleration += FieldMagnitude;
-			if ( !NMath::IsFinite( ForceAcceleration ) ) return false;
+			if ( !NMath::IsFinite( ForceAcceleration ) )
+			{
+				return false;
+			}
 		}
 		// speedMax*T + (gravityLen + all enabled field limits)*T^2 の保守移動距離。
 		const float64 AccelerationMagnitude = GravityMagnitude + ForceAcceleration;
 		const float64 TravelRadius = static_cast<float64>( Emitter.Speed.Max ) * Lifetime + AccelerationMagnitude * Lifetime * Lifetime;
-		if ( !NMath::IsFinite( TravelRadius ) ) return false;
+		if ( !NMath::IsFinite( TravelRadius ) )
+		{
+			return false;
+		}
 		// Cone・Sphereの発生範囲、またはBoxの半対角。
 		float64 SpawnRadius = static_cast<float64>( Emitter.ShapeRadius );
-		if ( Emitter.Shape == EParticleShape::Box ) SpawnRadius = 0.5 * NMath::Sqrt( static_cast<float64>( Emitter.BoxSize.x ) * Emitter.BoxSize.x + static_cast<float64>( Emitter.BoxSize.y ) * Emitter.BoxSize.y + static_cast<float64>( Emitter.BoxSize.z ) * Emitter.BoxSize.z );
-		else if ( Emitter.Shape != EParticleShape::Cone && Emitter.Shape != EParticleShape::Sphere ) return false;
+		if ( Emitter.Shape == EParticleShape::Box )
+		{
+			SpawnRadius = 0.5 * NMath::Sqrt( static_cast<float64>( Emitter.BoxSize.x ) * Emitter.BoxSize.x + static_cast<float64>( Emitter.BoxSize.y ) * Emitter.BoxSize.y + static_cast<float64>( Emitter.BoxSize.z ) * Emitter.BoxSize.z );
+		}
+		else if ( Emitter.Shape != EParticleShape::Cone && Emitter.Shape != EParticleShape::Sphere )
+		{
+			return false;
+		}
 		// 寿命全体で使うsize倍率の最大値。
 		float64 AppearanceScale = 1.0;
 		if ( !Emitter.Appearance.Size.Keys.IsEmpty() )
@@ -240,7 +325,10 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 			// size曲線上の倍率候補。
 			for ( const FEffectScalarCurve::FKey& Key : Emitter.Appearance.Size.Keys )
 			{
-				if ( !NMath::IsFinite( Key.Value ) || Key.Value < 0.0f || Key.Value > 32.0f ) return false;
+				if ( !NMath::IsFinite( Key.Value ) || Key.Value < 0.0f || Key.Value > 32.0f )
+				{
+					return false;
+				}
 				AppearanceScale = NMath::Max( AppearanceScale, static_cast<float64>( Key.Value ) );
 			}
 		}
@@ -252,17 +340,26 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 		float64 MeshRadius = 0.0;
 		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None )
 		{
-			if ( !Emitter.Mesh.IsValidSettings() ) return false;
+			if ( !Emitter.Mesh.IsValidSettings() )
+			{
+				return false;
+			}
 			MeshRadius = BaseSize * AppearanceScale * ( Emitter.Mesh.Kind == FEffectMeshDefinition::EKind::Plane ? 0.7071067811865476 : 0.5 );
 		}
 		// Lightningの終点・揺れ・枝を含む形状半径。
 		float64 PathRadius = 0.0;
 		if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None )
 		{
-			if ( !Emitter.Path.Validate().IsEmpty() || !NMath::IsFinite( Emitter.Path.End.x ) || !NMath::IsFinite( Emitter.Path.End.y ) || !NMath::IsFinite( Emitter.Path.End.z ) ) return false;
+			if ( !Emitter.Path.Validate().IsEmpty() || !NMath::IsFinite( Emitter.Path.End.x ) || !NMath::IsFinite( Emitter.Path.End.y ) || !NMath::IsFinite( Emitter.Path.End.z ) )
+			{
+				return false;
+			}
 			// path終点までの長さ。
 			const float64 EndLength = ForceFieldVectorLength( Emitter.Path.End );
-			if ( !NMath::IsFinite( EndLength ) ) return false;
+			if ( !NMath::IsFinite( EndLength ) )
+			{
+				return false;
+			}
 			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
 			{
 				// Treeが返す始点中心の球半径。
@@ -271,7 +368,10 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 				float32 TreeRadius = 0.0f;
 				// 寿命曲線の揺れと枝幅を含むTreeの保守bounds。
 				const float32 TreePadding = static_cast<float32>( NMath::Max( ParticleRadius, 0.001 ) );
-				if ( !NEffectPath::GetTreeLightningBounds( Emitter.Path, FVector3::Zero, Emitter.Path.End, TreePadding, TreeCenter, TreeRadius ) || !NMath::IsFinite( TreeRadius ) || TreeRadius <= 0.0f ) return false;
+				if ( !NEffectPath::GetTreeLightningBounds( Emitter.Path, FVector3::Zero, Emitter.Path.End, TreePadding, TreeCenter, TreeRadius ) || !NMath::IsFinite( TreeRadius ) || TreeRadius <= 0.0f )
+				{
+					return false;
+				}
 				PathRadius = ForceFieldVectorLength( TreeCenter ) + TreeRadius;
 			}
 			else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning )
@@ -282,17 +382,32 @@ bool NEffectEditorUI::FocusCameraOnForceFields( FEffectEditorState& State, const
 				const float64 SpreadFactor = 1.0 + NMath::Sqrt( 2.0 ) * Emitter.Path.Jitter + ( bHasBranches ? Emitter.Path.BranchLength + NMath::Sqrt( 2.0 ) * 0.35 * Emitter.Path.Jitter : 0.0 );
 				PathRadius = EndLength * SpreadFactor + ParticleRadius;
 			}
-			else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon ) PathRadius = ParticleRadius;
-			else return false;
+			else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon )
+			{
+				PathRadius = ParticleRadius;
+			}
+			else
+			{
+				return false;
+			}
 		}
 		// 発生範囲・寿命中移動・粒子形状を合算したemitter球。
 		const float64 EmitterRadius = SpawnRadius + TravelRadius + NMath::Max( ParticleRadius, MeshRadius ) + PathRadius;
-		if ( !AddForceFieldBoundsSphere( FVector3::Zero, EmitterRadius, BoundsCenter, BoundsRadius, bHasBounds ) ) return false;
+		if ( !AddForceFieldBoundsSphere( FVector3::Zero, EmitterRadius, BoundsCenter, BoundsRadius, bHasBounds ) )
+		{
+			return false;
+		}
 	}
-	if ( !bHasBounds || !IsValidForceFieldSphere( BoundsCenter, BoundsRadius ) || BoundsRadius > FEditorCamera::MaxDistance ) return false;
+	if ( !bHasBounds || !IsValidForceFieldSphere( BoundsCenter, BoundsRadius ) || BoundsRadius > FEditorCamera::MaxDistance )
+	{
+		return false;
+	}
 	// doubleの半径をcameraへ渡す有限float。
 	const float32 SafeRadius = static_cast<float32>( BoundsRadius );
-	if ( !NMath::IsFinite( SafeRadius ) || SafeRadius <= 0.0f ) return false;
+	if ( !NMath::IsFinite( SafeRadius ) || SafeRadius <= 0.0f )
+	{
+		return false;
+	}
 	// focus結果の検査に失敗した場合へ戻すcamera。
 	const FEditorCamera PreviousCamera = State.Camera;
 	State.Camera.Focus( BoundsCenter, SafeRadius, Viewport );
@@ -328,11 +443,17 @@ void NEffectEditorUI::RecordForceFieldGuides( const FEffectEditorState& State, F
 // 動的終点とエミッター始点のつながりを、粒子と同じWorld座標のoverlayへ記録する。
 void NEffectEditorUI::RecordPreviewTargetGuides( const FEffectEditorState& State, FDrawContext& Draw )
 {
-	if ( !State.bShowPreviewTargetGuides || !State.bPreviewTargetEnabled || FindTargetPathEmitter( State.Document.Get() ) == nullptr ) return;
+	if ( !State.bShowPreviewTargetGuides || !State.bPreviewTargetEnabled || FindTargetPathEmitter( State.Document.Get() ) == nullptr )
+	{
+		return;
+	}
 	const FTransform Transform = GetPreviewEmitterTransform( State );
 	const FVector3 Start = Transform.Position;
 	const FVector3 Target = State.PreviewTargetPosition;
-	if ( !NMath::IsFinite( Start.x ) || !NMath::IsFinite( Start.y ) || !NMath::IsFinite( Start.z ) || !NMath::IsFinite( Target.x ) || !NMath::IsFinite( Target.y ) || !NMath::IsFinite( Target.z ) ) return;
+	if ( !NMath::IsFinite( Start.x ) || !NMath::IsFinite( Start.y ) || !NMath::IsFinite( Start.z ) || !NMath::IsFinite( Target.x ) || !NMath::IsFinite( Target.y ) || !NMath::IsFinite( Target.z ) )
+	{
+		return;
+	}
 	const FColor32 ConnectionColor( 255, 170, 45, 255 );
 	const FColor32 AxisXColor( 255, 80, 70, 255 );
 	const FColor32 AxisYColor( 90, 245, 120, 255 );
@@ -347,18 +468,30 @@ void NEffectEditorUI::RecordPreviewTargetGuides( const FEffectEditorState& State
 // 追従する場は渡されたエミッター姿勢の位置・回転で、世界固定の場はWorld座標のまま描く。拡大は使わない。
 void NEffectEditorUI::RecordForceFieldGuidesForTransform( const FEffectEditorState& State, FDrawContext& Draw, const FTransform& EmitterTransform )
 {
-	if ( !State.bShowForceFieldGuides || !State.Document.Get().Emitters.IsValidIndex( State.SelectedEmitter ) ) return;
+	if ( !State.bShowForceFieldGuides || !State.Document.Get().Emitters.IsValidIndex( State.SelectedEmitter ) )
+	{
+		return;
+	}
 	// guideを表示する選択中emitter。
 	const FParticleEmitterDefinition& Emitter = State.Document.Get().Emitters[State.SelectedEmitter];
-	if ( !Emitter.ForceFields.IsValidIndex( State.SelectedForceField ) ) return;
+	if ( !Emitter.ForceFields.IsValidIndex( State.SelectedForceField ) )
+	{
+		return;
+	}
 	// guideを表示する選択中field。
 	const FEffectForceFieldDefinition& Field = Emitter.ForceFields[State.SelectedForceField];
-	if ( !Field.IsValidSettings() ) return;
+	if ( !Field.IsValidSettings() )
+	{
+		return;
+	}
 	// 追従する場へ使うエミッター位置。
 	const FVector3& FollowPosition = EmitterTransform.Position;
 	// 追従する場へ使う回転。非有限・ゼロ回転の姿勢では何も描かない。
 	const FQuaternion& FollowRotation = EmitterTransform.Rotation;
-	if ( Field.bFollowEmitter && ( !NMath::IsFinite( FollowPosition.x ) || !NMath::IsFinite( FollowPosition.y ) || !NMath::IsFinite( FollowPosition.z ) || !NMath::IsFinite( FollowRotation.x ) || !NMath::IsFinite( FollowRotation.y ) || !NMath::IsFinite( FollowRotation.z ) || !NMath::IsFinite( FollowRotation.w ) || FollowRotation.LengthSquared() <= 1.0e-12f ) ) return;
+	if ( Field.bFollowEmitter && ( !NMath::IsFinite( FollowPosition.x ) || !NMath::IsFinite( FollowPosition.y ) || !NMath::IsFinite( FollowPosition.z ) || !NMath::IsFinite( FollowRotation.x ) || !NMath::IsFinite( FollowRotation.y ) || !NMath::IsFinite( FollowRotation.z ) || !NMath::IsFinite( FollowRotation.w ) || FollowRotation.LengthSquared() <= 1.0e-12f ) )
+	{
+		return;
+	}
 	// guideを描く座標系の原点。世界固定の場はWorld原点。
 	const FVector3 FrameOrigin = Field.bFollowEmitter ? FollowPosition : FVector3::Zero;
 	// guideを描く座標系の回転。世界固定の場は回転しない。
@@ -378,7 +511,10 @@ void NEffectEditorUI::RecordForceFieldGuidesForTransform( const FEffectEditorSta
 		RecordForceFieldArrow( Draw, Origin, FrameRotation.Rotate( Field.Acceleration ), ArrowLength, Color );
 		return;
 	}
-	if ( Field.Kind != FEffectForceFieldDefinition::EKind::Radial && Field.Kind != FEffectForceFieldDefinition::EKind::Vortex && Field.Kind != FEffectForceFieldDefinition::EKind::Turbulence ) return;
+	if ( Field.Kind != FEffectForceFieldDefinition::EKind::Radial && Field.Kind != FEffectForceFieldDefinition::EKind::Vortex && Field.Kind != FEffectForceFieldDefinition::EKind::Turbulence )
+	{
+		return;
+	}
 	// 場の中心のWorld座標。
 	const FVector3 Center = FrameOrigin + FrameRotation.Rotate( Field.Position );
 	// 場の局所X・Y・Z軸のWorld向き。
@@ -393,7 +529,10 @@ void NEffectEditorUI::RecordForceFieldGuidesForTransform( const FEffectEditorSta
 	const float32 ArrowLength = NMath::Clamp( Field.Radius * 0.2f, 0.25f, 1.25f );
 	if ( Field.Kind == FEffectForceFieldDefinition::EKind::Radial )
 	{
-		if ( Field.Strength == 0.0f ) return;
+		if ( Field.Strength == 0.0f )
+		{
+			return;
+		}
 		// 半径境界上で符号による引力・反発方向を示す始点。
 		const FVector3 DirectionStart = Center + AxisX * ( Field.Radius * 0.52f );
 		// 正なら外向き、負なら中心向きにする方向。
@@ -412,7 +551,10 @@ void NEffectEditorUI::RecordForceFieldGuidesForTransform( const FEffectEditorSta
 		const FVector3 LocalPerpendicular = FVector3::Cross( LocalAxis, LocalReference ).Normalized();
 		// 回転軸の矢印は強さに依らず中心から出す。
 		RecordForceFieldArrow( Draw, Center, FrameRotation.Rotate( LocalAxis ), GetForceFieldAxisArrowLength( Field.Radius ), Color );
-		if ( Field.Strength == 0.0f ) return;
+		if ( Field.Strength == 0.0f )
+		{
+			return;
+		}
 		// 周回方向は正のStrengthでUnitAxis x Delta、負で逆向き。
 		const FVector3 LocalTangent = FVector3::Cross( LocalAxis, LocalPerpendicular ) * ( Field.Strength >= 0.0f ? 1.0f : -1.0f );
 		// 半径境界付近に置く周回矢印の始点。
@@ -421,7 +563,10 @@ void NEffectEditorUI::RecordForceFieldGuidesForTransform( const FEffectEditorSta
 	}
 	else
 	{
-		if ( Field.Strength == 0.0f ) return;
+		if ( Field.Strength == 0.0f )
+		{
+			return;
+		}
 		// 乱流は特定の向きを持たないため、中心から3軸へ短い矢印を出して揺らぎの場であることを示す。
 		RecordForceFieldArrow( Draw, Center, AxisX, ArrowLength, Color );
 		RecordForceFieldArrow( Draw, Center, AxisY, ArrowLength, Color );

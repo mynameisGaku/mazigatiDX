@@ -15,7 +15,10 @@ namespace
 	// 別の入力欄へ移るときは、連続した編集の履歴をそこで区切る。
 	bool TrackInputEnd( bool bChanged, TParticleEffectDocument& Document )
 	{
-		if ( ImGui::IsItemDeactivatedAfterEdit() ) Document.EndEditSession();
+		if ( ImGui::IsItemDeactivatedAfterEdit() )
+		{
+			Document.EndEditSession();
+		}
 		return bChanged;
 	}
 
@@ -24,7 +27,10 @@ namespace
 	{
 		// 別のフィールドを配列として扱わず、入力用の二つの値へ写す。
 		float32 Values[2] = { Range.Min, Range.Max };
-		if ( !ImGui::DragFloat2( Label, Values, 0.01f, Minimum, Maximum, "%.3f", ImGuiSliderFlags_AlwaysClamp ) ) return false;
+		if ( !ImGui::DragFloat2( Label, Values, 0.01f, Minimum, Maximum, "%.3f", ImGuiSliderFlags_AlwaysClamp ) )
+		{
+			return false;
+		}
 		Range.Min = Values[0];
 		Range.Max = Values[1];
 		return true;
@@ -35,11 +41,17 @@ namespace
 	{
 		// 色の入力に使う、赤・緑・青・不透明度。
 		float32 Channels[4] = { Color.r / 255.0f, Color.g / 255.0f, Color.b / 255.0f, Color.a / 255.0f };
-		if ( !ImGui::ColorEdit4( Label, Channels, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf ) ) return false;
+		if ( !ImGui::ColorEdit4( Label, Channels, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf ) )
+		{
+			return false;
+		}
 		// 整数の色へ変換できない入力は、元の色のままにする。
 		for ( const float32 Channel : Channels )
 		{
-			if ( !NMath::IsFinite( Channel ) ) return false;
+			if ( !NMath::IsFinite( Channel ) )
+			{
+				return false;
+			}
 		}
 		Color = FColor32( static_cast<uint8>( NMath::Clamp( Channels[0], 0.0f, 1.0f ) * 255.0f + 0.5f ), static_cast<uint8>( NMath::Clamp( Channels[1], 0.0f, 1.0f ) * 255.0f + 0.5f ), static_cast<uint8>( NMath::Clamp( Channels[2], 0.0f, 1.0f ) * 255.0f + 0.5f ), static_cast<uint8>( NMath::Clamp( Channels[3], 0.0f, 1.0f ) * 255.0f + 0.5f ) );
 		return true;
@@ -63,13 +75,19 @@ namespace
 		bChanged |= TrackInputEnd( ImGui::Checkbox( "Loop", &bLoop ), S.Document );
 		bChanged |= TrackInputEnd( ImGui::InputScalar( "Seed", ImGuiDataType_U32, &Seed ), S.Document );
 		ImGui::TextDisabled( "Format version: %d", S.Document.Get().Version );
-		if ( bChanged ) NParticleEdit::SetProperties( S.Document, Name, Duration, bLoop, Seed, "effect-properties" );
+		if ( bChanged )
+		{
+			NParticleEdit::SetProperties( S.Document, Name, Duration, bLoop, Seed, "effect-properties" );
+		}
 	}
 
 	// 一覧の選択と追加・複製・削除・移動を扱う。配列の変更後は元の参照を使わない。
 	void DrawEmitterList( FEffectEditorState& S )
 	{
-		if ( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) ) S.SelectedEmitter = S.Document.Get().Emitters.IsEmpty() ? INDEX_NONE : 0;
+		if ( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) )
+		{
+			S.SelectedEmitter = S.Document.Get().Emitters.IsEmpty() ? INDEX_NONE : 0;
+		}
 		if ( ImGui::BeginListBox( "##Emitters", ImVec2( -1.0f, 112.0f ) ) )
 		{
 			// 一覧の表示中は配列のサイズを変えず、選択だけを更新する。
@@ -88,21 +106,36 @@ namespace
 			ImGui::EndListBox();
 		}
 		ImGui::BeginDisabled( S.Document.Get().Emitters.Num() >= FParticleEffectDefinition::MaxEmitters );
-		if ( ImGui::Button( "Add emitter" ) ) S.SelectedEmitter = NParticleEdit::AddEmitter( S.Document );
+		if ( ImGui::Button( "Add emitter" ) )
+		{
+			S.SelectedEmitter = NParticleEdit::AddEmitter( S.Document );
+		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) );
-		if ( ImGui::Button( "Duplicate" ) ) S.SelectedEmitter = NParticleEdit::DuplicateEmitter( S.Document, S.SelectedEmitter );
+		if ( ImGui::Button( "Duplicate" ) )
+		{
+			S.SelectedEmitter = NParticleEdit::DuplicateEmitter( S.Document, S.SelectedEmitter );
+		}
 		ImGui::EndDisabled();
 		ImGui::EndDisabled();
 		ImGui::BeginDisabled( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) );
-		if ( ImGui::Button( "Delete emitter" ) && NParticleEdit::RemoveEmitter( S.Document, S.SelectedEmitter ) ) S.SelectedEmitter = NMath::Min( S.SelectedEmitter, S.Document.Get().Emitters.Num() - 1 );
+		if ( ImGui::Button( "Delete emitter" ) && NParticleEdit::RemoveEmitter( S.Document, S.SelectedEmitter ) )
+		{
+			S.SelectedEmitter = NMath::Min( S.SelectedEmitter, S.Document.Get().Emitters.Num() - 1 );
+		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled( S.SelectedEmitter <= 0 );
-		if ( ImGui::Button( "Up" ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter - 1 ) ) --S.SelectedEmitter;
+		if ( ImGui::Button( "Up" ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter - 1 ) )
+		{
+			--S.SelectedEmitter;
+		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled( S.SelectedEmitter < 0 || S.SelectedEmitter + 1 >= S.Document.Get().Emitters.Num() );
-		if ( ImGui::Button( "Down" ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter + 1 ) ) ++S.SelectedEmitter;
+		if ( ImGui::Button( "Down" ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter + 1 ) )
+		{
+			++S.SelectedEmitter;
+		}
 		ImGui::EndDisabled();
 		ImGui::EndDisabled();
 	}
@@ -139,7 +172,10 @@ namespace
 				bChanged = true;
 			}
 			bChanged |= TrackInputEnd( ImGui::DragInt( "Count", &Burst.Count, 1.0f, 0, TNumericLimits<int32>::Max(), "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-			if ( ImGui::SmallButton( "Remove burst" ) ) RemoveIndex = Index;
+			if ( ImGui::SmallButton( "Remove burst" ) )
+			{
+				RemoveIndex = Index;
+			}
 			ImGui::PopID();
 		}
 		if ( RemoveIndex != INDEX_NONE )
@@ -185,10 +221,16 @@ namespace
 					bChanged = true;
 				}
 			}
-			else bChanged |= TrackInputEnd( ImGui::Checkbox( "Use target", &Emitter.Path.bUseTarget ), Document );
+			else
+			{
+				bChanged |= TrackInputEnd( ImGui::Checkbox( "Use target", &Emitter.Path.bUseTarget ), Document );
+			}
 			// Treeの共通形状値をImGuiへ渡す前に有限性と許容範囲を調べる。
 			bTreeCommonPathValid = Emitter.Path.Kind != FEffectPathDefinition::EKind::TreeLightning || ( NMath::IsFinite( Emitter.Path.End.x ) && NMath::IsFinite( Emitter.Path.End.y ) && NMath::IsFinite( Emitter.Path.End.z ) && ( Emitter.Path.End.x != 0.0f || Emitter.Path.End.y != 0.0f || Emitter.Path.End.z != 0.0f ) && NMath::Abs( Emitter.Path.End.x ) <= 10000.0f && NMath::Abs( Emitter.Path.End.y ) <= 10000.0f && NMath::Abs( Emitter.Path.End.z ) <= 10000.0f && Emitter.Path.Segments >= 2 && Emitter.Path.Segments <= 128 && Emitter.Path.Branches >= 0 && Emitter.Path.Branches <= 16 && NMath::IsFinite( Emitter.Path.Jitter ) && Emitter.Path.Jitter >= 0.0f && Emitter.Path.Jitter <= 1.0f && NMath::IsFinite( Emitter.Path.BranchLength ) && Emitter.Path.BranchLength >= 0.0f && Emitter.Path.BranchLength <= 2.0f && NMath::IsFinite( Emitter.Path.RefreshHz ) && Emitter.Path.RefreshHz >= 0.0f && NMath::IsFinite( Emitter.Path.UVRepeat ) && Emitter.Path.UVRepeat > 0.0f && Emitter.Path.UVRepeat <= 10000.0f && NMath::IsFinite( Emitter.Path.BreakDistance ) && Emitter.Path.BreakDistance > 0.0f );
-			if ( !bTreeCommonPathValid ) ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Common tree path values are invalid; reset them before editing." );
+			if ( !bTreeCommonPathValid )
+			{
+				ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Common tree path values are invalid; reset them before editing." );
+			}
 			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning && ImGui::SmallButton( "Reset tree path values" ) )
 			{
 				// 共通パス項目だけ既定値へ戻し、Tree固有の8項目と他の材質を保つ。
@@ -222,8 +264,15 @@ namespace
 				// 編集欄へ渡す前に8項目の範囲と組合せを検査する。
 				const TArray<FString> TreeIssues = Emitter.Path.Tree.Validate();
 				// 不正値を入力欄へ渡さず、Tree専用Resetで修復できるようにする。
-				if ( !TreeIssues.IsEmpty() ) ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Tree settings are invalid; reset them before editing." );
-				if ( ImGui::SmallButton( "Reset tree settings" ) ) { Emitter.Path.Tree = FEffectLightningTreeDefinition(); bChanged = true; }
+				if ( !TreeIssues.IsEmpty() )
+				{
+					ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Tree settings are invalid; reset them before editing." );
+				}
+				if ( ImGui::SmallButton( "Reset tree settings" ) )
+				{
+					Emitter.Path.Tree = FEffectLightningTreeDefinition();
+					bChanged = true;
+				}
 				if ( TreeIssues.IsEmpty() )
 				{
 					// Tree Lightningの段数、枝数、角度、成長と発光設定。
@@ -239,14 +288,20 @@ namespace
 				}
 			}
 		}
-		if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::TreeLightning || bTreeCommonPathValid ) ) bChanged |= TrackInputEnd( ImGui::DragFloat( "UV repeat (/m)", &Emitter.Path.UVRepeat, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+		if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::TreeLightning || bTreeCommonPathValid ) )
+		{
+			bChanged |= TrackInputEnd( ImGui::DragFloat( "UV repeat (/m)", &Emitter.Path.UVRepeat, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+		}
 		return bChanged;
 	}
 
 	// 選んだエミッターの全項目をコピー上で編集する。変更は最後に一度だけ文書へ反映する。
 	void DrawEmitterSettings( FEffectEditorState& S )
 	{
-		if ( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) ) return;
+		if ( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) )
+		{
+			return;
+		}
 		// このフレームだけ編集するコピー。履歴を積んだ後も古い文書を参照しない。
 		FParticleEmitterDefinition Emitter = S.Document.Get().Emitters[S.SelectedEmitter];
 		// どれかの入力が変化した場合だけ、文書を更新する。
@@ -314,7 +369,10 @@ namespace
 			Emitter.Space = static_cast<EParticleSpace>( Space );
 			bChanged = true;
 		}
-		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None ) ImGui::TextDisabled( "Mesh orientation is fixed; Orientation is ignored." );
+		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None )
+		{
+			ImGui::TextDisabled( "Mesh orientation is fixed; Orientation is ignored." );
+		}
 		else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
 		{
 			// カメラに合わせる向きと、固定する向き。
@@ -327,7 +385,10 @@ namespace
 				bChanged = true;
 			}
 		}
-		else ImGui::TextDisabled( "Path strips face the camera" );
+		else
+		{
+			ImGui::TextDisabled( "Path strips face the camera" );
+		}
 		bChanged |= DrawPathSettings( Emitter, S.Document );
 		bChanged |= NEffectEditorUI::DrawMaterialPanel( S, Emitter );
 		ImGui::SeparatorText( "Emission" );
@@ -371,8 +432,14 @@ namespace
 			bChanged |= TrackInputEnd( DrawRange( "Start angle (deg)", Emitter.StartAngle, -360000.0f, 360000.0f ), S.Document );
 			bChanged |= TrackInputEnd( DrawRange( "Spin (deg/s)", Emitter.Spin, -360000.0f, 360000.0f ), S.Document );
 		}
-		if ( bChanged ) NParticleEdit::SetEmitter( S.Document, S.SelectedEmitter, Emitter, bForceFieldChanged ? "emitter-force-fields" : bAppearanceChanged ? "emitter-appearance" : "emitter-settings" );
-		if ( bForceFieldInputEnded || bForceFieldStructureChanged ) S.Document.EndEditSession();
+		if ( bChanged )
+		{
+			NParticleEdit::SetEmitter( S.Document, S.SelectedEmitter, Emitter, bForceFieldChanged ? "emitter-force-fields" : bAppearanceChanged ? "emitter-appearance" : "emitter-settings" );
+		}
+		if ( bForceFieldInputEnded || bForceFieldStructureChanged )
+		{
+			S.Document.EndEditSession();
+		}
 	}
 }
 
@@ -382,7 +449,10 @@ namespace
 	// float中心へ丸めた際の誤差も含め、失敗時はboundsを変更しない。
 	bool AddCameraBoundsSphere( FVector3 SphereCenter, float64 SphereRadius, FVector3& BoundsCenter, float64& BoundsRadius, bool& bHasBounds )
 	{
-		if ( !NMath::IsFinite( SphereCenter.x ) || !NMath::IsFinite( SphereCenter.y ) || !NMath::IsFinite( SphereCenter.z ) || !NMath::IsFinite( SphereRadius ) || SphereRadius <= 0.0 ) return false;
+		if ( !NMath::IsFinite( SphereCenter.x ) || !NMath::IsFinite( SphereCenter.y ) || !NMath::IsFinite( SphereCenter.z ) || !NMath::IsFinite( SphereRadius ) || SphereRadius <= 0.0 )
+		{
+			return false;
+		}
 		if ( !bHasBounds )
 		{
 			BoundsCenter = SphereCenter;
@@ -397,8 +467,14 @@ namespace
 		const float64 DeltaZ = static_cast<float64>( SphereCenter.z ) - BoundsCenter.z;
 		// sphere中心間のdouble距離。
 		const float64 CenterDistance = NMath::Sqrt( DeltaX * DeltaX + DeltaY * DeltaY + DeltaZ * DeltaZ );
-		if ( !NMath::IsFinite( CenterDistance ) ) return false;
-		if ( CenterDistance + SphereRadius <= BoundsRadius ) return true;
+		if ( !NMath::IsFinite( CenterDistance ) )
+		{
+			return false;
+		}
+		if ( CenterDistance + SphereRadius <= BoundsRadius )
+		{
+			return true;
+		}
 		if ( CenterDistance + BoundsRadius <= SphereRadius )
 		{
 			BoundsCenter = SphereCenter;
@@ -418,7 +494,10 @@ namespace
 		const float64 NewX = static_cast<float64>( BoundsCenter.x ) + DeltaX * Move;
 		const float64 NewY = static_cast<float64>( BoundsCenter.y ) + DeltaY * Move;
 		const float64 NewZ = static_cast<float64>( BoundsCenter.z ) + DeltaZ * Move;
-		if ( !NMath::IsFinite( NewRadius ) || !NMath::IsFinite( NewX ) || !NMath::IsFinite( NewY ) || !NMath::IsFinite( NewZ ) || NewRadius > TNumericLimits<float32>::Max() ) return false;
+		if ( !NMath::IsFinite( NewRadius ) || !NMath::IsFinite( NewX ) || !NMath::IsFinite( NewY ) || !NMath::IsFinite( NewZ ) || NewRadius > TNumericLimits<float32>::Max() )
+		{
+			return false;
+		}
 		// float中心へ丸めた差分も半径へ足し、包含を維持する。
 		const FVector3 RoundedCenter( static_cast<float32>( NewX ), static_cast<float32>( NewY ), static_cast<float32>( NewZ ) );
 		// float丸めで失う3軸の差。
@@ -426,7 +505,10 @@ namespace
 		const float64 RoundY = NewY - RoundedCenter.y;
 		const float64 RoundZ = NewZ - RoundedCenter.z;
 		const float64 RoundError = NMath::Sqrt( RoundX * RoundX + RoundY * RoundY + RoundZ * RoundZ );
-		if ( !NMath::IsFinite( RoundError ) || NewRadius + RoundError > TNumericLimits<float32>::Max() ) return false;
+		if ( !NMath::IsFinite( RoundError ) || NewRadius + RoundError > TNumericLimits<float32>::Max() )
+		{
+			return false;
+		}
 		BoundsCenter = RoundedCenter;
 		BoundsRadius = NewRadius + RoundError;
 		return true;
@@ -441,7 +523,10 @@ namespace
 	// bIncludeMeshがtrueなら固定meshも加え、原点・identity transformのboundsへfocusする。移動previewの円運動は対象外。
 	bool FocusCameraOnGeometry( FEffectEditorState& S, const FEditorViewport& Viewport, bool bIncludeMesh )
 	{
-		if ( !Viewport.IsValid() || !NMath::IsFinite( Viewport.FovY ) || Viewport.FovY <= 0.0f || Viewport.FovY >= 3.14159265f || !NMath::IsFinite( Viewport.Near ) || !NMath::IsFinite( Viewport.Far ) || Viewport.Near <= 0.0f || Viewport.Far <= Viewport.Near ) return false;
+		if ( !Viewport.IsValid() || !NMath::IsFinite( Viewport.FovY ) || Viewport.FovY <= 0.0f || Viewport.FovY >= 3.14159265f || !NMath::IsFinite( Viewport.Near ) || !NMath::IsFinite( Viewport.Far ) || Viewport.Near <= 0.0f || Viewport.Far <= Viewport.Near )
+		{
+			return false;
+		}
 		// 複数emitterの保守sphereを包む中心。
 		FVector3 BoundsCenter = FVector3::Zero;
 		// 複数emitterの保守sphereを包むdouble半径。
@@ -454,13 +539,22 @@ namespace
 		{
 			// 今回のboundsへ加える定義。
 			const FParticleEmitterDefinition& Emitter = Definition.Emitters[EmitterIndex];
-			if ( bIncludeMesh && Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled ) ) return false;
+			if ( bIncludeMesh && Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled ) )
+			{
+				return false;
+			}
 			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
 			{
-				if ( !Emitter.Path.Validate().IsEmpty() || !Emitter.Appearance.Size.Validate().IsEmpty() ) return false;
+				if ( !Emitter.Path.Validate().IsEmpty() || !Emitter.Appearance.Size.Validate().IsEmpty() )
+				{
+					return false;
+				}
 				// 粒子幅に使う開始時と終了時の最大値。
 				const float32 BaseSize = NMath::Max( Emitter.StartSize.Max, Emitter.EndSize.Max );
-				if ( !IsValidCameraRange( Emitter.StartSize, false ) || !IsValidCameraRange( Emitter.EndSize, false ) || !NMath::IsFinite( BaseSize ) || BaseSize <= 0.0f ) return false;
+				if ( !IsValidCameraRange( Emitter.StartSize, false ) || !IsValidCameraRange( Emitter.EndSize, false ) || !NMath::IsFinite( BaseSize ) || BaseSize <= 0.0f )
+				{
+					return false;
+				}
 				// Size曲線の最大倍率。空曲線は既定の一倍を使う。
 				float32 AppearanceScale = 1.0f;
 				if ( !Emitter.Appearance.Size.Keys.IsEmpty() )
@@ -469,7 +563,10 @@ namespace
 					for ( const FEffectScalarCurve::FKey& Key : Emitter.Appearance.Size.Keys )
 					{
 						// Tree particle幅へ掛ける倍率候補。
-						if ( !NMath::IsFinite( Key.Value ) || Key.Value < 0.0f || Key.Value > 32.0f ) return false;
+						if ( !NMath::IsFinite( Key.Value ) || Key.Value < 0.0f || Key.Value > 32.0f )
+						{
+							return false;
+						}
 						AppearanceScale = NMath::Max( AppearanceScale, Key.Value );
 					}
 				}
@@ -483,17 +580,38 @@ namespace
 				FVector3 EmitterCenter = FVector3::Zero;
 				// Tree helperが返すemitter sphereの半径。
 				float32 EmitterRadius = 0.0f;
-				if ( !NMath::IsFinite( HaloPadding ) || HaloPadding <= 0.0f || !NEffectPath::GetTreeLightningBounds( CompletedPath, FVector3::Zero, CompletedPath.End, HaloPadding, EmitterCenter, EmitterRadius ) || !AddCameraBoundsSphere( EmitterCenter, EmitterRadius, BoundsCenter, BoundsRadius, bHasBounds ) ) return false;
+				if ( !NMath::IsFinite( HaloPadding ) || HaloPadding <= 0.0f || !NEffectPath::GetTreeLightningBounds( CompletedPath, FVector3::Zero, CompletedPath.End, HaloPadding, EmitterCenter, EmitterRadius ) || !AddCameraBoundsSphere( EmitterCenter, EmitterRadius, BoundsCenter, BoundsRadius, bHasBounds ) )
+				{
+					return false;
+				}
 				continue;
 			}
-			if ( !bIncludeMesh || Emitter.Mesh.Kind == FEffectMeshDefinition::EKind::None ) continue;
-			if ( !Emitter.Mesh.IsValidSettings() || Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled || !Emitter.Flipbook.Validate().IsEmpty() || !Emitter.Appearance.Size.Validate().IsEmpty() ) return false;
-			if ( Emitter.Shape != EParticleShape::Cone && Emitter.Shape != EParticleShape::Sphere && Emitter.Shape != EParticleShape::Box ) return false;
-			if ( !IsValidCameraRange( Emitter.StartSize, false ) || !IsValidCameraRange( Emitter.EndSize, false ) || !IsValidCameraRange( Emitter.Lifetime, true ) || !IsValidCameraRange( Emitter.Speed, false ) || !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f || !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f || !NMath::IsFinite( Emitter.Gravity.x ) || !NMath::IsFinite( Emitter.Gravity.y ) || !NMath::IsFinite( Emitter.Gravity.z ) || !NMath::IsFinite( Emitter.Drag ) || Emitter.Drag < 0.0f ) return false;
-			if ( !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f || !NMath::IsFinite( Emitter.Direction.x ) || !NMath::IsFinite( Emitter.Direction.y ) || !NMath::IsFinite( Emitter.Direction.z ) ) return false;
+			if ( !bIncludeMesh || Emitter.Mesh.Kind == FEffectMeshDefinition::EKind::None )
+			{
+				continue;
+			}
+			if ( !Emitter.Mesh.IsValidSettings() || Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled || !Emitter.Flipbook.Validate().IsEmpty() || !Emitter.Appearance.Size.Validate().IsEmpty() )
+			{
+				return false;
+			}
+			if ( Emitter.Shape != EParticleShape::Cone && Emitter.Shape != EParticleShape::Sphere && Emitter.Shape != EParticleShape::Box )
+			{
+				return false;
+			}
+			if ( !IsValidCameraRange( Emitter.StartSize, false ) || !IsValidCameraRange( Emitter.EndSize, false ) || !IsValidCameraRange( Emitter.Lifetime, true ) || !IsValidCameraRange( Emitter.Speed, false ) || !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f || !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f || !NMath::IsFinite( Emitter.Gravity.x ) || !NMath::IsFinite( Emitter.Gravity.y ) || !NMath::IsFinite( Emitter.Gravity.z ) || !NMath::IsFinite( Emitter.Drag ) || Emitter.Drag < 0.0f )
+			{
+				return false;
+			}
+			if ( !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f || !NMath::IsFinite( Emitter.Direction.x ) || !NMath::IsFinite( Emitter.Direction.y ) || !NMath::IsFinite( Emitter.Direction.z ) )
+			{
+				return false;
+			}
 			// doubleで計算したspawn軸の長さ二乗。
 			const float64 DirectionLengthSquared = static_cast<float64>( Emitter.Direction.x ) * Emitter.Direction.x + static_cast<float64>( Emitter.Direction.y ) * Emitter.Direction.y + static_cast<float64>( Emitter.Direction.z ) * Emitter.Direction.z;
-			if ( !NMath::IsFinite( DirectionLengthSquared ) || DirectionLengthSquared < 1.0e-12 ) return false;
+			if ( !NMath::IsFinite( DirectionLengthSquared ) || DirectionLengthSquared < 1.0e-12 )
+			{
+				return false;
+			}
 			// meshの最大辺とAppearance倍率を有限精度で求める。
 			float64 AppearanceScale = 1.0;
 			if ( !Emitter.Appearance.Size.Keys.IsEmpty() )
@@ -502,7 +620,10 @@ namespace
 				for ( const FEffectScalarCurve::FKey& Key : Emitter.Appearance.Size.Keys )
 				{
 					// size倍率の上限候補。
-					if ( !NMath::IsFinite( Key.Value ) || Key.Value < 0.0f || Key.Value > 32.0f ) return false;
+					if ( !NMath::IsFinite( Key.Value ) || Key.Value < 0.0f || Key.Value > 32.0f )
+					{
+						return false;
+					}
 					AppearanceScale = NMath::Max( AppearanceScale, static_cast<float64>( Key.Value ) );
 				}
 			}
@@ -522,12 +643,21 @@ namespace
 			const float64 TravelRadius = static_cast<float64>( Emitter.Speed.Max ) * Lifetime + GravityLength * Lifetime * Lifetime;
 			// mesh外周、spawn、移動の合計保守半径。
 			const float64 EmitterRadius = MeshRadius + SpawnRadius + TravelRadius;
-			if ( !NMath::IsFinite( EmitterRadius ) || EmitterRadius <= 0.0 || EmitterRadius > TNumericLimits<float32>::Max() || !AddCameraBoundsSphere( FVector3::Zero, EmitterRadius, BoundsCenter, BoundsRadius, bHasBounds ) ) return false;
+			if ( !NMath::IsFinite( EmitterRadius ) || EmitterRadius <= 0.0 || EmitterRadius > TNumericLimits<float32>::Max() || !AddCameraBoundsSphere( FVector3::Zero, EmitterRadius, BoundsCenter, BoundsRadius, bHasBounds ) )
+			{
+				return false;
+			}
 		}
-		if ( !bHasBounds || !NMath::IsFinite( BoundsCenter.x ) || !NMath::IsFinite( BoundsCenter.y ) || !NMath::IsFinite( BoundsCenter.z ) || !NMath::IsFinite( BoundsRadius ) || BoundsRadius <= 0.0 || BoundsRadius > FEditorCamera::MaxDistance ) return false;
+		if ( !bHasBounds || !NMath::IsFinite( BoundsCenter.x ) || !NMath::IsFinite( BoundsCenter.y ) || !NMath::IsFinite( BoundsCenter.z ) || !NMath::IsFinite( BoundsRadius ) || BoundsRadius <= 0.0 || BoundsRadius > FEditorCamera::MaxDistance )
+		{
+			return false;
+		}
 		// doubleで計算した範囲をcamera APIのfloatへ安全に渡す。
 		const float32 SafeBoundsRadius = static_cast<float32>( BoundsRadius );
-		if ( !NMath::IsFinite( SafeBoundsRadius ) || SafeBoundsRadius <= 0.0f ) return false;
+		if ( !NMath::IsFinite( SafeBoundsRadius ) || SafeBoundsRadius <= 0.0f )
+		{
+			return false;
+		}
 		// focusで収まらない異常値を検出できるよう、変更前cameraを保存する。
 		const FEditorCamera PreviousCamera = S.Camera;
 		S.Camera.Focus( BoundsCenter, SafeBoundsRadius, Viewport );
@@ -535,13 +665,25 @@ namespace
 		FVector2 CenterPixel;
 		// カメラ前方に沿った球中心までの距離。
 		float32 CenterDepth = 0.0f;
-		if ( !S.Camera.WorldToScreen( Viewport, BoundsCenter, CenterPixel, &CenterDepth ) || !NMath::IsFinite( CenterDepth ) || !NMath::IsFinite( CenterPixel.x ) || !NMath::IsFinite( CenterPixel.y ) ) { S.Camera = PreviousCamera; return false; }
-		if ( CenterDepth - SafeBoundsRadius <= Viewport.Near || CenterDepth + SafeBoundsRadius >= Viewport.Far ) { S.Camera = PreviousCamera; return false; }
+		if ( !S.Camera.WorldToScreen( Viewport, BoundsCenter, CenterPixel, &CenterDepth ) || !NMath::IsFinite( CenterDepth ) || !NMath::IsFinite( CenterPixel.x ) || !NMath::IsFinite( CenterPixel.y ) )
+		{
+			S.Camera = PreviousCamera;
+			return false;
+		}
+		if ( CenterDepth - SafeBoundsRadius <= Viewport.Near || CenterDepth + SafeBoundsRadius >= Viewport.Far )
+		{
+			S.Camera = PreviousCamera;
+			return false;
+		}
 		// 縦横の半視野角のうち狭い方を使った、球の角度方向の収まり。
 		const float32 HalfFovY = Viewport.FovY * 0.5f;
 		const float32 HalfFovX = NMath::Atan( NMath::Tan( HalfFovY ) * Viewport.GetAspect() );
 		const float32 LimitingHalfFov = NMath::Min( HalfFovX, HalfFovY );
-		if ( !NMath::IsFinite( LimitingHalfFov ) || LimitingHalfFov <= 0.0f || SafeBoundsRadius > CenterDepth * NMath::Sin( LimitingHalfFov ) * 0.92f || CenterPixel.x < 1.0f || CenterPixel.y < 1.0f || CenterPixel.x > Viewport.Width - 1.0f || CenterPixel.y > Viewport.Height - 1.0f ) { S.Camera = PreviousCamera; return false; }
+		if ( !NMath::IsFinite( LimitingHalfFov ) || LimitingHalfFov <= 0.0f || SafeBoundsRadius > CenterDepth * NMath::Sin( LimitingHalfFov ) * 0.92f || CenterPixel.x < 1.0f || CenterPixel.y < 1.0f || CenterPixel.x > Viewport.Width - 1.0f || CenterPixel.y > Viewport.Height - 1.0f )
+		{
+			S.Camera = PreviousCamera;
+			return false;
+		}
 		return true;
 	}
 }
@@ -555,7 +697,10 @@ namespace NEffectEditorUI
 		{
 			// 雷系の種類で、終点の指定が有効かつ型不正でない。
 			const bool bLightning = Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning || Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning;
-			if ( bLightning && Emitter.Path.bUseTarget && !Emitter.Path.HasInvalidUseTarget() ) return &Emitter;
+			if ( bLightning && Emitter.Path.bUseTarget && !Emitter.Path.HasInvalidUseTarget() )
+			{
+				return &Emitter;
+			}
 		}
 		return nullptr;
 	}
@@ -563,12 +708,21 @@ namespace NEffectEditorUI
 	// 動的終点つきの雷が文書にあるときだけ、画面上のクリック位置から水平面へ試し再生の終点を置く。
 	bool SetPreviewTargetFromScreenRay( FEffectEditorState& S, float32 PixelX, float32 PixelY )
 	{
-		if ( !S.View.IsValid() || !NMath::IsFinite( PixelX ) || !NMath::IsFinite( PixelY ) || PixelX < 0.0f || PixelY < 0.0f || PixelX >= S.View.Width || PixelY >= S.View.Height || FindTargetPathEmitter( S.Document.Get() ) == nullptr ) return false;
+		if ( !S.View.IsValid() || !NMath::IsFinite( PixelX ) || !NMath::IsFinite( PixelY ) || PixelX < 0.0f || PixelY < 0.0f || PixelX >= S.View.Width || PixelY >= S.View.Height || FindTargetPathEmitter( S.Document.Get() ) == nullptr )
+		{
+			return false;
+		}
 		const FEditorRay Ray = S.Camera.ScreenToRay( S.View, PixelX, PixelY );
 		float32 T = 0.0f;
-		if ( !NWorldEditor::RayVsPlane( Ray, FVector3::Zero, FVector3::Up, T ) ) return false;
+		if ( !NWorldEditor::RayVsPlane( Ray, FVector3::Zero, FVector3::Up, T ) )
+		{
+			return false;
+		}
 		const FVector3 Target = Ray.PointAt( T );
-		if ( !NMath::IsFinite( Target.x ) || !NMath::IsFinite( Target.y ) || !NMath::IsFinite( Target.z ) ) return false;
+		if ( !NMath::IsFinite( Target.x ) || !NMath::IsFinite( Target.y ) || !NMath::IsFinite( Target.z ) )
+		{
+			return false;
+		}
 		S.PreviewTargetPosition = Target;
 		S.bPreviewTargetEnabled = true;
 		return true;
@@ -577,7 +731,10 @@ namespace NEffectEditorUI
 	// 開いた・複製した文書に動的終点つきの雷があるときだけ、終点を有効にして全体focusを一度保留する。
 	void ApplyInitialPreviewTarget( FEffectEditorState& S )
 	{
-		if ( FindTargetPathEmitter( S.Document.Get() ) == nullptr ) return;
+		if ( FindTargetPathEmitter( S.Document.Get() ) == nullptr )
+		{
+			return;
+		}
 		S.bPreviewTargetEnabled = true;
 		// 通常の全体focusより、終点を含む範囲を優先する。
 		S.bPreviewTargetCameraFocusPending = true;
@@ -589,16 +746,28 @@ namespace NEffectEditorUI
 	bool FocusCameraOnPreviewTarget( FEffectEditorState& S, const FEditorViewport& Viewport )
 	{
 		const FParticleEmitterDefinition* Emitter = FindTargetPathEmitter( S.Document.Get() );
-		if ( !S.bPreviewTargetEnabled || !Viewport.IsValid() || Emitter == nullptr ) return false;
+		if ( !S.bPreviewTargetEnabled || !Viewport.IsValid() || Emitter == nullptr )
+		{
+			return false;
+		}
 		const FTransform Transform = GetPreviewEmitterTransform( S );
 		const FVector3 Points[2] = { Transform.Position, S.PreviewTargetPosition };
-		for ( const FVector3& Point : Points ) if ( !NMath::IsFinite( Point.x ) || !NMath::IsFinite( Point.y ) || !NMath::IsFinite( Point.z ) ) return false;
+		for ( const FVector3& Point : Points )
+		{
+			if ( !NMath::IsFinite( Point.x ) || !NMath::IsFinite( Point.y ) || !NMath::IsFinite( Point.z ) )
+			{
+				return false;
+			}
+		}
 		const FVector3 Center = ( Points[0] + Points[1] ) * 0.5f;
 		// 揺れは主雷の長さの割合なので、半分の長さに掛けて余白へ足す。
 		const float32 Jitter = NMath::IsFinite( Emitter->Path.Jitter ) ? NMath::Clamp( Emitter->Path.Jitter, 0.0f, 1.0f ) : 0.0f;
 		float32 Radius = ( Points[1] - Points[0] ).Length() * 0.5f * ( 1.0f + Jitter );
 		Radius = NMath::Max( Radius + 0.25f, 0.5f );
-		if ( !NMath::IsFinite( Center.x ) || !NMath::IsFinite( Center.y ) || !NMath::IsFinite( Center.z ) || !NMath::IsFinite( Radius ) || Radius > FEditorCamera::MaxDistance ) return false;
+		if ( !NMath::IsFinite( Center.x ) || !NMath::IsFinite( Center.y ) || !NMath::IsFinite( Center.z ) || !NMath::IsFinite( Radius ) || Radius > FEditorCamera::MaxDistance )
+		{
+			return false;
+		}
 		const FEditorCamera Previous = S.Camera;
 		S.Camera.Focus( Center, Radius, Viewport );
 		FVector2 Pixel;
@@ -624,7 +793,10 @@ bool NEffectEditorUI::FocusCameraOnEffectGeometry( FEffectEditorState& S, const 
 	for ( const FParticleEmitterDefinition& Emitter : S.Document.Get().Emitters )
 	{
 		// 現在の力場の有無だけを確かめる定義。
-		if ( !Emitter.ForceFields.IsEmpty() ) return FocusCameraOnForceFields( S, Viewport );
+		if ( !Emitter.ForceFields.IsEmpty() )
+		{
+			return FocusCameraOnForceFields( S, Viewport );
+		}
 	}
 	return FocusCameraOnGeometry( S, Viewport, true );
 }
@@ -632,7 +804,10 @@ bool NEffectEditorUI::FocusCameraOnEffectGeometry( FEffectEditorState& S, const 
 // pending focusを消費して一度だけ適用し、その後の手動camera操作を保護する。
 bool NEffectEditorUI::ApplyPendingTreeCameraFocus( FEffectEditorState& S, const FEditorViewport& Viewport )
 {
-	if ( !S.bTreeCameraFocusPending ) return false;
+	if ( !S.bTreeCameraFocusPending )
+	{
+		return false;
+	}
 	S.bTreeCameraFocusPending = false;
 	return FocusCameraOnTree( S, Viewport );
 }
@@ -640,7 +815,10 @@ bool NEffectEditorUI::ApplyPendingTreeCameraFocus( FEffectEditorState& S, const 
 // pending focusを消費して一度だけ適用し、その後の手動camera操作を保護する。
 bool NEffectEditorUI::ApplyPendingEffectCameraFocus( FEffectEditorState& S, const FEditorViewport& Viewport )
 {
-	if ( !S.bEffectGeometryCameraFocusPending ) return false;
+	if ( !S.bEffectGeometryCameraFocusPending )
+	{
+		return false;
+	}
 	S.bEffectGeometryCameraFocusPending = false;
 	S.bTreeCameraFocusPending = false;
 	return FocusCameraOnEffectGeometry( S, Viewport );
@@ -654,8 +832,14 @@ void NEffectEditorUI::SetPendingEffectCameraFocus( FEffectEditorState& S, const 
 	for ( const FParticleEmitterDefinition& Emitter : Definition.Emitters )
 	{
 		// pending判定に使う現在のemitter。
-		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ) S.bTreeCameraFocusPending = true;
-		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning || Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None || !Emitter.ForceFields.IsEmpty() ) S.bEffectGeometryCameraFocusPending = true;
+		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
+		{
+			S.bTreeCameraFocusPending = true;
+		}
+		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning || Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None || !Emitter.ForceFields.IsEmpty() )
+		{
+			S.bEffectGeometryCameraFocusPending = true;
+		}
 	}
 }
 
@@ -679,32 +863,53 @@ void NEffectEditorUI::DrawDefinitionPanel( FEffectEditorState& S )
 // 試し再生の操作とカメラ入力を扱い、専用の描画先を画像として表示する。
 void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 {
-	if ( ImGui::Button( S.bPlaying ? "Pause" : "Play" ) ) S.bPlaying = !S.bPlaying;
+	if ( ImGui::Button( S.bPlaying ? "Pause" : "Play" ) )
+	{
+		S.bPlaying = !S.bPlaying;
+	}
 	ImGui::SameLine();
-	if ( ImGui::Button( "Restart" ) ) NDebugUI::RestartEffectPreview( S );
+	if ( ImGui::Button( "Restart" ) )
+	{
+		NDebugUI::RestartEffectPreview( S );
+	}
 	ImGui::SameLine();
 	ImGui::Checkbox( "Repeat preview", &S.bRepeatPreview );
 	ImGui::SameLine();
 	ImGui::TextDisabled( "%d particles", S.Playback.IsValid() ? S.Playback->GetNumParticles() : 0 );
-	if ( ImGui::Checkbox( "Move emitter preview", &S.bPreviewMotion ) ) NDebugUI::RestartEffectPreview( S );
+	if ( ImGui::Checkbox( "Move emitter preview", &S.bPreviewMotion ) )
+	{
+		NDebugUI::RestartEffectPreview( S );
+	}
 	ImGui::SameLine();
 	ImGui::TextDisabled( "Preview only" );
 	ImGui::Checkbox( "Enable preview target", &S.bPreviewTargetEnabled );
 	// 動的終点つきの雷があるのに、試し再生の終点が無効なときの案内。
-	if ( !S.bPreviewTargetEnabled && NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr ) ImGui::TextDisabled( "This effect uses a target: enable the preview target to see the bolt follow it." );
+	if ( !S.bPreviewTargetEnabled && NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
+	{
+		ImGui::TextDisabled( "This effect uses a target: enable the preview target to see the bolt follow it." );
+	}
 	if ( !NMath::IsFinite( S.PreviewTargetPosition.x ) || !NMath::IsFinite( S.PreviewTargetPosition.y ) || !NMath::IsFinite( S.PreviewTargetPosition.z ) )
 	{
 		ImGui::TextColored( ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ), "Preview target is invalid; reset it before editing." );
-		if ( ImGui::SmallButton( "Reset preview target" ) ) S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
+		if ( ImGui::SmallButton( "Reset preview target" ) )
+		{
+			S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
+		}
 	}
-	else ImGui::DragFloat3( "Preview target (world m)", &S.PreviewTargetPosition.x, 0.01f, -10000.0f, 10000.0f, "%.3f" );
+	else
+	{
+		ImGui::DragFloat3( "Preview target (world m)", &S.PreviewTargetPosition.x, 0.01f, -10000.0f, 10000.0f, "%.3f" );
+	}
 	if ( ImGui::Button( "Reset target" ) )
 	{
 		S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
 		S.bPreviewTargetEnabled = false;
 	}
 	ImGui::SameLine();
-	if ( ImGui::Button( "Focus target" ) ) S.bPreviewTargetCameraFocusPending = true;
+	if ( ImGui::Button( "Focus target" ) )
+	{
+		S.bPreviewTargetCameraFocusPending = true;
+	}
 	ImGui::SameLine();
 	ImGui::Checkbox( "Target guides", &S.bShowPreviewTargetGuides );
 	ImGui::SetNextItemWidth( 130.0f );
@@ -724,7 +929,10 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 		// 再生や保存を止めている理由を、編集している値と同じ画面で示す。
 		for ( const FParticleIssue& Issue : S.Issues )
 		{
-			if ( Issue.Emitter >= 0 ) ImGui::Text( "Emitter %d", Issue.Emitter + 1 );
+			if ( Issue.Emitter >= 0 )
+			{
+				ImGui::Text( "Emitter %d", Issue.Emitter + 1 );
+			}
 			ImGui::PushStyleColor( ImGuiCol_Text, Issue.bError ? ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ) : ImVec4( 1.0f, 0.8f, 0.35f, 1.0f ) );
 			ImGui::TextWrapped( "%s: %s", Issue.bError ? "Error" : "Warning", UI_TEXT( Issue.Message ) );
 			ImGui::PopStyleColor();
@@ -735,7 +943,10 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	const ImVec2 Origin = ImGui::GetCursorScreenPos();
 	// 親の残り領域を、入力と画像の表示にそのまま使う。
 	const ImVec2 Size = ImGui::GetContentRegionAvail();
-	if ( Size.x < 16.0f || Size.y < 16.0f ) return;
+	if ( Size.x < 16.0f || Size.y < 16.0f )
+	{
+		return;
+	}
 	// 大きなウィンドウでも縦横比を保ち、描画先の辺を 2048 以内にする。
 	const float32 RenderScale = NMath::Min( 1.0f, 2048.0f / NMath::Max( Size.x, Size.y ) );
 	S.View.Width = NMath::Clamp( static_cast<int32>( Size.x * RenderScale ), 2, 2048 );
@@ -763,7 +974,10 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 				S.PreviewTargetDragStart = S.PreviewTargetPosition;
 				bGizmoCaptured = true;
 			}
-			else NEffectEditorUI::SetPreviewTargetFromScreenRay( S, MouseX, MouseY );
+			else
+			{
+				NEffectEditorUI::SetPreviewTargetFromScreenRay( S, MouseX, MouseY );
+			}
 		}
 		if ( S.PreviewTargetDrag.IsActive() )
 		{
@@ -772,16 +986,28 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 				const FEditorGizmoDelta Delta = S.PreviewTargetDrag.Update( MouseRay );
 				S.PreviewTargetPosition = NWorldEditor::ApplyGizmoDeltaToPoint( S.PreviewTargetDragStart, Delta, EEditorGizmoMode::Translate, S.PreviewTargetDrag.GetFrame() );
 			}
-			else S.PreviewTargetDrag.End();
+			else
+			{
+				S.PreviewTargetDrag.End();
+			}
 			bGizmoCaptured = true;
 		}
 	}
 	if ( ImGui::IsItemActive() && !bGizmoCaptured )
 	{
-		if ( ImGui::IsMouseDown( ImGuiMouseButton_Left ) ) S.Camera.Orbit( Input.MouseDelta.x, Input.MouseDelta.y );
-		else S.Camera.Pan( S.View, Input.MouseDelta.x * RenderScale, Input.MouseDelta.y * RenderScale );
+		if ( ImGui::IsMouseDown( ImGuiMouseButton_Left ) )
+		{
+			S.Camera.Orbit( Input.MouseDelta.x, Input.MouseDelta.y );
+		}
+		else
+		{
+			S.Camera.Pan( S.View, Input.MouseDelta.x * RenderScale, Input.MouseDelta.y * RenderScale );
+		}
 	}
-	if ( bPreviewHovered && Input.MouseWheel != 0.0f && !bGizmoCaptured ) S.Camera.Zoom( Input.MouseWheel );
+	if ( bPreviewHovered && Input.MouseWheel != 0.0f && !bGizmoCaptured )
+	{
+		S.Camera.Zoom( Input.MouseWheel );
+	}
 	if ( S.bPreviewTargetCameraFocusPending )
 	{
 		S.bPreviewTargetCameraFocusPending = false;
@@ -799,8 +1025,14 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	const FDrawSpan GuideSpan { GuideBuffer.Words.GetData(), GuideBuffer.Words.Num() };
 	// 描画先へgrid・playback・力場範囲を描けたか。
 	const bool bRendered = Executor != nullptr && S.Surface.Render( S.Camera, S.View, S.Playback.Get(), *Executor, GuideSpan );
-	if ( bRendered && S.Surface.GetHandle() >= 0 ) ImGui::GetWindowDrawList()->AddImage( NDebugUI::GetImGuiTexture( S.Surface.GetHandle() ), Origin, ImVec2( Origin.x + Size.x, Origin.y + Size.y ) );
-	else ImGui::GetWindowDrawList()->AddText( ImVec2( Origin.x + 12.0f, Origin.y + 12.0f ), IM_COL32( 230, 230, 230, 255 ), "Preview unavailable" );
+	if ( bRendered && S.Surface.GetHandle() >= 0 )
+	{
+		ImGui::GetWindowDrawList()->AddImage( NDebugUI::GetImGuiTexture( S.Surface.GetHandle() ), Origin, ImVec2( Origin.x + Size.x, Origin.y + Size.y ) );
+	}
+	else
+	{
+		ImGui::GetWindowDrawList()->AddText( ImVec2( Origin.x + 12.0f, Origin.y + 12.0f ), IM_COL32( 230, 230, 230, 255 ), "Preview unavailable" );
+	}
 	if ( bCanShowTargetGizmo )
 	{
 		const ImU32 Colors[3] = { IM_COL32( 255, 90, 80, 255 ), IM_COL32( 100, 255, 120, 255 ), IM_COL32( 90, 160, 255, 255 ) };
@@ -811,7 +1043,10 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 			NWorldEditor::GetGizmoAxisSegment( TargetGizmoFrame, Axis, A, B );
 			FVector2 PixelA;
 			FVector2 PixelB;
-			if ( S.Camera.ProjectSegment( S.View, A, B, PixelA, PixelB ) ) ImGui::GetWindowDrawList()->AddLine( ImVec2( Origin.x + PixelA.x / RenderScale, Origin.y + PixelA.y / RenderScale ), ImVec2( Origin.x + PixelB.x / RenderScale, Origin.y + PixelB.y / RenderScale ), Colors[Axis], 2.0f );
+			if ( S.Camera.ProjectSegment( S.View, A, B, PixelA, PixelB ) )
+			{
+				ImGui::GetWindowDrawList()->AddLine( ImVec2( Origin.x + PixelA.x / RenderScale, Origin.y + PixelA.y / RenderScale ), ImVec2( Origin.x + PixelB.x / RenderScale, Origin.y + PixelB.y / RenderScale ), Colors[Axis], 2.0f );
+			}
 		}
 	}
 }

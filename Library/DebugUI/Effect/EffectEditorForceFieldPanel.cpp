@@ -46,7 +46,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 	// 文書に保存しない表示設定の作業コピー。
 	bool bShowGuides = State.bShowForceFieldGuides;
 	ImGui::SeparatorText( "Force fields" );
-	if ( ImGui::Checkbox( "Show force field guides", &bShowGuides ) ) State.bShowForceFieldGuides = bShowGuides;
+	if ( ImGui::Checkbox( "Show force field guides", &bShowGuides ) )
+	{
+		State.bShowForceFieldGuides = bShowGuides;
+	}
 	ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
 	ImGui::TextWrapped( "Fields are evaluated in World space, so Local particles are affected in World space too." );
 	ImGui::TextWrapped( "A field stays fixed in the World unless Follow emitter is on; then its center and directions move and turn with the emitter. The emitter scale never changes a radius or an acceleration." );
@@ -75,27 +78,45 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 		ImGui::SetKeyboardFocusHere();
 		State.bForceFieldFocusPending = false;
 	}
-	if ( ImGui::Button( "Add##ForceFieldAdd" ) ) bAdd = true;
+	if ( ImGui::Button( "Add##ForceFieldAdd" ) )
+	{
+		bAdd = true;
+	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection || bAtLimit );
-	if ( ImGui::Button( "Duplicate##ForceFieldDuplicate" ) ) bDuplicate = true;
+	if ( ImGui::Button( "Duplicate##ForceFieldDuplicate" ) )
+	{
+		bDuplicate = true;
+	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection );
-	if ( ImGui::Button( "Delete##ForceFieldDelete" ) ) bDelete = true;
+	if ( ImGui::Button( "Delete##ForceFieldDelete" ) )
+	{
+		bDelete = true;
+	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection || State.SelectedForceField <= 0 );
-	if ( ImGui::Button( "Up##ForceFieldUp" ) ) bMoveUp = true;
+	if ( ImGui::Button( "Up##ForceFieldUp" ) )
+	{
+		bMoveUp = true;
+	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection || State.SelectedForceField >= FieldCount - 1 );
-	if ( ImGui::Button( "Down##ForceFieldDown" ) ) bMoveDown = true;
+	if ( ImGui::Button( "Down##ForceFieldDown" ) )
+	{
+		bMoveDown = true;
+	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection );
-	if ( ImGui::Button( "Reset##ForceFieldReset" ) ) bReset = true;
+	if ( ImGui::Button( "Reset##ForceFieldReset" ) )
+	{
+		bReset = true;
+	}
 	ImGui::EndDisabled();
 
 	// 次frameに選択行へ戻す必要がある配列操作。
@@ -104,7 +125,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 	{
 		bInputEnded = true;
 		bStructureChanged |= bStructuralOperation;
-		if ( bStructuralOperation ) State.bForceFieldFocusPending = true;
+		if ( bStructuralOperation )
+		{
+			State.bForceFieldFocusPending = true;
+		}
 		State.Document.EndEditSession();
 	}
 	if ( bAdd )
@@ -146,7 +170,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 		bChanged = true;
 	}
 
-	if ( Emitter.ForceFields.IsEmpty() ) ImGui::TextDisabled( "No force fields" );
+	if ( Emitter.ForceFields.IsEmpty() )
+	{
+		ImGui::TextDisabled( "No force fields" );
+	}
 	else
 	{
 		// 選択と順序を操作する一覧のインデックス。
@@ -160,7 +187,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 				ImGui::SetKeyboardFocusHere();
 				State.bForceFieldFocusPending = false;
 			}
-			if ( ImGui::Selectable( FString::Printf( "Force field %d", Index + 1 ).GetData(), bSelected ) ) State.SelectedForceField = Index;
+			if ( ImGui::Selectable( FString::Printf( "Force field %d", Index + 1 ).GetData(), bSelected ) )
+			{
+				State.SelectedForceField = Index;
+			}
 			ImGui::PopID();
 		}
 	}
@@ -173,7 +203,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 		const TArray<FString> Issues = Field.Validate();
 		if ( !Issues.IsEmpty() )
 		{
-			for ( const FString& Issue : Issues ) ImGui::TextWrapped( "%s", UI_TEXT( Issue ) );
+			for ( const FString& Issue : Issues )
+			{
+				ImGui::TextWrapped( "%s", UI_TEXT( Issue ) );
+			}
 			ImGui::TextDisabled( "Numeric controls are hidden until the whole field is reset." );
 		}
 		else if ( !IsFiniteForceField( Field ) )
@@ -185,7 +218,13 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 			bChanged |= TrackForceFieldInputEnd( ImGui::Checkbox( "Enable force field##ForceFieldEnabled", &Field.bEnabled ), bInputEnded );
 			// Comboで一時的に選ぶ種類の番号。表示できない種類は検証で止まるため、ここでは4種のどれかになる。
 			int32 Kind = 0;
-			for ( int32 KindIndex = 0; KindIndex < ForceFieldKindCount; ++KindIndex ) if ( ForceFieldKindOrder[KindIndex] == Field.Kind ) Kind = KindIndex;
+			for ( int32 KindIndex = 0; KindIndex < ForceFieldKindCount; ++KindIndex )
+			{
+				if ( ForceFieldKindOrder[KindIndex] == Field.Kind )
+				{
+					Kind = KindIndex;
+				}
+			}
 			if ( TrackForceFieldInputEnd( ImGui::Combo( "Kind##ForceFieldKind", &Kind, ForceFieldKindNames, ForceFieldKindCount ), bInputEnded ) )
 			{
 				Field.Kind = ForceFieldKindOrder[NMath::Clamp( Kind, 0, ForceFieldKindCount - 1 )];
@@ -200,7 +239,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 			const bool bAxisEdited = ImGui::DragFloat3( "Axis##ForceFieldAxis", &EditedAxis.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp );
 			// 使える軸だけを保存へ反映する。
 			const bool bAxisChanged = bAxisEdited && IsUsableForceFieldAxis( EditedAxis );
-			if ( bAxisChanged ) Field.Axis = EditedAxis;
+			if ( bAxisChanged )
+			{
+				Field.Axis = EditedAxis;
+			}
 			bChanged |= TrackForceFieldInputEnd( bAxisChanged, bInputEnded );
 			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Radius (m)##ForceFieldRadius", &Field.Radius, 0.01f, 0.001f, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
 			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Strength (m/s2)##ForceFieldStrength", &Field.Strength, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );

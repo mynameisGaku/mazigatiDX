@@ -22,29 +22,50 @@ $map = [ordered]@{
 $textExtensions = @('.gxeffect', '.gxsprite', '.gxmodelanim', '.gxworld', '.world', '.json', '.md', '.txt')
 $skipFolders = @('\x64\', '\.git\', '\.vs\', '\VendorModules\')
 
-if (-not (Test-Path -LiteralPath $Root -PathType Container)) { throw "Root was not found: $Root" }
+if (-not (Test-Path -LiteralPath $Root -PathType Container))
+{
+    throw "Root was not found: $Root"
+}
 $rootFull = (Resolve-Path -LiteralPath $Root).Path
 
 function Test-Skipped([string]$Path) {
-    foreach ($folder in $skipFolders) { if ($Path.Contains($folder)) { return $true } }
+    foreach ($folder in $skipFolders)
+    {
+        if ($Path.Contains($folder))
+        {
+            return $true
+        }
+    }
     return $false
 }
 
 # 1. 名前を替える
 $renamed = 0
 $conflicts = 0
-foreach ($file in (Get-ChildItem -LiteralPath $rootFull -Recurse -File)) {
-    if (Test-Skipped $file.FullName) { continue }
-    foreach ($old in $map.Keys) {
-        if ($file.Name.EndsWith($old, [StringComparison]::OrdinalIgnoreCase)) {
+foreach ($file in (Get-ChildItem -LiteralPath $rootFull -Recurse -File))
+{
+    if (Test-Skipped $file.FullName)
+    {
+        continue
+    }
+    foreach ($old in $map.Keys)
+    {
+        if ($file.Name.EndsWith($old, [StringComparison]::OrdinalIgnoreCase))
+        {
             $newName = $file.Name.Substring(0, $file.Name.Length - $old.Length) + $map[$old]
             $target = Join-Path $file.DirectoryName $newName
-            if (Test-Path -LiteralPath $target) {
+            if (Test-Path -LiteralPath $target)
+            {
                 Write-Host "CONFLICT (kept as is): $($file.FullName) -> $newName already exists"
                 $conflicts++
-            } else {
+            }
+            else
+            {
                 Write-Host "rename: $($file.FullName) -> $newName"
-                if (-not $DryRun) { Move-Item -LiteralPath $file.FullName -Destination $target }
+                if (-not $DryRun)
+                {
+                    Move-Item -LiteralPath $file.FullName -Destination $target
+                }
                 $renamed++
             }
             break
@@ -55,29 +76,70 @@ foreach ($file in (Get-ChildItem -LiteralPath $rootFull -Recurse -File)) {
 # 2. 中の参照を書き換える（BOM と改行は、そのまま）
 $rewritten = 0
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-foreach ($file in (Get-ChildItem -LiteralPath $rootFull -Recurse -File)) {
-    if (Test-Skipped $file.FullName) { continue }
+foreach ($file in (Get-ChildItem -LiteralPath $rootFull -Recurse -File))
+{
+    if (Test-Skipped $file.FullName)
+    {
+        continue
+    }
     $extension = $file.Extension.ToLowerInvariant()
-    if (($textExtensions -notcontains $extension) -and -not ($map.Values -contains $extension)) { continue }
+    if (($textExtensions -notcontains $extension) -and -not ($map.Values -contains $extension))
+    {
+        continue
+    }
     # DryRun では、名前を替えていないので、古い名前のままのファイルも読む
     $bytes = [IO.File]::ReadAllBytes($file.FullName)
     $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
-    $text = $utf8.GetString($bytes, $(if ($hasBom) { 3 } else { 0 }), $bytes.Length - $(if ($hasBom) { 3 } else { 0 }))
+    $text = $utf8.GetString($bytes, $(if ($hasBom)
+    {
+        3
+    }
+    else
+    {
+        0
+    }), $bytes.Length - $(if ($hasBom)
+    {
+        3
+    }
+    else
+    {
+        0
+    }))
     $changedText = $text
-    foreach ($old in $map.Keys) {
+    foreach ($old in $map.Keys)
+    {
         $changedText = [regex]::Replace($changedText, [regex]::Escape($old) + '(?![A-Za-z0-9_]|\.[A-Za-z_])', $map[$old], 'IgnoreCase')
     }
-    if ($changedText -ne $text) {
+    if ($changedText -ne $text)
+    {
         Write-Host "update references: $($file.FullName)"
-        if (-not $DryRun) {
+        if (-not $DryRun)
+        {
             $body = $utf8.GetBytes($changedText)
-            $out = if ($hasBom) { [byte[]](0xEF, 0xBB, 0xBF) + $body } else { $body }
+            $out = if ($hasBom)
+            {
+                [byte[]](0xEF, 0xBB, 0xBF) + $body
+            }
+            else
+            {
+                $body
+            }
             [IO.File]::WriteAllBytes($file.FullName, $out)
         }
         $rewritten++
     }
 }
 
-$mode = if ($DryRun) { ' (dry run: nothing was changed)' } else { '' }
+$mode = if ($DryRun)
+{
+    ' (dry run: nothing was changed)'
+}
+else
+{
+    ''
+}
 Write-Host "done: $renamed file(s) renamed, $rewritten file(s) rewritten, $conflicts conflict(s)$mode"
-if ($conflicts -gt 0) { exit 1 }
+if ($conflicts -gt 0)
+{
+    exit 1
+}

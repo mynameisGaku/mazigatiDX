@@ -147,8 +147,14 @@ bool CDX12TextureCreator::CreateRGBA8( int32 Width, int32 Height, const FColor32
 	TArray<NTextureMips::FLevel> MipLevels;
 	if ( bMips && !bWritable )
 	{
-		if ( MipMode == ETextureMipMode::LinearData ) { NTextureMips::GenerateDataChain( Width, Height, Pixels, MipLevels ); }
-		else { NTextureMips::GenerateChain( Width, Height, Pixels, MipLevels ); }
+		if ( MipMode == ETextureMipMode::LinearData )
+		{
+			NTextureMips::GenerateDataChain( Width, Height, Pixels, MipLevels );
+		}
+		else
+		{
+			NTextureMips::GenerateChain( Width, Height, Pixels, MipLevels );
+		}
 	}
 	const UINT NumLevels = static_cast<UINT>( 1 + MipLevels.Num() );
 	const D3D12_RESOURCE_DESC Desc = MakeTexture2DDesc( Width, Height, NumLevels, DXGI_FORMAT_R8G8B8A8_UNORM, bWritable ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE );

@@ -19,7 +19,10 @@ CTextureLoader::CTextureLoader( CAssetLoadContext& InContext )
 TSharedPtr<CTexture> CTextureLoader::Load( const FString& Path, bool bAsync, ETextureMipMode MipMode )
 {
 	GAME_THREAD_ONLY( nullptr );
-	if ( MipMode != ETextureMipMode::Color && MipMode != ETextureMipMode::LinearData ) { return nullptr; }
+	if ( MipMode != ETextureMipMode::Color && MipMode != ETextureMipMode::LinearData )
+	{
+		return nullptr;
+	}
 	const TOptional<FString> Full = Context.PrepareLoad( "texture", Path );
 	if ( !Full.IsSet() )
 	{

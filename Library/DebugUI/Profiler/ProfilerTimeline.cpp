@@ -25,8 +25,14 @@ namespace NProfilerTimelineUI
 
 	ImU32 FrameBarColor( float64 Ms, int32 Alpha )
 	{
-		if ( Ms <= 8.4 ) return IM_COL32( 80, 190, 100, Alpha );
-		if ( Ms <= 16.8 ) return IM_COL32( 215, 190, 70, Alpha );
+		if ( Ms <= 8.4 )
+		{
+			return IM_COL32( 80, 190, 100, Alpha );
+		}
+		if ( Ms <= 16.8 )
+		{
+			return IM_COL32( 215, 190, 70, Alpha );
+		}
 		return IM_COL32( 220, 85, 70, Alpha );
 	}
 
@@ -38,7 +44,10 @@ namespace NProfilerTimelineUI
 	// 見やすい目盛り間隔（1 / 2 / 5 × 10^n）
 	float64 NiceStep( float64 Raw )
 	{
-		if ( Raw <= 0.0 ) return 1.0;
+		if ( Raw <= 0.0 )
+		{
+			return 1.0;
+		}
 		const float64 Magnitude = NMath::Pow( 10.0, NMath::Floor( NMath::Log10( Raw ) ) );
 		const float64 Fraction = Raw / Magnitude;
 		const float64 Nice = Fraction <= 1.0 ? 1.0 : ( Fraction <= 2.0 ? 2.0 : ( Fraction <= 5.0 ? 5.0 : 10.0 ) );
@@ -48,15 +57,24 @@ namespace NProfilerTimelineUI
 	int32 FindFrameByNumber( const IProfiler& Profiler, uint64 FrameNumber )
 	{
 		const int32 NumFrames = Profiler.GetNumFrames();
-		if ( NumFrames <= 0 || FrameNumber == 0 ) return INDEX_NONE;
+		if ( NumFrames <= 0 || FrameNumber == 0 )
+		{
+			return INDEX_NONE;
+		}
 
 		// フレーム番号は増えていく順に並んでいる
 		int32 Low = 0, High = NumFrames;
 		while ( Low < High )
 		{
 			const int32 Mid = ( Low + High ) / 2;
-			if ( Profiler.GetFrame( Mid ).FrameNumber < FrameNumber ) Low = Mid + 1;
-			else High = Mid;
+			if ( Profiler.GetFrame( Mid ).FrameNumber < FrameNumber )
+			{
+				Low = Mid + 1;
+			}
+			else
+			{
+				High = Mid;
+			}
 		}
 		return Low < NumFrames && Profiler.GetFrame( Low ).FrameNumber == FrameNumber ? Low : INDEX_NONE;
 	}
@@ -68,8 +86,14 @@ namespace NProfilerTimelineUI
 		while ( Low < High )
 		{
 			const int32 Mid = ( Low + High ) / 2;
-			if ( Profiler.GetFrame( Mid ).EndTick < Tick ) Low = Mid + 1;
-			else High = Mid;
+			if ( Profiler.GetFrame( Mid ).EndTick < Tick )
+			{
+				Low = Mid + 1;
+			}
+			else
+			{
+				High = Mid;
+			}
 		}
 		return Low;
 	}
@@ -81,8 +105,14 @@ namespace NProfilerTimelineUI
 		while ( Low < High )
 		{
 			const int32 Mid = ( Low + High ) / 2;
-			if ( Profiler.GetFrame( Mid ).StartTick <= Tick ) Low = Mid + 1;
-			else High = Mid;
+			if ( Profiler.GetFrame( Mid ).StartTick <= Tick )
+			{
+				Low = Mid + 1;
+			}
+			else
+			{
+				High = Mid;
+			}
 		}
 		return Low - 1;
 	}
@@ -92,17 +122,29 @@ namespace NProfilerTimelineUI
 	{
 		if ( ThreadId != 0 )
 		{
-			for ( const FProfilerThreadTrack& Track : Frame.Threads ) if ( Track.ThreadId == ThreadId ) return Track.Samples;
+			for ( const FProfilerThreadTrack& Track : Frame.Threads )
+			{
+				if ( Track.ThreadId == ThreadId )
+				{
+					return Track.Samples;
+				}
+			}
 		}
 		return Frame.Samples;
 	}
 
 	FString ThreadLabel( const IProfiler& Profiler, const FProfilerFrame& Frame, uint32 ThreadId )
 	{
-		if ( ThreadId == 0 ) return FString( "Main thread" );
+		if ( ThreadId == 0 )
+		{
+			return FString( "Main thread" );
+		}
 		for ( const FProfilerThreadTrack& Track : Frame.Threads )
 		{
-			if ( Track.ThreadId == ThreadId && Track.Name != 0 ) return Profiler.GetString( Track.Name );
+			if ( Track.ThreadId == ThreadId && Track.Name != 0 )
+			{
+				return Profiler.GetString( Track.Name );
+			}
 		}
 		return FString::Printf( "Thread %u", static_cast<unsigned>( ThreadId ) );
 	}
@@ -110,7 +152,10 @@ namespace NProfilerTimelineUI
 
 void NDebugUI::DrawProfilerTimeline( IProfiler& Profiler, FProfilerTimelineState& State, uint64 SelectedFrameNumber )
 {
-	if ( State.Mode < 0 || State.Mode > 1 ) State.Mode = 0;
+	if ( State.Mode < 0 || State.Mode > 1 )
+	{
+		State.Mode = 0;
+	}
 	bool& bAutoScroll = State.bAutoScroll;
 
 	EPendingAction Action = EPendingAction::None;
@@ -249,7 +294,10 @@ void NDebugUI::DrawProfilerTimeline( IProfiler& Profiler, FProfilerTimelineState
 		}
 		State.ViewStartMs[ModeContinuous] = State.LiveEndMs - State.ViewSpanMs[ModeContinuous];
 	}
-	if ( State.bWasFollowing && !bAutoScroll ) State.StackedPinnedFrameNumber = State.LiveFrameNumber != 0 ? State.LiveFrameNumber : Newest.FrameNumber;
+	if ( State.bWasFollowing && !bAutoScroll )
+	{
+		State.StackedPinnedFrameNumber = State.LiveFrameNumber != 0 ? State.LiveFrameNumber : Newest.FrameNumber;
+	}
 	if ( !State.bWasFollowing && bAutoScroll )
 	{
 		State.LiveTick = 0;
@@ -267,8 +315,14 @@ void NDebugUI::DrawProfilerTimeline( IProfiler& Profiler, FProfilerTimelineState
 	const float BottomReserve = ImGui::GetTextLineHeightWithSpacing() + 6.0f;   // タブの下の状態表示の行
 	const float ChildHeight = NMath::Max( 90.0f, ImGui::GetContentRegionAvail().y - FixedAbove - ScrollbarHeight - Style.ItemSpacing.y - DetailHeight - 2.0f * Style.ItemSpacing.y - BottomReserve );
 
-	if ( State.Mode == ModeContinuous ) DrawContinuous( Profiler, State, bAutoScroll, Width, DataStartMs, DataEndMs, ChildHeight );
-	else DrawStacked( Profiler, State, bAutoScroll, Width, ChildHeight );
+	if ( State.Mode == ModeContinuous )
+	{
+		DrawContinuous( Profiler, State, bAutoScroll, Width, DataStartMs, DataEndMs, ChildHeight );
+	}
+	else
+	{
+		DrawStacked( Profiler, State, bAutoScroll, Width, ChildHeight );
+	}
 
 	DrawDetail( Profiler, State );
 }

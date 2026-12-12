@@ -16,7 +16,10 @@ namespace
 	// 入力を離れたとき、連続編集の履歴を区切る。
 	bool TrackInputEnd( bool bChanged, TParticleEffectDocument& Document )
 	{
-		if ( ImGui::IsItemDeactivatedAfterEdit() ) Document.EndEditSession();
+		if ( ImGui::IsItemDeactivatedAfterEdit() )
+		{
+			Document.EndEditSession();
+		}
 		return bChanged;
 	}
 
@@ -40,17 +43,35 @@ namespace
 		const bool bRibbonMaterial = Emitter.Path.Kind != FEffectPathDefinition::EKind::None; // 経路材質の描画能力を選ぶ。
 		const bool bMeshMaterial = Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None; // 固定mesh材質を選ぶ経路。
 		const bool bMaterialSupported = Executor != nullptr && ( bMeshMaterial ? Executor->SupportsEffectMaterialMesh() : ( bRibbonMaterial ? Executor->SupportsEffectMaterialRibbons() : Executor->SupportsEffectMaterials() ) ); // 現在の描画方式で材質を使えるか。
-		if ( !bMaterialSupported ) ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), bMeshMaterial ? "This renderer does not support material mesh particles." : ( bRibbonMaterial ? "This renderer does not support effect-material ribbons." : "Requires the D3D11 effect-material renderer." ) );
-		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon ) ImGui::TextDisabled( "Ribbon UV: U follows path distance, V follows width; scroll follows particle age." );
+		if ( !bMaterialSupported )
+		{
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), bMeshMaterial ? "This renderer does not support material mesh particles." : ( bRibbonMaterial ? "This renderer does not support effect-material ribbons." : "Requires the D3D11 effect-material renderer." ) );
+		}
+		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon )
+		{
+			ImGui::TextDisabled( "Ribbon UV: U follows path distance, V follows width; scroll follows particle age." );
+		}
 		ImGui::TextDisabled( "Emission is LDR; bloom is not included." );
-		if ( ImGui::SmallButton( "Reset material" ) ) { Material = FEffectMaterialDefinition(); bChanged = true; }
+		if ( ImGui::SmallButton( "Reset material" ) )
+		{
+			Material = FEffectMaterialDefinition();
+			bChanged = true;
+		}
 		bChanged |= TrackInputEnd( ImGui::Checkbox( "Dissolve and edge", &Material.bDissolve ), State.Document );
 		bChanged |= TrackInputEnd( NDebugUI::FileCombo( "Mask texture", Material.MaskTexture, State.TextureFiles, "(built-in noise)" ), State.Document );
 		bChanged |= TrackInputEnd( NDebugUI::InputString( "Mask path", Material.MaskTexture ), State.Document );
 		float32 UVScale[2] = { Material.UVScale.x, Material.UVScale.y }; // 精度を保って編集する画像の反復率。
-		if ( TrackInputEnd( ImGui::DragFloat2( "UV scale", UVScale, 0.01f, 0.001f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document ) ) { Material.UVScale = FVector2( UVScale[0], UVScale[1] ); bChanged = true; }
+		if ( TrackInputEnd( ImGui::DragFloat2( "UV scale", UVScale, 0.01f, 0.001f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document ) )
+		{
+			Material.UVScale = FVector2( UVScale[0], UVScale[1] );
+			bChanged = true;
+		}
 		float32 UVScroll[2] = { Material.UVScroll.x, Material.UVScroll.y }; // 秒ごとの横・縦スクロール量。
-		if ( TrackInputEnd( ImGui::DragFloat2( "UV scroll / second", UVScroll, 0.01f, -128.0f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document ) ) { Material.UVScroll = FVector2( UVScroll[0], UVScroll[1] ); bChanged = true; }
+		if ( TrackInputEnd( ImGui::DragFloat2( "UV scroll / second", UVScroll, 0.01f, -128.0f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document ) )
+		{
+			Material.UVScroll = FVector2( UVScroll[0], UVScroll[1] );
+			bChanged = true;
+		}
 		bChanged |= TrackInputEnd( ImGui::DragFloat( "Mask scale", &Material.MaskScale, 0.01f, 0.001f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document );
 		if ( Material.bDissolve )
 		{
@@ -60,7 +81,13 @@ namespace
 			float32 EdgeColor[4] = { Material.EdgeColor.r / 255.0f, Material.EdgeColor.g / 255.0f, Material.EdgeColor.b / 255.0f, Material.EdgeColor.a / 255.0f }; // 境界色の4成分。
 			const bool bEdgeColorChanged = ImGui::ColorEdit4( "Edge color", EdgeColor ); // 実際に色の入力が変わったか。
 			bool bEdgeColorFinite = true; // 4成分を整数色へ安全に変換できるか。
-			for ( const float32 Channel : EdgeColor ) if ( !NMath::IsFinite( Channel ) ) bEdgeColorFinite = false;
+			for ( const float32 Channel : EdgeColor )
+			{
+				if ( !NMath::IsFinite( Channel ) )
+				{
+					bEdgeColorFinite = false;
+				}
+			}
 			if ( TrackInputEnd( bEdgeColorChanged, State.Document ) && bEdgeColorFinite )
 			{
 				Material.EdgeColor = FColor32( static_cast<uint8>( NMath::Clamp( EdgeColor[0], 0.0f, 1.0f ) * 255.0f + 0.5f ), static_cast<uint8>( NMath::Clamp( EdgeColor[1], 0.0f, 1.0f ) * 255.0f + 0.5f ), static_cast<uint8>( NMath::Clamp( EdgeColor[2], 0.0f, 1.0f ) * 255.0f + 0.5f ), static_cast<uint8>( NMath::Clamp( EdgeColor[3], 0.0f, 1.0f ) * 255.0f + 0.5f ) );
@@ -99,7 +126,10 @@ namespace
 		const bool bFiniteScale = NMath::IsFinite( Distortion.UVScale.x ) && NMath::IsFinite( Distortion.UVScale.y );
 		// 不正値をImGuiへ渡さない一時的な横・縦倍率。
 		float32 UVScale[2] = { bFiniteScale ? NMath::Clamp( Distortion.UVScale.x, 0.001f, 128.0f ) : 1.0f, bFiniteScale ? NMath::Clamp( Distortion.UVScale.y, 0.001f, 128.0f ) : 1.0f };
-		if ( !Distortion.IsValidSettings() ) TextWarningWrapped( "Invalid distortion values; edit the fields or reset distortion." );
+		if ( !Distortion.IsValidSettings() )
+		{
+			TextWarningWrapped( "Invalid distortion values; edit the fields or reset distortion." );
+		}
 		if ( TrackInputEnd( ImGui::DragFloat2( "Distortion scale", UVScale, 0.01f, 0.001f, 128.0f, "%.6g", ImGuiSliderFlags_AlwaysClamp ), State.Document ) )
 		{
 			if ( NMath::IsFinite( UVScale[0] ) && NMath::IsFinite( UVScale[1] ) )
@@ -130,14 +160,26 @@ namespace
 		const bool bSupportedPath = bQuad || bRibbonPath || bMeshPath;
 		// 材質と対応経路の両方が有効なら歪みを再生へ使う。
 		const bool bCanApply = Distortion.bEnabled && Emitter.Material.bEnabled && bSupportedPath;
-		if ( Distortion.bEnabled && !Emitter.Material.bEnabled ) TextWarningWrapped( "Material is disabled; distortion is saved but not applied." );
-		if ( Distortion.bEnabled && !bSupportedPath ) TextWarningWrapped( "This path does not support UV distortion; the setting is kept for editing." );
-		if ( bRibbonPath ) ImGui::TextWrapped( "Ribbon and lightning use each source particle's age. Noise phase stays continuous along split strips." );
+		if ( Distortion.bEnabled && !Emitter.Material.bEnabled )
+		{
+			TextWarningWrapped( "Material is disabled; distortion is saved but not applied." );
+		}
+		if ( Distortion.bEnabled && !bSupportedPath )
+		{
+			TextWarningWrapped( "This path does not support UV distortion; the setting is kept for editing." );
+		}
+		if ( bRibbonPath )
+		{
+			ImGui::TextWrapped( "Ribbon and lightning use each source particle's age. Noise phase stays continuous along split strips." );
+		}
 		// 現在登録されている描画実装の歪み対応状態。
 		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>();
 		// 選択中の経路が描画可能な歪み対応を持つか。
 		const bool bRendererSupportsDistortion = Executor != nullptr && ( bMeshPath ? Executor->SupportsEffectMaterialMesh() : ( bQuad ? Executor->SupportsEffectUVDistortion() : Executor->SupportsEffectRibbonUVDistortion() ) );
-		if ( bCanApply && !bRendererSupportsDistortion ) TextWarningWrapped( "The active renderer does not support UV distortion for this path." );
+		if ( bCanApply && !bRendererSupportsDistortion )
+		{
+			TextWarningWrapped( "The active renderer does not support UV distortion for this path." );
+		}
 		// テクスチャをメインスレッドで管理する既存のアセット窓口。
 		CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
 		if ( bCanApply )
@@ -153,10 +195,22 @@ namespace
 				State.bUVDistortionTextureLoadAttempted = true;
 				State.UVDistortionTextureCache = Assets->LoadTexture( Distortion.Texture, false );
 			}
-			if ( Assets == nullptr ) ImGui::TextDisabled( "Asset manager unavailable; manual editing remains available." );
-			else if ( Distortion.Texture.IsEmpty() ) TextWarningWrapped( "Choose a noise texture before previewing or saving." );
-			else if ( !State.UVDistortionTextureCache.IsValid() || !State.UVDistortionTextureCache->IsReady() ) TextWarningWrapped( "Noise texture is missing or not ready." );
-			else ImGui::TextDisabled( "Noise texture is ready." );
+			if ( Assets == nullptr )
+			{
+				ImGui::TextDisabled( "Asset manager unavailable; manual editing remains available." );
+			}
+			else if ( Distortion.Texture.IsEmpty() )
+			{
+				TextWarningWrapped( "Choose a noise texture before previewing or saving." );
+			}
+			else if ( !State.UVDistortionTextureCache.IsValid() || !State.UVDistortionTextureCache->IsReady() )
+			{
+				TextWarningWrapped( "Noise texture is missing or not ready." );
+			}
+			else
+			{
+				ImGui::TextDisabled( "Noise texture is ready." );
+			}
 			if ( ImGui::SmallButton( "Recheck noise and restart preview" ) )
 			{
 				State.UVDistortionTextureCache.Reset();

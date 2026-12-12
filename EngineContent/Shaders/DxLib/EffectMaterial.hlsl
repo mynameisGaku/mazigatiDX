@@ -50,13 +50,26 @@ float4 PSMain(VertexOutput Input) : SV_TARGET
     float2 MaskUv = MaskRect.zw + MaskLogicalUv * MaskRect.xy;
     float Mask = Options.x > 0.5 ? MaskTexture.Sample(WrapSampler, MaskUv).r : saturate(Noise(MaskUv * 4.0) * 0.5 + Noise(MaskUv * 16.0) * 0.35 + Noise(MaskUv * 64.0) * 0.15);
     float Dissolve = IsRibbon > 0.5 ? Input.Dissolve : Values.x;
-    if (Values.y > 0.5) { if (Dissolve >= 1.0) discard; clip(Mask - Dissolve); }
+    if (Values.y > 0.5)
+    {
+        if (Dissolve >= 1.0)
+        {
+            discard;
+        }
+        clip(Mask - Dissolve);
+    }
     float EdgeAmount = 0.0;
-    if (Values.y > 0.5 && Dissolve > 0.0 && Dissolve < 1.0 && Edge.a > 0.0) EdgeAmount = 1.0 - smoothstep(0.0, Edge.a, Mask - Dissolve);
+    if (Values.y > 0.5 && Dissolve > 0.0 && Dissolve < 1.0 && Edge.a > 0.0)
+    {
+        EdgeAmount = 1.0 - smoothstep(0.0, Edge.a, Mask - Dissolve);
+    }
     float4 Source = SourceTexture.Sample(WrapSampler, BaseUv);
     float4 PixelTint = IsRibbon > 0.5 ? Input.Color : Tint;
     float Emission = IsRibbon > 0.5 ? Input.Emission : Values.w;
-    if (Source.a * PixelTint.a * Options.y <= 0.0) discard;
+    if (Source.a * PixelTint.a * Options.y <= 0.0)
+    {
+        discard;
+    }
     float3 Emissive = Source.rgb * PixelTint.rgb * Emission + Edge.rgb * EdgeAmount;
     float3 Rgb = min(Emissive * BrightBlend.rgb, 1.0);
     float Alpha = Source.a * PixelTint.a * Options.y;

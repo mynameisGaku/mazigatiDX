@@ -24,17 +24,41 @@ function Add-Node
     $script:NextId++
     $index = $script:Nodes.Count
     $node = [ordered]@{ Id = $id; Kind = $Kind }
-    if ($Name -ne '') { $node['Name'] = $Name }
-    if ($Collection -ne '') { $node['ParameterCollection'] = $Collection }
-    if ($TexturePath -ne '') { $node['TexturePath'] = $TexturePath }
-    if ($TextureMipMode -ne '') { $node['TextureMipMode'] = $TextureMipMode }
-    if ($Value.Count -gt 0) { $node['Value'] = [object[]]$Value }
-    if ($Components -gt 0) { $node['Components'] = $Components }
-    if ($Color) { $node['Color'] = $true }
+    if ($Name -ne '')
+    {
+        $node['Name'] = $Name
+    }
+    if ($Collection -ne '')
+    {
+        $node['ParameterCollection'] = $Collection
+    }
+    if ($TexturePath -ne '')
+    {
+        $node['TexturePath'] = $TexturePath
+    }
+    if ($TextureMipMode -ne '')
+    {
+        $node['TextureMipMode'] = $TextureMipMode
+    }
+    if ($Value.Count -gt 0)
+    {
+        $node['Value'] = [object[]]$Value
+    }
+    if ($Components -gt 0)
+    {
+        $node['Components'] = $Components
+    }
+    if ($Color)
+    {
+        $node['Color'] = $true
+    }
     # 位置は決めない（エディタが開くときに、つながり方に合わせて並べる）
     $node['Position'] = [object[]]@(0, 0)
     $node['Inputs'] = [object[]]$Inputs
-    if ($PinDefaults.Count -gt 0) { $node['PinDefaults'] = [object[]]$PinDefaults }
+    if ($PinDefaults.Count -gt 0)
+    {
+        $node['PinDefaults'] = [object[]]$PinDefaults
+    }
     $script:Nodes += , $node
     return $id
 }
@@ -44,15 +68,29 @@ function Add-Node
 function Set-ParameterInfo([string]$Name, [double]$Min, [double]$Max, [string]$Group, [string]$Description)
 {
     $found = $false
-    foreach ($node in $script:Nodes) {
-        if (($node['Kind'] -eq 'ScalarParameter' -or $node['Kind'] -eq 'VectorParameter') -and $node['Name'] -eq $Name) {
-            if ($Group -ne '') { $node['Group'] = $Group }
-            if ($Description -ne '') { $node['Description'] = $Description }
-            if ($Max -gt $Min) { $node['Range'] = [object[]]@($Min, $Max) }
+    foreach ($node in $script:Nodes)
+    {
+        if (($node['Kind'] -eq 'ScalarParameter' -or $node['Kind'] -eq 'VectorParameter') -and $node['Name'] -eq $Name)
+        {
+            if ($Group -ne '')
+            {
+                $node['Group'] = $Group
+            }
+            if ($Description -ne '')
+            {
+                $node['Description'] = $Description
+            }
+            if ($Max -gt $Min)
+            {
+                $node['Range'] = [object[]]@($Min, $Max)
+            }
             $found = $true
         }
     }
-    if (-not $found) { throw "Set-ParameterInfo: no parameter named $Name" }
+    if (-not $found)
+    {
+        throw "Set-ParameterInfo: no parameter named $Name"
+    }
 }
 
 function Num([double]$Value) { return Add-Node -Kind 'Constant' -Value @($Value) -Components 1 }
@@ -76,12 +114,21 @@ function TriplanarTexture([string]$Name, [string]$Path, [int]$Position, [int]$We
 function Save-Material([string]$RelativePath, [string]$Name, [string]$Domain, [string]$Shading, [hashtable]$Outputs, [string]$SurfaceBlend = '')
 {
     $document = [ordered]@{ Format = 'gxmaterial'; Version = 1; Name = $Name; Domain = $Domain }
-    if ($Domain -eq 'Surface') { $document['Shading'] = $Shading }
-    if ($SurfaceBlend -ne '') { $document['SurfaceBlend'] = $SurfaceBlend }
+    if ($Domain -eq 'Surface')
+    {
+        $document['Shading'] = $Shading
+    }
+    if ($SurfaceBlend -ne '')
+    {
+        $document['SurfaceBlend'] = $SurfaceBlend
+    }
     $document['Nodes'] = [object[]]$script:Nodes
     # PowerShell の変数名は、大文字と小文字を区別しない（$Outputs と $outputs は、同じ）ので、別の名前にする
     $sortedOutputs = [ordered]@{}
-    foreach ($key in $Outputs.Keys | Sort-Object) { $sortedOutputs[$key] = $Outputs[$key] }
+    foreach ($key in $Outputs.Keys | Sort-Object)
+    {
+        $sortedOutputs[$key] = $Outputs[$key]
+    }
     $document['Outputs'] = $sortedOutputs
     $path = Join-Path $Root ('EngineContent\Materials\' + $RelativePath)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null

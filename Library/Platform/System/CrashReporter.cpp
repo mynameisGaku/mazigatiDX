@@ -223,7 +223,8 @@ namespace
 			do
 			{
 				AppendFormat( Out, "  0x%016llX  %8lu KB  %s\n", static_cast<unsigned long long>( reinterpret_cast<uintptr_t>( Module.modBaseAddr ) ), static_cast<unsigned long>( Module.modBaseSize / 1024 ), *FString( Module.szExePath ) );
-			} while ( Module32NextW( Snapshot, &Module ) );
+			}
+			while ( Module32NextW( Snapshot, &Module ) );
 		}
 		CloseHandle( Snapshot );
 		return Out;

@@ -9,14 +9,20 @@
 
 bool FDrawContextTargets::BeginGpuTimestamp( FGpuTimestampHandle Query )
 {
-	if ( !Query.IsValid() ) { return false; }
+	if ( !Query.IsValid() )
+	{
+		return false;
+	}
 	Push( EDrawCommand::BeginGpuTimestamp, 0, Query );
 	return true;
 }
 
 bool FDrawContextTargets::EndGpuTimestamp( FGpuTimestampHandle Query )
 {
-	if ( !Query.IsValid() ) { return false; }
+	if ( !Query.IsValid() )
+	{
+		return false;
+	}
 	Push( EDrawCommand::EndGpuTimestamp, 0, Query );
 	return true;
 }
@@ -35,7 +41,10 @@ bool FDrawContextTargets::PushTarget( FImageHandle Target )
 
 bool FDrawContextTargets::PushTargetWithDepth( FImageHandle Target, FImageHandle DepthOwner, TOptional<FColor32> ClearColor )
 {
-	if ( !Target.IsValid() || !DepthOwner.IsValid() || Target.Value == DepthOwner.Value ) { return false; }
+	if ( !Target.IsValid() || !DepthOwner.IsValid() || Target.Value == DepthOwner.Value )
+	{
+		return false;
+	}
 	const FDrawTargetWithDepthData Data{ Target.Value, DepthOwner.Value, ClearColor.IsSet() ? ClearColor.GetValue().ToRGBA() : 0u, ClearColor.IsSet() ? 1 : 0 }; // 二つの描画先の資源を実行時に解決する。
 	Push( EDrawCommand::PushTarget, FDrawTargetWithDepthData::Flag, Data );
 	return true;

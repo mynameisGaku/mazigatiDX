@@ -687,7 +687,10 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 	}
 	FGraphicsPipelineHandle ScenePipeline; // 標準見た目の 3D の区間で使う版（無ければ無効）。
 	const FGraphicsPipelineHandle Pipeline = GetPipeline( Request, *Vertex, *Pixel, BufferSlots, TextureSlots, ScenePipeline );
-	if ( !Pipeline.IsValid() ) { return false; }
+	if ( !Pipeline.IsValid() )
+	{
+		return false;
+	}
 	// パイプラインを準備してから、各段の実体または未指定時の空画像を解決する。
 	TArray<FTextureResourceHandle> SlotTextures;
 	for ( const FGraphicsTextureSlot& Slot : TextureSlots )
@@ -697,7 +700,10 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 		if ( UsesTargetDepth( Slot.Binding ) )
 		{
 			FRenderTargetDrawView Target; // 色画像番号に対応する本来の深度。
-			if ( Asset < 0 || !Textures->GetRenderTargetDrawView( Asset, Target ) || !Target.Depth.IsValid() ) { return false; }
+			if ( Asset < 0 || !Textures->GetRenderTargetDrawView( Asset, Target ) || !Target.Depth.IsValid() )
+			{
+				return false;
+			}
 			Resource = Target.Depth;
 		}
 		else if ( ( Asset < 0 || !Textures->GetResource( Asset, Resource ) ) && !GetEmptyTexture( Resource ) )
@@ -770,7 +776,10 @@ bool CDX12ShaderService::DrawShader( const FShaderDrawRequest& Request, IRenderG
 			Shared.Constants = TArrayView<const FGraphicsConstantBytes>( Constants.GetData(), Constants.Num() );
 			Shared.Textures = TArrayView<const FTextureResourceHandle>( SlotTextures.GetData(), SlotTextures.Num() );
 			Shared.PinnedBytes = static_cast<uint64>( VertexBytes.Num() ) + static_cast<uint64>( IndexBytes.Num() ); // 結果を待たずに積むときの、保持量の見積もり。
-			if ( Geometry.QueueGraphicsPipeline( Shared ) ) { return true; }
+			if ( Geometry.QueueGraphicsPipeline( Shared ) )
+			{
+				return true;
+			}
 		}
 	}
 	FGraphicsPipelineTransientDraw Draw; // 初回・登録失敗・共有描画の拒否では、何も描く前に従来の経路へ戻る。

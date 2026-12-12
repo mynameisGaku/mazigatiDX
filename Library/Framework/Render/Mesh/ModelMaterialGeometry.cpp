@@ -76,7 +76,10 @@ bool NModelMaterialGeometry::Build( const FStaticModelSurfaceData& Surface, int3
 			}
 			if ( ExistingMapping->Material != Section.MaterialIndex )
 			{
-				if ( !bAllowMixedMaterials ) { return false; }
+				if ( !bAllowMixedMaterials )
+				{
+					return false;
+				}
 
 			}
 		}

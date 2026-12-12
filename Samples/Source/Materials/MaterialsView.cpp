@@ -86,12 +86,19 @@ namespace
 				static const NShaderMeshes::FMesh Variant = []() // 局所座標の模様がUVに依存しないことを比較する。
 				{
 					NShaderMeshes::FMesh Mesh = NShaderMeshes::GetSphere();
-					for ( FShaderVertex3D& Vertex : Mesh.Vertices ) { Vertex.U += Vertex.Position.x >= 0.0f ? 0.47f : 0.91f; Vertex.V = Vertex.V * 7.0f + 0.13f; }
+					for ( FShaderVertex3D& Vertex : Mesh.Vertices )
+					{
+						Vertex.U += Vertex.Position.x >= 0.0f ? 0.47f : 0.91f;
+						Vertex.V = Vertex.V * 7.0f + 0.13f;
+					}
 					return Mesh;
 				}();
 				Visit( *State.SubstrateSpheres[Index], Variant, World );
 			}
-			else { Visit( *State.SubstrateSpheres[Index], NShaderMeshes::GetSphere(), World ); }
+			else
+			{
+				Visit( *State.SubstrateSpheres[Index], NShaderMeshes::GetSphere(), World );
+			}
 		}
 	}
 }

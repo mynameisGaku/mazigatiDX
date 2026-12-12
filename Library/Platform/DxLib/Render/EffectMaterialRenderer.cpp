@@ -90,8 +90,14 @@ namespace
 		ID3DBlob* Errors = nullptr;
 		// 指定entryとprofileのcompile結果。
 		const HRESULT Result = D3DCompile( ShaderSource, NCString::Length( ShaderSource ), "EffectMaterial", nullptr, nullptr, Entry, Target, D3DCOMPILE_ENABLE_STRICTNESS, 0, Blob, &Errors );
-		if ( FAILED( Result ) && Errors != nullptr ) LOG( LogDxLibDraw, Error, "材質シェーダーのコンパイルに失敗しました: %s", static_cast<const char*>( Errors->GetBufferPointer() ) );
-		if ( Errors != nullptr ) Errors->Release();
+		if ( FAILED( Result ) && Errors != nullptr )
+		{
+			LOG( LogDxLibDraw, Error, "材質シェーダーのコンパイルに失敗しました: %s", static_cast<const char*>( Errors->GetBufferPointer() ) );
+		}
+		if ( Errors != nullptr )
+		{
+			Errors->Release();
+		}
 		return SUCCEEDED( Result ) && Device != nullptr;
 	}
 
@@ -129,8 +135,17 @@ namespace
 		void Clear()
 		{
 			// getterが増やしたshaderとclass instanceの参照を解放する。
-			if ( Shader != nullptr ) Shader->Release();
-			for ( UINT Index = 0; Index < Count; ++Index ) if ( Instances[Index] != nullptr ) Instances[Index]->Release();
+			if ( Shader != nullptr )
+			{
+				Shader->Release();
+			}
+			for ( UINT Index = 0; Index < Count; ++Index )
+			{
+				if ( Instances[Index] != nullptr )
+				{
+					Instances[Index]->Release();
+				}
+			}
 			Shader = nullptr;
 			Count = 0;
 		}
@@ -201,17 +216,50 @@ namespace
 			Context->RSSetState( Raster );
 			Vs.RestoreVertex( Context ); Ps.RestorePixel( Context ); Gs.RestoreGeometry( Context ); Hs.RestoreHull( Context ); Ds.RestoreDomain( Context );
 			Vs.Clear(); Ps.Clear(); Gs.Clear(); Hs.Clear(); Ds.Clear();
-			if ( InputLayout != nullptr ) InputLayout->Release();
-			if ( VertexBuffer != nullptr ) VertexBuffer->Release();
-			if ( VertexConstants != nullptr ) VertexConstants->Release();
-			if ( PixelConstants != nullptr ) PixelConstants->Release();
-			if ( Source != nullptr ) Source->Release();
-			if ( Mask != nullptr ) Mask->Release();
-			if ( Distortion != nullptr ) Distortion->Release();
-			if ( Sampler != nullptr ) Sampler->Release();
-			if ( Blend != nullptr ) Blend->Release();
-			if ( Depth != nullptr ) Depth->Release();
-			if ( Raster != nullptr ) Raster->Release();
+			if ( InputLayout != nullptr )
+			{
+				InputLayout->Release();
+			}
+			if ( VertexBuffer != nullptr )
+			{
+				VertexBuffer->Release();
+			}
+			if ( VertexConstants != nullptr )
+			{
+				VertexConstants->Release();
+			}
+			if ( PixelConstants != nullptr )
+			{
+				PixelConstants->Release();
+			}
+			if ( Source != nullptr )
+			{
+				Source->Release();
+			}
+			if ( Mask != nullptr )
+			{
+				Mask->Release();
+			}
+			if ( Distortion != nullptr )
+			{
+				Distortion->Release();
+			}
+			if ( Sampler != nullptr )
+			{
+				Sampler->Release();
+			}
+			if ( Blend != nullptr )
+			{
+				Blend->Release();
+			}
+			if ( Depth != nullptr )
+			{
+				Depth->Release();
+			}
+			if ( Raster != nullptr )
+			{
+				Raster->Release();
+			}
 		}
 	};
 }
@@ -267,22 +315,73 @@ struct FEffectMaterialRenderer::FImpl
 	// DxLib終了前にdevice依存資源と画像cacheをすべて解放する。
 	void Deinitialize()
 	{
-		for ( ID3D11DepthStencilState*& State : DepthStates ) if ( State != nullptr ) State->Release();
-		if ( Raster != nullptr ) Raster->Release();
-		if ( AlphaBlend != nullptr ) AlphaBlend->Release();
-		if ( AddBlend != nullptr ) AddBlend->Release();
-		if ( Sampler != nullptr ) Sampler->Release();
-		if ( PixelConstants != nullptr ) PixelConstants->Release();
-		if ( VertexConstants != nullptr ) VertexConstants->Release();
-		if ( VertexBuffer != nullptr ) VertexBuffer->Release();
-		if ( Layout != nullptr ) Layout->Release();
-		if ( PixelShader != nullptr ) PixelShader->Release();
-		if ( VertexShader != nullptr ) VertexShader->Release();
-		if ( SourceView != nullptr ) SourceView->Release();
-		if ( MaskView != nullptr ) MaskView->Release();
-		if ( DistortionView != nullptr ) DistortionView->Release();
-		if ( Context != nullptr ) Context->Release();
-		if ( Device != nullptr ) Device->Release();
+		for ( ID3D11DepthStencilState*& State : DepthStates )
+		{
+			if ( State != nullptr )
+			{
+				State->Release();
+			}
+		}
+		if ( Raster != nullptr )
+		{
+			Raster->Release();
+		}
+		if ( AlphaBlend != nullptr )
+		{
+			AlphaBlend->Release();
+		}
+		if ( AddBlend != nullptr )
+		{
+			AddBlend->Release();
+		}
+		if ( Sampler != nullptr )
+		{
+			Sampler->Release();
+		}
+		if ( PixelConstants != nullptr )
+		{
+			PixelConstants->Release();
+		}
+		if ( VertexConstants != nullptr )
+		{
+			VertexConstants->Release();
+		}
+		if ( VertexBuffer != nullptr )
+		{
+			VertexBuffer->Release();
+		}
+		if ( Layout != nullptr )
+		{
+			Layout->Release();
+		}
+		if ( PixelShader != nullptr )
+		{
+			PixelShader->Release();
+		}
+		if ( VertexShader != nullptr )
+		{
+			VertexShader->Release();
+		}
+		if ( SourceView != nullptr )
+		{
+			SourceView->Release();
+		}
+		if ( MaskView != nullptr )
+		{
+			MaskView->Release();
+		}
+		if ( DistortionView != nullptr )
+		{
+			DistortionView->Release();
+		}
+		if ( Context != nullptr )
+		{
+			Context->Release();
+		}
+		if ( Device != nullptr )
+		{
+			Device->Release();
+		}
 		DepthStates[0] = DepthStates[1] = DepthStates[2] = DepthStates[3] = nullptr;
 		Raster = nullptr; bRasterDescValid = false; AlphaBlend = nullptr; AddBlend = nullptr; Sampler = nullptr; PixelConstants = nullptr; VertexConstants = nullptr; VertexBuffer = nullptr; Layout = nullptr; PixelShader = nullptr; VertexShader = nullptr; SourceView = nullptr; MaskView = nullptr; DistortionView = nullptr; Context = nullptr; Device = nullptr;
 		SourceHandle = MaskHandle = DistortionHandle = -2; SourceTextureIdentity = MaskTextureIdentity = DistortionTextureIdentity = nullptr;
@@ -298,72 +397,139 @@ struct FEffectMaterialRenderer::FImpl
 		if ( NewDevice == nullptr || NewContext == nullptr )
 		{
 			Deinitialize();
-			if ( !bFailedLogged ) { LOG( LogDxLibDraw, Warning, "材質描画に必要なDirect3D 11を使用できません" ); bFailedLogged = true; }
+			if ( !bFailedLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質描画に必要なDirect3D 11を使用できません" );
+				bFailedLogged = true;
+			}
 			return false;
 		}
-		if ( Device == NewDevice && Context == NewContext && VertexShader != nullptr ) return true;
+		if ( Device == NewDevice && Context == NewContext && VertexShader != nullptr )
+		{
+			return true;
+		}
 		Deinitialize();
 		Device = NewDevice; Device->AddRef();
 		Context = NewContext; Context->AddRef();
 		// VS/PS bytecode。VSはinput layoutの定義にも使う。
 		ID3DBlob* VsBlob = nullptr;
 		ID3DBlob* PsBlob = nullptr;
-		if ( !CompileShader( Device, "VSMain", "vs_4_0", &VsBlob ) || !CompileShader( Device, "PSMain", "ps_4_0", &PsBlob ) ) goto Failed;
-		if ( FAILED( Device->CreateVertexShader( VsBlob->GetBufferPointer(), VsBlob->GetBufferSize(), nullptr, &VertexShader ) ) || FAILED( Device->CreatePixelShader( PsBlob->GetBufferPointer(), PsBlob->GetBufferSize(), nullptr, &PixelShader ) ) ) goto Failed;
+		if ( !CompileShader( Device, "VSMain", "vs_4_0", &VsBlob ) || !CompileShader( Device, "PSMain", "ps_4_0", &PsBlob ) )
+		{
+			goto Failed;
+		}
+		if ( FAILED( Device->CreateVertexShader( VsBlob->GetBufferPointer(), VsBlob->GetBufferSize(), nullptr, &VertexShader ) ) || FAILED( Device->CreatePixelShader( PsBlob->GetBufferPointer(), PsBlob->GetBufferSize(), nullptr, &PixelShader ) ) )
+		{
+			goto Failed;
+		}
 		{
 			// 頂点位置、色、材質値、source移動、noise移動と強さをshaderへ対応付ける。
 			const D3D11_INPUT_ELEMENT_DESC Elements[] = { { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 1, DXGI_FORMAT_R32_FLOAT, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 2, DXGI_FORMAT_R32_FLOAT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 3, DXGI_FORMAT_R32G32_FLOAT, 0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 4, DXGI_FORMAT_R32G32_FLOAT, 0, 52, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 5, DXGI_FORMAT_R32_FLOAT, 0, 60, D3D11_INPUT_PER_VERTEX_DATA, 0 } };
-			if ( FAILED( Device->CreateInputLayout( Elements, 8, VsBlob->GetBufferPointer(), VsBlob->GetBufferSize(), &Layout ) ) ) goto Failed;
+			if ( FAILED( Device->CreateInputLayout( Elements, 8, VsBlob->GetBufferPointer(), VsBlob->GetBufferSize(), &Layout ) ) )
+			{
+				goto Failed;
+			}
 		}
-		if ( VsBlob != nullptr ) { VsBlob->Release(); VsBlob = nullptr; }
-		if ( PsBlob != nullptr ) { PsBlob->Release(); PsBlob = nullptr; }
+		if ( VsBlob != nullptr )
+		{
+			VsBlob->Release();
+			VsBlob = nullptr;
+		}
+		if ( PsBlob != nullptr )
+		{
+			PsBlob->Release();
+			PsBlob = nullptr;
+		}
 		{
 			// 六頂点とVS/PS定数をCPUから更新できるbufferとして作る。
 			D3D11_BUFFER_DESC Desc{}; Desc.ByteWidth = sizeof( FVertex ) * ( FDrawRibbonData::MaxPoints - 1 ) * 6; Desc.Usage = D3D11_USAGE_DYNAMIC; Desc.BindFlags = D3D11_BIND_VERTEX_BUFFER; Desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-			if ( FAILED( Device->CreateBuffer( &Desc, nullptr, &VertexBuffer ) ) ) goto Failed;
+			if ( FAILED( Device->CreateBuffer( &Desc, nullptr, &VertexBuffer ) ) )
+			{
+				goto Failed;
+			}
 			Desc.ByteWidth = sizeof( FVertexConstants ); Desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-			if ( FAILED( Device->CreateBuffer( &Desc, nullptr, &VertexConstants ) ) ) goto Failed;
+			if ( FAILED( Device->CreateBuffer( &Desc, nullptr, &VertexConstants ) ) )
+			{
+				goto Failed;
+			}
 			Desc.ByteWidth = sizeof( FPixelConstants );
-			if ( FAILED( Device->CreateBuffer( &Desc, nullptr, &PixelConstants ) ) ) goto Failed;
+			if ( FAILED( Device->CreateBuffer( &Desc, nullptr, &PixelConstants ) ) )
+			{
+				goto Failed;
+			}
 		}
 		{
 			// 他のsampler状態に触れない専用wrap sampler。
 			D3D11_SAMPLER_DESC Desc{}; Desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR; Desc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP; Desc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP; Desc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP; Desc.MinLOD = 0.0f; Desc.MaxLOD = 0.0f;
-			if ( FAILED( Device->CreateSamplerState( &Desc, &Sampler ) ) ) goto Failed;
+			if ( FAILED( Device->CreateSamplerState( &Desc, &Sampler ) ) )
+			{
+				goto Failed;
+			}
 		}
 		{
 			// 公開契約にあるalphaとaddの2種類のblend state。
 			D3D11_BLEND_DESC Desc{}; Desc.RenderTarget[0].BlendEnable = TRUE; Desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL; Desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA; Desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA; Desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD; Desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE; Desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA; Desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-			if ( FAILED( Device->CreateBlendState( &Desc, &AlphaBlend ) ) ) goto Failed;
+			if ( FAILED( Device->CreateBlendState( &Desc, &AlphaBlend ) ) )
+			{
+				goto Failed;
+			}
 			Desc.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
-			if ( FAILED( Device->CreateBlendState( &Desc, &AddBlend ) ) ) goto Failed;
+			if ( FAILED( Device->CreateBlendState( &Desc, &AddBlend ) ) )
+			{
+				goto Failed;
+			}
 		}
 		// bit0をdepth test、bit1をdepth writeとして全4状態を準備する。
 		for ( int32 Index = 0; Index < 4; ++Index )
 		{
 			D3D11_DEPTH_STENCIL_DESC Desc{}; Desc.DepthEnable = ( Index & 3 ) != 0; Desc.DepthWriteMask = ( Index & 2 ) != 0 ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO; Desc.DepthFunc = ( Index & 1 ) != 0 ? D3D11_COMPARISON_LESS_EQUAL : D3D11_COMPARISON_ALWAYS;
-			if ( FAILED( Device->CreateDepthStencilState( &Desc, &DepthStates[Index] ) ) ) goto Failed;
+			if ( FAILED( Device->CreateDepthStencilState( &Desc, &DepthStates[Index] ) ) )
+			{
+				goto Failed;
+			}
 		}
 		return true;
 
 Failed:
-		if ( VsBlob != nullptr ) VsBlob->Release();
-		if ( PsBlob != nullptr ) PsBlob->Release();
+		if ( VsBlob != nullptr )
+		{
+			VsBlob->Release();
+		}
+		if ( PsBlob != nullptr )
+		{
+			PsBlob->Release();
+		}
 		Deinitialize();
-		if ( !bFailedLogged ) { LOG( LogDxLibDraw, Error, "材質描画用のDirect3D 11資源を作成できません" ); bFailedLogged = true; }
+		if ( !bFailedLogged )
+		{
+			LOG( LogDxLibDraw, Error, "材質描画用のDirect3D 11資源を作成できません" );
+			bFailedLogged = true;
+		}
 		return false;
 	}
 
 	// graph handleとtexture identityを照合し、対応するSRVを返す。
 	ID3D11ShaderResourceView* GetTexture( int32 Handle, ID3D11ShaderResourceView*& Cached, int32& CachedHandle, const void*& CachedTexture )
 	{
-		if ( Handle < 0 ) return nullptr;
+		if ( Handle < 0 )
+		{
+			return nullptr;
+		}
 		// 削除後に同じhandleが別画像へ再利用されたかを判別する。
 		const void* Texture = GetGraphID3D11Texture2D( Handle );
-		if ( CachedHandle == Handle && CachedTexture == Texture && Cached != nullptr ) return Cached;
-		if ( Cached != nullptr ) Cached->Release();
+		if ( CachedHandle == Handle && CachedTexture == Texture && Cached != nullptr )
+		{
+			return Cached;
+		}
+		if ( Cached != nullptr )
+		{
+			Cached->Release();
+		}
 		Cached = nullptr; CachedHandle = Handle; CachedTexture = Texture;
-		if ( Texture == nullptr || FAILED( Device->CreateShaderResourceView( static_cast<ID3D11Resource*>( const_cast<void*>( Texture ) ), nullptr, &Cached ) ) ) return nullptr;
+		if ( Texture == nullptr || FAILED( Device->CreateShaderResourceView( static_cast<ID3D11Resource*>( const_cast<void*>( Texture ) ), nullptr, &Cached ) ) )
+		{
+			return nullptr;
+		}
 		return Cached;
 	}
 
@@ -372,19 +538,31 @@ Failed:
 	{
 		// graphが参照するbase texture。
 		const void* TexturePointer = GetGraphID3D11Texture2D( Handle );
-		if ( TexturePointer == nullptr ) return false;
+		if ( TexturePointer == nullptr )
+		{
+			return false;
+		}
 		// base texture全体の画素寸法。
 		D3D11_TEXTURE2D_DESC TextureDesc{};
 		static_cast<ID3D11Texture2D*>( const_cast<void*>( TexturePointer ) )->GetDesc( &TextureDesc );
-		if ( TextureDesc.Width == 0 || TextureDesc.Height == 0 ) return false;
+		if ( TextureDesc.Width == 0 || TextureDesc.Height == 0 )
+		{
+			return false;
+		}
 		// graphが使うbase内矩形。通常画像は原点から画像全体を使う。
 		int32 X = 0, Y = 0, Width = 0, Height = 0;
 		if ( GetGraphUseBaseGraphArea( Handle, &X, &Y, &Width, &Height ) != 0 || Width <= 0 || Height <= 0 )
 		{
-			if ( GetGraphSize( Handle, &Width, &Height ) != 0 || Width <= 0 || Height <= 0 ) return false;
+			if ( GetGraphSize( Handle, &Width, &Height ) != 0 || Width <= 0 || Height <= 0 )
+			{
+				return false;
+			}
 			X = 0; Y = 0;
 		}
-		if ( X < 0 || Y < 0 || static_cast<uint64>( X ) + static_cast<uint64>( Width ) > TextureDesc.Width || static_cast<uint64>( Y ) + static_cast<uint64>( Height ) > TextureDesc.Height ) return false;
+		if ( X < 0 || Y < 0 || static_cast<uint64>( X ) + static_cast<uint64>( Width ) > TextureDesc.Width || static_cast<uint64>( Y ) + static_cast<uint64>( Height ) > TextureDesc.Height )
+		{
+			return false;
+		}
 		Rect[0] = static_cast<float32>( Width ) / TextureDesc.Width; Rect[1] = static_cast<float32>( Height ) / TextureDesc.Height; Rect[2] = static_cast<float32>( X ) / TextureDesc.Width; Rect[3] = static_cast<float32>( Y ) / TextureDesc.Height;
 		Inset[0] = 0.5f / Width; Inset[1] = 0.5f / Height;
 		return true;
@@ -399,7 +577,10 @@ Failed:
 	// ゆがみ画像の追加値を検証して、共有材質描画経路へ渡す。
 	bool DrawDistorted( const FDrawDistortedMaterialQuadData& Data )
 	{
-		if ( !NDrawDistortedMaterialQuad::IsValid( Data ) ) return false;
+		if ( !NDrawDistortedMaterialQuad::IsValid( Data ) )
+		{
+			return false;
+		}
 		return Draw( Data.Material, &Data );
 	}
 
@@ -410,17 +591,28 @@ Failed:
 		const FDrawQuad3DData& Quad = Data.Quad;
 		if ( ( Data.DepthTest != 0 && Data.DepthTest != 1 ) || ( Data.DepthWrite != 0 && Data.DepthWrite != 1 ) || Quad.Handle < 0 || Data.MaskTexture < -1 || !NMath::IsFinite( Quad.Width ) || !NMath::IsFinite( Quad.Height ) || Quad.Width <= 0.0f || Quad.Height <= 0.0f || !NMath::IsFinite( Data.UVScale[0] ) || !NMath::IsFinite( Data.UVScale[1] ) || !NMath::IsFinite( Data.UVOffset[0] ) || !NMath::IsFinite( Data.UVOffset[1] ) || !NMath::IsFinite( Data.MaskScale ) || Data.MaskScale <= 0.0f || !NMath::IsFinite( Data.Dissolve ) || Data.Dissolve < 0.0f || Data.Dissolve > 1.0f || !NMath::IsFinite( Data.Emission ) || Data.Emission < 0.0f || !NMath::IsFinite( Data.EdgeWidth ) || Data.EdgeWidth < 0.0f || !NMath::IsFinite( Data.EdgeEmission ) || Data.EdgeEmission < 0.0f || ( Data.bDissolve != 0 && Data.bDissolve != 1 ) )
 		{
-			if ( !bInvalidDataLogged ) { LOG( LogDxLibDraw, Warning, "不正な材質付き四角形を描画せずに読み飛ばしました" ); bInvalidDataLogged = true; }
+			if ( !bInvalidDataLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "不正な材質付き四角形を描画せずに読み飛ばしました" );
+				bInvalidDataLogged = true;
+			}
 			return false;
 		}
-		if ( !Initialize() ) return false;
+		if ( !Initialize() )
+		{
+			return false;
+		}
 		// 元画像と任意maskのshader参照を取得する。
 		const ID3D11ShaderResourceView* Source = GetTexture( Data.Quad.Handle, SourceView, SourceHandle, SourceTextureIdentity );
 		const ID3D11ShaderResourceView* Mask = Data.MaskTexture >= 0 ? GetTexture( Data.MaskTexture, MaskView, MaskHandle, MaskTextureIdentity ) : nullptr;
 		const ID3D11ShaderResourceView* Distortion = DistortionData != nullptr ? GetTexture( DistortionData->DistortionTexture, DistortionView, DistortionHandle, DistortionTextureIdentity ) : nullptr;
 		if ( Source == nullptr || ( Data.MaskTexture >= 0 && Mask == nullptr ) || ( DistortionData != nullptr && Distortion == nullptr ) )
 		{
-			if ( !bFailedLogged ) { LOG( LogDxLibDraw, Warning, "材質描画用またはUVゆがみ用の画像をDirect3D 11から取得できません" ); bFailedLogged = true; }
+			if ( !bFailedLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質描画用またはUVゆがみ用の画像をDirect3D 11から取得できません" );
+				bFailedLogged = true;
+			}
 			return false;
 		}
 		// 呼び出し元が選んだ合成種類と強さを反映する。
@@ -431,7 +623,11 @@ Failed:
 		ID3D11BlendState* BlendState = BlendMode == DX_BLENDMODE_ALPHA ? AlphaBlend : BlendMode == DX_BLENDMODE_ADD ? AddBlend : nullptr;
 		if ( BlendState == nullptr )
 		{
-			if ( !bUnsupportedBlendLogged ) { LOG( LogDxLibDraw, Warning, "材質描画はAlphaとAdd以外の合成方法を扱えません" ); bUnsupportedBlendLogged = true; }
+			if ( !bUnsupportedBlendLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質描画はAlphaとAdd以外の合成方法を扱えません" );
+				bUnsupportedBlendLogged = true;
+			}
 			return false;
 		}
 		RenderVertex();
@@ -449,10 +645,17 @@ Failed:
 		// contextがDxLib指定の描画先・表示範囲を使っているか判定する。
 		const bool bTargetMatches = ExpectedTarget != nullptr && CurrentTarget == ExpectedTarget;
 		const bool bViewportMatches = ViewportCount == 1 && CurrentViewport.TopLeftX == static_cast<float32>( DrawArea.left ) && CurrentViewport.TopLeftY == static_cast<float32>( DrawArea.top ) && CurrentViewport.Width == static_cast<float32>( DrawArea.right - DrawArea.left ) && CurrentViewport.Height == static_cast<float32>( DrawArea.bottom - DrawArea.top );
-		if ( CurrentTarget != nullptr ) CurrentTarget->Release();
+		if ( CurrentTarget != nullptr )
+		{
+			CurrentTarget->Release();
+		}
 		if ( !bTargetMatches || !bViewportMatches )
 		{
-			if ( !bStateMismatchLogged ) { LOG( LogDxLibDraw, Warning, "Direct3Dの描画先または表示範囲がDxLibの現在設定と一致しません" ); bStateMismatchLogged = true; }
+			if ( !bStateMismatchLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "Direct3Dの描画先または表示範囲がDxLibの現在設定と一致しません" );
+				bStateMismatchLogged = true;
+			}
 			return false;
 		}
 		// 描画後にDxLibへ戻すnative stateを参照付きで確保する。
@@ -473,7 +676,17 @@ Failed:
 		// DxLib native viewport変換を逆にし、logical viewportの変換だけを残す。
 		const MATRIX ApiViewportInverse = MInverse( ApiViewport );
 		MATRIX Wvp = MMult( MMult( MMult( MMult( World, View ), Projection ), Viewport ), ApiViewportInverse );
-		for ( int Row = 0; Row < 4; ++Row ) for ( int Column = 0; Column < 4; ++Column ) if ( !NMath::IsFinite( Wvp.m[Row][Column] ) ) { Saved.Restore( Context ); return false; }
+		for ( int Row = 0; Row < 4; ++Row )
+		{
+			for ( int Column = 0; Column < 4; ++Column )
+			{
+				if ( !NMath::IsFinite( Wvp.m[Row][Column] ) )
+				{
+					Saved.Restore( Context );
+					return false;
+				}
+			}
+		}
 		// quad位置と既定方向を既存DrawQuad3Dと同じ基準で用意する。
 		const VECTOR Position = ArrayVector( Data.Quad.Pos );
 		VECTOR Right = ArrayVector( Data.Quad.Right );
@@ -483,8 +696,14 @@ Failed:
 			// 高さを無視したカメラ方向。真上・真下ではカメラ右方向を使う。
 			VECTOR Forward = VGet( Position.x - GetCameraPosition().x, 0.0f, Position.z - GetCameraPosition().z );
 			Up = VGet( 0.0f, 1.0f, 0.0f );
-			if ( VSquareSize( Forward ) < 1.0e-8f ) Right = GetCameraRightVector();
-			else Right = VCross( Up, VNorm( Forward ) );
+			if ( VSquareSize( Forward ) < 1.0e-8f )
+			{
+				Right = GetCameraRightVector();
+			}
+			else
+			{
+				Right = VCross( Up, VNorm( Forward ) );
+			}
 		}
 		else if ( static_cast<EDrawQuadOrient>( Data.Quad.Orient ) == EDrawQuadOrient::Camera )
 		{
@@ -501,10 +720,18 @@ Failed:
 		const FVertex Vertices[6] = { MakeVertex( Corner( Left, Top ), Data.Quad.U0, Data.Quad.V0 ), MakeVertex( Corner( RightEdge, Top ), Data.Quad.U1, Data.Quad.V0 ), MakeVertex( Corner( Left, Bottom ), Data.Quad.U0, Data.Quad.V1 ), MakeVertex( Corner( RightEdge, Top ), Data.Quad.U1, Data.Quad.V0 ), MakeVertex( Corner( RightEdge, Bottom ), Data.Quad.U1, Data.Quad.V1 ), MakeVertex( Corner( Left, Bottom ), Data.Quad.U0, Data.Quad.V1 ) };
 		// 元画像・mask・ゆがみ画像のgraph領域。未指定領域は通常の全画像。
 		float32 SourceRect[4] = {}, SourceInset[4] = {}, MaskRect[4] = { 1.0f, 1.0f, 0.0f, 0.0f }, MaskInset[4] = {}, DistortionRect[4] = { 1.0f, 1.0f, 0.0f, 0.0f }, DistortionInset[4] = {};
-		if ( !GetGraphUvMapping( Data.Quad.Handle, SourceRect, SourceInset ) || ( Data.MaskTexture >= 0 && !GetGraphUvMapping( Data.MaskTexture, MaskRect, MaskInset ) ) || ( DistortionData != nullptr && !GetGraphUvMapping( DistortionData->DistortionTexture, DistortionRect, DistortionInset ) ) ) { Saved.Restore( Context ); return false; }
+		if ( !GetGraphUvMapping( Data.Quad.Handle, SourceRect, SourceInset ) || ( Data.MaskTexture >= 0 && !GetGraphUvMapping( Data.MaskTexture, MaskRect, MaskInset ) ) || ( DistortionData != nullptr && !GetGraphUvMapping( DistortionData->DistortionTexture, DistortionRect, DistortionInset ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		// CPU更新中のvertex buffer内データ位置。
 		D3D11_MAPPED_SUBRESOURCE Mapped{};
-		if ( FAILED( Context->Map( VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, Vertices, sizeof( Vertices ) ); Context->Unmap( VertexBuffer, 0 );
 		// vertex shaderへ渡すworldからclipまでの変換。
 		FVertexConstants VsConstants{};
@@ -527,9 +754,17 @@ Failed:
 			PsConstants.DistortionValues[0] = DistortionData->Strength; PsConstants.DistortionValues[1] = 1.0f;
 			FMemory::Memcpy( PsConstants.DistortionRect, DistortionRect, sizeof( DistortionRect ) ); FMemory::Memcpy( PsConstants.DistortionInset, DistortionInset, sizeof( DistortionInset ) );
 		}
-		if ( FAILED( Context->Map( VertexConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( VertexConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, &VsConstants, sizeof( VsConstants ) ); Context->Unmap( VertexConstants, 0 );
-		if ( FAILED( Context->Map( PixelConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( PixelConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, &PsConstants, sizeof( PsConstants ) ); Context->Unmap( PixelConstants, 0 );
 		// native drawへ渡すvertex・constant・SRV参照とblend係数。
 		const UINT Stride = sizeof( FVertex ); const UINT Offset = 0; ID3D11Buffer* Vb = VertexBuffer; ID3D11Buffer* VsCb = VertexConstants; ID3D11Buffer* PsCb = PixelConstants; ID3D11ShaderResourceView* Srvs[3] = { const_cast<ID3D11ShaderResourceView*>( Source ), const_cast<ID3D11ShaderResourceView*>( Mask ), const_cast<ID3D11ShaderResourceView*>( Distortion ) }; const FLOAT BlendFactor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -537,13 +772,30 @@ Failed:
 		Context->VSSetShader( VertexShader, nullptr, 0 ); Context->PSSetShader( PixelShader, nullptr, 0 ); Context->GSSetShader( nullptr, nullptr, 0 ); Context->HSSetShader( nullptr, nullptr, 0 ); Context->DSSetShader( nullptr, nullptr, 0 );
 		Context->VSSetConstantBuffers( 0, 1, &VsCb ); Context->PSSetConstantBuffers( 0, 1, &PsCb ); Context->PSSetShaderResources( 0, 3, Srvs ); Context->PSSetSamplers( 0, 1, &Sampler );
 		// callerのraster設定を保ち、両面描画に必要な項目だけ変える。
-		D3D11_RASTERIZER_DESC RasterDesc{}; if ( Saved.Raster != nullptr ) Saved.Raster->GetDesc( &RasterDesc ); else { RasterDesc.FillMode = D3D11_FILL_SOLID; RasterDesc.DepthClipEnable = TRUE; }
+		D3D11_RASTERIZER_DESC RasterDesc{};
+		if ( Saved.Raster != nullptr )
+		{
+			Saved.Raster->GetDesc( &RasterDesc );
+		}
+		else
+		{
+			RasterDesc.FillMode = D3D11_FILL_SOLID;
+			RasterDesc.DepthClipEnable = TRUE;
+		}
 		RasterDesc.CullMode = D3D11_CULL_NONE;
 		if ( !bRasterDescValid || FMemory::Memcmp( &RasterDescCache, &RasterDesc, sizeof( RasterDesc ) ) != 0 )
 		{
-			if ( Raster != nullptr ) Raster->Release();
+			if ( Raster != nullptr )
+			{
+				Raster->Release();
+			}
 			Raster = nullptr;
-			if ( FAILED( Device->CreateRasterizerState( &RasterDesc, &Raster ) ) ) { bRasterDescValid = false; Saved.Restore( Context ); return false; }
+			if ( FAILED( Device->CreateRasterizerState( &RasterDesc, &Raster ) ) )
+			{
+				bRasterDescValid = false;
+				Saved.Restore( Context );
+				return false;
+			}
 			RasterDescCache = RasterDesc; bRasterDescValid = true;
 		}
 		Context->OMSetBlendState( BlendState, BlendFactor, 0xffffffffu ); Context->OMSetDepthStencilState( DepthStates[Data.DepthTest | ( Data.DepthWrite << 1 )], 0 ); Context->RSSetState( Raster ); Context->Draw( 6, 0 );
@@ -560,7 +812,10 @@ Failed:
 	// 共通入力を検証し、帯へ点別のnoise移動と強さを渡す。
 	bool DrawDistortedRibbon( const FDrawDistortedMaterialRibbonData& Data, const FDrawDistortedMaterialRibbonData::FPoint* Points )
 	{
-		if ( !NDrawDistortedMaterialRibbon::IsValid( Data, Points ) ) return false;
+		if ( !NDrawDistortedMaterialRibbon::IsValid( Data, Points ) )
+		{
+			return false;
+		}
 		return DrawRibbonInternal( Data.Material, nullptr, &Data, Points );
 	}
 
@@ -570,7 +825,10 @@ Failed:
 		// mesh展開とshader設定へ渡すRibbon側の基本値。
 		const FDrawRibbonData& Ribbon = Data.Ribbon;
 		const FDrawMaterialRibbonData::FMaterialSettings& Material = Data.Material;
-		if ( ( Points == nullptr && DistortionPoints == nullptr ) || ( ( DistortionData == nullptr ) != ( DistortionPoints == nullptr ) ) || Ribbon.NumPoints < 2 || Ribbon.NumPoints > FDrawRibbonData::MaxPoints || Ribbon.Texture < 0 || !NMath::IsFinite( Ribbon.UVRepeat ) || Ribbon.UVRepeat <= 0.0f || ( Material.DepthTest != 0 && Material.DepthTest != 1 ) || ( Material.DepthWrite != 0 && Material.DepthWrite != 1 ) || Material.MaskTexture < -1 || ( Material.bDissolve != 0 && Material.bDissolve != 1 ) ) return false;
+		if ( ( Points == nullptr && DistortionPoints == nullptr ) || ( ( DistortionData == nullptr ) != ( DistortionPoints == nullptr ) ) || Ribbon.NumPoints < 2 || Ribbon.NumPoints > FDrawRibbonData::MaxPoints || Ribbon.Texture < 0 || !NMath::IsFinite( Ribbon.UVRepeat ) || Ribbon.UVRepeat <= 0.0f || ( Material.DepthTest != 0 && Material.DepthTest != 1 ) || ( Material.DepthWrite != 0 && Material.DepthWrite != 1 ) || Material.MaskTexture < -1 || ( Material.bDissolve != 0 && Material.bDissolve != 1 ) )
+		{
+			return false;
+		}
 		// 呼び出し元の形式から既存材質部分を参照する関数。
 		const auto MaterialPoint = [&]( int32 Index ) -> const FDrawMaterialRibbonData::FPoint& { return DistortionPoints != nullptr ? DistortionPoints[Index].Material : Points[Index]; };
 		// 共通helperが作るworld位置・連続UV・三角形番号。
@@ -581,9 +839,18 @@ Failed:
 		// index展開後にGPUへ送る非indexed頂点列。
 		TArray<FVertex> Vertices;
 		// 共通経路点へmiter形状を構築する変換loop。
-		for ( int32 Index = 0; Index < Ribbon.NumPoints; ++Index ) PathPoints[Index] = MaterialPoint( Index ).Path;
-		if ( !NDxLibRibbonMesh::Build( Ribbon, PathPoints.GetData(), false, Mesh ) ) return false;
-		if ( Mesh.Indices.Num() < 3 || Mesh.Indices.Num() > ( Ribbon.NumPoints - 1 ) * 6 ) return false;
+		for ( int32 Index = 0; Index < Ribbon.NumPoints; ++Index )
+		{
+			PathPoints[Index] = MaterialPoint( Index ).Path;
+		}
+		if ( !NDxLibRibbonMesh::Build( Ribbon, PathPoints.GetData(), false, Mesh ) )
+		{
+			return false;
+		}
+		if ( Mesh.Indices.Num() < 3 || Mesh.Indices.Num() > ( Ribbon.NumPoints - 1 ) * 6 )
+		{
+			return false;
+		}
 		Vertices.SetNum( Mesh.Indices.Num() );
 		// 三角形番号ごとに頂点属性をshader入力へ複写するloop。
 		for ( int32 Index = 0; Index < Mesh.Indices.Num(); ++Index )
@@ -592,7 +859,10 @@ Failed:
 			const unsigned short SourceIndex = Mesh.Indices[Index];
 			// 左右頂点が由来する元経路点の番号。
 			const int32 PointIndex = SourceIndex / 2;
-			if ( PointIndex < 0 || PointIndex >= Ribbon.NumPoints ) return false;
+			if ( PointIndex < 0 || PointIndex >= Ribbon.NumPoints )
+			{
+				return false;
+			}
 			// GPU頂点へ位置とUVを渡す元mesh頂点。
 			const VERTEX3D& Source = Mesh.Vertices[SourceIndex];
 			// 色・消失・発光・移動量を渡す元材質点。
@@ -604,16 +874,28 @@ Failed:
 			Vertex.Color[0] = static_cast<float32>( Point.Path.Color & 0xFFu ) / 255.0f; Vertex.Color[1] = static_cast<float32>( ( Point.Path.Color >> 8 ) & 0xFFu ) / 255.0f; Vertex.Color[2] = static_cast<float32>( ( Point.Path.Color >> 16 ) & 0xFFu ) / 255.0f; Vertex.Color[3] = static_cast<float32>( ( Point.Path.Color >> 24 ) & 0xFFu ) / 255.0f;
 			Vertex.Dissolve = Point.Dissolve; Vertex.Emission = Point.Emission;
 			Vertex.UVOffset[0] = Point.UVOffset[0]; Vertex.UVOffset[1] = Point.UVOffset[1];
-			if ( DistortionPoints != nullptr ) { Vertex.DistortionOffset[0] = DistortionPoints[PointIndex].UVOffset[0]; Vertex.DistortionOffset[1] = DistortionPoints[PointIndex].UVOffset[1]; Vertex.DistortionStrength = DistortionPoints[PointIndex].Strength; }
+			if ( DistortionPoints != nullptr )
+			{
+				Vertex.DistortionOffset[0] = DistortionPoints[PointIndex].UVOffset[0];
+				Vertex.DistortionOffset[1] = DistortionPoints[PointIndex].UVOffset[1];
+				Vertex.DistortionStrength = DistortionPoints[PointIndex].Strength;
+			}
 		}
-		if ( !Initialize() ) return false;
+		if ( !Initialize() )
+		{
+			return false;
+		}
 		// graph crop領域を反映したsourceとoptional mask shader view。
 		const ID3D11ShaderResourceView* Source = GetTexture( Ribbon.Texture, SourceView, SourceHandle, SourceTextureIdentity );
 		const ID3D11ShaderResourceView* Mask = Material.MaskTexture >= 0 ? GetTexture( Material.MaskTexture, MaskView, MaskHandle, MaskTextureIdentity ) : nullptr;
 		const ID3D11ShaderResourceView* Distortion = DistortionData != nullptr ? GetTexture( DistortionData->DistortionTexture, DistortionView, DistortionHandle, DistortionTextureIdentity ) : nullptr;
 		if ( Source == nullptr || ( Material.MaskTexture >= 0 && Mask == nullptr ) || ( DistortionData != nullptr && Distortion == nullptr ) )
 		{
-			if ( !bFailedLogged ) { LOG( LogDxLibDraw, Warning, "材質付き帯の画像をDirect3D 11から取得できません" ); bFailedLogged = true; }
+			if ( !bFailedLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付き帯の画像をDirect3D 11から取得できません" );
+				bFailedLogged = true;
+			}
 			return false;
 		}
 		// 現在のDxLib合成種類と濃さ。
@@ -625,7 +907,11 @@ Failed:
 		ID3D11BlendState* BlendState = BlendMode == DX_BLENDMODE_ALPHA ? AlphaBlend : BlendMode == DX_BLENDMODE_ADD ? AddBlend : nullptr;
 		if ( BlendState == nullptr )
 		{
-			if ( !bUnsupportedBlendLogged ) { LOG( LogDxLibDraw, Warning, "材質付き帯はAlphaとAdd以外の合成方法を扱えません" ); bUnsupportedBlendLogged = true; }
+			if ( !bUnsupportedBlendLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付き帯はAlphaとAdd以外の合成方法を扱えません" );
+				bUnsupportedBlendLogged = true;
+			}
 			return false;
 		}
 		RenderVertex();
@@ -647,10 +933,17 @@ Failed:
 		// 描画先と表示範囲がDxLib設定に追随しているか。
 		const bool bTargetMatches = ExpectedTarget != nullptr && CurrentTarget == ExpectedTarget;
 		const bool bViewportMatches = ViewportCount == 1 && CurrentViewport.TopLeftX == static_cast<float32>( DrawArea.left ) && CurrentViewport.TopLeftY == static_cast<float32>( DrawArea.top ) && CurrentViewport.Width == static_cast<float32>( DrawArea.right - DrawArea.left ) && CurrentViewport.Height == static_cast<float32>( DrawArea.bottom - DrawArea.top );
-		if ( CurrentTarget != nullptr ) CurrentTarget->Release();
+		if ( CurrentTarget != nullptr )
+		{
+			CurrentTarget->Release();
+		}
 		if ( !bTargetMatches || !bViewportMatches )
 		{
-			if ( !bStateMismatchLogged ) { LOG( LogDxLibDraw, Warning, "材質付き帯の描画先または表示範囲がDxLib設定と一致しません" ); bStateMismatchLogged = true; }
+			if ( !bStateMismatchLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付き帯の描画先または表示範囲がDxLib設定と一致しません" );
+				bStateMismatchLogged = true;
+			}
 			return false;
 		}
 		// native drawで変更する全stateとCOM参照の退避先。
@@ -659,7 +952,11 @@ Failed:
 		{
 			// 描画時にDxLibが現在使うimmediate context。
 			ID3D11DeviceContext* Current = const_cast<ID3D11DeviceContext*>( static_cast<const ID3D11DeviceContext*>( GetUseDirect3D11DeviceContext() ) );
-			if ( Current != Context ) { Saved.Restore( Context ); return false; }
+			if ( Current != Context )
+			{
+				Saved.Restore( Context );
+				return false;
+			}
 		}
 		// world座標のRibbonを画面へ移すDxLibの論理変換行列。
 		MATRIX View{}, Projection{}, Viewport{}, ApiViewport{};
@@ -668,13 +965,31 @@ Failed:
 		const MATRIX ApiViewportInverse = MInverse( ApiViewport );
 		// 頂点shaderへ渡すview・projection・論理viewport補正の積。
 		MATRIX Wvp = MMult( MMult( MMult( View, Projection ), Viewport ), ApiViewportInverse );
-		for ( int Row = 0; Row < 4; ++Row ) for ( int Column = 0; Column < 4; ++Column ) if ( !NMath::IsFinite( Wvp.m[Row][Column] ) ) { Saved.Restore( Context ); return false; }
+		for ( int Row = 0; Row < 4; ++Row )
+		{
+			for ( int Column = 0; Column < 4; ++Column )
+			{
+				if ( !NMath::IsFinite( Wvp.m[Row][Column] ) )
+				{
+					Saved.Restore( Context );
+					return false;
+				}
+			}
+		}
 		// 派生画像のsource/mask領域とfilter端の漏れを避ける幅。
 		float32 SourceRect[4] = {}, SourceInset[4] = {}, MaskRect[4] = { 1.0f, 1.0f, 0.0f, 0.0f }, MaskInset[4] = {}, DistortionRect[4] = { 1.0f, 1.0f, 0.0f, 0.0f }, DistortionInset[4] = {};
-		if ( !GetGraphUvMapping( Ribbon.Texture, SourceRect, SourceInset ) || ( Material.MaskTexture >= 0 && !GetGraphUvMapping( Material.MaskTexture, MaskRect, MaskInset ) ) || ( DistortionData != nullptr && !GetGraphUvMapping( DistortionData->DistortionTexture, DistortionRect, DistortionInset ) ) ) { Saved.Restore( Context ); return false; }
+		if ( !GetGraphUvMapping( Ribbon.Texture, SourceRect, SourceInset ) || ( Material.MaskTexture >= 0 && !GetGraphUvMapping( Material.MaskTexture, MaskRect, MaskInset ) ) || ( DistortionData != nullptr && !GetGraphUvMapping( DistortionData->DistortionTexture, DistortionRect, DistortionInset ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		// map結果をvertexまたはconstant bufferへ順次書き込む領域。
 		D3D11_MAPPED_SUBRESOURCE Mapped{};
-		if ( FAILED( Context->Map( VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, Vertices.GetData(), static_cast<size_t>( Vertices.Num() ) * sizeof( FVertex ) ); Context->Unmap( VertexBuffer, 0 );
 		// vertex shaderの行列bufferへ渡す値。
 		FVertexConstants VsConstants{};
@@ -691,10 +1006,25 @@ Failed:
 		PsConstants.BrightBlend[0] *= Bright[0] / 255.0f; PsConstants.BrightBlend[1] *= Bright[1] / 255.0f; PsConstants.BrightBlend[2] *= Bright[2] / 255.0f;
 		PsConstants.Options[0] = Material.MaskTexture >= 0 ? 1.0f : 0.0f; PsConstants.Options[1] = BlendParam / 255.0f; PsConstants.Options[3] = 1.0f;
 		FMemory::Memcpy( PsConstants.SourceRect, SourceRect, sizeof( SourceRect ) ); FMemory::Memcpy( PsConstants.SourceInset, SourceInset, sizeof( SourceInset ) ); FMemory::Memcpy( PsConstants.MaskRect, MaskRect, sizeof( MaskRect ) ); FMemory::Memcpy( PsConstants.MaskInset, MaskInset, sizeof( MaskInset ) );
-		if ( DistortionData != nullptr ) { PsConstants.DistortionScaleOffset[0] = DistortionData->UVScale[0]; PsConstants.DistortionScaleOffset[1] = DistortionData->UVScale[1]; PsConstants.DistortionValues[1] = 1.0f; FMemory::Memcpy( PsConstants.DistortionRect, DistortionRect, sizeof( DistortionRect ) ); FMemory::Memcpy( PsConstants.DistortionInset, DistortionInset, sizeof( DistortionInset ) ); }
-		if ( FAILED( Context->Map( VertexConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( DistortionData != nullptr )
+		{
+			PsConstants.DistortionScaleOffset[0] = DistortionData->UVScale[0];
+			PsConstants.DistortionScaleOffset[1] = DistortionData->UVScale[1];
+			PsConstants.DistortionValues[1] = 1.0f;
+			FMemory::Memcpy( PsConstants.DistortionRect, DistortionRect, sizeof( DistortionRect ) );
+			FMemory::Memcpy( PsConstants.DistortionInset, DistortionInset, sizeof( DistortionInset ) );
+		}
+		if ( FAILED( Context->Map( VertexConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, &VsConstants, sizeof( VsConstants ) ); Context->Unmap( VertexConstants, 0 );
-		if ( FAILED( Context->Map( PixelConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( PixelConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, &PsConstants, sizeof( PsConstants ) ); Context->Unmap( PixelConstants, 0 );
 		// 先頭slotへ結び直す頂点stride・offset・buffer・shader resource群。
 		const UINT Stride = sizeof( FVertex ); const UINT Offset = 0; ID3D11Buffer* Vb = VertexBuffer; ID3D11Buffer* VsCb = VertexConstants; ID3D11Buffer* PsCb = PixelConstants; ID3D11ShaderResourceView* Srvs[3] = { const_cast<ID3D11ShaderResourceView*>( Source ), const_cast<ID3D11ShaderResourceView*>( Mask ), const_cast<ID3D11ShaderResourceView*>( Distortion ) }; const FLOAT BlendFactor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -702,13 +1032,30 @@ Failed:
 		Context->VSSetShader( VertexShader, nullptr, 0 ); Context->PSSetShader( PixelShader, nullptr, 0 ); Context->GSSetShader( nullptr, nullptr, 0 ); Context->HSSetShader( nullptr, nullptr, 0 ); Context->DSSetShader( nullptr, nullptr, 0 );
 		Context->VSSetConstantBuffers( 0, 1, &VsCb ); Context->PSSetConstantBuffers( 0, 1, &PsCb ); Context->PSSetShaderResources( 0, DistortionData != nullptr ? 3u : 2u, Srvs ); Context->PSSetSamplers( 0, 1, &Sampler );
 		// caller raster設定を保ちつつ帯の両面を描くdescriptor。
-		D3D11_RASTERIZER_DESC RasterDesc{}; if ( Saved.Raster != nullptr ) Saved.Raster->GetDesc( &RasterDesc ); else { RasterDesc.FillMode = D3D11_FILL_SOLID; RasterDesc.DepthClipEnable = TRUE; }
+		D3D11_RASTERIZER_DESC RasterDesc{};
+		if ( Saved.Raster != nullptr )
+		{
+			Saved.Raster->GetDesc( &RasterDesc );
+		}
+		else
+		{
+			RasterDesc.FillMode = D3D11_FILL_SOLID;
+			RasterDesc.DepthClipEnable = TRUE;
+		}
 		RasterDesc.CullMode = D3D11_CULL_NONE;
 		if ( !bRasterDescValid || FMemory::Memcmp( &RasterDescCache, &RasterDesc, sizeof( RasterDesc ) ) != 0 )
 		{
-			if ( Raster != nullptr ) Raster->Release();
+			if ( Raster != nullptr )
+			{
+				Raster->Release();
+			}
 			Raster = nullptr;
-			if ( FAILED( Device->CreateRasterizerState( &RasterDesc, &Raster ) ) ) { bRasterDescValid = false; Saved.Restore( Context ); return false; }
+			if ( FAILED( Device->CreateRasterizerState( &RasterDesc, &Raster ) ) )
+			{
+				bRasterDescValid = false;
+				Saved.Restore( Context );
+				return false;
+			}
 			RasterDescCache = RasterDesc; bRasterDescValid = true;
 		}
 		Context->OMSetBlendState( BlendState, BlendFactor, 0xffffffffu ); Context->OMSetDepthStencilState( DepthStates[Material.DepthTest | ( Material.DepthWrite << 1 )], 0 ); Context->RSSetState( Raster ); Context->Draw( Vertices.Num(), 0 );
@@ -721,10 +1068,17 @@ Failed:
 	{
 		if ( !NDrawMaterialMesh::IsValid( Data, SourceVertices, Indices ) )
 		{
-			if ( !bInvalidDataLogged ) { LOG( LogDxLibDraw, Warning, "材質付きメッシュの頂点またはindexが不正なため描画を読み飛ばしました" ); bInvalidDataLogged = true; }
+			if ( !bInvalidDataLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付きメッシュの頂点またはindexが不正なため描画を読み飛ばしました" );
+				bInvalidDataLogged = true;
+			}
 			return false;
 		}
-		if ( !Initialize() ) return false;
+		if ( !Initialize() )
+		{
+			return false;
+		}
 		// 元画像と任意のmask・noiseをnative shader用に取得する。
 		// 元画像を参照するSRV。
 		const ID3D11ShaderResourceView* Source = GetTexture( Data.Texture, SourceView, SourceHandle, SourceTextureIdentity );
@@ -736,7 +1090,11 @@ Failed:
 		const ID3D11ShaderResourceView* Distortion = bUseDistortion ? GetTexture( Data.DistortionTexture, DistortionView, DistortionHandle, DistortionTextureIdentity ) : nullptr;
 		if ( Source == nullptr || ( Data.Material.MaskTexture >= 0 && Mask == nullptr ) || ( bUseDistortion && Distortion == nullptr ) )
 		{
-			if ( !bFailedLogged ) { LOG( LogDxLibDraw, Warning, "材質付きメッシュの画像をDirect3D 11から取得できません" ); bFailedLogged = true; }
+			if ( !bFailedLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付きメッシュの画像をDirect3D 11から取得できません" );
+				bFailedLogged = true;
+			}
 			return false;
 		}
 		// 描画設定から対応するalphaまたはadd合成stateを選ぶ。
@@ -750,7 +1108,11 @@ Failed:
 		ID3D11BlendState* BlendState = BlendMode == DX_BLENDMODE_ALPHA ? AlphaBlend : BlendMode == DX_BLENDMODE_ADD ? AddBlend : nullptr;
 		if ( BlendState == nullptr )
 		{
-			if ( !bUnsupportedBlendLogged ) { LOG( LogDxLibDraw, Warning, "材質付きメッシュはAlphaとAdd以外の合成方法を扱えません" ); bUnsupportedBlendLogged = true; }
+			if ( !bUnsupportedBlendLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付きメッシュはAlphaとAdd以外の合成方法を扱えません" );
+				bUnsupportedBlendLogged = true;
+			}
 			return false;
 		}
 		// DxLibの保留中頂点を先にflushしてnative drawの順序を保つ。
@@ -775,10 +1137,17 @@ Failed:
 		const bool bTargetMatches = ExpectedTarget != nullptr && CurrentTarget == ExpectedTarget;
 		// native viewportがDxLibのDrawAreaに一致するか。
 		const bool bViewportMatches = ViewportCount == 1 && CurrentViewport.TopLeftX == static_cast<float32>( DrawArea.left ) && CurrentViewport.TopLeftY == static_cast<float32>( DrawArea.top ) && CurrentViewport.Width == static_cast<float32>( DrawArea.right - DrawArea.left ) && CurrentViewport.Height == static_cast<float32>( DrawArea.bottom - DrawArea.top );
-		if ( CurrentTarget != nullptr ) CurrentTarget->Release();
+		if ( CurrentTarget != nullptr )
+		{
+			CurrentTarget->Release();
+		}
 		if ( !bTargetMatches || !bViewportMatches )
 		{
-			if ( !bStateMismatchLogged ) { LOG( LogDxLibDraw, Warning, "材質付きメッシュの描画先または表示範囲がDxLib設定と一致しません" ); bStateMismatchLogged = true; }
+			if ( !bStateMismatchLogged )
+			{
+				LOG( LogDxLibDraw, Warning, "材質付きメッシュの描画先または表示範囲がDxLib設定と一致しません" );
+				bStateMismatchLogged = true;
+			}
 			return false;
 		}
 		// native drawで変更する全stateを参照付きで退避する。
@@ -788,7 +1157,11 @@ Failed:
 			// 描画直前にDxLibのimmediate contextが入れ替わっていないか確認する。
 			// DxLibから取得した現在context。
 			ID3D11DeviceContext* Current = const_cast<ID3D11DeviceContext*>( static_cast<const ID3D11DeviceContext*>( GetUseDirect3D11DeviceContext() ) );
-			if ( Current != Context ) { Saved.Restore( Context ); return false; }
+			if ( Current != Context )
+			{
+				Saved.Restore( Context );
+				return false;
+			}
 		}
 		// 入力頂点は既にworld座標なのでworld行列を掛けずview以降を合成する。
 		// DxLibが設定したview・projection・論理viewport。
@@ -798,12 +1171,29 @@ Failed:
 		const MATRIX ApiViewportInverse = MInverse( ApiViewport );
 		// shaderへ送るworld座標からclip座標への変換。
 		MATRIX Wvp = MMult( MMult( MMult( View, Projection ), Viewport ), ApiViewportInverse );
-		if ( World != nullptr ) Wvp = MMult( NDxLibTypes::ToDxLib( *World ), Wvp );
-		for ( int Row = 0; Row < 4; ++Row ) for ( int Column = 0; Column < 4; ++Column ) if ( !NMath::IsFinite( Wvp.m[Row][Column] ) ) { Saved.Restore( Context ); return false; }
+		if ( World != nullptr )
+		{
+			Wvp = MMult( NDxLibTypes::ToDxLib( *World ), Wvp );
+		}
+		for ( int Row = 0; Row < 4; ++Row )
+		{
+			for ( int Column = 0; Column < 4; ++Column )
+			{
+				if ( !NMath::IsFinite( Wvp.m[Row][Column] ) )
+				{
+					Saved.Restore( Context );
+					return false;
+				}
+			}
+		}
 		// source・mask・noise graph領域をbase texture内へ写す値。
 		// 元画像のbase内矩形と半texel幅。
 		float32 SourceRect[4] = {}, SourceInset[4] = {}, MaskRect[4] = { 1.0f, 1.0f, 0.0f, 0.0f }, MaskInset[4] = {}, DistortionRect[4] = { 1.0f, 1.0f, 0.0f, 0.0f }, DistortionInset[4] = {};
-		if ( !GetGraphUvMapping( Data.Texture, SourceRect, SourceInset ) || ( Data.Material.MaskTexture >= 0 && !GetGraphUvMapping( Data.Material.MaskTexture, MaskRect, MaskInset ) ) || ( bUseDistortion && !GetGraphUvMapping( Data.DistortionTexture, DistortionRect, DistortionInset ) ) ) { Saved.Restore( Context ); return false; }
+		if ( !GetGraphUvMapping( Data.Texture, SourceRect, SourceInset ) || ( Data.Material.MaskTexture >= 0 && !GetGraphUvMapping( Data.Material.MaskTexture, MaskRect, MaskInset ) ) || ( bUseDistortion && !GetGraphUvMapping( Data.DistortionTexture, DistortionRect, DistortionInset ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		// index順に展開した非indexed頂点をGPUへ送る配列。
 		TArray<FVertex> Vertices;
 		Vertices.SetNum( Data.NumIndices );
@@ -817,15 +1207,30 @@ Failed:
 			Output.Position[0] = Input.Position[0]; Output.Position[1] = Input.Position[1]; Output.Position[2] = Input.Position[2];
 			Output.UV[0] = Input.U; Output.UV[1] = Input.V;
 			Output.Color[0] = Input.Color[0] / 255.0f; Output.Color[1] = Input.Color[1] / 255.0f; Output.Color[2] = Input.Color[2] / 255.0f;
-			if ( World != nullptr ) Output.Color[3] = Input.Color[3] / 255.0f * Opacity;
-			else Output.Color[3] = Input.Color[3] / 255.0f;
+			if ( World != nullptr )
+			{
+				Output.Color[3] = Input.Color[3] / 255.0f * Opacity;
+			}
+			else
+			{
+				Output.Color[3] = Input.Color[3] / 255.0f;
+			}
 			Output.Dissolve = Data.Dissolve; Output.Emission = Data.Emission;
 			Output.UVOffset[0] = Data.UVOffset[0]; Output.UVOffset[1] = Data.UVOffset[1];
-			if ( bUseDistortion ) { Output.DistortionOffset[0] = Data.DistortionUVOffset[0]; Output.DistortionOffset[1] = Data.DistortionUVOffset[1]; Output.DistortionStrength = Data.DistortionStrength; }
+			if ( bUseDistortion )
+			{
+				Output.DistortionOffset[0] = Data.DistortionUVOffset[0];
+				Output.DistortionOffset[1] = Data.DistortionUVOffset[1];
+				Output.DistortionStrength = Data.DistortionStrength;
+			}
 		}
 		// dynamic vertex bufferへ展開済み三角形を転送する。
 		D3D11_MAPPED_SUBRESOURCE Mapped{};
-		if ( FAILED( Context->Map( VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, Vertices.GetData(), static_cast<size_t>( Vertices.Num() ) * sizeof( FVertex ) ); Context->Unmap( VertexBuffer, 0 );
 		// 頂点shaderへ渡すworld座標からclip座標への変換。
 		FVertexConstants VsConstants{};
@@ -844,10 +1249,26 @@ Failed:
 		PsConstants.BrightBlend[0] *= Bright[0] / 255.0f; PsConstants.BrightBlend[1] *= Bright[1] / 255.0f; PsConstants.BrightBlend[2] *= Bright[2] / 255.0f;
 		PsConstants.Options[0] = Data.Material.MaskTexture >= 0 ? 1.0f : 0.0f; PsConstants.Options[1] = BlendParam / 255.0f; PsConstants.Options[3] = 1.0f;
 		FMemory::Memcpy( PsConstants.SourceRect, SourceRect, sizeof( SourceRect ) ); FMemory::Memcpy( PsConstants.SourceInset, SourceInset, sizeof( SourceInset ) ); FMemory::Memcpy( PsConstants.MaskRect, MaskRect, sizeof( MaskRect ) ); FMemory::Memcpy( PsConstants.MaskInset, MaskInset, sizeof( MaskInset ) );
-		if ( bUseDistortion ) { PsConstants.DistortionScaleOffset[0] = Data.DistortionUVScale[0]; PsConstants.DistortionScaleOffset[1] = Data.DistortionUVScale[1]; PsConstants.DistortionValues[0] = Data.DistortionStrength; PsConstants.DistortionValues[1] = 1.0f; FMemory::Memcpy( PsConstants.DistortionRect, DistortionRect, sizeof( DistortionRect ) ); FMemory::Memcpy( PsConstants.DistortionInset, DistortionInset, sizeof( DistortionInset ) ); }
-		if ( FAILED( Context->Map( VertexConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( bUseDistortion )
+		{
+			PsConstants.DistortionScaleOffset[0] = Data.DistortionUVScale[0];
+			PsConstants.DistortionScaleOffset[1] = Data.DistortionUVScale[1];
+			PsConstants.DistortionValues[0] = Data.DistortionStrength;
+			PsConstants.DistortionValues[1] = 1.0f;
+			FMemory::Memcpy( PsConstants.DistortionRect, DistortionRect, sizeof( DistortionRect ) );
+			FMemory::Memcpy( PsConstants.DistortionInset, DistortionInset, sizeof( DistortionInset ) );
+		}
+		if ( FAILED( Context->Map( VertexConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, &VsConstants, sizeof( VsConstants ) ); Context->Unmap( VertexConstants, 0 );
-		if ( FAILED( Context->Map( PixelConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) ) { Saved.Restore( Context ); return false; }
+		if ( FAILED( Context->Map( PixelConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped ) ) )
+		{
+			Saved.Restore( Context );
+			return false;
+		}
 		FMemory::Memcpy( Mapped.pData, &PsConstants, sizeof( PsConstants ) ); Context->Unmap( PixelConstants, 0 );
 		// native drawへ結ぶvertex buffer・constant buffer・SRVと合成係数。
 		const UINT Stride = sizeof( FVertex ); const UINT Offset = 0; ID3D11Buffer* Vb = VertexBuffer; ID3D11Buffer* VsCb = VertexConstants; ID3D11Buffer* PsCb = PixelConstants; ID3D11ShaderResourceView* Srvs[3] = { const_cast<ID3D11ShaderResourceView*>( Source ), const_cast<ID3D11ShaderResourceView*>( Mask ), const_cast<ID3D11ShaderResourceView*>( Distortion ) }; const FLOAT BlendFactor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -858,29 +1279,74 @@ Failed:
 		{
 			// callerのraster設定を保ち、必要なmesh cullingだけ一時反映する。
 			D3D11_RASTERIZER_DESC RasterDesc{};
-			if ( Saved.Raster != nullptr ) Saved.Raster->GetDesc( &RasterDesc ); else { RasterDesc.FillMode = D3D11_FILL_SOLID; RasterDesc.DepthClipEnable = TRUE; }
-			if ( Data.bTwoSided != 0 ) RasterDesc.CullMode = D3D11_CULL_NONE;
+			if ( Saved.Raster != nullptr )
+			{
+				Saved.Raster->GetDesc( &RasterDesc );
+			}
+			else
+			{
+				RasterDesc.FillMode = D3D11_FILL_SOLID;
+				RasterDesc.DepthClipEnable = TRUE;
+			}
+			if ( Data.bTwoSided != 0 )
+			{
+				RasterDesc.CullMode = D3D11_CULL_NONE;
+			}
 			else if ( bOverrideNativeCull )
 			{
-				if ( NativeCull == DX_CULLING_NONE ) RasterDesc.CullMode = D3D11_CULL_NONE;
-				else if ( NativeCull == DX_CULLING_LEFT ) RasterDesc.CullMode = D3D11_CULL_BACK;
-				else if ( NativeCull == DX_CULLING_RIGHT ) RasterDesc.CullMode = D3D11_CULL_FRONT;
-				else { Saved.Restore( Context ); return false; }
+				if ( NativeCull == DX_CULLING_NONE )
+				{
+					RasterDesc.CullMode = D3D11_CULL_NONE;
+				}
+				else if ( NativeCull == DX_CULLING_LEFT )
+				{
+					RasterDesc.CullMode = D3D11_CULL_BACK;
+				}
+				else if ( NativeCull == DX_CULLING_RIGHT )
+				{
+					RasterDesc.CullMode = D3D11_CULL_FRONT;
+				}
+				else
+				{
+					Saved.Restore( Context );
+					return false;
+				}
 			}
 			else
 			{
 				// 論理的な面除去設定をGPUの方式へ対応させる。
 				const int32 CallerCullMode = GetUseBackCulling();
-				if ( CallerCullMode == DX_CULLING_NONE ) RasterDesc.CullMode = D3D11_CULL_NONE;
-				else if ( CallerCullMode == DX_CULLING_LEFT ) RasterDesc.CullMode = D3D11_CULL_BACK;
-				else if ( CallerCullMode == DX_CULLING_RIGHT ) RasterDesc.CullMode = D3D11_CULL_FRONT;
-				else { Saved.Restore( Context ); return false; }
+				if ( CallerCullMode == DX_CULLING_NONE )
+				{
+					RasterDesc.CullMode = D3D11_CULL_NONE;
+				}
+				else if ( CallerCullMode == DX_CULLING_LEFT )
+				{
+					RasterDesc.CullMode = D3D11_CULL_BACK;
+				}
+				else if ( CallerCullMode == DX_CULLING_RIGHT )
+				{
+					RasterDesc.CullMode = D3D11_CULL_FRONT;
+				}
+				else
+				{
+					Saved.Restore( Context );
+					return false;
+				}
 			}
 			if ( !bRasterDescValid || FMemory::Memcmp( &RasterDescCache, &RasterDesc, sizeof( RasterDesc ) ) != 0 )
 			{
-				if ( Raster != nullptr ) Raster->Release();
+				if ( Raster != nullptr )
+				{
+					Raster->Release();
+				}
 				Raster = nullptr;
-				if ( FAILED( Device->CreateRasterizerState( &RasterDesc, &Raster ) ) ) { bRasterDescValid = false; Saved.Restore( Context ); return false; }
+				if ( FAILED( Device->CreateRasterizerState( &RasterDesc, &Raster ) ) )
+				{
+					bRasterDescValid = false;
+					Saved.Restore( Context );
+					return false;
+				}
 				RasterDescCache = RasterDesc; bRasterDescValid = true;
 			}
 			Context->RSSetState( Raster );
@@ -893,27 +1359,48 @@ Failed:
 	// 元mesh描画に必要なnative画像とUV変換が揃っているか事前確認する。
 	bool CanDrawModelMesh( const FDrawMaterialMeshData& Data, const FMatrix4x4* World )
 	{
-		if ( !NDrawMaterialMesh::IsValidHeader( Data ) || !Initialize() || Context == nullptr ) return false;
+		if ( !NDrawMaterialMesh::IsValidHeader( Data ) || !Initialize() || Context == nullptr )
+		{
+			return false;
+		}
 		// 元画像へ接続するshader参照。
 		const ID3D11ShaderResourceView* Source = GetTexture( Data.Texture, SourceView, SourceHandle, SourceTextureIdentity );
-		if ( Source == nullptr ) return false;
+		if ( Source == nullptr )
+		{
+			return false;
+		}
 		if ( Data.Material.MaskTexture >= 0 )
 		{
 			// mask画像へ接続するshader参照。
 			const ID3D11ShaderResourceView* Mask = GetTexture( Data.Material.MaskTexture, MaskView, MaskHandle, MaskTextureIdentity );
-			if ( Mask == nullptr ) return false;
+			if ( Mask == nullptr )
+			{
+				return false;
+			}
 		}
 		if ( Data.DistortionStrength > 0.0f )
 		{
 			// 変位画像へ接続するshader参照。
 			const ID3D11ShaderResourceView* Distortion = GetTexture( Data.DistortionTexture, DistortionView, DistortionHandle, DistortionTextureIdentity );
-			if ( Distortion == nullptr ) return false;
+			if ( Distortion == nullptr )
+			{
+				return false;
+			}
 		}
 		// graph矩形と半texel内側の値。
 		float32 Rect[4] = {}, Inset[4] = {};
-		if ( !GetGraphUvMapping( Data.Texture, Rect, Inset ) ) return false;
-		if ( Data.Material.MaskTexture >= 0 && !GetGraphUvMapping( Data.Material.MaskTexture, Rect, Inset ) ) return false;
-		if ( Data.DistortionStrength > 0.0f && !GetGraphUvMapping( Data.DistortionTexture, Rect, Inset ) ) return false;
+		if ( !GetGraphUvMapping( Data.Texture, Rect, Inset ) )
+		{
+			return false;
+		}
+		if ( Data.Material.MaskTexture >= 0 && !GetGraphUvMapping( Data.Material.MaskTexture, Rect, Inset ) )
+		{
+			return false;
+		}
+		if ( Data.DistortionStrength > 0.0f && !GetGraphUvMapping( Data.DistortionTexture, Rect, Inset ) )
+		{
+			return false;
+		}
 		// DxLibが保留した頂点をflushし、描画先とviewportをnativeへ反映する。
 		RenderVertex();
 		// DxLibが現在選んだ描画先。
@@ -932,21 +1419,42 @@ Failed:
 		Context->RSGetViewports( &ViewportCount, &CurrentViewport );
 		const bool bTargetMatches = ExpectedTarget != nullptr && CurrentTarget == ExpectedTarget;
 		const bool bViewportMatches = ViewportCount == 1 && CurrentViewport.TopLeftX == static_cast<float32>( DrawArea.left ) && CurrentViewport.TopLeftY == static_cast<float32>( DrawArea.top ) && CurrentViewport.Width == static_cast<float32>( DrawArea.right - DrawArea.left ) && CurrentViewport.Height == static_cast<float32>( DrawArea.bottom - DrawArea.top );
-		if ( CurrentTarget != nullptr ) CurrentTarget->Release();
-		if ( !bTargetMatches || !bViewportMatches || const_cast<ID3D11DeviceContext*>( static_cast<const ID3D11DeviceContext*>( GetUseDirect3D11DeviceContext() ) ) != Context ) return false;
+		if ( CurrentTarget != nullptr )
+		{
+			CurrentTarget->Release();
+		}
+		if ( !bTargetMatches || !bViewportMatches || const_cast<ID3D11DeviceContext*>( static_cast<const ID3D11DeviceContext*>( GetUseDirect3D11DeviceContext() ) ) != Context )
+		{
+			return false;
+		}
 		// view以降と個体行列を合成したclip変換。
 		MATRIX View{}, Projection{}, Viewport{}, ApiViewport{};
 		GetTransformToViewMatrix( &View ); GetTransformToProjectionMatrix( &Projection ); GetTransformToViewportMatrix( &Viewport ); GetTransformToAPIViewportMatrix( &ApiViewport );
 		MATRIX Wvp = MMult( MMult( MMult( View, Projection ), Viewport ), MInverse( ApiViewport ) );
-		if ( World != nullptr ) Wvp = MMult( NDxLibTypes::ToDxLib( *World ), Wvp );
-		for ( int32 Row = 0; Row < 4; ++Row ) for ( int32 Column = 0; Column < 4; ++Column ) if ( !NMath::IsFinite( Wvp.m[Row][Column] ) ) return false;
+		if ( World != nullptr )
+		{
+			Wvp = MMult( NDxLibTypes::ToDxLib( *World ), Wvp );
+		}
+		for ( int32 Row = 0; Row < 4; ++Row )
+		{
+			for ( int32 Column = 0; Column < 4; ++Column )
+			{
+				if ( !NMath::IsFinite( Wvp.m[Row][Column] ) )
+				{
+					return false;
+				}
+			}
+		}
 		return true;
 	}
 
 	// 元モデルのローカル形状を個体行列とalpha倍率で描く。
 	bool DrawModelMesh( const FDrawMaterialMeshData& Data, const FMeshVertex* SourceVertices, const uint32* Indices, const FMatrix4x4& World, int32 NativeCull, float32 Opacity )
 	{
-		if ( SourceVertices == nullptr || Indices == nullptr || !NMath::IsFinite( Opacity ) || Opacity < 0.0f || Opacity > 1.0f || ( NativeCull != DX_CULLING_LEFT && NativeCull != DX_CULLING_RIGHT && NativeCull != DX_CULLING_NONE ) ) return false;
+		if ( SourceVertices == nullptr || Indices == nullptr || !NMath::IsFinite( Opacity ) || Opacity < 0.0f || Opacity > 1.0f || ( NativeCull != DX_CULLING_LEFT && NativeCull != DX_CULLING_RIGHT && NativeCull != DX_CULLING_NONE ) )
+		{
+			return false;
+		}
 		return DrawMeshInternal( Data, SourceVertices, Indices, false, &World, NativeCull, Opacity, true );
 	}
 
@@ -964,7 +1472,13 @@ bool FEffectMaterialRenderer::Draw( const FDrawMaterialQuadData& Data ) { return
 bool FEffectMaterialRenderer::DrawDistorted( const FDrawDistortedMaterialQuadData& Data ) { return Impl != nullptr && Impl->DrawDistorted( Data ); }
 bool FEffectMaterialRenderer::DrawRibbon( const FDrawMaterialRibbonData& Data, const FDrawMaterialRibbonData::FPoint* Points ) { return Impl != nullptr && Impl->DrawRibbon( Data, Points ); }
 bool FEffectMaterialRenderer::DrawDistortedRibbon( const FDrawDistortedMaterialRibbonData& Data, const FDrawDistortedMaterialRibbonData::FPoint* Points ) { return Impl != nullptr && Impl->DrawDistortedRibbon( Data, Points ); }
-void FEffectMaterialRenderer::Deinitialize() { if ( Impl != nullptr ) Impl->Deinitialize(); }
+void FEffectMaterialRenderer::Deinitialize()
+{
+	if ( Impl != nullptr )
+	{
+		Impl->Deinitialize();
+	}
+}
 bool FEffectMaterialRenderer::IsAvailable() const { return Impl != nullptr && Impl->VertexShader != nullptr; }
 bool FEffectMaterialRenderer::IsRibbonAvailable() const { return Impl != nullptr && Impl->VertexShader != nullptr && Impl->PixelShader != nullptr && Impl->Layout != nullptr && Impl->VertexBuffer != nullptr; }
 bool FEffectMaterialRenderer::IsUVDistortionAvailable() const { return Impl != nullptr && Impl->VertexShader != nullptr && Impl->PixelShader != nullptr && Impl->Layout != nullptr && Impl->VertexBuffer != nullptr && Impl->VertexConstants != nullptr && Impl->PixelConstants != nullptr && Impl->Sampler != nullptr && Impl->AlphaBlend != nullptr && Impl->AddBlend != nullptr && Impl->DepthStates[0] != nullptr && Impl->DepthStates[1] != nullptr && Impl->DepthStates[2] != nullptr && Impl->DepthStates[3] != nullptr; }

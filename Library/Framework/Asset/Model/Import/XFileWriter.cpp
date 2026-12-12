@@ -17,7 +17,13 @@ namespace
 			Out += Text;
 			Out += "\r\n";
 		}
-		void Indentation( int32 Indent ) { for ( int32 i = 0; i < Indent * 2; ++i ) Out += ' '; }
+		void Indentation( int32 Indent )
+		{
+			for ( int32 i = 0; i < Indent * 2; ++i )
+			{
+				Out += ' ';
+			}
+		}
 		void Raw( const char* Text ) { Out += Text; }
 		void Newline() { Out += "\r\n"; }
 
@@ -39,7 +45,10 @@ namespace
 		{
 			for ( int32 i = 0; i < 16; ++i )
 			{
-				if ( i > 0 ) Out += ',';
+				if ( i > 0 )
+				{
+					Out += ',';
+				}
 				Float( Matrix.M[i] );
 			}
 		}
@@ -193,8 +202,14 @@ namespace
 
 		// マテリアル: このメッシュで使うものだけを、使われた順に並べ直す
 		TArray<int32> Used;
-		for ( const int32 Material : Mesh.TriangleMaterials ) Used.AddUnique( Material );
-		if ( Used.IsEmpty() ) Used.Add( -1 );
+		for ( const int32 Material : Mesh.TriangleMaterials )
+		{
+			Used.AddUnique( Material );
+		}
+		if ( Used.IsEmpty() )
+		{
+			Used.Add( -1 );
+		}
 		T.Line( "MeshMaterialList {", Inner );
 		T.Indentation( Inner + 1 );
 		T.Int( Used.Num() );
@@ -207,7 +222,10 @@ namespace
 		T.Indentation( Inner + 2 );
 		for ( int32 i = 0; i < NumTriangles; ++i )
 		{
-			if ( i > 0 ) T.Raw( "," );
+			if ( i > 0 )
+			{
+				T.Raw( "," );
+			}
 			T.Int( Used.Find( Mesh.TriangleMaterials.IsValidIndex( i ) ? Mesh.TriangleMaterials[i] : -1 ) );
 		}
 		T.Raw( ";" );
@@ -232,12 +250,21 @@ namespace
 			int32 NumBones = 0;
 			for ( const FImportedCluster& Cluster : Mesh.Clusters )
 			{
-				if ( Cluster.Vertices.IsEmpty() ) continue;
+				if ( Cluster.Vertices.IsEmpty() )
+				{
+					continue;
+				}
 				++NumBones;
-				for ( const int32 Vertex : Cluster.Vertices ) ++PerVertex[Vertex];
+				for ( const int32 Vertex : Cluster.Vertices )
+				{
+					++PerVertex[Vertex];
+				}
 			}
 			int32 MaxPerVertex = 0;
-			for ( const int32 Count : PerVertex ) MaxPerVertex = NMath::Max( MaxPerVertex, Count );
+			for ( const int32 Count : PerVertex )
+			{
+				MaxPerVertex = NMath::Max( MaxPerVertex, Count );
+			}
 
 			T.Line( "XSkinMeshHeader {", Inner );
 			T.Indentation( Inner + 1 );
@@ -252,7 +279,10 @@ namespace
 
 			for ( const FImportedCluster& Cluster : Mesh.Clusters )
 			{
-				if ( Cluster.Vertices.IsEmpty() ) continue;
+				if ( Cluster.Vertices.IsEmpty() )
+				{
+					continue;
+				}
 				T.Line( "SkinWeights {", Inner );
 				T.Indentation( Inner + 1 );
 				T.Raw( "\"" );
@@ -266,7 +296,10 @@ namespace
 				T.Indentation( Inner + 2 );
 				for ( int32 i = 0; i < Cluster.Vertices.Num(); ++i )
 				{
-					if ( i > 0 ) T.Raw( "," );
+					if ( i > 0 )
+					{
+						T.Raw( "," );
+					}
 					T.Int( Cluster.Vertices[i] );
 				}
 				T.Raw( ";" );
@@ -274,7 +307,10 @@ namespace
 				T.Indentation( Inner + 2 );
 				for ( int32 i = 0; i < Cluster.Weights.Num(); ++i )
 				{
-					if ( i > 0 ) T.Raw( "," );
+					if ( i > 0 )
+					{
+						T.Raw( "," );
+					}
 					T.Float( Cluster.Weights[i] );
 				}
 				T.Raw( ";" );
@@ -300,9 +336,15 @@ namespace
 		WriteFrameTransform( T, Scene.Nodes[NodeIndex].Local, Indent + 1 );
 		for ( const FImportedMesh& Mesh : Scene.Meshes )
 		{
-			if ( Mesh.Node == NodeIndex && !Mesh.IsSkinned() ) WriteMesh( T, Scene, Mesh, FrameNames, TexturePaths, Indent + 1 );
+			if ( Mesh.Node == NodeIndex && !Mesh.IsSkinned() )
+			{
+				WriteMesh( T, Scene, Mesh, FrameNames, TexturePaths, Indent + 1 );
+			}
 		}
-		for ( const int32 Child : Children[NodeIndex] ) WriteNode( T, Scene, Child, FrameNames, TexturePaths, Children, Indent + 1 );
+		for ( const int32 Child : Children[NodeIndex] )
+		{
+			WriteNode( T, Scene, Child, FrameNames, TexturePaths, Children, Indent + 1 );
+		}
 		T.Line( "}", Indent );
 	}
 }
@@ -317,25 +359,43 @@ FString NXFile::Write( const FImportedScene& Scene, const TArray<FString>& Textu
 	for ( int32 Index = 0; Index < Scene.Nodes.Num(); ++Index )
 	{
 		const int32 Parent = Scene.Nodes[Index].Parent;
-		if ( Parent >= 0 && Parent < Scene.Nodes.Num() ) Children[Parent].Add( Index );
-		else Roots.Add( Index );
+		if ( Parent >= 0 && Parent < Scene.Nodes.Num() )
+		{
+			Children[Parent].Add( Index );
+		}
+		else
+		{
+			Roots.Add( Index );
+		}
 	}
 
 	FTextBuilder T;
 	T.Raw( "xof 0303txt 0032\r\n" );
 	T.Raw( "Header { 1; 0; 1; }\r\n" );
 
-	for ( const int32 Root : Roots ) WriteNode( T, Scene, Root, FrameNames, TexturePaths, Children, 0 );
+	for ( const int32 Root : Roots )
+	{
+		WriteNode( T, Scene, Root, FrameNames, TexturePaths, Children, 0 );
+	}
 
 	// スキンのあるメッシュ: 単位行列のフレームに入れる（骨の動きだけで動く）
 	TSet<FString> UsedNames;
-	for ( const FString& Name : FrameNames ) UsedNames.Add( Name );
+	for ( const FString& Name : FrameNames )
+	{
+		UsedNames.Add( Name );
+	}
 	int32 SkinIndex = 0;
 	for ( const FImportedMesh& Mesh : Scene.Meshes )
 	{
-		if ( !Mesh.IsSkinned() ) continue;
+		if ( !Mesh.IsSkinned() )
+		{
+			continue;
+		}
 		FString Name = NImportedScene::SanitizeName( Mesh.Name, "Skin" ) + "_Skin";
-		for ( int32 Suffix = 2; UsedNames.Contains( Name ); ++Suffix ) Name = FString::Printf( "%s_Skin%d", *NImportedScene::SanitizeName( Mesh.Name, "Skin" ), Suffix );
+		for ( int32 Suffix = 2; UsedNames.Contains( Name ); ++Suffix )
+		{
+			Name = FString::Printf( "%s_Skin%d", *NImportedScene::SanitizeName( Mesh.Name, "Skin" ), Suffix );
+		}
 		UsedNames.Add( Name );
 		++SkinIndex;
 
@@ -352,10 +412,16 @@ FString NXFile::Write( const FImportedScene& Scene, const TArray<FString>& Textu
 	int32 AnimIndex = 0;
 	for ( const FImportedAnimation& Animation : Scene.Animations )
 	{
-		if ( Animation.Tracks.IsEmpty() || Animation.NumKeys <= 0 ) continue;
+		if ( Animation.Tracks.IsEmpty() || Animation.NumKeys <= 0 )
+		{
+			continue;
+		}
 		const FString Base = NImportedScene::SanitizeName( Animation.Name, FString::Printf( "Anim%d", AnimIndex ) );
 		FString Name = Base;
-		for ( int32 Suffix = 2; UsedAnimNames.Contains( Name ); ++Suffix ) Name = FString::Printf( "%s_%d", *Base, Suffix );
+		for ( int32 Suffix = 2; UsedAnimNames.Contains( Name ); ++Suffix )
+		{
+			Name = FString::Printf( "%s_%d", *Base, Suffix );
+		}
 		UsedAnimNames.Add( Name );
 		++AnimIndex;
 

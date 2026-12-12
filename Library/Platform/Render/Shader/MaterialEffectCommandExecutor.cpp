@@ -248,7 +248,10 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterial( const FDrawModelMaterial
 		for ( const FMeshGeometryChunk& Chunk : Shape->Meshes[MeshIndex].Chunks )
 		{
 			FDrawMaterialMeshData MeshData = Data.Material; // 材質は命令のまま、頂点と index の数だけ分けた部分に合わせる。
-			if ( Shape->Meshes[MeshIndex].bDoubleSided ) { MeshData.bTwoSided = 1; } // 元材質または命令の両面指定を使う。
+			if ( Shape->Meshes[MeshIndex].bDoubleSided )
+			{
+				MeshData.bTwoSided = 1;
+			} // 元材質または命令の両面指定を使う。
 			MeshData.NumVertices = Chunk.Vertices.Num();
 			MeshData.NumIndices = Chunk.Indices.Num();
 			const bool bDrawn = DrawMesh( MeshData, Chunk.Vertices.GetData(), Chunk.Indices.GetData(), Bright, 255, true, &World, Data.Opacity ); // 前の部分が失敗していても後続を描く。
@@ -267,8 +270,14 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 	{
 		return false;
 	}
-	if ( Model.NumIndices == 0 && Model.NumSections == 0 ) { return true; }
-	if ( !Model.Vertices || !Model.Indices || !Model.Sections || Model.NumVertices <= 0 || Model.NumIndices <= 0 || Model.NumSections <= 0 ) { return false; }
+	if ( Model.NumIndices == 0 && Model.NumSections == 0 )
+	{
+		return true;
+	}
+	if ( !Model.Vertices || !Model.Indices || !Model.Sections || Model.NumVertices <= 0 || Model.NumIndices <= 0 || Model.NumSections <= 0 )
+	{
+		return false;
+	}
 
 	TArray<uint32> PlainIndices; // 選択材質以外の参照順を保つ。
 	TArray<FStaticModelDrawSection> PlainSections; // 元の隙間を詰めた通常描画範囲。
@@ -284,7 +293,10 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 	for ( int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex )
 	{
 		const FStaticModelDrawSection& Section = Model.Sections[SectionIndex]; // 現在見えている材質範囲。
-		if ( Section.MaterialIndex < 0 || Section.FirstIndex != Expected || Section.NumIndices <= 0 || Section.NumIndices % 3 != 0 || static_cast<int64>( Section.FirstIndex ) + Section.NumIndices > Model.NumIndices ) { return false; }
+		if ( Section.MaterialIndex < 0 || Section.FirstIndex != Expected || Section.NumIndices <= 0 || Section.NumIndices % 3 != 0 || static_cast<int64>( Section.FirstIndex ) + Section.NumIndices > Model.NumIndices )
+		{
+			return false;
+		}
 		Expected += Section.NumIndices;
 		if ( Section.MaterialIndex != Shape.MaterialIndex )
 		{
@@ -296,7 +308,10 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 			for ( int32 Index = 0; Index < Section.NumIndices; ++Index )
 			{
 				const uint32 Vertex = Model.Indices[Section.FirstIndex + Index]; // 描画より前に全添字を検査する。
-				if ( Vertex >= static_cast<uint32>( Model.NumVertices ) ) { return false; }
+				if ( Vertex >= static_cast<uint32>( Model.NumVertices ) )
+				{
+					return false;
+				}
 				PlainIndices.Add( Vertex );
 			}
 			PlainSections.Add( Copy );
@@ -308,8 +323,14 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 		for ( int32 Index = 0; Index < Section.NumIndices; ++Index )
 		{
 			const uint32 VertexIndex = Model.Indices[Section.FirstIndex + Index]; // 同じ姿勢の頂点を使う。
-			if ( VertexIndex >= static_cast<uint32>( Model.NumVertices ) ) { return false; }
-			if ( Index == 0 || Effects.Last().Vertices.Num() == 1023 ) { Effects.AddDefaulted(); }
+			if ( VertexIndex >= static_cast<uint32>( Model.NumVertices ) )
+			{
+				return false;
+			}
+			if ( Index == 0 || Effects.Last().Vertices.Num() == 1023 )
+			{
+				Effects.AddDefaulted();
+			}
 			FMeshGeometryChunk& Chunk = Effects.Last(); // 三角形の途中で切らない。
 			const FDrawVertex3D& Source = Model.Vertices[VertexIndex];
 			FMeshVertex Vertex;
@@ -323,7 +344,10 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 		Draw.Count = Effects.Num() - Draw.First;
 		Draws.Add( Draw );
 	}
-	if ( Expected != Model.NumIndices ) { return false; }
+	if ( Expected != Model.NumIndices )
+	{
+		return false;
+	}
 	FStaticModelDrawView Plain = Model; // 一時配列のため共有メッシュの鍵は使わない。
 	Plain.Indices = PlainIndices.GetData();
 	Plain.NumIndices = PlainIndices.Num();
@@ -331,18 +355,33 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 	Plain.NumSections = PlainSections.Num();
 	Plain.MeshKey = 0;
 	Plain.MeshVersion = 0;
-	if ( !Geometry.ValidateModelView( Plain ) ) { return false; }
+	if ( !Geometry.ValidateModelView( Plain ) )
+	{
+		return false;
+	}
 	for ( const FMeshGeometryChunk& Chunk : Effects )
 	{
 		FDrawMaterialMeshData MeshData = Data.Material; // すべての効果範囲を描画前に確認する。
 		MeshData.NumVertices = Chunk.Vertices.Num();
 		MeshData.NumIndices = Chunk.Indices.Num();
-		if ( !NDrawMaterialMesh::IsValid( MeshData, Chunk.Vertices.GetData(), Chunk.Indices.GetData() ) ) { return false; }
+		if ( !NDrawMaterialMesh::IsValid( MeshData, Chunk.Vertices.GetData(), Chunk.Indices.GetData() ) )
+		{
+			return false;
+		}
 	}
 	Models->SetStaticModelPlacement( Data.Handle, Data.M );
-	if ( Model.Opacity == 0.0f ) { return true; } // 完全に透明な個体は深度にも書き込まない。
+	if ( Model.Opacity == 0.0f )
+	{
+		return true;
+	} // 完全に透明な個体は深度にも書き込まない。
 	FMatrix4x4 World;
-	for ( int32 Row = 0; Row < 4; ++Row ) { for ( int32 Column = 0; Column < 3; ++Column ) { World.m[Row][Column] = Data.M[Row * 3 + Column]; } }
+	for ( int32 Row = 0; Row < 4; ++Row )
+	{
+		for ( int32 Column = 0; Column < 3; ++Column )
+		{
+			World.m[Row][Column] = Data.M[Row * 3 + Column];
+		}
+	}
 	const EGeometryBlend OldBlend = Geometry.GetState().Blend;
 	bool bDrawnAll = true; // 失敗した部分があっても状態を戻し、残りを試す。
 	for ( const FSectionDraw& Draw : Draws )
@@ -359,7 +398,10 @@ bool CMaterialEffectCommandExecutor::DrawModelMaterialSections( const FDrawModel
 		{
 			const FMeshGeometryChunk& Chunk = Effects[ChunkIndex];
 			FDrawMaterialMeshData MeshData = Data.Material;
-			if ( Shape.Meshes[0].bDoubleSided ) { MeshData.bTwoSided = 1; }
+			if ( Shape.Meshes[0].bDoubleSided )
+			{
+				MeshData.bTwoSided = 1;
+			}
 			MeshData.NumVertices = Chunk.Vertices.Num();
 			MeshData.NumIndices = Chunk.Indices.Num();
 			const bool bDrawn = DrawMesh( MeshData, Chunk.Vertices.GetData(), Chunk.Indices.GetData(), Bright, 255, true, &World, Data.Opacity * Model.Opacity );
@@ -600,7 +642,10 @@ bool CMaterialEffectCommandExecutor::DrawVertices( const FEffectSettings& Settin
 		FTextureDrawView View; // 解決できない画像は、従来どおり描画先の処理に任せる。
 		if ( Textures && Handles[Index] >= 0 && Textures->GetTextureDrawView( Handles[Index], View ) )
 		{
-			for ( int32 Axis = 0; Axis < 4; ++Axis ) { Rects[Index][Axis] = View.UvRect[Axis]; }
+			for ( int32 Axis = 0; Axis < 4; ++Axis )
+			{
+				Rects[Index][Axis] = View.UvRect[Axis];
+			}
 		}
 	}
 	FShaderConstantData ConstantView;

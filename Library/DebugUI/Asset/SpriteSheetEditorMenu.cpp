@@ -7,29 +7,59 @@ namespace NSpriteSheetEditorUI
 	//=========================================================================
 	void DrawMenuBar( FState& S, bool* pOpen )
 	{
-		if ( !ImGui::BeginMenuBar() ) return;
+		if ( !ImGui::BeginMenuBar() )
+		{
+			return;
+		}
 		bool bOpenNewPopup = false, bOpenOpenPopup = false, bOpenSaveAsPopup = false;
 
 		if ( ImGui::BeginMenu( "File" ) )
 		{
-			if ( ImGui::MenuItem( "New from texture..." ) ) bOpenNewPopup = true;
-			if ( ImGui::MenuItem( "Open..." ) ) bOpenOpenPopup = true;
+			if ( ImGui::MenuItem( "New from texture..." ) )
+			{
+				bOpenNewPopup = true;
+			}
+			if ( ImGui::MenuItem( "Open..." ) )
+			{
+				bOpenOpenPopup = true;
+			}
 			ImGui::Separator();
 			if ( ImGui::MenuItem( "Save", "Ctrl+S", false, !S.Document.Get().TexturePath.IsEmpty() ) )
 			{
-				if ( S.FilePath.IsEmpty() ) bOpenSaveAsPopup = true;
-				else SaveCurrent( S, S.FilePath );
+				if ( S.FilePath.IsEmpty() )
+				{
+					bOpenSaveAsPopup = true;
+				}
+				else
+				{
+					SaveCurrent( S, S.FilePath );
+				}
 			}
-			if ( ImGui::MenuItem( "Save as...", nullptr, false, !S.Document.Get().TexturePath.IsEmpty() ) ) bOpenSaveAsPopup = true;
-			if ( ImGui::MenuItem( "Reload from disk", nullptr, false, !S.FilePath.IsEmpty() ) ) RequestAction( S, FState::EPending::Open, S.FilePath );
+			if ( ImGui::MenuItem( "Save as...", nullptr, false, !S.Document.Get().TexturePath.IsEmpty() ) )
+			{
+				bOpenSaveAsPopup = true;
+			}
+			if ( ImGui::MenuItem( "Reload from disk", nullptr, false, !S.FilePath.IsEmpty() ) )
+			{
+				RequestAction( S, FState::EPending::Open, S.FilePath );
+			}
 			ImGui::Separator();
-			if ( ImGui::MenuItem( "Close window" ) && pOpen != nullptr ) *pOpen = false;
+			if ( ImGui::MenuItem( "Close window" ) && pOpen != nullptr )
+			{
+				*pOpen = false;
+			}
 			ImGui::EndMenu();
 		}
 		if ( ImGui::BeginMenu( "Edit" ) )
 		{
-			if ( ImGui::MenuItem( "Undo", "Ctrl+Z", false, S.Document.CanUndo() ) ) S.Document.Undo();
-			if ( ImGui::MenuItem( "Redo", "Ctrl+Y", false, S.Document.CanRedo() ) ) S.Document.Redo();
+			if ( ImGui::MenuItem( "Undo", "Ctrl+Z", false, S.Document.CanUndo() ) )
+			{
+				S.Document.Undo();
+			}
+			if ( ImGui::MenuItem( "Redo", "Ctrl+Y", false, S.Document.CanRedo() ) )
+			{
+				S.Document.Redo();
+			}
 			ImGui::EndMenu();
 		}
 		ImGui::TextDisabled( "  %s%s", S.FilePath.IsEmpty() ? "(unsaved)" : UI_TEXT( S.FilePath ), S.Document.IsDirty() ? " *" : "" );
@@ -51,7 +81,10 @@ namespace NSpriteSheetEditorUI
 			{
 				FString Base = S.Document.Get().TexturePath;
 				const int32 Dot = Base.FindLast( "." );
-				if ( Dot > 0 ) Base = Base.Left( Dot );
+				if ( Dot > 0 )
+				{
+					Base = Base.Left( Dot );
+				}
 				S.SaveAsPath = Base + SheetExtension;
 			}
 			ImGui::OpenPopup( "Save sprite sheet as" );
@@ -76,7 +109,10 @@ namespace NSpriteSheetEditorUI
 			}
 			ImGui::EndDisabled();
 			ImGui::SameLine();
-			if ( ImGui::Button( "Cancel" ) ) ImGui::CloseCurrentPopup();
+			if ( ImGui::Button( "Cancel" ) )
+			{
+				ImGui::CloseCurrentPopup();
+			}
 			ImGui::EndPopup();
 		}
 		ImGui::SetNextWindowSize( PopupSize );
@@ -92,7 +128,10 @@ namespace NSpriteSheetEditorUI
 			}
 			ImGui::EndDisabled();
 			ImGui::SameLine();
-			if ( ImGui::Button( "Cancel" ) ) ImGui::CloseCurrentPopup();
+			if ( ImGui::Button( "Cancel" ) )
+			{
+				ImGui::CloseCurrentPopup();
+			}
 			ImGui::EndPopup();
 		}
 		ImGui::SetNextWindowSize( PopupSize );
@@ -102,10 +141,16 @@ namespace NSpriteSheetEditorUI
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
 			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )
 			{
-				if ( SaveCurrent( S, S.SaveAsPath ) ) ImGui::CloseCurrentPopup();
+				if ( SaveCurrent( S, S.SaveAsPath ) )
+				{
+					ImGui::CloseCurrentPopup();
+				}
 			}
 			ImGui::SameLine();
-			if ( ImGui::Button( "Cancel" ) ) ImGui::CloseCurrentPopup();
+			if ( ImGui::Button( "Cancel" ) )
+			{
+				ImGui::CloseCurrentPopup();
+			}
 			ImGui::EndPopup();
 		}
 		if ( ImGui::BeginPopupModal( "Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
@@ -116,9 +161,18 @@ namespace NSpriteSheetEditorUI
 				const FState::EPending Action = S.Pending;
 				const FString Path = S.PendingPath;
 				S.Pending = FState::EPending::None;
-				if ( Action == FState::EPending::Open ) NDebugUI::OpenSpriteSheetFile( S, Path );
-				else if ( Action == FState::EPending::New ) NDebugUI::NewSpriteSheetFromTexture( S, Path );
-				else if ( Action == FState::EPending::Close && pOpen != nullptr ) *pOpen = false;
+				if ( Action == FState::EPending::Open )
+				{
+					NDebugUI::OpenSpriteSheetFile( S, Path );
+				}
+				else if ( Action == FState::EPending::New )
+				{
+					NDebugUI::NewSpriteSheetFromTexture( S, Path );
+				}
+				else if ( Action == FState::EPending::Close && pOpen != nullptr )
+				{
+					*pOpen = false;
+				}
 			};
 			if ( ImGui::Button( "Save and continue" ) )
 			{

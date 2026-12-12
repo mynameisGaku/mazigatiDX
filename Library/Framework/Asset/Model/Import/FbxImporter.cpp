@@ -39,14 +39,20 @@ namespace
 		{
 			// MTLの任意属性は文字列としても残る。余分な引数や数値以外の文字を検出する。
 			const TOptional<float64> Parsed = ToFString( Property.value_str ).TryParseFloat();
-			if ( !Parsed.IsSet() ) { return false; }
+			if ( !Parsed.IsSet() )
+			{
+				return false;
+			}
 			Value = Parsed.GetValue();
 		}
 		else if ( ( Property.type != UFBX_PROP_NUMBER && Property.type != UFBX_PROP_INTEGER ) || !( Property.flags & UFBX_PROP_FLAG_VALUE_REAL ) )
 		{
 			return false;
 		}
-		if ( !NMath::IsFinite( Value ) || Value < 0.0 || Value > 1.0 ) { return false; }
+		if ( !NMath::IsFinite( Value ) || Value < 0.0 || Value > 1.0 )
+		{
+			return false;
+		}
 		OutCutoff = static_cast<float32>( Value );
 		return true;
 	}
@@ -76,7 +82,10 @@ namespace
 		uint64 Nodes = 0; // 実際にサンプリングするルート以外のノード数。
 		for ( size_t Index = 0; Index < Scene.nodes.count; ++Index )
 		{
-			if ( !Scene.nodes.data[Index]->is_root ) { ++Nodes; }
+			if ( !Scene.nodes.data[Index]->is_root )
+			{
+				++Nodes;
+			}
 		}
 		uint64 Remaining = MaxSampleMatrices; // 全クリップを合計した残りの採取回数。
 		for ( size_t Index = 0; Index < Scene.anim_stacks.count; ++Index )
@@ -87,7 +96,10 @@ namespace
 				OutError = "Animation has a non-finite time range";
 				return false;
 			}
-			if ( !( Stack->time_end > Stack->time_begin ) || !Stack->anim ) { continue; }
+			if ( !( Stack->time_end > Stack->time_begin ) || !Stack->anim )
+			{
+				continue;
+			}
 			const float64 Samples = NMath::Max( NMath::Floor( ( Stack->time_end - Stack->time_begin ) * Fps + 0.5 ) + 1.0, 2.0 ); // 整数変換より先に上限と桁あふれを確認する。
 			if ( !NMath::IsFinite( Samples ) || Samples > static_cast<float64>( TNumericLimits<int32>::Max() ) || Samples > static_cast<float64>( MaxSampleMatrices ) )
 			{
@@ -118,7 +130,10 @@ namespace
 		// 場面を組み立てる。材質の指定が不正なら理由を返す。
 		bool Build( FString& OutError )
 		{
-			if ( !BuildMaterials( OutError ) ) { return false; }
+			if ( !BuildMaterials( OutError ) )
+			{
+				return false;
+			}
 			BuildNodes();
 			BuildMeshes();
 			if ( Options.bImportAnimations )
@@ -583,6 +598,9 @@ bool NModelImport::ImportFromMemory( const void* Data, usize Size, const FString
 	FSceneBuilder Builder( *Scene, Options, Imported );
 	const bool bBuilt = Builder.Build( OutError ); // 材質の指定を含む組み立て結果。
 	ufbx_free_scene( Scene );
-	if ( bBuilt ) { OutScene = MoveTemp( Imported ); }
+	if ( bBuilt )
+	{
+		OutScene = MoveTemp( Imported );
+	}
 	return bBuilt;
 }

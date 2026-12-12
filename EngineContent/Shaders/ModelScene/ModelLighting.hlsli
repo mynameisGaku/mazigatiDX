@@ -31,7 +31,10 @@ float3 ModelIrradiance( int index, float3 world, ModelReflectance material, bool
 		float3 offset = position.xyz - world; // 面から光源まで。
 		float distance = length( offset ); // ワールド単位の距離。
 		float rangeLimit = asfloat( min( asuint( position.w ) + 2u, 0x7f7fffffu ) ); // 深度から位置を復元する丸めを、正の有限半径の次の浮動小数点数二つまで許す。
-		if ( distance > rangeLimit ) { return 0.0; }
+		if ( distance > rangeLimit )
+		{
+			return 0.0;
+		}
 		bool hasDirection = distance > 1.0e-8; // FVector3::Normalized と FLight::GetSpotFactor の向きの下限。
 		toLight = hasDirection ? offset / distance : float3( 0.0, 0.0, 0.0 );
 		float4 attenuation = LightAttenuations[index]; // FLight の減衰と内角。
@@ -39,10 +42,19 @@ float3 ModelIrradiance( int index, float3 world, ModelReflectance material, bool
 		reach = divisor > 0.0 ? rcp( divisor ) : 0.0;
 		if ( axis.w > -1.0 )
 		{
-			if ( !hasDirection ) { return 0.0; } // 円錐の頂点では環境色を含めて光は届かない。
+			if ( !hasDirection )
+			{
+				return 0.0;
+			} // 円錐の頂点では環境色を含めて光は届かない。
 			float cosine = dot( axis.xyz, -toLight ); // 光源から面が見える角度。
-			if ( cosine <= axis.w ) { return 0.0; }
-			if ( cosine < attenuation.w ) { reach *= ( cosine - axis.w ) / ( attenuation.w - axis.w ); }
+			if ( cosine <= axis.w )
+			{
+				return 0.0;
+			}
+			if ( cosine < attenuation.w )
+			{
+				reach *= ( cosine - axis.w ) / ( attenuation.w - axis.w );
+			}
 		}
 	}
 	float3 normal = material.Surface.N;
@@ -61,7 +73,10 @@ float3 EvaluateModelLights( ModelReflectance material, float3 world, float2 pixe
 {
 	float3 irradiance = material.Standard ? SceneAmbient.rgb * material.Surface.DiffuseColor : SceneAmbient.rgb; // 全面に届く環境光。
 	int directional = (int)SceneAmbient.w; // 局所光の開始番号。
-	[loop] for ( int i = 0; i < directional; ++i ) { irradiance += ModelIrradiance( i, world, material, true ); }
+	[loop] for ( int i = 0; i < directional; ++i )
+	{
+		irradiance += ModelIrradiance( i, world, material, true );
+	}
 #if MODEL_SCENE_CLUSTERED
 	int texels = (int)SceneGrid.y; // 区画一つ分の横幅。
 	int2 cluster = ClusterOfPixel( pixel, (int)SceneGrid.x, viewDepth, (int)SceneGrid.z, (int)SceneGrid.w, SceneDepth.x, SceneDepth.y );
@@ -70,18 +85,30 @@ float3 EvaluateModelLights( ModelReflectance material, float3 world, float2 pixe
 		[loop] for ( int texel = 0; texel < texels; ++texel )
 		{
 			int3 ids = LoadClusterTexel( cluster, texels, texel ); // 局所光だけを数えた番号。
-			if ( ids.x < 0 ) { break; }
+			if ( ids.x < 0 )
+			{
+				break;
+			}
 			irradiance += ModelIrradiance( directional + ids.x, world, material, false );
-			if ( ids.y < 0 ) { break; }
+			if ( ids.y < 0 )
+			{
+				break;
+			}
 			irradiance += ModelIrradiance( directional + ids.y, world, material, false );
-			if ( ids.z < 0 ) { break; }
+			if ( ids.z < 0 )
+			{
+				break;
+			}
 			irradiance += ModelIrradiance( directional + ids.z, world, material, false );
 		}
 	}
 	else
 #endif
 	{
-		[loop] for ( int local = directional; local < (int)SceneDepth.z; ++local ) { irradiance += ModelIrradiance( local, world, material, false ); }
+		[loop] for ( int local = directional; local < (int)SceneDepth.z; ++local )
+		{
+			irradiance += ModelIrradiance( local, world, material, false );
+		}
 	}
 	return irradiance;
 }

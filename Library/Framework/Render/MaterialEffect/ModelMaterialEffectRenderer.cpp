@@ -22,7 +22,10 @@ namespace
 	// 読み込み時だけ画像を取得し、readyでない画像は資源へ固定しない。
 	TSharedPtr<CTexture> LoadReadyModelEffectTexture( const TCallable<TSharedPtr<CTexture>( const FString& )>& LoadTexture, const FString& Path )
 	{
-		if ( !LoadTexture || Path.IsEmpty() ) return nullptr;
+		if ( !LoadTexture || Path.IsEmpty() )
+		{
+			return nullptr;
+		}
 		// ローダーから得た共有画像。
 		TSharedPtr<CTexture> Texture = LoadTexture( Path );
 		return Texture.IsValid() && Texture->IsReady() && Texture->GetHandle() >= 0 ? Texture : TSharedPtr<CTexture>();
@@ -31,9 +34,18 @@ namespace
 	// 有効な強度keyがあるときだけゆがみ画像を必要とする。
 	bool ModelEffectNeedsDistortionTexture( const FEffectUVDistortionDefinition& Distortion )
 	{
-		if ( !Distortion.bEnabled ) return false;
+		if ( !Distortion.bEnabled )
+		{
+			return false;
+		}
 		// textureを必要とする正のstrength key。
-		for ( const FEffectScalarCurve::FKey& Key : Distortion.Strength.Keys ) if ( Key.Value > 0.0f ) return true;
+		for ( const FEffectScalarCurve::FKey& Key : Distortion.Strength.Keys )
+		{
+			if ( Key.Value > 0.0f )
+			{
+				return true;
+			}
+		}
 		return false;
 	}
 
@@ -78,7 +90,10 @@ namespace
 		for ( int32 Row = 0; Row < 4; ++Row )
 		{
 			// affine行列で出力する3成分。
-			for ( int32 Column = 0; Column < 3; ++Column ) Out[Row * 3 + Column] = Matrix.m[Row][Column];
+			for ( int32 Column = 0; Column < 3; ++Column )
+			{
+				Out[Row * 3 + Column] = Matrix.m[Row][Column];
+			}
 		}
 	}
 }
@@ -86,7 +101,10 @@ namespace
 bool FModelMaterialEffectRenderer::Prepare( const TSharedPtr<CModel>& Source, int32 MaterialIndex, const FMeshMaterialEffectDefinition& Definition, const TCallable<TSharedPtr<CTexture>( const FString& )>& LoadTexture, const IDrawExecutor& Executor, bool bTwoSided )
 {
 	Clear();
-	if ( !Definition.Material.bEnabled ) return false;
+	if ( !Definition.Material.bEnabled )
+	{
+		return false;
+	}
 	if ( !NAssetService::IsMainThread() )
 	{
 		LOG( LogRender, Warning, "モデル材質効果の準備はアセットのメインスレッドで行う必要があります。" );
@@ -132,7 +150,10 @@ bool FModelMaterialEffectRenderer::Prepare( const TSharedPtr<CModel>& Source, in
 	// section列を順に検査する範囲値。
 	for ( const FStaticModelSurfaceSection& Section : Surface.Sections )
 	{
-		if ( Section.MaterialIndex != MaterialIndex || Section.NumIndices < 3 || Section.NumIndices % 3 != 0 || Section.FirstIndex < 0 || Section.FirstIndex > Surface.Indices.Num() - Section.NumIndices ) continue;
+		if ( Section.MaterialIndex != MaterialIndex || Section.NumIndices < 3 || Section.NumIndices % 3 != 0 || Section.FirstIndex < 0 || Section.FirstIndex > Surface.Indices.Num() - Section.NumIndices )
+		{
+			continue;
+		}
 		bHasSelectedIndices = true;
 		break;
 	}
@@ -154,7 +175,10 @@ bool FModelMaterialEffectRenderer::Prepare( const TSharedPtr<CModel>& Source, in
 		LOG( LogRender, Warning, "元モデルの材質画像handleが不正です。" );
 		return false;
 	}
-	if ( SurfaceMaterial.BorrowedDiffuseTexture >= 0 ) NewResources->TextureHandle = SurfaceMaterial.BorrowedDiffuseTexture;
+	if ( SurfaceMaterial.BorrowedDiffuseTexture >= 0 )
+	{
+		NewResources->TextureHandle = SurfaceMaterial.BorrowedDiffuseTexture;
+	}
 	else
 	{
 		// 元Modelに画像が無いときだけ所有する組み込み白画像を読み込む。
@@ -218,13 +242,19 @@ void FModelMaterialEffectRenderer::Clear()
 
 void FModelMaterialEffectRenderer::Update( float32 DeltaTime )
 {
-	if ( !Resources.IsValid() ) return;
+	if ( !Resources.IsValid() )
+	{
+		return;
+	}
 	FMeshMaterialEffectPlayback::Update( DeltaTime, Resources->Definition );
 }
 
 void FModelMaterialEffectRenderer::Play()
 {
-	if ( Resources.IsValid() ) FMeshMaterialEffectPlayback::Play();
+	if ( Resources.IsValid() )
+	{
+		FMeshMaterialEffectPlayback::Play();
+	}
 }
 
 void FModelMaterialEffectRenderer::Pause()
@@ -239,7 +269,10 @@ void FModelMaterialEffectRenderer::Stop()
 
 void FModelMaterialEffectRenderer::Restart()
 {
-	if ( Resources.IsValid() ) FMeshMaterialEffectPlayback::Restart();
+	if ( Resources.IsValid() )
+	{
+		FMeshMaterialEffectPlayback::Restart();
+	}
 }
 
 bool FModelMaterialEffectRenderer::IsPrepared() const
@@ -259,13 +292,22 @@ float64 FModelMaterialEffectRenderer::GetEffectTime() const
 
 bool FModelMaterialEffectRenderer::Record( FDrawContext& Draw, const TSharedPtr<CModelInstance>& Instance, const FMatrix4x4& World ) const
 {
-	if ( EffectState == EEffectPlaybackState::Stopped || !Resources.IsValid() || !Instance.IsValid() || Instance->GetHandle() < 0 || Instance->GetNumAttached() > 0 || Instance->GetSource().Get() != Resources->Source.Get() ) return false;
+	if ( EffectState == EEffectPlaybackState::Stopped || !Resources.IsValid() || !Instance.IsValid() || Instance->GetHandle() < 0 || Instance->GetNumAttached() > 0 || Instance->GetSource().Get() != Resources->Source.Get() )
+	{
+		return false;
+	}
 	// active effectが持つ不正行列でnative full Modelへ漏らさず、このframeの描画を抑止する。
 	// 変換行列全体が有限かを調べる行。
 	for ( int32 Row = 0; Row < 4; ++Row )
 	{
 		// 現在行の有限性を確かめる列。
-		for ( int32 Column = 0; Column < 4; ++Column ) if ( !NMath::IsFinite( World.m[Row][Column] ) ) return true;
+		for ( int32 Column = 0; Column < 4; ++Column )
+		{
+			if ( !NMath::IsFinite( World.m[Row][Column] ) )
+			{
+				return true;
+			}
+		}
 	}
 	// curve評価へ渡す正規化時刻。
 	const float32 NormalizedTime = NMath::Clamp( static_cast<float32>( EffectTimeSeconds / Resources->Definition.Duration ), 0.0f, 1.0f );

@@ -170,10 +170,27 @@ struct FMaterialJson
 				Node.TexturePath = ReadString( Json, "TexturePath" );
 				if ( Json.contains( "TextureMipMode" ) )
 				{
-					if ( Node.Kind != EMaterialNodeKind::TextureSample && Node.Kind != EMaterialNodeKind::TextureSampleTiled ) { if ( OutError != nullptr ) { *OutError = "TextureMipMode requires a texture node"; } return false; }
+					if ( Node.Kind != EMaterialNodeKind::TextureSample && Node.Kind != EMaterialNodeKind::TextureSampleTiled )
+					{
+						if ( OutError != nullptr )
+						{
+							*OutError = "TextureMipMode requires a texture node";
+						}
+						return false;
+					}
 					const FString Mode = ReadString( Json, "TextureMipMode" ); // 画像の縮小段に使う成分の扱い。
-					if ( Mode == "LinearData" ) { Node.TextureMipMode = ETextureMipMode::LinearData; }
-					else if ( Mode != "Color" ) { if ( OutError != nullptr ) { *OutError = "invalid TextureMipMode"; } return false; }
+					if ( Mode == "LinearData" )
+					{
+						Node.TextureMipMode = ETextureMipMode::LinearData;
+					}
+					else if ( Mode != "Color" )
+					{
+						if ( OutError != nullptr )
+						{
+							*OutError = "invalid TextureMipMode";
+						}
+						return false;
+					}
 				}
 				Node.Value = ReadVector( Json.contains( "Value" ) ? Json["Value"] : NlohmannJson(), FVector4( 0.0f, 0.0f, 0.0f, 0.0f ) );
 				const auto Components = Json.find( "Components" );
@@ -273,7 +290,10 @@ FString FMaterialDefinition::ToJson() const
 			if ( Decl.Type == EMaterialValueType::Texture )
 			{
 				Entry["Path"] = NJson::ToJsonString( Decl.Path );
-				if ( Decl.TextureMipMode == ETextureMipMode::LinearData ) { Entry["TextureMipMode"] = "LinearData"; }
+				if ( Decl.TextureMipMode == ETextureMipMode::LinearData )
+				{
+					Entry["TextureMipMode"] = "LinearData";
+				}
 			}
 			else
 			{
@@ -338,19 +358,40 @@ bool FMaterialDefinition::FromJson( const FString& Text, FMaterialDefinition& Ou
 	if ( Json.contains( "SurfaceBlend" ) )
 	{
 		const FString Blend = ReadString( Json, "SurfaceBlend" ); // 既存JSONに項目がなければManualを保つ。
-		if ( Blend == "Opaque" ) { Result.SurfaceBlend = EMaterialSurfaceBlend::Opaque; }
-		else if ( Blend == "Masked" ) { Result.SurfaceBlend = EMaterialSurfaceBlend::Masked; }
-		else if ( Blend == "Translucent" ) { Result.SurfaceBlend = EMaterialSurfaceBlend::Translucent; }
-		else if ( Blend != "Manual" ) { return Fail( "SurfaceBlend must be Manual, Opaque, Masked or Translucent" ); }
+		if ( Blend == "Opaque" )
+		{
+			Result.SurfaceBlend = EMaterialSurfaceBlend::Opaque;
+		}
+		else if ( Blend == "Masked" )
+		{
+			Result.SurfaceBlend = EMaterialSurfaceBlend::Masked;
+		}
+		else if ( Blend == "Translucent" )
+		{
+			Result.SurfaceBlend = EMaterialSurfaceBlend::Translucent;
+		}
+		else if ( Blend != "Manual" )
+		{
+			return Fail( "SurfaceBlend must be Manual, Opaque, Masked or Translucent" );
+		}
 	}
 	if ( Json.contains( "OpacityCutoff" ) )
 	{
-		if ( Result.SurfaceBlend != EMaterialSurfaceBlend::Masked || !Json["OpacityCutoff"].is_number() ) { return Fail( "OpacityCutoff requires a numeric cutoff on a Masked Surface" ); }
+		if ( Result.SurfaceBlend != EMaterialSurfaceBlend::Masked || !Json["OpacityCutoff"].is_number() )
+		{
+			return Fail( "OpacityCutoff requires a numeric cutoff on a Masked Surface" );
+		}
 		const double Cutoff = Json["OpacityCutoff"].get<double>(); // floatへ丸める前に元の範囲を検査する。
-		if ( !NMath::IsFinite( Cutoff ) || Cutoff < 0.0 || Cutoff > 1.0 ) { return Fail( "OpacityCutoff must be between 0 and 1" ); }
+		if ( !NMath::IsFinite( Cutoff ) || Cutoff < 0.0 || Cutoff > 1.0 )
+		{
+			return Fail( "OpacityCutoff must be between 0 and 1" );
+		}
 		Result.OpacityCutoff = static_cast<float32>( Cutoff );
 	}
-	if ( !Result.HasValidSurfaceBlend() ) { return Fail( "SurfaceBlend is only available on Surface and Masked requires a material graph" ); }
+	if ( !Result.HasValidSurfaceBlend() )
+	{
+		return Fail( "SurfaceBlend is only available on Surface and Masked requires a material graph" );
+	}
 	if ( Json.contains( "Parameters" ) && Json["Parameters"].is_array() )
 	{
 		for ( size_t Index = 0; Index < Json["Parameters"].size(); ++Index )
@@ -366,9 +407,18 @@ bool FMaterialDefinition::FromJson( const FString& Text, FMaterialDefinition& Ou
 			if ( Entry.contains( "TextureMipMode" ) )
 			{
 				const FString Mode = ReadString( Entry, "TextureMipMode" ); // 画像の縮小段の成分の扱い。
-				if ( Decl.Type != EMaterialValueType::Texture ) { return Fail( "TextureMipMode requires a texture parameter" ); }
-				if ( Mode == "LinearData" ) { Decl.TextureMipMode = ETextureMipMode::LinearData; }
-				else if ( Mode != "Color" ) { return Fail( "invalid TextureMipMode" ); }
+				if ( Decl.Type != EMaterialValueType::Texture )
+				{
+					return Fail( "TextureMipMode requires a texture parameter" );
+				}
+				if ( Mode == "LinearData" )
+				{
+					Decl.TextureMipMode = ETextureMipMode::LinearData;
+				}
+				else if ( Mode != "Color" )
+				{
+					return Fail( "invalid TextureMipMode" );
+				}
 			}
 			Decl.Value = ReadVector( Entry.contains( "Value" ) ? Entry["Value"] : NlohmannJson(), FVector4( 0.0f, 0.0f, 0.0f, 0.0f ) );
 			Decl.bColor = Entry.contains( "Color" ) && Entry["Color"].is_boolean() && Entry["Color"].get<bool>();

@@ -12,7 +12,10 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if ($Destination -eq '') { $Destination = Join-Path $frameworkRoot 'EngineContent' }
+if ($Destination -eq '')
+{
+    $Destination = Join-Path $frameworkRoot 'EngineContent'
+}
 $uiDirectory = Join-Path $Destination 'UI'
 New-Item -ItemType Directory -Force -Path $uiDirectory | Out-Null
 
@@ -28,7 +31,8 @@ function New-Canvas([int]$Width, [int]$Height) {
 function Get-RoundedPath([float]$X, [float]$Y, [float]$Width, [float]$Height, [float]$Radius) {
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
     $diameter = [Math]::Min($Radius * 2, [Math]::Min($Width, $Height))
-    if ($diameter -le 0) {
+    if ($diameter -le 0)
+    {
         $path.AddRectangle((New-Object System.Drawing.RectangleF($X, $Y, $Width, $Height)))
         return $path
     }
@@ -55,13 +59,15 @@ function New-Box([string]$Name, [int]$Size, [float]$Radius, $Fill, $Border, [flo
     $inset = $BorderWidth / 2.0
     $path = Get-RoundedPath $inset $inset ($Size - $BorderWidth) ($Size - $BorderWidth) $Radius
     $g.FillPath((New-Object System.Drawing.SolidBrush($Fill)), $path)
-    if ($Highlight) {
+    if ($Highlight)
+    {
         $g.SetClip($path)
         $highlightBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(0, 0, $Size, ($Size / 2.0))), (Get-Color 70 255 255 255), (Get-Color 0 255 255 255), 90.0)
         $g.FillRectangle($highlightBrush, 0, 0, $Size, ($Size / 2.0))
         $g.ResetClip()
     }
-    if ($BorderWidth -gt 0) {
+    if ($BorderWidth -gt 0)
+    {
         $g.DrawPath((New-Object System.Drawing.Pen($Border, $BorderWidth)), $path)
     }
     Save-Canvas $canvas $Name
@@ -86,7 +92,8 @@ New-Box 'TextBox_Focused.png' 40 6 (Get-Color 255 16 18 26) (Get-Color 255 120 1
 # 影（9 分割。ぼかした黒の角丸。窓の下に敷く）
 $shadow = New-Canvas 64 64
 $shadowGraphics = $shadow.Graphics
-for ($i = 0; $i -lt 14; ++$i) {
+for ($i = 0; $i -lt 14; ++$i)
+{
     $alpha = [int](8 + $i * 3)
     $path = Get-RoundedPath $i $i (64 - $i * 2) (64 - $i * 2) (24 - $i)
     $shadowGraphics.FillPath((New-Object System.Drawing.SolidBrush((Get-Color $alpha 0 0 0))), $path)
@@ -97,15 +104,22 @@ Save-Canvas $shadow 'Shadow.png'
 function New-Check([string]$Name, [bool]$On, [bool]$Radio) {
     $canvas = New-Canvas 24 24
     $g = $canvas.Graphics
-    if ($Radio) {
+    if ($Radio)
+    {
         $g.FillEllipse((New-Object System.Drawing.SolidBrush((Get-Color 255 16 18 26))), 2, 2, 20, 20)
         $g.DrawEllipse((New-Object System.Drawing.Pen((Get-Color 255 150 162 190), 2)), 2, 2, 20, 20)
-        if ($On) { $g.FillEllipse((New-Object System.Drawing.SolidBrush((Get-Color 255 120 190 255))), 7, 7, 10, 10) }
-    } else {
+        if ($On)
+        {
+            $g.FillEllipse((New-Object System.Drawing.SolidBrush((Get-Color 255 120 190 255))), 7, 7, 10, 10)
+        }
+    }
+    else
+    {
         $path = Get-RoundedPath 2 2 20 20 4
         $g.FillPath((New-Object System.Drawing.SolidBrush((Get-Color 255 16 18 26))), $path)
         $g.DrawPath((New-Object System.Drawing.Pen((Get-Color 255 150 162 190), 2)), $path)
-        if ($On) {
+        if ($On)
+        {
             $pen = New-Object System.Drawing.Pen((Get-Color 255 120 190 255), 3)
             $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
             $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round

@@ -2,7 +2,14 @@
 # DX12と直結する描画型を、機能C／データFと責務ごとの配置で保つ。
 param([string]$Root = '')
 $ErrorActionPreference = 'Stop'
-$rootPath = if ($Root) { [IO.Path]::GetFullPath($Root) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) } # 今回検査する作業コピー。
+$rootPath = if ($Root)
+{
+    [IO.Path]::GetFullPath($Root)
+}
+else
+{
+    [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+} # 今回検査する作業コピー。
 $types = @(
     @{ Path = 'Library/Platform/DX12/Render/Game/DX12GameSurface.h'; Type = 'CDX12GameSurface'; Role = '機能' },
     @{ Path = 'Library/Core/Render/RenderCommandContext.h'; Type = 'FRenderCommandContext'; Role = 'データ' },
@@ -116,5 +123,8 @@ foreach ($relative in @('Library/Platform/DX12/Render', 'Library/Platform/DX12/I
         }
     }
 }
-if ($failed) { exit 1 }
+if ($failed)
+{
+    exit 1
+}
 Write-Output "DX12 ARCHITECTURE PASS ($($types.Count) role types)"

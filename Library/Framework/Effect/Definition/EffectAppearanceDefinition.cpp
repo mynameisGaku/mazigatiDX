@@ -48,7 +48,10 @@ NlohmannJson FEffectAppearanceDefinition::ToJson() const
 
 bool FEffectAppearanceDefinition::FromJson( const NlohmannJson& Json, FEffectAppearanceDefinition& Out, TArray<FString>* Warnings )
 {
-	if ( !Json.is_object() ) return false;
+	if ( !Json.is_object() )
+	{
+		return false;
+	}
 	// 入力から組み立てる表示倍率。
 	FEffectAppearanceDefinition Appearance;
 	if ( Json.contains( "Size" ) )
@@ -58,9 +61,18 @@ bool FEffectAppearanceDefinition::FromJson( const NlohmannJson& Json, FEffectApp
 		if ( !FEffectScalarCurve::FromJson( Json["Size"], Appearance.Size, &CurveWarnings ) )
 		{
 			Appearance.Size.Interpolation = static_cast<FEffectScalarCurve::EInterpolation>( 0xFFu );
-			if ( Warnings != nullptr ) Warnings->Add( "Size は曲線オブジェクトにしてください" );
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( "Size は曲線オブジェクトにしてください" );
+			}
 		}
-		for ( const FString& Warning : CurveWarnings ) if ( Warnings != nullptr ) Warnings->Add( FString( "Size: " ) + Warning );
+		for ( const FString& Warning : CurveWarnings )
+		{
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( FString( "Size: " ) + Warning );
+			}
+		}
 	}
 	if ( Json.contains( "Color" ) )
 	{
@@ -69,9 +81,18 @@ bool FEffectAppearanceDefinition::FromJson( const NlohmannJson& Json, FEffectApp
 		if ( !FEffectColorCurve::FromJson( Json["Color"], Appearance.Color, &CurveWarnings ) )
 		{
 			Appearance.Color.Interpolation = static_cast<FEffectScalarCurve::EInterpolation>( 0xFFu );
-			if ( Warnings != nullptr ) Warnings->Add( "Color は曲線オブジェクトにしてください" );
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( "Color は曲線オブジェクトにしてください" );
+			}
 		}
-		for ( const FString& Warning : CurveWarnings ) if ( Warnings != nullptr ) Warnings->Add( FString( "Color: " ) + Warning );
+		for ( const FString& Warning : CurveWarnings )
+		{
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( FString( "Color: " ) + Warning );
+			}
+		}
 	}
 	Out = MoveTemp( Appearance );
 	return true;
@@ -81,9 +102,21 @@ TArray<FString> FEffectAppearanceDefinition::Validate() const
 {
 	// 見つかった表示倍率の問題。
 	TArray<FString> Issues;
-	for ( const FString& Issue : Size.Validate() ) Issues.Add( FString( "Size: " ) + Issue );
-	for ( const FEffectScalarCurve::FKey& Key : Size.Keys ) if ( NMath::IsFinite( Key.Value ) && ( Key.Value < 0.0f || Key.Value > 32.0f ) ) Issues.Add( "Size の値は 0 から 32 にしてください" );
-	for ( const FString& Issue : Color.Validate() ) Issues.Add( FString( "Color: " ) + Issue );
+	for ( const FString& Issue : Size.Validate() )
+	{
+		Issues.Add( FString( "Size: " ) + Issue );
+	}
+	for ( const FEffectScalarCurve::FKey& Key : Size.Keys )
+	{
+		if ( NMath::IsFinite( Key.Value ) && ( Key.Value < 0.0f || Key.Value > 32.0f ) )
+		{
+			Issues.Add( "Size の値は 0 から 32 にしてください" );
+		}
+	}
+	for ( const FString& Issue : Color.Validate() )
+	{
+		Issues.Add( FString( "Color: " ) + Issue );
+	}
 	return Issues;
 }
 

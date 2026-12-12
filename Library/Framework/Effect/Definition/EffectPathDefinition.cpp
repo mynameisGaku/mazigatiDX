@@ -10,9 +10,15 @@ namespace
 	// TreeLightningで誤型の整数をValidateが拒否する範囲外値へする。
 	int32 ReadTreeInteger( const NlohmannJson& Json, const char* Name, int32 DefaultValue )
 	{
-		if ( !Json.contains( Name ) ) return DefaultValue;
+		if ( !Json.contains( Name ) )
+		{
+			return DefaultValue;
+		}
 		const NlohmannJson& Value = Json[Name];
-		if ( !Value.is_number_integer() && !Value.is_number_unsigned() ) return TNumericLimits<int32>::Min();
+		if ( !Value.is_number_integer() && !Value.is_number_unsigned() )
+		{
+			return TNumericLimits<int32>::Min();
+		}
 		if ( Value.is_number_unsigned() )
 		{
 			const uint64 Number = Value.get<uint64>();
@@ -25,7 +31,10 @@ namespace
 	// TreeLightningで誤型の数値をValidateが検出できる非有限値へする。
 	float32 ReadTreeFloat( const NlohmannJson& Json, const char* Name, float32 DefaultValue )
 	{
-		if ( !Json.contains( Name ) ) return DefaultValue;
+		if ( !Json.contains( Name ) )
+		{
+			return DefaultValue;
+		}
 		const NlohmannJson& Value = Json[Name];
 		return Value.is_number() ? Value.get<float32>() : TNumericLimits<float32>::QuietNaN();
 	}
@@ -33,10 +42,22 @@ namespace
 	// TreeLightningの終点は3個の有限な数値だけを受け付ける。
 	FVector3 ReadTreeEnd( const NlohmannJson& Json, const FVector3& DefaultValue )
 	{
-		if ( !Json.contains( "End" ) ) return DefaultValue;
+		if ( !Json.contains( "End" ) )
+		{
+			return DefaultValue;
+		}
 		const NlohmannJson& Value = Json["End"];
-		if ( !Value.is_array() || Value.size() != 3 ) return FVector3( TNumericLimits<float32>::QuietNaN() );
-		for ( usize Index = 0; Index < 3; ++Index ) if ( !Value[Index].is_number() ) return FVector3( TNumericLimits<float32>::QuietNaN() );
+		if ( !Value.is_array() || Value.size() != 3 )
+		{
+			return FVector3( TNumericLimits<float32>::QuietNaN() );
+		}
+		for ( usize Index = 0; Index < 3; ++Index )
+		{
+			if ( !Value[Index].is_number() )
+			{
+				return FVector3( TNumericLimits<float32>::QuietNaN() );
+			}
+		}
 		return FVector3( Value[0].get<float32>(), Value[1].get<float32>(), Value[2].get<float32>() );
 	}
 }
@@ -81,23 +102,41 @@ NlohmannJson FEffectPathDefinition::ToJson() const
 	Json["RefreshHz"] = RefreshHz;
 	Json["UVRepeat"] = UVRepeat;
 	Json["BreakDistance"] = BreakDistance;
-	if ( !Tree.IsDefault() ) Json["Tree"] = Tree.ToJson();
-	if ( bInvalidUseTarget ) Json["UseTarget"] = NlohmannJson( nullptr );
-	else if ( bUseTarget ) Json["UseTarget"] = true;
+	if ( !Tree.IsDefault() )
+	{
+		Json["Tree"] = Tree.ToJson();
+	}
+	if ( bInvalidUseTarget )
+	{
+		Json["UseTarget"] = NlohmannJson( nullptr );
+	}
+	else if ( bUseTarget )
+	{
+		Json["UseTarget"] = true;
+	}
 	return Json;
 }
 
 bool FEffectPathDefinition::FromJson( const NlohmannJson& Json, FEffectPathDefinition& Out, TArray<FString>* Warnings )
 {
-	if ( !Json.is_object() ) return false;
+	if ( !Json.is_object() )
+	{
+		return false;
+	}
 	// 読めない項目があっても、ほかの項目と既定値を保つ定義。
 	FEffectPathDefinition Definition;
 	// Tree設定がある未知kindはNoneへ化けず、Validateで保存を止める。
 	const bool bHasTree = Json.contains( "Tree" );
 	if ( Json.contains( "Kind" ) && !TryParse( NJson::GetOr<FString>( Json, "Kind", FString() ), Definition.Kind ) )
 	{
-		if ( Warnings != nullptr ) Warnings->Add( "Path.Kind の表示方式を読めません" );
-		if ( bHasTree ) Definition.Kind = EKind::InvalidTreeLightning;
+		if ( Warnings != nullptr )
+		{
+			Warnings->Add( "Path.Kind の表示方式を読めません" );
+		}
+		if ( bHasTree )
+		{
+			Definition.Kind = EKind::InvalidTreeLightning;
+		}
 	}
 	const bool bStrictTreeKind = Definition.Kind == EKind::TreeLightning;
 	Definition.End = bStrictTreeKind ? ReadTreeEnd( Json, Definition.End ) : NJson::ReadVector3( Json, "End", Definition.End );
@@ -108,16 +147,25 @@ bool FEffectPathDefinition::FromJson( const NlohmannJson& Json, FEffectPathDefin
 	Definition.RefreshHz = bStrictTreeKind ? ReadTreeFloat( Json, "RefreshHz", Definition.RefreshHz ) : NJson::GetOr<float32>( Json, "RefreshHz", Definition.RefreshHz );
 	Definition.UVRepeat = bStrictTreeKind ? ReadTreeFloat( Json, "UVRepeat", Definition.UVRepeat ) : NJson::GetOr<float32>( Json, "UVRepeat", Definition.UVRepeat );
 	Definition.BreakDistance = bStrictTreeKind ? ReadTreeFloat( Json, "BreakDistance", Definition.BreakDistance ) : NJson::GetOr<float32>( Json, "BreakDistance", Definition.BreakDistance );
-	if ( Json.contains( "Tree" ) ) FEffectLightningTreeDefinition::FromJson( Json["Tree"], Definition.Tree, Warnings );
+	if ( Json.contains( "Tree" ) )
+	{
+		FEffectLightningTreeDefinition::FromJson( Json["Tree"], Definition.Tree, Warnings );
+	}
 	if ( Json.contains( "UseTarget" ) )
 	{
 		// 動的終点の有効指定として渡された JSON 値。
 		const NlohmannJson& UseTargetValue = Json["UseTarget"];
-		if ( UseTargetValue.is_boolean() ) Definition.bUseTarget = UseTargetValue.get<bool>();
+		if ( UseTargetValue.is_boolean() )
+		{
+			Definition.bUseTarget = UseTargetValue.get<bool>();
+		}
 		else
 		{
 			Definition.bInvalidUseTarget = true;
-			if ( Warnings != nullptr ) Warnings->Add( "Path.UseTarget は真偽値にしてください" );
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( "Path.UseTarget は真偽値にしてください" );
+			}
 		}
 	}
 	Out = Definition;
@@ -128,18 +176,54 @@ TArray<FString> FEffectPathDefinition::Validate() const
 {
 	// 各項目の不正な値を、編集画面と保存の検証へ返す一覧。
 	TArray<FString> Issues;
-	if ( Kind != EKind::None && Kind != EKind::Ribbon && Kind != EKind::Lightning && Kind != EKind::TreeLightning ) Issues.Add( "Path.Kind の表示方式が不正です" );
-	if ( !NMath::IsFinite( End.x ) || !NMath::IsFinite( End.y ) || !NMath::IsFinite( End.z ) ) Issues.Add( "Path.End は有限の座標にしてください" );
-	else if ( ( Kind == EKind::Lightning || Kind == EKind::TreeLightning ) && End.x == 0.0f && End.y == 0.0f && End.z == 0.0f ) Issues.Add( "Path.End は雷の始点と異なる位置にしてください" );
-	if ( Segments < 2 || Segments > MaxSegments ) Issues.Add( "Path.Segments は 2 以上 128 以下にしてください" );
-	if ( Branches < 0 || Branches > MaxBranches ) Issues.Add( "Path.Branches は 0 以上 16 以下にしてください" );
-	if ( !NMath::IsFinite( Jitter ) || Jitter < 0.0f || ( Kind == EKind::TreeLightning && Jitter > 1.0f ) ) Issues.Add( Kind == EKind::TreeLightning ? "TreeLightning の Path.Jitter は有限の 0 以上 1 以下にしてください" : "Path.Jitter は有限の 0 以上の値にしてください" );
-	if ( !NMath::IsFinite( BranchLength ) || BranchLength < 0.0f || ( Kind == EKind::TreeLightning && BranchLength > 2.0f ) ) Issues.Add( Kind == EKind::TreeLightning ? "TreeLightning の Path.BranchLength は有限の 0 以上 2 以下にしてください" : "Path.BranchLength は有限の 0 以上の値にしてください" );
-	if ( !NMath::IsFinite( RefreshHz ) || RefreshHz < 0.0f ) Issues.Add( "Path.RefreshHz は有限の 0 以上の値にしてください" );
-	if ( !NMath::IsFinite( UVRepeat ) || UVRepeat <= 0.0f ) Issues.Add( "Path.UVRepeat は有限の正の繰り返し回数にしてください" );
-	if ( !NMath::IsFinite( BreakDistance ) || BreakDistance <= 0.0f ) Issues.Add( "Path.BreakDistance は有限の正の距離にしてください" );
-	for ( const FString& Issue : Tree.Validate() ) Issues.Add( Issue );
-	if ( bInvalidUseTarget ) Issues.Add( "Path.UseTarget は真偽値にしてください" );
+	if ( Kind != EKind::None && Kind != EKind::Ribbon && Kind != EKind::Lightning && Kind != EKind::TreeLightning )
+	{
+		Issues.Add( "Path.Kind の表示方式が不正です" );
+	}
+	if ( !NMath::IsFinite( End.x ) || !NMath::IsFinite( End.y ) || !NMath::IsFinite( End.z ) )
+	{
+		Issues.Add( "Path.End は有限の座標にしてください" );
+	}
+	else if ( ( Kind == EKind::Lightning || Kind == EKind::TreeLightning ) && End.x == 0.0f && End.y == 0.0f && End.z == 0.0f )
+	{
+		Issues.Add( "Path.End は雷の始点と異なる位置にしてください" );
+	}
+	if ( Segments < 2 || Segments > MaxSegments )
+	{
+		Issues.Add( "Path.Segments は 2 以上 128 以下にしてください" );
+	}
+	if ( Branches < 0 || Branches > MaxBranches )
+	{
+		Issues.Add( "Path.Branches は 0 以上 16 以下にしてください" );
+	}
+	if ( !NMath::IsFinite( Jitter ) || Jitter < 0.0f || ( Kind == EKind::TreeLightning && Jitter > 1.0f ) )
+	{
+		Issues.Add( Kind == EKind::TreeLightning ? "TreeLightning の Path.Jitter は有限の 0 以上 1 以下にしてください" : "Path.Jitter は有限の 0 以上の値にしてください" );
+	}
+	if ( !NMath::IsFinite( BranchLength ) || BranchLength < 0.0f || ( Kind == EKind::TreeLightning && BranchLength > 2.0f ) )
+	{
+		Issues.Add( Kind == EKind::TreeLightning ? "TreeLightning の Path.BranchLength は有限の 0 以上 2 以下にしてください" : "Path.BranchLength は有限の 0 以上の値にしてください" );
+	}
+	if ( !NMath::IsFinite( RefreshHz ) || RefreshHz < 0.0f )
+	{
+		Issues.Add( "Path.RefreshHz は有限の 0 以上の値にしてください" );
+	}
+	if ( !NMath::IsFinite( UVRepeat ) || UVRepeat <= 0.0f )
+	{
+		Issues.Add( "Path.UVRepeat は有限の正の繰り返し回数にしてください" );
+	}
+	if ( !NMath::IsFinite( BreakDistance ) || BreakDistance <= 0.0f )
+	{
+		Issues.Add( "Path.BreakDistance は有限の正の距離にしてください" );
+	}
+	for ( const FString& Issue : Tree.Validate() )
+	{
+		Issues.Add( Issue );
+	}
+	if ( bInvalidUseTarget )
+	{
+		Issues.Add( "Path.UseTarget は真偽値にしてください" );
+	}
 	return Issues;
 }
 

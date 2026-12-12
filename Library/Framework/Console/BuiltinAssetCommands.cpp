@@ -21,13 +21,19 @@ void NConsole::NBuiltin::RegisterAssetCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<FString> Filter )
 		 {
 			 CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
-			 if ( Assets == nullptr ) return false;
+			 if ( Assets == nullptr )
+			 {
+				 return false;
+			 }
 			 TArray<FAssetInfo> Infos = Assets->GetLoadedAssets();
 			 Infos.StableSort( []( const FAssetInfo& A, const FAssetInfo& B ) { return A.MemoryBytes > B.MemoryBytes; } );
 			 int32 Count = 0;
 			 for ( const FAssetInfo& Info : Infos )
 			 {
-				 if ( Filter.IsSet() && !Info.Path.Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) && !FString( ToString( Info.Type ) ).Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) ) continue;
+				 if ( Filter.IsSet() && !Info.Path.Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) && !FString( ToString( Info.Type ) ).Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) )
+				 {
+					 continue;
+				 }
 				 Context.Print( FString::Printf( "  %-14s %-10s refs %-3d load %6.1f ms  %s%s", ToString( Info.Type ), *FormatBytes( Info.MemoryBytes ), Info.RefCount, Info.LoadMs, *Info.Path, Info.bReady ? "" : "  (loading)" ) );
 				 ++Count;
 			 }
@@ -40,7 +46,10 @@ void NConsole::NBuiltin::RegisterAssetCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
-			 if ( Assets == nullptr ) return false;
+			 if ( Assets == nullptr )
+			 {
+				 return false;
+			 }
 			 Assets->DumpToLog();
 			 Context.Print( "written to the log (category LogAsset)" );
 			 return true;
@@ -51,7 +60,10 @@ void NConsole::NBuiltin::RegisterAssetCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
-			 if ( Assets == nullptr ) return false;
+			 if ( Assets == nullptr )
+			 {
+				 return false;
+			 }
 			 Assets->ReleaseUnused();
 			 Context.Print( "done" );
 			 return true;
@@ -70,12 +82,21 @@ void NConsole::NBuiltin::RegisterAssetCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<bool> Force )
 		 {
 			 CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
-			 if ( Assets == nullptr ) return false;
+			 if ( Assets == nullptr )
+			 {
+				 return false;
+			 }
 			 const FModelBatchExportResult Batch = Assets->ExportAllModels( Force.IsSet() && Force.GetValue() );
 			 for ( const FModelExportResult& Item : Batch.Items )
 			 {
-				 if ( Item.bSuccess ) Context.Print( "  " + Item.GetSummary() );
-				 else Context.Error( "  " + Item.GetSummary() );
+				 if ( Item.bSuccess )
+				 {
+					 Context.Print( "  " + Item.GetSummary() );
+				 }
+				 else
+				 {
+					 Context.Error( "  " + Item.GetSummary() );
+				 }
 			 }
 			 Context.Print( Batch.GetSummary() );
 			 return Batch.NumFailed == 0;

@@ -18,13 +18,19 @@ namespace
 	void WriteLeakText( const char* Text )
 	{
 		DWORD Written = 0;
-		if ( LeakReportHandle != INVALID_HANDLE_VALUE ) WriteFile( LeakReportHandle, Text, static_cast<DWORD>( NCString::Length( Text ) ), &Written, nullptr );
+		if ( LeakReportHandle != INVALID_HANDLE_VALUE )
+		{
+			WriteFile( LeakReportHandle, Text, static_cast<DWORD>( NCString::Length( Text ) ), &Written, nullptr );
+		}
 	}
 
 	int LeakAllocHook( int AllocType, void*, size_t Size, int, long Request, const unsigned char*, int )
 	{
 		static bool bBusy = false;
-		if ( AllocType != _HOOK_ALLOC || Request != LeakBreakRequest || bBusy ) return TRUE;
+		if ( AllocType != _HOOK_ALLOC || Request != LeakBreakRequest || bBusy )
+		{
+			return TRUE;
+		}
 		bBusy = true;
 
 		char Line[512];

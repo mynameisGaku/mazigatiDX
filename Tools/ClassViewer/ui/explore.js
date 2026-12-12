@@ -5,7 +5,10 @@ const broken = Graph.violations(original, original.rules);
 $("ruleCount").textContent = broken.length;
 function updateAnalysis() {
   const sig = mode + enabled.join("");
-  if (sig === previous) return;
+  if (sig === previous)
+  {
+    return;
+  }
   graph = Graph.adjacency(
     N.length,
     E.filter((e) => enabled[gmap[e[2]]]),
@@ -17,7 +20,10 @@ function updateAnalysis() {
 function report(title, markup) {
   $("heading").textContent = title;
   $("report").innerHTML = markup;
-  if (!$("analysis").open) $("analysis").showModal();
+  if (!$("analysis").open)
+  {
+    $("analysis").showModal();
+  }
 }
 function nodeButton(i, types = N) {
   const n = types[i];
@@ -37,7 +43,10 @@ function nodeButton(i, types = N) {
 }
 // 経路の矢印から対応する直接参照の根拠に戻れる。
 function route(chain) {
-  if (!chain.length) return "<p>有効な関係では到達できません。</p>";
+  if (!chain.length)
+  {
+    return "<p>有効な関係では到達できません。</p>";
+  }
   return chain
     .map(
       (v, j) =>
@@ -53,23 +62,33 @@ function route(chain) {
 }
 $("analysis").onclick = (e) => {
   const d = e.target.closest("button")?.dataset;
-  if (!d) return;
-  if (d.node != null) {
+  if (!d)
+  {
+    return;
+  }
+  if (d.node != null)
+  {
     $("analysis").close();
     go(+d.node);
   }
-  if (d.type != null) {
+  if (d.type != null)
+  {
     $("analysis").close();
     showMode("type", +d.type);
   }
-  if (d.edge) {
+  if (d.edge)
+  {
     $("analysis").close();
     const [a, b] = d.edge.split(",").map(Number);
     go(a);
     selectEdge(a, b);
   }
-  if (d.jump) jump(d.jump, +d.line);
-  if (d.rule != null) {
+  if (d.jump)
+  {
+    jump(d.jump, +d.line);
+  }
+  if (d.rule != null)
+  {
     const r = broken[+d.rule];
     $("analysis").close();
     enabled.fill(true);
@@ -116,8 +135,10 @@ $("cycles").onclick = () => {
         .join(""),
   );
   for (const s of document.querySelectorAll(".cycle"))
+  {
     s.onchange = () =>
       (s.nextElementSibling.innerHTML = route(Graph.closedPath(graph.out, parts[+s.dataset.part], +s.value)));
+  }
 };
 $("impact").onclick = () => {
   const tree = Graph.walk(graph.incoming, root),
@@ -146,9 +167,14 @@ $("impact").onclick = () => {
         .join(""),
   );
   for (const det of document.querySelectorAll("details[data-id]"))
+  {
     det.ontoggle = () => {
-      if (det.open) det.lastElementChild.innerHTML = route(tree.path(+det.dataset.id).reverse());
+      if (det.open)
+      {
+        det.lastElementChild.innerHTML = route(tree.path(+det.dataset.id).reverse());
+      }
     };
+  }
 };
 $("path").onclick = () => {
   report(
@@ -209,7 +235,13 @@ $("rules").onclick = () => {
 };
 const saved = original.nodes.findIndex((n) => n[5] === parent.focusedUSR);
 let initial = saved >= 0 ? saved : original.nodes.findIndex((n) => n[0] === "CModelSceneView");
-if (initial < 0) initial = Math.max(0, original.edges[0]?.[0] ?? 0);
+if (initial < 0)
+{
+  initial = Math.max(0, original.edges[0]?.[0] ?? 0);
+}
 new ResizeObserver(fit).observe(c);
 showMode("type", initial);
-if (saved < 0 && links(root, 0).length) selectEdge(root, links(root, 0)[0].i);
+if (saved < 0 && links(root, 0).length)
+{
+  selectEdge(root, links(root, 0)[0].i);
+}

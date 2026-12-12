@@ -42,9 +42,18 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 		CLogManager::Get().AddSink( FileSink );
 		NCrashReporter::SetLogFilePath( LogFile.Path );   // 報告に、ログの末尾を載せる
 	}
-	else LOG( LogMain, Warning, "Could not open a log file in %s. Logs are not saved.", *LogDirectory );
-	if ( LogFile.Archive.bBackupFailed ) LOG( LogMain, Warning, "Could not rename the previous log file (is it open elsewhere?)" );
-	if ( !LogFile.Archive.BackupPath.IsEmpty() ) LOG( LogMain, Verbose, "Previous log saved as %s", *LogFile.Archive.BackupPath );
+	else
+	{
+		LOG( LogMain, Warning, "Could not open a log file in %s. Logs are not saved.", *LogDirectory );
+	}
+	if ( LogFile.Archive.bBackupFailed )
+	{
+		LOG( LogMain, Warning, "Could not rename the previous log file (is it open elsewhere?)" );
+	}
+	if ( !LogFile.Archive.BackupPath.IsEmpty() )
+	{
+		LOG( LogMain, Verbose, "Previous log saved as %s", *LogFile.Archive.BackupPath );
+	}
 	if ( LogFile.Archive.NumDeleted > 0 )
 	{
 		LOG( LogMain, Verbose, "Deleted %d old log file(s) (keeping the latest %d)", LogFile.Archive.NumDeleted, NLogArchive::DefaultMaxBackups );
@@ -66,11 +75,17 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 	if ( FileSink )
 	{
 		LOG( LogMain, Log, "Log file: %s (backups: %d)", *LogFile.Path, LogFile.Archive.NumBackups );
-		if ( LogFile.InstanceIndex > 1 ) LOG( LogMain, Log, "Another instance is already running, so this instance (#%d) writes to its own log file.", LogFile.InstanceIndex );
+		if ( LogFile.InstanceIndex > 1 )
+		{
+			LOG( LogMain, Log, "Another instance is already running, so this instance (#%d) writes to its own log file.", LogFile.InstanceIndex );
+		}
 	}
 	const FString CommandLine = NCommandLine::Get();
 	const int32 NumLogOverrides = CLogManager::Get().ApplyCommandLine( *CommandLine );
-	if ( NumLogOverrides > 0 ) LOG( LogMain, Log, "Log verbosity changed by the command line (%d category change(s))", NumLogOverrides );
+	if ( NumLogOverrides > 0 )
+	{
+		LOG( LogMain, Log, "Log verbosity changed by the command line (%d category change(s))", NumLogOverrides );
+	}
 	LOG( LogMain, Verbose, "Command line: %s", *CommandLine );
 	// --crash-test=access / divide / stackoverflow / abort / check / ensure: わざと落とす（クラッシュ報告の確認用。ensure は、落ちずに続く）
 	if ( const TOptional<FString> CrashTest = NCommandLine::GetValue( "crash-test" ); CrashTest.IsSet() )

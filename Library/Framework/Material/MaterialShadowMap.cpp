@@ -85,11 +85,17 @@ bool CMaterialShadowMap::DrawMesh( FDrawContext& Draw, const FShaderVertex3D* Ve
 bool CMaterialShadowMap::DrawMaskedMesh( FDrawContext& Draw, const CMaterial& Material, const FMaterialSceneState& Scene, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint ) const
 {
 	const FMaterialCompiled& Data = Material.GetCompiled(); // 準備済みのシェーダーだけを使う。
-	if ( !Target || !Pixel || !Data.MaskedShadowPixel || !NMath::IsFinite( Scene.Time ) || !NMath::IsFinite( Scene.CameraPosition.x ) || !NMath::IsFinite( Scene.CameraPosition.y ) || !NMath::IsFinite( Scene.CameraPosition.z ) ) { return false; }
+	if ( !Target || !Pixel || !Data.MaskedShadowPixel || !NMath::IsFinite( Scene.Time ) || !NMath::IsFinite( Scene.CameraPosition.x ) || !NMath::IsFinite( Scene.CameraPosition.y ) || !NMath::IsFinite( Scene.CameraPosition.z ) )
+	{
+		return false;
+	}
 	for ( const FMaterialTextureSlot& Slot : Data.Program.Textures )
 	{
 		const TSharedPtr<IImage> Image = Material.FindEffectiveTexture( Slot.Name ); // 親と個体の入力を色パスと同じ規則で解決する。
-		if ( Image && Image->GetImageHandle() == Target->GetImageHandle() ) { return false; }
+		if ( Image && Image->GetImageHandle() == Target->GetImageHandle() )
+		{
+			return false;
+		}
 	}
 	FMaterialSceneConstants Constants; // 射影だけ光を使い、不透明度の入力は色パスの値を保つ。
 	Constants.ViewProjection = ViewProjection;

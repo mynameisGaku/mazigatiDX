@@ -55,9 +55,15 @@ namespace NSpriteSheetEditorUI
 
 		// ツールバー
 		ImGui::SetNextItemWidth( 110.0f );
-		if ( ImGui::SliderFloat( "##Zoom", &S.Zoom, 0.25f, 32.0f, "zoom %.2fx", ImGuiSliderFlags_Logarithmic ) ) S.bFitRequested = false;
+		if ( ImGui::SliderFloat( "##Zoom", &S.Zoom, 0.25f, 32.0f, "zoom %.2fx", ImGuiSliderFlags_Logarithmic ) )
+		{
+			S.bFitRequested = false;
+		}
 		ImGui::SameLine();
-		if ( ImGui::SmallButton( "Fit" ) ) S.bFitRequested = true;
+		if ( ImGui::SmallButton( "Fit" ) )
+		{
+			S.bFitRequested = true;
+		}
 		ImGui::SameLine();
 		if ( ImGui::SmallButton( "1:1" ) )
 		{
@@ -77,7 +83,10 @@ namespace NSpriteSheetEditorUI
 
 		const ImVec2 Origin = ImGui::GetCursorScreenPos();
 		ImVec2 Size = ImGui::GetContentRegionAvail();
-		if ( Size.x < 50.0f || Size.y < 50.0f ) return;
+		if ( Size.x < 50.0f || Size.y < 50.0f )
+		{
+			return;
+		}
 
 		ImGui::InvisibleButton( "##Canvas", Size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight );
 		const bool bHovered = ImGui::IsItemHovered();
@@ -106,7 +115,10 @@ namespace NSpriteSheetEditorUI
 		if ( S.bFitRequested )
 		{
 			S.Zoom = NMath::Clamp( NMath::Min( ( Size.x - 16.0f ) / static_cast<float>( TexW ), ( Size.y - 28.0f ) / static_cast<float>( TexH ) ), 0.25f, 32.0f );
-			if ( S.Zoom >= 2.0f ) S.Zoom = NMath::Floor( S.Zoom );   // 2 倍以上の拡大は整数倍にして、ドットを揃える
+			if ( S.Zoom >= 2.0f )
+			{
+				S.Zoom = NMath::Floor( S.Zoom );   // 2 倍以上の拡大は整数倍にして、ドットを揃える
+			}
 			S.Pan = ImVec2( ( Size.x - static_cast<float>( TexW ) * S.Zoom ) * 0.5f, ( Size.y - static_cast<float>( TexH ) * S.Zoom ) * 0.5f );
 			S.bFitRequested = false;
 		}
@@ -129,9 +141,15 @@ namespace NSpriteSheetEditorUI
 
 		const ImVec2 ImageMin( Origin.x + S.Pan.x, Origin.y + S.Pan.y );
 		const ImVec2 ImageMax( ImageMin.x + static_cast<float>( TexW ) * S.Zoom, ImageMin.y + static_cast<float>( TexH ) * S.Zoom );
-		if ( S.bNearest ) NDebugUI::BeginNearest( DrawList );
+		if ( S.bNearest )
+		{
+			NDebugUI::BeginNearest( DrawList );
+		}
 		DrawList->AddImage( NDebugUI::GetImGuiTexture( Texture->GetHandle() ), ImageMin, ImageMax );
-		if ( S.bNearest ) NDebugUI::EndNearest( DrawList );
+		if ( S.bNearest )
+		{
+			NDebugUI::EndNearest( DrawList );
+		}
 		DrawList->AddRect( ImageMin, ImageMax, IM_COL32( 255, 255, 255, 90 ) );
 
 		// 枠
@@ -160,7 +178,10 @@ namespace NSpriteSheetEditorUI
 			for ( const FOverlayFrame& Item : Overlay )
 			{
 				const bool bSelected = Item.Index == S.SelectedFrame;
-				if ( ( Pass == 1 ) != bSelected ) continue;
+				if ( ( Pass == 1 ) != bSelected )
+				{
+					continue;
+				}
 				const FSpriteFrame& F = Item.Frame;
 				const ImVec2 P0( ImageMin.x + static_cast<float>( F.X ) * S.Zoom, ImageMin.y + static_cast<float>( F.Y ) * S.Zoom );
 				const ImVec2 P1( P0.x + static_cast<float>( NMath::Max( F.Width, 1 ) ) * S.Zoom, P0.y + static_cast<float>( NMath::Max( F.Height, 1 ) ) * S.Zoom );
@@ -181,7 +202,10 @@ namespace NSpriteSheetEditorUI
 				{
 					DrawList->AddRect( P0, P1, Item.bFree ? IM_COL32( 255, 235, 60, 220 ) : GridColor( Item.GridIndex, 200 ) );
 				}
-				if ( Item.Index == HoverIndex && !bSelected ) DrawList->AddRect( P0, P1, IM_COL32( 255, 255, 255, 255 ), 0.0f, 0, 2.0f );
+				if ( Item.Index == HoverIndex && !bSelected )
+				{
+					DrawList->AddRect( P0, P1, IM_COL32( 255, 255, 255, 255 ), 0.0f, 0, 2.0f );
+				}
 
 				if ( S.bShowIndices && bShowLabels && ( P1.x - P0.x ) >= 22.0f && ( P1.y - P0.y ) >= 14.0f )
 				{

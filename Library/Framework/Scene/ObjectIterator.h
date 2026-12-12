@@ -24,7 +24,15 @@ public:
 		return static_cast<T*>( Objects[Index].Get() );
 	}
 	// 次の生存する指定型へ進む。
-	FORCEINLINE TObjectIterator& operator++() { if ( Index < Limit ) ++Index; SkipInvalid(); return *this; }
+	FORCEINLINE TObjectIterator& operator++()
+	{
+		if ( Index < Limit )
+		{
+			++Index;
+		}
+		SkipInvalid();
+		return *this;
+	}
 	// 現在のオブジェクトが生存中かを返す。
 	FORCEINLINE explicit operator bool() const { return Index < Limit && Index < Objects.Num() && Objects[Index]->IsAlive(); }
 	// 元のシーン配列内の位置を返す。
@@ -36,7 +44,10 @@ private:
 	{
 		while ( Index < Limit && Index < Objects.Num() )
 		{
-			if ( Objects[Index]->IsAlive() && Objects[Index]->template IsA<TRemoveConstT<T>>() ) break;
+			if ( Objects[Index]->IsAlive() && Objects[Index]->template IsA<TRemoveConstT<T>>() )
+			{
+				break;
+			}
 			++Index;
 		}
 	}

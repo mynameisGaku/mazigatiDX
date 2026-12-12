@@ -47,7 +47,10 @@ namespace
 {
 	void Warn( TArray<FString>* Warnings, const FString& Message )
 	{
-		if ( Warnings != nullptr ) Warnings->Add( Message );
+		if ( Warnings != nullptr )
+		{
+			Warnings->Add( Message );
+		}
 	}
 
 	// 4 バイトずつ・値のバイトを混ぜる（FNV-1a）
@@ -67,7 +70,10 @@ namespace
 		}
 		void String( const FString& Text )
 		{
-			for ( int32 i = 0; i < Text.Len(); ++i ) Value( static_cast<uint32>( Text[i] ) );
+			for ( int32 i = 0; i < Text.Len(); ++i )
+			{
+				Value( static_cast<uint32>( Text[i] ) );
+			}
 			Value( 0xFFFFFFFFu );   // 区切り（"ab" + "c" と "a" + "bc" を区別する）
 		}
 		void Range( const FParticleRange& R )
@@ -94,16 +100,25 @@ namespace
 	NlohmannJson RangeToJson( const FParticleRange& Range )
 	{
 		// 保存と編集履歴で同じ変換を使うため、小数を丸めて元の値を失わないようにする。
-		if ( Range.Min == Range.Max ) return Range.Min;
+		if ( Range.Min == Range.Max )
+		{
+			return Range.Min;
+		}
 		return NlohmannJson::array( { Range.Min, Range.Max } );
 	}
 
 	// 数 1 つ、または [最小, 最大]。読めなければ Default（OutWarnings に書く）
 	FParticleRange ReadRange( const NlohmannJson& Object, const char* Key, const FParticleRange& Default, TArray<FString>* Warnings, const FString& Where )
 	{
-		if ( !Object.is_object() ) return Default;
+		if ( !Object.is_object() )
+		{
+			return Default;
+		}
 		const auto It = Object.find( Key );
-		if ( It == Object.end() || It->is_null() ) return Default;
+		if ( It == Object.end() || It->is_null() )
+		{
+			return Default;
+		}
 		try
 		{
 			if ( It->is_number() )
@@ -111,7 +126,10 @@ namespace
 				const float32 Value = It->get<float32>();
 				return { Value, Value };
 			}
-			if ( It->is_array() && It->size() >= 2 ) return { ( *It )[0].get<float32>(), ( *It )[1].get<float32>() };
+			if ( It->is_array() && It->size() >= 2 )
+			{
+				return { ( *It )[0].get<float32>(), ( *It )[1].get<float32>() };
+			}
 		}
 		catch ( const nlohmann::json::exception& )
 		{
@@ -129,25 +147,61 @@ namespace
 		const FParticleEmitterDefinition Default;
 		NlohmannJson Json = NlohmannJson::object();
 		Json["Name"] = Emitter.Name;
-		if ( !Emitter.Texture.IsEmpty() ) Json["Texture"] = Emitter.Texture;
+		if ( !Emitter.Texture.IsEmpty() )
+		{
+			Json["Texture"] = Emitter.Texture;
+		}
 		if ( !Emitter.MaterialAsset.IsEmpty() )
 		{
 			Json["MaterialAsset"] = Emitter.MaterialAsset;
 		}
-		if ( Emitter.Blend != Default.Blend ) Json["Blend"] = ToString( Emitter.Blend );
-		if ( Emitter.Space != Default.Space ) Json["Space"] = ToString( Emitter.Space );
-		if ( Emitter.Orient != Default.Orient ) Json["Orient"] = ToString( Emitter.Orient );
-		if ( Emitter.Path.ComputeHash() != Default.Path.ComputeHash() ) Json["Path"] = Emitter.Path.ToJson();
-		if ( Emitter.Material.ComputeHash() != Default.Material.ComputeHash() ) Json["Material"] = Emitter.Material.ToJson();
+		if ( Emitter.Blend != Default.Blend )
+		{
+			Json["Blend"] = ToString( Emitter.Blend );
+		}
+		if ( Emitter.Space != Default.Space )
+		{
+			Json["Space"] = ToString( Emitter.Space );
+		}
+		if ( Emitter.Orient != Default.Orient )
+		{
+			Json["Orient"] = ToString( Emitter.Orient );
+		}
+		if ( Emitter.Path.ComputeHash() != Default.Path.ComputeHash() )
+		{
+			Json["Path"] = Emitter.Path.ToJson();
+		}
+		if ( Emitter.Material.ComputeHash() != Default.Material.ComputeHash() )
+		{
+			Json["Material"] = Emitter.Material.ToJson();
+		}
 		// 既定の倍率は省略し、以前の JSON 形を保つ。
-		if ( Emitter.Appearance.ComputeHash() != Default.Appearance.ComputeHash() ) Json["Appearance"] = Emitter.Appearance.ToJson();
+		if ( Emitter.Appearance.ComputeHash() != Default.Appearance.ComputeHash() )
+		{
+			Json["Appearance"] = Emitter.Appearance.ToJson();
+		}
 		// 全項目が既定の Flipbook は省略して旧 JSON を保つ。
-		if ( !Emitter.Flipbook.IsDefault() ) Json["Flipbook"] = Emitter.Flipbook.ToJson();
+		if ( !Emitter.Flipbook.IsDefault() )
+		{
+			Json["Flipbook"] = Emitter.Flipbook.ToJson();
+		}
 		// 完全な既定meshは省略して旧JSONを書き換えない。
-		if ( !Emitter.Mesh.IsDefault() ) Json["Mesh"] = Emitter.Mesh.ToJson();
-		if ( Emitter.MaxParticles != Default.MaxParticles ) Json["MaxParticles"] = Emitter.MaxParticles;
-		if ( Emitter.Delay != Default.Delay ) Json["Delay"] = Emitter.Delay;
-		if ( Emitter.Rate != Default.Rate ) Json["Rate"] = Emitter.Rate;
+		if ( !Emitter.Mesh.IsDefault() )
+		{
+			Json["Mesh"] = Emitter.Mesh.ToJson();
+		}
+		if ( Emitter.MaxParticles != Default.MaxParticles )
+		{
+			Json["MaxParticles"] = Emitter.MaxParticles;
+		}
+		if ( Emitter.Delay != Default.Delay )
+		{
+			Json["Delay"] = Emitter.Delay;
+		}
+		if ( Emitter.Rate != Default.Rate )
+		{
+			Json["Rate"] = Emitter.Rate;
+		}
 		if ( !Emitter.Bursts.IsEmpty() )
 		{
 			NlohmannJson Bursts = NlohmannJson::array();
@@ -166,48 +220,117 @@ namespace
 			// 保存順を保つfield配列。
 			NlohmannJson ForceFields = NlohmannJson::array();
 			// 定義順でfieldをJSONへ変換する。
-			for ( const FEffectForceFieldDefinition& Field : Emitter.ForceFields ) ForceFields.push_back( Field.ToJson() );
+			for ( const FEffectForceFieldDefinition& Field : Emitter.ForceFields )
+			{
+				ForceFields.push_back( Field.ToJson() );
+			}
 			Json["ForceFields"] = ForceFields;
 		}
-		if ( !IsDefault( Emitter.Lifetime, Default.Lifetime ) ) Json["Lifetime"] = RangeToJson( Emitter.Lifetime );
-		if ( !IsDefault( Emitter.Speed, Default.Speed ) ) Json["Speed"] = RangeToJson( Emitter.Speed );
+		if ( !IsDefault( Emitter.Lifetime, Default.Lifetime ) )
+		{
+			Json["Lifetime"] = RangeToJson( Emitter.Lifetime );
+		}
+		if ( !IsDefault( Emitter.Speed, Default.Speed ) )
+		{
+			Json["Speed"] = RangeToJson( Emitter.Speed );
+		}
 
 		NlohmannJson Shape = NlohmannJson::object();
-		if ( Emitter.Shape != Default.Shape ) Shape["Type"] = ToString( Emitter.Shape );
-		if ( Emitter.ShapeRadius != Default.ShapeRadius ) Shape["Radius"] = Emitter.ShapeRadius;
-		if ( Emitter.ConeAngle != Default.ConeAngle ) Shape["Angle"] = Emitter.ConeAngle;
-		if ( !IsDefault( Emitter.BoxSize, Default.BoxSize ) ) Shape["Size"] = NlohmannJson::array( { Emitter.BoxSize.x, Emitter.BoxSize.y, Emitter.BoxSize.z } );
-		if ( !Shape.empty() ) Json["Shape"] = Shape;
-		if ( !IsDefault( Emitter.Direction, Default.Direction ) ) Json["Direction"] = NlohmannJson::array( { Emitter.Direction.x, Emitter.Direction.y, Emitter.Direction.z } );
-		if ( !IsDefault( Emitter.Gravity, Default.Gravity ) ) Json["Gravity"] = NlohmannJson::array( { Emitter.Gravity.x, Emitter.Gravity.y, Emitter.Gravity.z } );
-		if ( Emitter.Drag != Default.Drag ) Json["Drag"] = Emitter.Drag;
+		if ( Emitter.Shape != Default.Shape )
+		{
+			Shape["Type"] = ToString( Emitter.Shape );
+		}
+		if ( Emitter.ShapeRadius != Default.ShapeRadius )
+		{
+			Shape["Radius"] = Emitter.ShapeRadius;
+		}
+		if ( Emitter.ConeAngle != Default.ConeAngle )
+		{
+			Shape["Angle"] = Emitter.ConeAngle;
+		}
+		if ( !IsDefault( Emitter.BoxSize, Default.BoxSize ) )
+		{
+			Shape["Size"] = NlohmannJson::array( { Emitter.BoxSize.x, Emitter.BoxSize.y, Emitter.BoxSize.z } );
+		}
+		if ( !Shape.empty() )
+		{
+			Json["Shape"] = Shape;
+		}
+		if ( !IsDefault( Emitter.Direction, Default.Direction ) )
+		{
+			Json["Direction"] = NlohmannJson::array( { Emitter.Direction.x, Emitter.Direction.y, Emitter.Direction.z } );
+		}
+		if ( !IsDefault( Emitter.Gravity, Default.Gravity ) )
+		{
+			Json["Gravity"] = NlohmannJson::array( { Emitter.Gravity.x, Emitter.Gravity.y, Emitter.Gravity.z } );
+		}
+		if ( Emitter.Drag != Default.Drag )
+		{
+			Json["Drag"] = Emitter.Drag;
+		}
 
 		NlohmannJson Size = NlohmannJson::object();
-		if ( !IsDefault( Emitter.StartSize, Default.StartSize ) ) Size["Start"] = RangeToJson( Emitter.StartSize );
-		if ( !IsDefault( Emitter.EndSize, Default.EndSize ) ) Size["End"] = RangeToJson( Emitter.EndSize );
-		if ( !Size.empty() ) Json["Size"] = Size;
+		if ( !IsDefault( Emitter.StartSize, Default.StartSize ) )
+		{
+			Size["Start"] = RangeToJson( Emitter.StartSize );
+		}
+		if ( !IsDefault( Emitter.EndSize, Default.EndSize ) )
+		{
+			Size["End"] = RangeToJson( Emitter.EndSize );
+		}
+		if ( !Size.empty() )
+		{
+			Json["Size"] = Size;
+		}
 		NlohmannJson Color = NlohmannJson::object();
-		if ( !IsDefault( Emitter.StartColor, Default.StartColor ) ) Color["Start"] = NWorld::FormatColor( Emitter.StartColor );
-		if ( !IsDefault( Emitter.EndColor, Default.EndColor ) ) Color["End"] = NWorld::FormatColor( Emitter.EndColor );
-		if ( !Color.empty() ) Json["Color"] = Color;
-		if ( !IsDefault( Emitter.StartAngle, Default.StartAngle ) ) Json["Angle"] = RangeToJson( Emitter.StartAngle );
-		if ( !IsDefault( Emitter.Spin, Default.Spin ) ) Json["Spin"] = RangeToJson( Emitter.Spin );
+		if ( !IsDefault( Emitter.StartColor, Default.StartColor ) )
+		{
+			Color["Start"] = NWorld::FormatColor( Emitter.StartColor );
+		}
+		if ( !IsDefault( Emitter.EndColor, Default.EndColor ) )
+		{
+			Color["End"] = NWorld::FormatColor( Emitter.EndColor );
+		}
+		if ( !Color.empty() )
+		{
+			Json["Color"] = Color;
+		}
+		if ( !IsDefault( Emitter.StartAngle, Default.StartAngle ) )
+		{
+			Json["Angle"] = RangeToJson( Emitter.StartAngle );
+		}
+		if ( !IsDefault( Emitter.Spin, Default.Spin ) )
+		{
+			Json["Spin"] = RangeToJson( Emitter.Spin );
+		}
 		return Json;
 	}
 
 	template<typename TEnum>
 	void ReadEnum( const NlohmannJson& Object, const char* Key, TEnum& Out, TArray<FString>* Warnings, const FString& Where )
 	{
-		if ( !Object.contains( Key ) ) return;
+		if ( !Object.contains( Key ) )
+		{
+			return;
+		}
 		const FString Text = NJson::GetOr<FString>( Object, Key, FString() );
-		if ( !TryParse( Text, Out ) ) Warn( Warnings, Where + ": unknown " + FString( Key ) + " '" + Text + "' (using the default)" );
+		if ( !TryParse( Text, Out ) )
+		{
+			Warn( Warnings, Where + ": unknown " + FString( Key ) + " '" + Text + "' (using the default)" );
+		}
 	}
 
 	void ReadColor( const NlohmannJson& Object, const char* Key, FColor32& Out, TArray<FString>* Warnings, const FString& Where )
 	{
-		if ( !Object.contains( Key ) ) return;
+		if ( !Object.contains( Key ) )
+		{
+			return;
+		}
 		const FString Text = NJson::GetOr<FString>( Object, Key, FString() );
-		if ( !NWorld::TryParseColor( Text, Out ) ) Warn( Warnings, Where + ": '" + FString( Key ) + "' is not a colour like #RRGGBB or #RRGGBBAA (using the default)" );
+		if ( !NWorld::TryParseColor( Text, Out ) )
+		{
+			Warn( Warnings, Where + ": '" + FString( Key ) + "' is not a colour like #RRGGBB or #RRGGBBAA (using the default)" );
+		}
 	}
 
 	FParticleEmitterDefinition EmitterFromJson( const NlohmannJson& Json, TArray<FString>* Warnings, int32 Index )
@@ -229,9 +352,15 @@ namespace
 		{
 			// 表示設定の読み込みで見つかった項目を、元のエミッター番号と一緒に報告する。
 			TArray<FString> PathWarnings;
-			if ( !FEffectPathDefinition::FromJson( Json["Path"], Emitter.Path, &PathWarnings ) ) Warn( Warnings, Where + ": Path はオブジェクトにしてください（既定値を使います）" );
+			if ( !FEffectPathDefinition::FromJson( Json["Path"], Emitter.Path, &PathWarnings ) )
+			{
+				Warn( Warnings, Where + ": Path はオブジェクトにしてください（既定値を使います）" );
+			}
 			// 表示設定内の警告を、呼び出し元の一覧へ渡す。
-			for ( const FString& Message : PathWarnings ) Warn( Warnings, Where + ": " + Message );
+			for ( const FString& Message : PathWarnings )
+			{
+				Warn( Warnings, Where + ": " + Message );
+			}
 		}
 		if ( Json.contains( "Material" ) )
 		{
@@ -242,7 +371,10 @@ namespace
 				Emitter.Material.Dissolve.Interpolation = static_cast<FEffectScalarCurve::EInterpolation>( 0xFFu );
 				Warn( Warnings, Where + ": Material はオブジェクトにしてください（Validate で修正してください）" );
 			}
-			for ( const FString& Message : MaterialWarnings ) Warn( Warnings, Where + ": Material: " + Message );
+			for ( const FString& Message : MaterialWarnings )
+			{
+				Warn( Warnings, Where + ": Material: " + Message );
+			}
 		}
 		if ( Json.contains( "Appearance" ) )
 		{
@@ -253,21 +385,30 @@ namespace
 				Emitter.Appearance.Size.Interpolation = static_cast<FEffectScalarCurve::EInterpolation>( 0xFFu );
 				Warn( Warnings, Where + ": Appearance はオブジェクトにしてください（Validate で修正してください）" );
 			}
-			for ( const FString& Message : AppearanceWarnings ) Warn( Warnings, Where + ": Appearance: " + Message );
+			for ( const FString& Message : AppearanceWarnings )
+			{
+				Warn( Warnings, Where + ": Appearance: " + Message );
+			}
 		}
 		if ( Json.contains( "Flipbook" ) )
 		{
 			// Flipbookの不正値を既定化せず、emitter番号付きの警告と検証状態へ渡す。
 			TArray<FString> FlipbookWarnings;
 			FEffectFlipbookDefinition::FromJson( Json["Flipbook"], Emitter.Flipbook, &FlipbookWarnings );
-			for ( const FString& Message : FlipbookWarnings ) Warn( Warnings, Where + ": Flipbook: " + Message );
+			for ( const FString& Message : FlipbookWarnings )
+			{
+				Warn( Warnings, Where + ": Flipbook: " + Message );
+			}
 		}
 		if ( Json.contains( "Mesh" ) )
 		{
 			// meshの型違いと値域違いをemitterの検証へ残す。
 			TArray<FString> MeshWarnings;
 			FEffectMeshDefinition::FromJson( Json["Mesh"], Emitter.Mesh, &MeshWarnings );
-			for ( const FString& Message : MeshWarnings ) Warn( Warnings, Where + ": Mesh: " + Message );
+			for ( const FString& Message : MeshWarnings )
+			{
+				Warn( Warnings, Where + ": Mesh: " + Message );
+			}
 		}
 		Emitter.MaxParticles = NJson::GetOr<int32>( Json, "MaxParticles", Emitter.MaxParticles );
 		Emitter.Delay = NJson::GetOr<float32>( Json, "Delay", Emitter.Delay );
@@ -288,7 +429,10 @@ namespace
 			}
 			Emitter.SortBursts();
 		}
-		else if ( Json.contains( "Bursts" ) ) Warn( Warnings, Where + ": 'Bursts' is not an array" );
+		else if ( Json.contains( "Bursts" ) )
+		{
+			Warn( Warnings, Where + ": 'Bursts' is not an array" );
+		}
 		// 非配列と要素の不正状態を検証まで保持する。
 		if ( Json.contains( "ForceFields" ) && Json["ForceFields"].is_array() )
 		{
@@ -299,7 +443,10 @@ namespace
 				FEffectForceFieldDefinition Field;
 				TArray<FString> FieldWarnings;
 				FEffectForceFieldDefinition::FromJson( Item, Field, &FieldWarnings );
-				for ( const FString& Message : FieldWarnings ) Warn( Warnings, Where + ": ForceFields: " + Message );
+				for ( const FString& Message : FieldWarnings )
+				{
+					Warn( Warnings, Where + ": ForceFields: " + Message );
+				}
 				Emitter.ForceFields.Add( MoveTemp( Field ) );
 			}
 		}
@@ -321,7 +468,10 @@ namespace
 			Emitter.ConeAngle = NJson::GetOr<float32>( Shape, "Angle", Emitter.ConeAngle );
 			Emitter.BoxSize = NJson::ReadVector3( Shape, "Size", Emitter.BoxSize );
 		}
-		else if ( Json.contains( "Shape" ) ) Warn( Warnings, Where + ": 'Shape' is not an object (using the default)" );
+		else if ( Json.contains( "Shape" ) )
+		{
+			Warn( Warnings, Where + ": 'Shape' is not an object (using the default)" );
+		}
 		Emitter.Direction = NJson::ReadVector3( Json, "Direction", Emitter.Direction );
 		Emitter.Gravity = NJson::ReadVector3( Json, "Gravity", Emitter.Gravity );
 		Emitter.Drag = NJson::GetOr<float32>( Json, "Drag", Emitter.Drag );
@@ -330,13 +480,19 @@ namespace
 			Emitter.StartSize = ReadRange( Json["Size"], "Start", Emitter.StartSize, Warnings, Where );
 			Emitter.EndSize = ReadRange( Json["Size"], "End", Emitter.EndSize, Warnings, Where );
 		}
-		else if ( Json.contains( "Size" ) ) Warn( Warnings, Where + ": 'Size' is not an object (using the default)" );
+		else if ( Json.contains( "Size" ) )
+		{
+			Warn( Warnings, Where + ": 'Size' is not an object (using the default)" );
+		}
 		if ( Json.contains( "Color" ) && Json["Color"].is_object() )
 		{
 			ReadColor( Json["Color"], "Start", Emitter.StartColor, Warnings, Where );
 			ReadColor( Json["Color"], "End", Emitter.EndColor, Warnings, Where );
 		}
-		else if ( Json.contains( "Color" ) ) Warn( Warnings, Where + ": 'Color' is not an object (using the default)" );
+		else if ( Json.contains( "Color" ) )
+		{
+			Warn( Warnings, Where + ": 'Color' is not an object (using the default)" );
+		}
 		Emitter.StartAngle = ReadRange( Json, "Angle", Emitter.StartAngle, Warnings, Where );
 		Emitter.Spin = ReadRange( Json, "Spin", Emitter.Spin, Warnings, Where );
 		return Emitter;
@@ -448,22 +604,43 @@ NlohmannJson FParticleEffectDefinition::ToJson() const
 {
 	NlohmannJson Json = NlohmannJson::object();
 	Json["Version"] = Version;
-	if ( !Name.IsEmpty() ) Json["Name"] = Name;
-	if ( Duration != 0.0f ) Json["Duration"] = Duration;
-	if ( !bLoop ) Json["Loop"] = false;
-	if ( Seed != 1 ) Json["Seed"] = Seed;
+	if ( !Name.IsEmpty() )
+	{
+		Json["Name"] = Name;
+	}
+	if ( Duration != 0.0f )
+	{
+		Json["Duration"] = Duration;
+	}
+	if ( !bLoop )
+	{
+		Json["Loop"] = false;
+	}
+	if ( Seed != 1 )
+	{
+		Json["Seed"] = Seed;
+	}
 	NlohmannJson Array = NlohmannJson::array();
-	for ( const FParticleEmitterDefinition& Emitter : Emitters ) Array.push_back( EmitterToJson( Emitter ) );
+	for ( const FParticleEmitterDefinition& Emitter : Emitters )
+	{
+		Array.push_back( EmitterToJson( Emitter ) );
+	}
 	Json["Emitters"] = Array;
 	return Json;
 }
 
 bool FParticleEffectDefinition::FromJson( const NlohmannJson& Json, FParticleEffectDefinition& OutDefinition, TArray<FString>* OutWarnings )
 {
-	if ( !Json.is_object() ) return false;
+	if ( !Json.is_object() )
+	{
+		return false;
+	}
 	FParticleEffectDefinition Effect;
 	Effect.Version = NJson::GetOr<int32>( Json, "Version", ParticleEffectFormatVersion );
-	if ( Effect.Version > ParticleEffectFormatVersion ) Warn( OutWarnings, FString::Printf( "the effect is version %d, newer than this program's version %d", Effect.Version, ParticleEffectFormatVersion ) );
+	if ( Effect.Version > ParticleEffectFormatVersion )
+	{
+		Warn( OutWarnings, FString::Printf( "the effect is version %d, newer than this program's version %d", Effect.Version, ParticleEffectFormatVersion ) );
+	}
 	Effect.Name = NJson::GetOr<FString>( Json, "Name", FString() );
 	Effect.Duration = NJson::GetOr<float32>( Json, "Duration", 0.0f );
 	Effect.bLoop = NJson::GetOr<bool>( Json, "Loop", true );
@@ -471,9 +648,15 @@ bool FParticleEffectDefinition::FromJson( const NlohmannJson& Json, FParticleEff
 	if ( Json.contains( "Emitters" ) && Json["Emitters"].is_array() )
 	{
 		int32 Index = 0;
-		for ( const NlohmannJson& Item : Json["Emitters"] ) Effect.Emitters.Add( EmitterFromJson( Item, OutWarnings, Index++ ) );
+		for ( const NlohmannJson& Item : Json["Emitters"] )
+		{
+			Effect.Emitters.Add( EmitterFromJson( Item, OutWarnings, Index++ ) );
+		}
 	}
-	else if ( Json.contains( "Emitters" ) ) Warn( OutWarnings, "'Emitters' is not an array" );
+	else if ( Json.contains( "Emitters" ) )
+	{
+		Warn( OutWarnings, "'Emitters' is not an array" );
+	}
 	OutDefinition = MoveTemp( Effect );
 	return true;
 }
@@ -493,40 +676,100 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 	int64 TreeParticleBudget = 0;
 	// Meshの全emitterが要求するparticle枠の合計。
 	int64 MeshParticleBudget = 0;
-	for ( const FParticleEmitterDefinition& Emitter : Emitters ) if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ) TreeParticleBudget += NMath::Max( 0, Emitter.MaxParticles );
-	for ( const FParticleEmitterDefinition& Emitter : Emitters ) if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None ) MeshParticleBudget += NMath::Max( 0, Emitter.MaxParticles );
-	if ( TreeParticleBudget > 4 ) Add( false, -1, "Tree Lightningは負荷を抑えるため、全エミッター合計で先頭4粒子まで描画します" );
-	if ( MeshParticleBudget > 64 ) Add( false, -1, "Mesh粒子は負荷を抑えるため、全エミッター合計で先頭64個まで描画します" );
+	for ( const FParticleEmitterDefinition& Emitter : Emitters )
+	{
+		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
+		{
+			TreeParticleBudget += NMath::Max( 0, Emitter.MaxParticles );
+		}
+	}
+	for ( const FParticleEmitterDefinition& Emitter : Emitters )
+	{
+		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None )
+		{
+			MeshParticleBudget += NMath::Max( 0, Emitter.MaxParticles );
+		}
+	}
+	if ( TreeParticleBudget > 4 )
+	{
+		Add( false, -1, "Tree Lightningは負荷を抑えるため、全エミッター合計で先頭4粒子まで描画します" );
+	}
+	if ( MeshParticleBudget > 64 )
+	{
+		Add( false, -1, "Mesh粒子は負荷を抑えるため、全エミッター合計で先頭64個まで描画します" );
+	}
 
-	if ( Emitters.IsEmpty() ) Add( false, -1, "the effect has no emitters (nothing is shown)" );
-	if ( Emitters.Num() > MaxEmitters ) Add( true, -1, FString::Printf( "the effect has %d emitters (the limit is %d)", Emitters.Num(), MaxEmitters ) );
-	if ( !IsFinite( Duration ) || Duration < 0.0f ) Add( true, -1, "the duration must be 0 (until stopped) or more" );
+	if ( Emitters.IsEmpty() )
+	{
+		Add( false, -1, "the effect has no emitters (nothing is shown)" );
+	}
+	if ( Emitters.Num() > MaxEmitters )
+	{
+		Add( true, -1, FString::Printf( "the effect has %d emitters (the limit is %d)", Emitters.Num(), MaxEmitters ) );
+	}
+	if ( !IsFinite( Duration ) || Duration < 0.0f )
+	{
+		Add( true, -1, "the duration must be 0 (until stopped) or more" );
+	}
 
 	for ( int32 i = 0; i < Emitters.Num(); ++i )
 	{
 		const FParticleEmitterDefinition& E = Emitters[i];
 		// 帯と雷の各項目も、エミッターのエラーとして保存前に確認する。
-		for ( const FString& Message : E.Path.Validate() ) Add( true, i, Message );
+		for ( const FString& Message : E.Path.Validate() )
+		{
+			Add( true, i, Message );
+		}
 		// 材質設定は表示方式に関わらず検証する。
-		for ( const FString& Message : E.Material.Validate() ) Add( true, i, Message );
+		for ( const FString& Message : E.Material.Validate() )
+		{
+			Add( true, i, Message );
+		}
 		// UV歪みは材質が無効でも値を、Material.Validate経由で検証する。
-		if ( E.Material.Distortion.bEnabled && !E.Material.bEnabled ) Add( false, i, "UV歪みを適用するには材質を有効にしてください。設定値は保持します" );
+		if ( E.Material.Distortion.bEnabled && !E.Material.bEnabled )
+		{
+			Add( false, i, "UV歪みを適用するには材質を有効にしてください。設定値は保持します" );
+		}
 		// 寿命に沿った倍率曲線は保存前に値域と順序を検証する。
-		for ( const FString& Message : E.Appearance.Validate() ) Add( true, i, FString( "Appearance: " ) + Message );
+		for ( const FString& Message : E.Appearance.Validate() )
+		{
+			Add( true, i, FString( "Appearance: " ) + Message );
+		}
 		// コマ再生の保存値は無効中も検証し、帯や雷での未対応だけを警告する。
-		for ( const FString& Message : E.Flipbook.Validate() ) Add( true, i, FString( "Flipbook: " ) + Message );
-		if ( E.Flipbook.bEnabled && E.Path.Kind != FEffectPathDefinition::EKind::None ) Add( false, i, "Flipbook は四角形粒子にだけ適用され、帯と雷の再生では無視します" );
+		for ( const FString& Message : E.Flipbook.Validate() )
+		{
+			Add( true, i, FString( "Flipbook: " ) + Message );
+		}
+		if ( E.Flipbook.bEnabled && E.Path.Kind != FEffectPathDefinition::EKind::None )
+		{
+			Add( false, i, "Flipbook は四角形粒子にだけ適用され、帯と雷の再生では無視します" );
+		}
 		// 保存されているmesh値はNone中も検証し、排他設定は自動で消さない。
-		for ( const FString& Message : E.Mesh.Validate() ) Add( true, i, Message );
+		for ( const FString& Message : E.Mesh.Validate() )
+		{
+			Add( true, i, Message );
+		}
 		// 計算上限を超えたfield配列は保存状態を保ったままエラーにする。
-		if ( E.ForceFields.Num() > FEffectForceFieldDefinition::MaxFields ) Add( true, i, FString::Printf( "ForceFieldsは1エミッターあたり%d個以下にしてください", FEffectForceFieldDefinition::MaxFields ) );
+		if ( E.ForceFields.Num() > FEffectForceFieldDefinition::MaxFields )
+		{
+			Add( true, i, FString::Printf( "ForceFieldsは1エミッターあたり%d個以下にしてください", FEffectForceFieldDefinition::MaxFields ) );
+		}
 		for ( int32 FieldIndex = 0; FieldIndex < E.ForceFields.Num(); ++FieldIndex )
 		{
 			// 問題位置を示すfield番号。
-			for ( const FString& Message : E.ForceFields[FieldIndex].Validate() ) Add( true, i, FString::Printf( "ForceFields[%d]: %s", FieldIndex, Message.GetData() ) );
+			for ( const FString& Message : E.ForceFields[FieldIndex].Validate() )
+			{
+				Add( true, i, FString::Printf( "ForceFields[%d]: %s", FieldIndex, Message.GetData() ) );
+			}
 		}
-		if ( E.Mesh.Kind != FEffectMeshDefinition::EKind::None && E.Path.Kind != FEffectPathDefinition::EKind::None ) Add( true, i, "MeshはPathと同時に使えません。どちらかをNoneにしてください" );
-		if ( E.Mesh.Kind != FEffectMeshDefinition::EKind::None && E.Flipbook.bEnabled ) Add( true, i, "MeshはFlipbookと同時に使えません。どちらかを無効にしてください" );
+		if ( E.Mesh.Kind != FEffectMeshDefinition::EKind::None && E.Path.Kind != FEffectPathDefinition::EKind::None )
+		{
+			Add( true, i, "MeshはPathと同時に使えません。どちらかをNoneにしてください" );
+		}
+		if ( E.Mesh.Kind != FEffectMeshDefinition::EKind::None && E.Flipbook.bEnabled )
+		{
+			Add( true, i, "MeshはFlipbookと同時に使えません。どちらかを無効にしてください" );
+		}
 		// RibbonのUV位相はshaderへ連続floatで渡すため、寿命全体の移動量を制限する。
 		if ( E.Material.bEnabled && E.Path.Kind == FEffectPathDefinition::EKind::Ribbon && NMath::IsFinite( E.Lifetime.Min ) && NMath::IsFinite( E.Lifetime.Max ) && E.Lifetime.Min > 0.0f && E.Lifetime.Max > 0.0f && NMath::IsFinite( E.Material.UVScroll.x ) && NMath::IsFinite( E.Material.UVScroll.y ) )
 		{
@@ -534,7 +777,10 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 			const double MaximumLifetime = NMath::Max( static_cast<double>( E.Lifetime.Min ), static_cast<double>( E.Lifetime.Max ) );
 			// 一番大きいUV速度。
 			const double MaximumScroll = NMath::Max( NMath::Abs( static_cast<double>( E.Material.UVScroll.x ) ), NMath::Abs( static_cast<double>( E.Material.UVScroll.y ) ) );
-			if ( MaximumLifetime * MaximumScroll > 1.0e6 ) Add( true, i, "帯の材質では寿命×UV速度を 1000000 以下にしてください" );
+			if ( MaximumLifetime * MaximumScroll > 1.0e6 )
+			{
+				Add( true, i, "帯の材質では寿命×UV速度を 1000000 以下にしてください" );
+			}
 		}
 		if ( E.Material.bEnabled && E.Material.Distortion.bEnabled && E.Path.Kind == FEffectPathDefinition::EKind::Ribbon && NMath::IsFinite( E.Lifetime.Min ) && NMath::IsFinite( E.Lifetime.Max ) && E.Lifetime.Min > 0.0f && E.Lifetime.Max > 0.0f && NMath::IsFinite( E.Material.Distortion.UVScroll.x ) && NMath::IsFinite( E.Material.Distortion.UVScroll.y ) )
 		{
@@ -542,16 +788,37 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 			const double MaximumDistortionLifetime = NMath::Max( static_cast<double>( E.Lifetime.Min ), static_cast<double>( E.Lifetime.Max ) );
 			// 横縦のnoise速度で大きい方。
 			const double MaximumDistortionScroll = NMath::Max( NMath::Abs( static_cast<double>( E.Material.Distortion.UVScroll.x ) ), NMath::Abs( static_cast<double>( E.Material.Distortion.UVScroll.y ) ) );
-			if ( MaximumDistortionLifetime * MaximumDistortionScroll > 1.0e6 ) Add( true, i, "帯のUV歪みでは寿命×noise速度を 1000000 以下にしてください" );
+			if ( MaximumDistortionLifetime * MaximumDistortionScroll > 1.0e6 )
+			{
+				Add( true, i, "帯のUV歪みでは寿命×noise速度を 1000000 以下にしてください" );
+			}
 		}
-		if ( E.Path.Kind == FEffectPathDefinition::EKind::Lightning && E.MaxParticles > 64 ) Add( false, i, "雷は負荷を抑えるため、先頭の 64 個まで描画します" );
-		if ( E.MaxParticles < 1 || E.MaxParticles > MaxParticlesPerEmitter ) Add( true, i, FString::Printf( "MaxParticles must be between 1 and %d", MaxParticlesPerEmitter ) );
-		if ( !IsFinite( E.Delay ) || E.Delay < 0.0f ) Add( true, i, "the delay must not be negative" );
-		if ( !IsFinite( E.Rate ) || E.Rate < 0.0f ) Add( true, i, "the rate must not be negative" );
+		if ( E.Path.Kind == FEffectPathDefinition::EKind::Lightning && E.MaxParticles > 64 )
+		{
+			Add( false, i, "雷は負荷を抑えるため、先頭の 64 個まで描画します" );
+		}
+		if ( E.MaxParticles < 1 || E.MaxParticles > MaxParticlesPerEmitter )
+		{
+			Add( true, i, FString::Printf( "MaxParticles must be between 1 and %d", MaxParticlesPerEmitter ) );
+		}
+		if ( !IsFinite( E.Delay ) || E.Delay < 0.0f )
+		{
+			Add( true, i, "the delay must not be negative" );
+		}
+		if ( !IsFinite( E.Rate ) || E.Rate < 0.0f )
+		{
+			Add( true, i, "the rate must not be negative" );
+		}
 		for ( const FParticleBurst& Burst : E.Bursts )
 		{
-			if ( !IsFinite( Burst.Time ) || Burst.Time < 0.0f ) Add( true, i, "a burst time must not be negative" );
-			if ( Burst.Count < 0 ) Add( true, i, "a burst count must not be negative" );
+			if ( !IsFinite( Burst.Time ) || Burst.Time < 0.0f )
+			{
+				Add( true, i, "a burst time must not be negative" );
+			}
+			if ( Burst.Count < 0 )
+			{
+				Add( true, i, "a burst count must not be negative" );
+			}
 		}
 		const auto CheckRange = [&]( const FParticleRange& Range, const char* What, bool bMustBePositive )
 		{
@@ -560,8 +827,14 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 				Add( true, i, FString( What ) + " has a value that is not a finite number" );
 				return;
 			}
-			if ( Range.Min > Range.Max ) Add( false, i, FString( What ) + ": the minimum is larger than the maximum (they are swapped)" );
-			if ( bMustBePositive && NMath::Min( Range.Min, Range.Max ) <= 0.0f ) Add( true, i, FString( What ) + " must be greater than 0" );
+			if ( Range.Min > Range.Max )
+			{
+				Add( false, i, FString( What ) + ": the minimum is larger than the maximum (they are swapped)" );
+			}
+			if ( bMustBePositive && NMath::Min( Range.Min, Range.Max ) <= 0.0f )
+			{
+				Add( true, i, FString( What ) + " must be greater than 0" );
+			}
 		};
 		CheckRange( E.Lifetime, "the lifetime", true );
 		CheckRange( E.Speed, "the speed", false );
@@ -569,19 +842,46 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 		CheckRange( E.EndSize, "the end size", false );
 		CheckRange( E.StartAngle, "the start angle", false );
 		CheckRange( E.Spin, "the spin", false );
-		if ( NMath::Min( E.Speed.Min, E.Speed.Max ) < 0.0f ) Add( true, i, "the speed must not be negative" );
-		if ( NMath::Min( E.StartSize.Min, E.StartSize.Max ) < 0.0f || NMath::Min( E.EndSize.Min, E.EndSize.Max ) < 0.0f ) Add( true, i, "a size must not be negative" );
-		if ( !IsFinite( E.ShapeRadius ) || E.ShapeRadius < 0.0f ) Add( true, i, "the shape radius must not be negative" );
-		if ( !IsFinite( E.ConeAngle ) || E.ConeAngle < 0.0f || E.ConeAngle > 180.0f ) Add( true, i, "the cone angle must be between 0 and 180 degrees" );
-		if ( !IsFinite( E.BoxSize ) || E.BoxSize.x < 0.0f || E.BoxSize.y < 0.0f || E.BoxSize.z < 0.0f ) Add( true, i, "the box size must not be negative" );
-		if ( !IsFinite( E.Direction ) || E.Direction.LengthSquared() < 1.0e-12f ) Add( true, i, "the direction must not be zero" );
-		if ( !IsFinite( E.Gravity ) ) Add( true, i, "the gravity is not a finite number" );
-		if ( !IsFinite( E.Drag ) || E.Drag < 0.0f ) Add( true, i, "the drag must not be negative" );
+		if ( NMath::Min( E.Speed.Min, E.Speed.Max ) < 0.0f )
+		{
+			Add( true, i, "the speed must not be negative" );
+		}
+		if ( NMath::Min( E.StartSize.Min, E.StartSize.Max ) < 0.0f || NMath::Min( E.EndSize.Min, E.EndSize.Max ) < 0.0f )
+		{
+			Add( true, i, "a size must not be negative" );
+		}
+		if ( !IsFinite( E.ShapeRadius ) || E.ShapeRadius < 0.0f )
+		{
+			Add( true, i, "the shape radius must not be negative" );
+		}
+		if ( !IsFinite( E.ConeAngle ) || E.ConeAngle < 0.0f || E.ConeAngle > 180.0f )
+		{
+			Add( true, i, "the cone angle must be between 0 and 180 degrees" );
+		}
+		if ( !IsFinite( E.BoxSize ) || E.BoxSize.x < 0.0f || E.BoxSize.y < 0.0f || E.BoxSize.z < 0.0f )
+		{
+			Add( true, i, "the box size must not be negative" );
+		}
+		if ( !IsFinite( E.Direction ) || E.Direction.LengthSquared() < 1.0e-12f )
+		{
+			Add( true, i, "the direction must not be zero" );
+		}
+		if ( !IsFinite( E.Gravity ) )
+		{
+			Add( true, i, "the gravity is not a finite number" );
+		}
+		if ( !IsFinite( E.Drag ) || E.Drag < 0.0f )
+		{
+			Add( true, i, "the drag must not be negative" );
+		}
 		if ( E.Rate > 0.0f && E.MaxParticles >= 1 && E.Rate * NMath::Max( E.Lifetime.Max, E.Lifetime.Min ) > static_cast<float32>( E.MaxParticles ) * 1.01f )
 		{
 			Add( false, i, FString::Printf( "at this rate and lifetime more than %d particles would be alive at once (the extra ones are not emitted)", E.MaxParticles ) );
 		}
-		if ( E.Rate == 0.0f && E.Bursts.IsEmpty() ) Add( false, i, "the emitter has no rate and no bursts (nothing is emitted)" );
+		if ( E.Rate == 0.0f && E.Bursts.IsEmpty() )
+		{
+			Add( false, i, "the emitter has no rate and no bursts (nothing is emitted)" );
+		}
 	}
 	return Issues;
 }
@@ -590,7 +890,10 @@ bool FParticleEffectDefinition::HasErrors( const TArray<FParticleIssue>& Issues 
 {
 	for ( const FParticleIssue& Issue : Issues )
 	{
-		if ( Issue.bError ) return true;
+		if ( Issue.bError )
+		{
+			return true;
+		}
 	}
 	return false;
 }
@@ -669,7 +972,10 @@ uint64 FParticleEffectDefinition::ComputeHash() const
 			Hasher.Value( uint32( 0x464F5243u ) );
 			Hasher.Value( E.ForceFields.Num() );
 			// fieldの順序と全保存値をhashへ含める。
-			for ( const FEffectForceFieldDefinition& Field : E.ForceFields ) Hasher.Value( Field.ComputeHash() );
+			for ( const FEffectForceFieldDefinition& Field : E.ForceFields )
+			{
+				Hasher.Value( Field.ComputeHash() );
+			}
 		}
 	}
 	return Hasher.Hash;

@@ -20,7 +20,10 @@ namespace
 	// 組み込みの丸の画像（Assets の上で共有される。名前が同じなら同じ画像）
 	TSharedPtr<CTexture> GetSoftDot( CAssetSubsystem* Assets )
 	{
-		if ( Assets == nullptr ) return nullptr;
+		if ( Assets == nullptr )
+		{
+			return nullptr;
+		}
 		const TArray<uint8> Image = NEffect::MakeSoftDotImage();
 		return Assets->CreateTextureFromMemory( "effect:soft-dot", Image.GetData(), static_cast<usize>( Image.Num() ) );
 	}
@@ -39,20 +42,38 @@ namespace
 	// 曲線のどこかで強さが正なら、再生開始時にゆがみ画像を用意する。
 	bool NeedsDistortionTexture( const FEffectUVDistortionDefinition& Distortion )
 	{
-		if ( !Distortion.bEnabled ) return false;
-		if ( Distortion.Strength.Keys.IsEmpty() ) return true;
-		for ( const FEffectScalarCurve::FKey& Key : Distortion.Strength.Keys ) if ( Key.Value > 0.0f ) return true;
+		if ( !Distortion.bEnabled )
+		{
+			return false;
+		}
+		if ( Distortion.Strength.Keys.IsEmpty() )
+		{
+			return true;
+		}
+		for ( const FEffectScalarCurve::FKey& Key : Distortion.Strength.Keys )
+		{
+			if ( Key.Value > 0.0f )
+			{
+				return true;
+			}
+		}
 		return false;
 	}
 
 	// 材質評価値を固定mesh命令へ移し、必要なnoiseが無ければ呼び出しを失敗させる。
 	bool BuildMaterialMeshData( const FParticleEmitterDefinition& Emitter, const NParticle::FDrawParticle& Particle, int32 Texture, int32 MaskTexture, int32 DistortionTexture, FDrawMaterialMeshData& Out )
 	{
-		if ( Texture < 0 ) return false;
+		if ( Texture < 0 )
+		{
+			return false;
+		}
 		Out = FDrawMaterialMeshData();
 		Out.Texture = Texture;
 		Out.bTwoSided = 1;
-		if ( !Emitter.Material.bEnabled ) return true;
+		if ( !Emitter.Material.bEnabled )
+		{
+			return true;
+		}
 		Out.Material.MaskTexture = MaskTexture;
 		Out.Material.UVScale[0] = NMath::IsFinite( Emitter.Material.UVScale.x ) && Emitter.Material.UVScale.x > 0.0f ? Emitter.Material.UVScale.x : 1.0f;
 		Out.Material.UVScale[1] = NMath::IsFinite( Emitter.Material.UVScale.y ) && Emitter.Material.UVScale.y > 0.0f ? Emitter.Material.UVScale.y : 1.0f;
@@ -70,12 +91,27 @@ namespace
 		Out.UVOffset[0] = static_cast<float32>( ScrollU < 0.0 ? ScrollU + 1.0 : ScrollU );
 		Out.UVOffset[1] = static_cast<float32>( ScrollV < 0.0 ? ScrollV + 1.0 : ScrollV );
 		const FEffectUVDistortionDefinition& Distortion = Emitter.Material.Distortion;
-		if ( !Distortion.bEnabled ) return true;
-		if ( !Distortion.IsValidSettings() || !NMath::IsFinite( Particle.Age ) || !NMath::IsFinite( Particle.NormalizedAge ) ) return false;
+		if ( !Distortion.bEnabled )
+		{
+			return true;
+		}
+		if ( !Distortion.IsValidSettings() || !NMath::IsFinite( Particle.Age ) || !NMath::IsFinite( Particle.NormalizedAge ) )
+		{
+			return false;
+		}
 		Out.DistortionStrength = Distortion.Strength.Evaluate( Particle.NormalizedAge, 0.05f );
-		if ( !NMath::IsFinite( Out.DistortionStrength ) || Out.DistortionStrength < 0.0f || Out.DistortionStrength > 1.0f ) return false;
-		if ( Out.DistortionStrength <= 0.0f ) return true;
-		if ( DistortionTexture < 0 ) return false;
+		if ( !NMath::IsFinite( Out.DistortionStrength ) || Out.DistortionStrength < 0.0f || Out.DistortionStrength > 1.0f )
+		{
+			return false;
+		}
+		if ( Out.DistortionStrength <= 0.0f )
+		{
+			return true;
+		}
+		if ( DistortionTexture < 0 )
+		{
+			return false;
+		}
 		Out.DistortionTexture = DistortionTexture;
 		Out.DistortionUVScale[0] = Distortion.UVScale.x;
 		Out.DistortionUVScale[1] = Distortion.UVScale.y;
@@ -95,8 +131,14 @@ namespace
 		Color.r = static_cast<uint8>( Color.r * Factor );
 		Color.g = static_cast<uint8>( Color.g * Factor );
 		Color.b = static_cast<uint8>( Color.b * Factor );
-		if ( Blend == EParticleBlend::Add ) Color.a = 255;
-		else Color.a = static_cast<uint8>( Color.a * NMath::Clamp( Brightness, 0.0f, 1.0f ) );
+		if ( Blend == EParticleBlend::Add )
+		{
+			Color.a = 255;
+		}
+		else
+		{
+			Color.a = static_cast<uint8>( Color.a * NMath::Clamp( Brightness, 0.0f, 1.0f ) );
+		}
 		return static_cast<uint32>( Color.r ) | ( static_cast<uint32>( Color.g ) << 8 ) | ( static_cast<uint32>( Color.b ) << 16 ) | ( static_cast<uint32>( Color.a ) << 24 );
 	}
 
@@ -141,14 +183,20 @@ namespace
 		const double BaseV = NMath::IsFinite( ScrollV ) ? NMath::Fmod( AgeReference * ScrollV, 1.0 ) : 0.0;
 		if ( bMaterialEnabled )
 		{
-			if ( Texture < 0 || MaskTexture < -1 || !NMath::IsFinite( AgeReference ) || !NMath::IsFinite( ScrollU ) || !NMath::IsFinite( ScrollV ) || !NMath::IsFinite( Emitter.Path.UVRepeat ) || Emitter.Path.UVRepeat <= 0.0f || !NMath::IsFinite( Emitter.Material.UVScale.x ) || !NMath::IsFinite( Emitter.Material.UVScale.y ) || Emitter.Material.UVScale.x <= 0.0f || Emitter.Material.UVScale.y <= 0.0f || Emitter.Material.UVScale.x > 128.0f || Emitter.Material.UVScale.y > 128.0f || !NMath::IsFinite( Emitter.Material.MaskScale ) || Emitter.Material.MaskScale <= 0.0f || Emitter.Material.MaskScale > 128.0f || !NMath::IsFinite( Emitter.Material.EdgeWidth ) || Emitter.Material.EdgeWidth < 0.0f || Emitter.Material.EdgeWidth > 1.0f || !NMath::IsFinite( Emitter.Material.EdgeEmission ) || Emitter.Material.EdgeEmission < 0.0f || Emitter.Material.EdgeEmission > 32.0f ) return;
+			if ( Texture < 0 || MaskTexture < -1 || !NMath::IsFinite( AgeReference ) || !NMath::IsFinite( ScrollU ) || !NMath::IsFinite( ScrollV ) || !NMath::IsFinite( Emitter.Path.UVRepeat ) || Emitter.Path.UVRepeat <= 0.0f || !NMath::IsFinite( Emitter.Material.UVScale.x ) || !NMath::IsFinite( Emitter.Material.UVScale.y ) || Emitter.Material.UVScale.x <= 0.0f || Emitter.Material.UVScale.y <= 0.0f || Emitter.Material.UVScale.x > 128.0f || Emitter.Material.UVScale.y > 128.0f || !NMath::IsFinite( Emitter.Material.MaskScale ) || Emitter.Material.MaskScale <= 0.0f || Emitter.Material.MaskScale > 128.0f || !NMath::IsFinite( Emitter.Material.EdgeWidth ) || Emitter.Material.EdgeWidth < 0.0f || Emitter.Material.EdgeWidth > 1.0f || !NMath::IsFinite( Emitter.Material.EdgeEmission ) || Emitter.Material.EdgeEmission < 0.0f || Emitter.Material.EdgeEmission > 32.0f )
+			{
+				return;
+			}
 			// 一つ前に検査した累積距離。
 			float32 PreviousU = 0.0f;
 			for ( int32 Index = 0; Index < Strip.Points.Num(); ++Index )
 			{
 				// 検査する元の経路点。
 				const FEffectPathGeometry::FPoint& Source = Strip.Points[Index];
-				if ( !IsFinitePathPosition( Source.Position ) || !NMath::IsFinite( Source.Width ) || Source.Width < 0.0f || !NMath::IsFinite( Source.U ) || Source.U < 0.0f || Source.U < PreviousU || !NMath::IsFinite( Source.AgeSeconds ) || !NMath::IsFinite( Source.NormalizedAge ) ) return;
+				if ( !IsFinitePathPosition( Source.Position ) || !NMath::IsFinite( Source.Width ) || Source.Width < 0.0f || !NMath::IsFinite( Source.U ) || Source.U < 0.0f || Source.U < PreviousU || !NMath::IsFinite( Source.AgeSeconds ) || !NMath::IsFinite( Source.NormalizedAge ) )
+				{
+					return;
+				}
 				// paddingも初期化してshaderへ渡す検証済みの一点。
 				FDrawMaterialRibbonData::FPoint MaterialPoint{};
 				MaterialPoint.Path.Pos[0] = Source.Position.x;
@@ -176,41 +224,62 @@ namespace
 				const double OffsetU = BaseU + AgeDelta * ScrollU;
 				// 剰余前の縦方向移動量。
 				const double OffsetV = BaseV + AgeDelta * ScrollV;
-				if ( !NMath::IsFinite( OffsetU ) || !NMath::IsFinite( OffsetV ) || NMath::Abs( OffsetU ) > 1.0e6 || NMath::Abs( OffsetV ) > 1.0e6 ) return;
+				if ( !NMath::IsFinite( OffsetU ) || !NMath::IsFinite( OffsetV ) || NMath::Abs( OffsetU ) > 1.0e6 || NMath::Abs( OffsetV ) > 1.0e6 )
+				{
+					return;
+				}
 				MaterialPoint.UVOffset[0] = static_cast<float32>( OffsetU );
 				MaterialPoint.UVOffset[1] = static_cast<float32>( OffsetV );
 				// 描画側と同じfloat順序で求める表示座標。
 				const float32 ScaledTextureU = RibbonU * Emitter.Material.UVScale.x + MaterialPoint.UVOffset[0];
 				// 描画側で使うmask座標。
 				const float32 ScaledMaskU = RibbonU * Emitter.Material.MaskScale;
-				if ( !NMath::IsFinite( MaterialPoint.Path.Width ) || !NMath::IsFinite( RibbonU ) || !NMath::IsFinite( ScaledTextureU ) || !NMath::IsFinite( ScaledMaskU ) || !NMath::IsFinite( Dissolve ) || !NMath::IsFinite( Emission ) || !NMath::IsFinite( MaterialPoint.UVOffset[0] ) || !NMath::IsFinite( MaterialPoint.UVOffset[1] ) ) return;
+				if ( !NMath::IsFinite( MaterialPoint.Path.Width ) || !NMath::IsFinite( RibbonU ) || !NMath::IsFinite( ScaledTextureU ) || !NMath::IsFinite( ScaledMaskU ) || !NMath::IsFinite( Dissolve ) || !NMath::IsFinite( Emission ) || !NMath::IsFinite( MaterialPoint.UVOffset[0] ) || !NMath::IsFinite( MaterialPoint.UVOffset[1] ) )
+				{
+					return;
+				}
 				ValidatedMaterialPoints.Add( MaterialPoint );
 				if ( bDistortionEnabled )
 				{
-					if ( !Distortion.IsValidSettings() || !NMath::IsFinite( Source.AgeSeconds ) || !NMath::IsFinite( Source.NormalizedAge ) ) return;
+					if ( !Distortion.IsValidSettings() || !NMath::IsFinite( Source.AgeSeconds ) || !NMath::IsFinite( Source.NormalizedAge ) )
+					{
+						return;
+					}
 					// 元粒子の寿命割合でnoise強度を評価する。
 					const float32 Strength = Distortion.Strength.Evaluate( CurveAge, 0.05f );
-					if ( !NMath::IsFinite( Strength ) || Strength < 0.0f || Strength > 1.0f ) return;
+					if ( !NMath::IsFinite( Strength ) || Strength < 0.0f || Strength > 1.0f )
+					{
+						return;
+					}
 					// 最初の点だけ秒齢を剰余し、後続点は連続差を足す。
 					const double NoiseBaseU = NMath::Fmod( AgeReference * static_cast<double>( Distortion.UVScroll.x ), 1.0 );
 					const double NoiseBaseV = NMath::Fmod( AgeReference * static_cast<double>( Distortion.UVScroll.y ), 1.0 );
 					const double NoiseOffsetU = NoiseBaseU + AgeDelta * static_cast<double>( Distortion.UVScroll.x );
 					const double NoiseOffsetV = NoiseBaseV + AgeDelta * static_cast<double>( Distortion.UVScroll.y );
-					if ( !NMath::IsFinite( NoiseOffsetU ) || !NMath::IsFinite( NoiseOffsetV ) || NMath::Abs( NoiseOffsetU ) > 1.0e6 || NMath::Abs( NoiseOffsetV ) > 1.0e6 ) return;
+					if ( !NMath::IsFinite( NoiseOffsetU ) || !NMath::IsFinite( NoiseOffsetV ) || NMath::Abs( NoiseOffsetU ) > 1.0e6 || NMath::Abs( NoiseOffsetV ) > 1.0e6 )
+					{
+						return;
+					}
 					// 次の描画命令へ渡す検証済みノイズ付き一点。
 					FDrawDistortedMaterialRibbonData::FPoint DistortionPoint{};
 					DistortionPoint.Material = MaterialPoint;
 					DistortionPoint.Strength = Strength;
 					DistortionPoint.UVOffset[0] = static_cast<float32>( NoiseOffsetU );
 					DistortionPoint.UVOffset[1] = static_cast<float32>( NoiseOffsetV );
-					if ( !NMath::IsFinite( DistortionPoint.UVOffset[0] ) || !NMath::IsFinite( DistortionPoint.UVOffset[1] ) ) return;
+					if ( !NMath::IsFinite( DistortionPoint.UVOffset[0] ) || !NMath::IsFinite( DistortionPoint.UVOffset[1] ) )
+					{
+						return;
+					}
 					ValidatedDistortionPoints.Add( DistortionPoint );
 					bAnyDistortionStrength |= Strength > 0.0f;
 				}
 				PreviousU = Source.U;
 			}
 			// 正の強さが一つでもあれば、noiseなしの帯は一部も記録しない。
-			if ( bAnyDistortionStrength && ( DistortionTexture < 0 || !Distortion.IsValidSettings() ) ) return;
+			if ( bAnyDistortionStrength && ( DistortionTexture < 0 || !Distortion.IsValidSettings() ) )
+			{
+				return;
+			}
 			// DrawContextが各chunkで拒否する画像反復数も、記録を始める前に全て数える。
 			int32 CheckedStart = 0;
 			while ( CheckedStart + 1 < Strip.Points.Num() )
@@ -233,7 +302,10 @@ namespace
 					const int32 LocalIndex = Index - CheckedFirst;
 					// ghostだけで作る区間を除外する。
 					const bool bVisibleSegment = LocalIndex > 0 && !( LocalIndex == 1 && ( CheckedJoinFlags & FDrawRibbonData::PreviousPoint ) != 0 ) && !( LocalIndex + 1 == CheckedLast - CheckedFirst + 1 && ( CheckedJoinFlags & FDrawRibbonData::NextPoint ) != 0 );
-					if ( !bVisibleSegment ) continue;
+					if ( !bVisibleSegment )
+					{
+						continue;
+					}
 					// 区間の画像始点。
 					const float32 PreviousU = Strip.Points[Index - 1].U * Emitter.Path.UVRepeat;
 					// 区間の画像終点。
@@ -242,7 +314,10 @@ namespace
 					const double FirstRepeat = NMath::Floor( static_cast<double>( PreviousU ) );
 					// GPU側と同じ分割数。
 					const double Sections = NMath::Max( 1.0, NMath::Ceil( static_cast<double>( CurrentU ) ) - FirstRepeat );
-					if ( !NMath::IsFinite( Sections ) || Sections > static_cast<double>( FDrawRibbonData::MaxTextureSections - TextureSections ) ) return;
+					if ( !NMath::IsFinite( Sections ) || Sections > static_cast<double>( FDrawRibbonData::MaxTextureSections - TextureSections ) )
+					{
+						return;
+					}
 					TextureSections += static_cast<int32>( Sections );
 				}
 				CheckedStart = CheckedEnd;
@@ -275,7 +350,10 @@ namespace
 				}
 				else
 				{
-					if ( !IsFinitePathPosition( Source.Position ) || !NMath::IsFinite( Source.Width ) ) return;
+					if ( !IsFinitePathPosition( Source.Position ) || !NMath::IsFinite( Source.Width ) )
+					{
+						return;
+					}
 					// 従来帯の点と同じ幅・色変換を維持する。
 					FDrawRibbonData::FPoint Point;
 					Point.Pos[0] = Source.Position.x;
@@ -314,12 +392,21 @@ namespace
 					// 現chunk用の検証済み点payload。
 					thread_local TArray<FDrawDistortedMaterialRibbonData::FPoint> ChunkDistortionPoints;
 					ChunkDistortionPoints.Reset();
-					for ( int32 Index = First; Index <= Last; ++Index ) ChunkDistortionPoints.Add( ValidatedDistortionPoints[Index] );
+					for ( int32 Index = First; Index <= Last; ++Index )
+					{
+						ChunkDistortionPoints.Add( ValidatedDistortionPoints[Index] );
+					}
 					Draw.DistortedMaterialRibbon3D( DistortedData, ChunkDistortionPoints.GetData() );
 				}
-				else Draw.MaterialRibbon3D( Data, MaterialPoints.GetData() );
+				else
+				{
+					Draw.MaterialRibbon3D( Data, MaterialPoints.GetData() );
+				}
 			}
-			else Draw.Ribbon3D( Points.GetData(), Points.Num(), Texture, Emitter.Path.UVRepeat, JoinFlags );
+			else
+			{
+				Draw.Ribbon3D( Points.GetData(), Points.Num(), Texture, Emitter.Path.UVRepeat, JoinFlags );
+			}
 			VisibleStart = VisibleEnd;
 		}
 	}
@@ -334,7 +421,10 @@ namespace
 		const float32 BreakDistance = NMath::Max( Emitter.Path.BreakDistance * Scale, 0.001f );
 		for ( const NParticle::FDrawParticle& Particle : Particles )
 		{
-			if ( Particle.Emitter != EmitterIndex ) continue;
+			if ( Particle.Emitter != EmitterIndex )
+			{
+				continue;
+			}
 			if ( !IsFinitePathPosition( Particle.Position ) || Particle.Size <= 0.0f || Particle.Color.a == 0 )
 			{
 				RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture );
@@ -353,9 +443,18 @@ namespace
 			Point.Color = Particle.Color;
 			Point.AgeSeconds = Particle.Age;
 			Point.NormalizedAge = Particle.NormalizedAge;
-			if ( !Strip.Points.IsEmpty() ) Point.U = Strip.Points.Last().U + ( Point.Position - Strip.Points.Last().Position ).Length();
-			if ( !Strip.Points.IsEmpty() && ( Point.Position - Strip.Points.Last().Position ).LengthSquared() < 1.0e-10f ) Strip.Points.Last() = Point;
-			else Strip.Points.Add( Point );
+			if ( !Strip.Points.IsEmpty() )
+			{
+				Point.U = Strip.Points.Last().U + ( Point.Position - Strip.Points.Last().Position ).Length();
+			}
+			if ( !Strip.Points.IsEmpty() && ( Point.Position - Strip.Points.Last().Position ).LengthSquared() < 1.0e-10f )
+			{
+				Strip.Points.Last() = Point;
+			}
+			else
+			{
+				Strip.Points.Add( Point );
+			}
 		}
 		RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture );
 		Strip.Points.Reset();
@@ -366,10 +465,16 @@ namespace
 	{
 		// エミッターごとの雷の形と再生の変換。
 		const FParticleEmitterDefinition& Emitter = Simulation.Definition->Emitters[EmitterIndex];
-		if ( Emitter.Path.HasInvalidUseTarget() ) return;
+		if ( Emitter.Path.HasInvalidUseTarget() )
+		{
+			return;
+		}
 		// 定義と再生状態の両方で雷の動的終点が有効か。
 		const bool bUseDynamicTarget = Emitter.Path.bUseTarget && Simulation.bHasTarget;
-		if ( bUseDynamicTarget && !IsFinitePathPosition( Simulation.TargetPosition ) ) return;
+		if ( bUseDynamicTarget && !IsFinitePathPosition( Simulation.TargetPosition ) )
+		{
+			return;
+		}
 		// シードから作る経路。描画の記録は共有状態を変えない。
 		thread_local FEffectPathGeometry Geometry;
 		// 終点の指定はエフェクトのローカル座標で、実際の長さに直してから計算する。
@@ -378,14 +483,33 @@ namespace
 		int32 Count = 0;
 		for ( const NParticle::FDrawParticle& Particle : Particles )
 		{
-			if ( Particle.Emitter != EmitterIndex || Particle.Size <= 0.0f || Particle.Color.a == 0 ) continue;
-			if ( ++Count > 64 ) break;
+			if ( Particle.Emitter != EmitterIndex || Particle.Size <= 0.0f || Particle.Color.a == 0 )
+			{
+				continue;
+			}
+			if ( ++Count > 64 )
+			{
+				break;
+			}
 			// この粒子から伸ばす雷のワールド終点座標。
 			const FVector3 TargetWorldEnd = bUseDynamicTarget ? Simulation.TargetPosition : ( Particle.Position + EndOffset );
 			NEffectPath::BuildLightning( Emitter.Path, Seed + static_cast<uint32>( EmitterIndex ) * 40503u + Particle.Serial * 7919u, Particle.Age, Particle.Position, TargetWorldEnd, Particle.Size, Particle.Color, Geometry );
-			for ( FEffectPathGeometry::FStrip& Strip : Geometry.Strips ) for ( FEffectPathGeometry::FPoint& Point : Strip.Points ) { Point.AgeSeconds = Particle.Age; Point.NormalizedAge = Particle.NormalizedAge; }
-			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips ) RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 3.0f, 0.18f, Emitter.Material.bEnabled ? 1.0f : 0.0f );
-			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips ) RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 1.0f, 1.0f, 0.0f );
+			for ( FEffectPathGeometry::FStrip& Strip : Geometry.Strips )
+			{
+				for ( FEffectPathGeometry::FPoint& Point : Strip.Points )
+				{
+					Point.AgeSeconds = Particle.Age;
+					Point.NormalizedAge = Particle.NormalizedAge;
+				}
+			}
+			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips )
+			{
+				RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 3.0f, 0.18f, Emitter.Material.bEnabled ? 1.0f : 0.0f );
+			}
+			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips )
+			{
+				RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 1.0f, 1.0f, 0.0f );
+			}
 		}
 	}
 
@@ -403,28 +527,60 @@ namespace
 	{
 		// このエミッターが持つ固定形状と表示設定。
 		const FParticleEmitterDefinition& Emitter = Simulation.Definition->Emitters[EmitterIndex];
-		if ( Emitter.Path.HasInvalidUseTarget() ) return;
+		if ( Emitter.Path.HasInvalidUseTarget() )
+		{
+			return;
+		}
 		// 定義と再生状態の両方で樹状雷の動的終点が有効か。
 		const bool bUseDynamicTreeTarget = Emitter.Path.bUseTarget && Simulation.bHasTarget;
-		if ( bUseDynamicTreeTarget && !IsFinitePathPosition( Simulation.TargetPosition ) ) return;
+		if ( bUseDynamicTreeTarget && !IsFinitePathPosition( Simulation.TargetPosition ) )
+		{
+			return;
+		}
 		// エフェクト空間で指定された終点をワールド方向へ変換する。
 		const FVector3 EndOffset = Simulation.Transform.Rotation.Rotate( Emitter.Path.End * NParticle::GetEffectScale( Simulation ) );
 		// Tree Lightningが作る全幹・枝の作業領域。
 		thread_local FEffectPathGeometry Geometry;
 		for ( const NParticle::FDrawParticle& Particle : Particles )
 		{
-			if ( Particle.Emitter != EmitterIndex ) continue;
+			if ( Particle.Emitter != EmitterIndex )
+			{
+				continue;
+			}
 			// 先頭4本の固定選択に入らない粒子は、明滅で空いた枠へ後から入れない。
 			bool bSelected = false;
-			for ( const FTreeLightningParticleKey& Key : Selected ) if ( Key.Emitter == Particle.Emitter && Key.Serial == Particle.Serial ) { bSelected = true; break; }
-			if ( !bSelected || Particle.Size <= 0.0f || Particle.Color.a == 0 ) continue;
+			for ( const FTreeLightningParticleKey& Key : Selected )
+			{
+				if ( Key.Emitter == Particle.Emitter && Key.Serial == Particle.Serial )
+				{
+					bSelected = true;
+					break;
+				}
+			}
+			if ( !bSelected || Particle.Size <= 0.0f || Particle.Color.a == 0 )
+			{
+				continue;
+			}
 			// この粒子から伸ばす樹状雷のワールド終点座標。
 			const FVector3 TreeTargetWorldEnd = bUseDynamicTreeTarget ? Simulation.TargetPosition : ( Particle.Position + EndOffset );
 			NEffectPath::BuildTreeLightning( Emitter.Path, Seed + static_cast<uint32>( EmitterIndex ) * 40503u + Particle.Serial * 7919u, Particle.Age, Particle.Position, TreeTargetWorldEnd, Particle.Size, Particle.Color, Geometry );
 			// 全点で元粒子の秒齢と寿命割合を共有し、子枝だけ曲線時刻が変わらないようにする。
-			for ( FEffectPathGeometry::FStrip& Strip : Geometry.Strips ) for ( FEffectPathGeometry::FPoint& Point : Strip.Points ) { Point.AgeSeconds = Particle.Age; Point.NormalizedAge = Particle.NormalizedAge; }
-			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips ) RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 3.0f, 0.18f, Emitter.Material.bEnabled ? 1.0f : 0.0f );
-			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips ) RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 1.0f, 1.0f, 0.0f );
+			for ( FEffectPathGeometry::FStrip& Strip : Geometry.Strips )
+			{
+				for ( FEffectPathGeometry::FPoint& Point : Strip.Points )
+				{
+					Point.AgeSeconds = Particle.Age;
+					Point.NormalizedAge = Particle.NormalizedAge;
+				}
+			}
+			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips )
+			{
+				RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 3.0f, 0.18f, Emitter.Material.bEnabled ? 1.0f : 0.0f );
+			}
+			for ( const FEffectPathGeometry::FStrip& Strip : Geometry.Strips )
+			{
+				RecordPathStrip( Draw, Strip, Texture, MaskTexture, Emitter, DistortionTexture, 1.0f, 1.0f, 0.0f );
+			}
 		}
 	}
 }
@@ -447,7 +603,10 @@ TArray<uint8> NEffect::MakeSoftDotImage()
 	Put8( 0 );
 	Put8( 0 );
 	Put8( 2 );
-	for ( int32 i = 0; i < 5; ++i ) Put8( 0 );
+	for ( int32 i = 0; i < 5; ++i )
+	{
+		Put8( 0 );
+	}
 	Put16( 0 );
 	Put16( 0 );
 	Put16( SoftDotSize );
@@ -509,9 +668,15 @@ bool FParticleEffectBackend::CanPlay( const FString& Path ) const
 
 TSharedPtr<IEffectPlayback> FParticleEffectBackend::Play( const FString& Path, CAssetSubsystem* Assets, const FEffectPlayParams& Params, const FTransform& World )
 {
-	if ( Assets == nullptr || !CanPlay( Path ) ) return nullptr;
+	if ( Assets == nullptr || !CanPlay( Path ) )
+	{
+		return nullptr;
+	}
 	const TSharedPtr<CEffectAsset> Asset = Assets->LoadEffect( Path );
-	if ( !Asset.IsValid() ) return nullptr;
+	if ( !Asset.IsValid() )
+	{
+		return nullptr;
+	}
 
 	const TSharedPtr<const FParticleEffectDefinition>& Definition = Asset->GetDefinitionShared();
 	return NEffect::CreateParticlePlayback( Definition, Assets, Params, World, Path );
@@ -519,7 +684,10 @@ TSharedPtr<IEffectPlayback> FParticleEffectBackend::Play( const FString& Path, C
 
 TSharedPtr<IEffectPlayback> NEffect::CreateParticlePlayback( const TSharedPtr<const FParticleEffectDefinition>& Definition, CAssetSubsystem* Assets, const FEffectPlayParams& Params, const FTransform& World, const FString& Label )
 {
-	if ( Assets == nullptr || !Definition.IsValid() ) return nullptr;
+	if ( Assets == nullptr || !Definition.IsValid() )
+	{
+		return nullptr;
+	}
 	// エミッターごとの従来画像を再生中保持する配列。
 	TArray<TSharedPtr<CTexture>> Textures;
 	// 材質を使うエミッターの消失マスクを保持する配列。
@@ -541,9 +709,15 @@ TSharedPtr<IEffectPlayback> NEffect::CreateParticlePlayback( const TSharedPtr<co
 		if ( bMeshDefinitionCompatible && !bFlipbookForQuad && !Emitter.Texture.IsEmpty() )
 		{
 			Texture = Assets->LoadTexture( Emitter.Texture );
-			if ( !Texture.IsValid() ) LOG( LogAsset, Warning, "Effect '%s': the image '%s' of emitter '%s' could not be loaded (a soft dot is used)", *Label, *Emitter.Texture, *Emitter.Name );
+			if ( !Texture.IsValid() )
+			{
+				LOG( LogAsset, Warning, "Effect '%s': the image '%s' of emitter '%s' could not be loaded (a soft dot is used)", *Label, *Emitter.Texture, *Emitter.Name );
+			}
 		}
-		if ( bMeshDefinitionCompatible && !bFlipbookForQuad && !Texture.IsValid() && Emitter.Path.Kind == FEffectPathDefinition::EKind::None ) Texture = GetSoftDot( Assets );
+		if ( bMeshDefinitionCompatible && !bFlipbookForQuad && !Texture.IsValid() && Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
+		{
+			Texture = GetSoftDot( Assets );
+		}
 		if ( bMeshDefinitionCompatible && !Texture.IsValid() && Emitter.Path.Kind != FEffectPathDefinition::EKind::None )
 		{
 			// 帯の進行方向には途切れず、幅だけが柔らかく消える画像。
@@ -557,7 +731,10 @@ TSharedPtr<IEffectPlayback> NEffect::CreateParticlePlayback( const TSharedPtr<co
 		{
 			// 画像作成に失敗した理由をログへ渡す文字列。
 			FString Error;
-			if ( !NEffectFlipbook::BuildFrames( Emitter.Flipbook, *Assets, PreparedFrames, &Error ) ) LOG( LogAsset, Warning, "エフェクト '%s' のエミッター '%s' のコマ送り画像を準備できません。四角形は描画しません (%s)", *Label, *Emitter.Name, *Error );
+			if ( !NEffectFlipbook::BuildFrames( Emitter.Flipbook, *Assets, PreparedFrames, &Error ) )
+			{
+				LOG( LogAsset, Warning, "エフェクト '%s' のエミッター '%s' のコマ送り画像を準備できません。四角形は描画しません (%s)", *Label, *Emitter.Name, *Error );
+			}
 		}
 		FlipbookFrames.Add( PreparedFrames );
 		// マスクを再生期間保持する材質用texture。
@@ -565,7 +742,10 @@ TSharedPtr<IEffectPlayback> NEffect::CreateParticlePlayback( const TSharedPtr<co
 		if ( bMeshDefinitionCompatible && Emitter.Material.bEnabled && !Emitter.Material.MaskTexture.IsEmpty() )
 		{
 			MaskTexture = Assets->LoadTexture( Emitter.Material.MaskTexture );
-			if ( !MaskTexture.IsValid() ) LOG( LogAsset, Warning, "エフェクト '%s' のエミッター '%s' の材質マスク画像 '%s' を読み込めません。組み込みマスクを使います", *Label, *Emitter.Name, *Emitter.Material.MaskTexture );
+			if ( !MaskTexture.IsValid() )
+			{
+				LOG( LogAsset, Warning, "エフェクト '%s' のエミッター '%s' の材質マスク画像 '%s' を読み込めません。組み込みマスクを使います", *Label, *Emitter.Name, *Emitter.Material.MaskTexture );
+			}
 		}
 		MaskTextures.Add( MaskTexture );
 		// 材質が有効な対応経路だけ、正の強さで必要なゆがみ画像を起動時に読む。
@@ -574,8 +754,14 @@ TSharedPtr<IEffectPlayback> NEffect::CreateParticlePlayback( const TSharedPtr<co
 		const bool bDistortionForPath = bMeshDefinitionCompatible && ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None || Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon || Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning || Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ) && Emitter.Material.bEnabled && NeedsDistortionTexture( Emitter.Material.Distortion );
 		if ( bDistortionForPath )
 		{
-			if ( Emitter.Material.Distortion.IsValidSettings() ) DistortionTexture = Assets->LoadTexture( Emitter.Material.Distortion.Texture );
-			if ( DistortionTexture.IsValid() && !DistortionTexture->IsReady() ) DistortionTexture.Reset();
+			if ( Emitter.Material.Distortion.IsValidSettings() )
+			{
+				DistortionTexture = Assets->LoadTexture( Emitter.Material.Distortion.Texture );
+			}
+			if ( DistortionTexture.IsValid() && !DistortionTexture->IsReady() )
+			{
+				DistortionTexture.Reset();
+			}
 		}
 		DistortionTextures.Add( DistortionTexture );
 	}
@@ -645,13 +831,24 @@ FParticlePlayback::FParticlePlayback( const TSharedPtr<const FParticleEffectDefi
 {
 	Simulation.Transform = World;
 	// 再生開始時点で準備済みの画像だけを固定し、後からreadyになっても採用しない。
-	for ( TSharedPtr<CTexture>& Texture : DistortionTextures ) if ( Texture.IsValid() && !Texture->IsReady() ) Texture.Reset();
+	for ( TSharedPtr<CTexture>& Texture : DistortionTextures )
+	{
+		if ( Texture.IsValid() && !Texture->IsReady() )
+		{
+			Texture.Reset();
+		}
+	}
 	TSharedPtr<const FParticleEffectDefinition> Snapshot; // 再生中に呼び出し側の編集を混ぜない定義の写し。
-	if ( Definition.IsValid() ) Snapshot = MakeShared<FParticleEffectDefinition>( *Definition );
+	if ( Definition.IsValid() )
+	{
+		Snapshot = MakeShared<FParticleEffectDefinition>( *Definition );
+	}
 	NParticle::Start( Simulation, Snapshot, Params.Seed, Params.Scale, Params.Speed, Params.Loop );
 	MeshMaskHandles.Reserve( Snapshot.IsValid() ? Snapshot->Emitters.Num() : 0 );
 	MeshTextureHandles.Reserve( Snapshot.IsValid() ? Snapshot->Emitters.Num() : 0 );
-	if ( Snapshot.IsValid() ) for ( int32 Index = 0; Index < Snapshot->Emitters.Num(); ++Index )
+	if ( Snapshot.IsValid() )
+	{
+		for ( int32 Index = 0; Index < Snapshot->Emitters.Num(); ++Index )
 	{
 		// Mesh以外のemitterへ追加ready照会を行わない。
 		const FParticleEmitterDefinition& Emitter = Snapshot->Emitters[Index];
@@ -661,6 +858,7 @@ FParticlePlayback::FParticlePlayback( const TSharedPtr<const FParticleEffectDefi
 		MeshMaskHandles.Add( bMeshCompatible && MaskTexture.IsValid() && MaskTexture->IsReady() ? MaskTexture->GetHandle() : -1 );
 		MeshTextureHandles.Add( bMeshCompatible && MainTexture.IsValid() && MainTexture->IsReady() ? MainTexture->GetHandle() : -1 );
 	}
+	}
 	if ( Snapshot.IsValid() )
 	{
 		MeshGeometries.Reserve( Snapshot->Emitters.Num() );
@@ -668,11 +866,16 @@ FParticlePlayback::FParticlePlayback( const TSharedPtr<const FParticleEffectDefi
 		{
 			// public constructor経由でも再生開始時にmeshを固定する。
 			FEffectMeshGeometry Geometry;
-			if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None && Emitter.Mesh.IsValidSettings() && Emitter.Path.Kind == FEffectPathDefinition::EKind::None && !Emitter.Flipbook.bEnabled ) NEffectMesh::BuildGeometry( Emitter.Mesh, Geometry );
+			if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None && Emitter.Mesh.IsValidSettings() && Emitter.Path.Kind == FEffectPathDefinition::EKind::None && !Emitter.Flipbook.bEnabled )
+			{
+				NEffectMesh::BuildGeometry( Emitter.Mesh, Geometry );
+			}
 			MeshGeometries.Add( MoveTemp( Geometry ) );
 		}
 	}
-	if ( Snapshot.IsValid() ) for ( int32 Index = 0; Index < Snapshot->Emitters.Num(); ++Index )
+	if ( Snapshot.IsValid() )
+	{
+		for ( int32 Index = 0; Index < Snapshot->Emitters.Num(); ++Index )
 	{
 		// 正の強さがありながら、再生開始時に画像を持てなかった対応材質。
 		const FParticleEmitterDefinition& Emitter = Snapshot->Emitters[Index];
@@ -683,7 +886,11 @@ FParticlePlayback::FParticlePlayback( const TSharedPtr<const FParticleEffectDefi
 		const bool bNeedsDistortion = bDistortionPath && Emitter.Material.bEnabled && NeedsDistortionTexture( Emitter.Material.Distortion );
 		// 再生snapshotが有効なnoise handleを持つか。
 		const bool bHasDistortionTexture = DistortionTextures.IsValidIndex( Index ) && DistortionTextures[Index].IsValid() && DistortionTextures[Index]->GetHandle() >= 0;
-		if ( bNeedsDistortion && !bHasDistortionTexture ) LOG( LogAsset, Warning, "エミッター '%s' のUVゆがみ画像を準備できません。ゆがみが必要な粒子は描画しません", *Emitter.Name );
+		if ( bNeedsDistortion && !bHasDistortionTexture )
+		{
+			LOG( LogAsset, Warning, "エミッター '%s' のUVゆがみ画像を準備できません。ゆがみが必要な粒子は描画しません", *Emitter.Name );
+		}
+	}
 	}
 }
 
@@ -701,7 +908,10 @@ void FParticlePlayback::ClearTargetPosition()
 
 void FParticlePlayback::Record( FDrawContext& Draw ) const
 {
-	if ( !Simulation.Definition.IsValid() || Simulation.GetNumParticles() == 0 ) return;
+	if ( !Simulation.Definition.IsValid() || Simulation.GetNumParticles() == 0 )
+	{
+		return;
+	}
 
 	// 描画システムから並列に呼ばれるので、作業用の置き場は、スレッドごとに持つ
 	thread_local TArray<NParticle::FDrawParticle> Particles;
@@ -714,14 +924,20 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 	// 全Tree Lightningの固定表示枠。alphaや成長状態を見る前に生成順で決める。
 	thread_local TArray<FTreeLightningParticleKey> TreeLightningSelection;
 	TreeLightningSelection.Reset();
-	for ( const NParticle::FDrawParticle& Particle : Particles ) if ( Simulation.Definition->Emitters.IsValidIndex( Particle.Emitter ) && Simulation.Definition->Emitters[Particle.Emitter].Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
+	for ( const NParticle::FDrawParticle& Particle : Particles )
 	{
-		if ( TreeLightningSelection.Num() >= 4 ) break;
+		if ( Simulation.Definition->Emitters.IsValidIndex( Particle.Emitter ) && Simulation.Definition->Emitters[Particle.Emitter].Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
+	{
+		if ( TreeLightningSelection.Num() >= 4 )
+		{
+			break;
+		}
 		// CollectDrawParticlesのemitter順・安定particle順をそのまま採用する。
 		FTreeLightningParticleKey Key;
 		Key.Emitter = Particle.Emitter;
 		Key.Serial = Particle.Serial;
 		TreeLightningSelection.Add( Key );
+	}
 	}
 	// alphaとsizeを見る前に固定するmesh粒子の再生全体64枠。
 	thread_local TArray<uint8> MeshParticleSelection;
@@ -733,10 +949,19 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 	{
 		// 選択判定に使う生成順particle。
 		const NParticle::FDrawParticle& Particle = Particles[ParticleIndex];
-		if ( !Simulation.Definition->Emitters.IsValidIndex( Particle.Emitter ) ) continue;
+		if ( !Simulation.Definition->Emitters.IsValidIndex( Particle.Emitter ) )
+		{
+			continue;
+		}
 		const FParticleEmitterDefinition& Emitter = Simulation.Definition->Emitters[Particle.Emitter];
-		if ( Emitter.Mesh.Kind == FEffectMeshDefinition::EKind::None || !Emitter.Mesh.IsValidSettings() || Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled ) continue;
-		if ( MeshParticleCount >= 64 ) break;
+		if ( Emitter.Mesh.Kind == FEffectMeshDefinition::EKind::None || !Emitter.Mesh.IsValidSettings() || Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled )
+		{
+			continue;
+		}
+		if ( MeshParticleCount >= 64 )
+		{
+			break;
+		}
 		MeshParticleSelection[ParticleIndex] = 1;
 		++MeshParticleCount;
 	}
@@ -761,7 +986,10 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 	{
 		// 現在記録する生成順particle。
 		const NParticle::FDrawParticle& Particle = Particles[ParticleIndex];
-		if ( Particle.Size <= 0.0f || Particle.Color.a == 0 ) continue;
+		if ( Particle.Size <= 0.0f || Particle.Color.a == 0 )
+		{
+			continue;
+		}
 		const FParticleEmitterDefinition& Emitter = Simulation.Definition->Emitters[Particle.Emitter];
 		// 別のエミッターの描画に入る前に、マテリアルの設定を止める（ほかの描き方に、シェーダーを残さない）
 		if ( ActiveMaterial != nullptr && Particle.Emitter != CurrentEmitter )
@@ -771,7 +999,10 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 		}
 		// 壊れたmesh値や排他設定を別の形状へ黙って置き換えない。
 		const bool bMeshRequested = Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None;
-		if ( !Emitter.Mesh.IsValidSettings() || ( bMeshRequested && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled ) ) ) continue;
+		if ( !Emitter.Mesh.IsValidSettings() || ( bMeshRequested && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None || Emitter.Flipbook.bEnabled ) ) )
+		{
+			continue;
+		}
 		// Quad経路でコマ送り画像を選ぶか。
 		const bool bUseFlipbook = Emitter.Path.Kind == FEffectPathDefinition::EKind::None && Emitter.Flipbook.bEnabled;
 		// 粒子時計で決めたコマtexture。未解決なら描画を飛ばす。
@@ -782,10 +1013,16 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 			const FEffectFlipbookFrames& Prepared = FlipbookFrames[Particle.Emitter];
 			const int32 Step = NEffectFlipbook::EvaluateStep( Emitter.Flipbook, Prepared.Timeline, Particle.Age, Particle.NormalizedAge );
 			const int32 SourceFrame = Prepared.Timeline.StepSource.IsValidIndex( Step ) ? Prepared.Timeline.StepSource[Step] : INDEX_NONE;
-			if ( Prepared.Frames.IsValidIndex( SourceFrame ) ) SelectedFlipbookTexture = Prepared.Frames[SourceFrame];
+			if ( Prepared.Frames.IsValidIndex( SourceFrame ) )
+			{
+				SelectedFlipbookTexture = Prepared.Frames[SourceFrame];
+			}
 		}
 		const TSharedPtr<CTexture>& Texture = bUseFlipbook ? SelectedFlipbookTexture : ( Textures.IsValidIndex( Particle.Emitter ) ? Textures[Particle.Emitter] : TSharedPtr<CTexture>() );
-		if ( !Texture.IsValid() || Texture->GetHandle() < 0 ) continue;
+		if ( !Texture.IsValid() || Texture->GetHandle() < 0 )
+		{
+			continue;
+		}
 
 		if ( Particle.Emitter != CurrentEmitter )
 		{
@@ -794,18 +1031,39 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 			// 再生が所有する材質マスクを、同じエミッターの経路記録へ渡す。
 			const TSharedPtr<CTexture>& MaskTexture = MaskTextures.IsValidIndex( CurrentEmitter ) ? MaskTextures[CurrentEmitter] : TSharedPtr<CTexture>();
 			const int32 MaskHandle = MaskTexture.IsValid() ? MaskTexture->GetHandle() : -1;
-			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon ) RecordRibbon( Draw, Particles, CurrentEmitter, Emitter, Texture->GetHandle(), MaskHandle, DistortionTextures.IsValidIndex( CurrentEmitter ) && DistortionTextures[CurrentEmitter].IsValid() ? DistortionTextures[CurrentEmitter]->GetHandle() : -1, NParticle::GetEffectScale( Simulation ) );
-			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning ) RecordLightning( Draw, Simulation, Particles, CurrentEmitter, Texture->GetHandle(), MaskHandle, DistortionTextures.IsValidIndex( CurrentEmitter ) && DistortionTextures[CurrentEmitter].IsValid() ? DistortionTextures[CurrentEmitter]->GetHandle() : -1, PathSeed );
-			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ) RecordTreeLightning( Draw, Simulation, Particles, TreeLightningSelection, CurrentEmitter, Texture->GetHandle(), MaskHandle, DistortionTextures.IsValidIndex( CurrentEmitter ) && DistortionTextures[CurrentEmitter].IsValid() ? DistortionTextures[CurrentEmitter]->GetHandle() : -1, PathSeed );
+			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon )
+			{
+				RecordRibbon( Draw, Particles, CurrentEmitter, Emitter, Texture->GetHandle(), MaskHandle, DistortionTextures.IsValidIndex( CurrentEmitter ) && DistortionTextures[CurrentEmitter].IsValid() ? DistortionTextures[CurrentEmitter]->GetHandle() : -1, NParticle::GetEffectScale( Simulation ) );
+			}
+			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning )
+			{
+				RecordLightning( Draw, Simulation, Particles, CurrentEmitter, Texture->GetHandle(), MaskHandle, DistortionTextures.IsValidIndex( CurrentEmitter ) && DistortionTextures[CurrentEmitter].IsValid() ? DistortionTextures[CurrentEmitter]->GetHandle() : -1, PathSeed );
+			}
+			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
+			{
+				RecordTreeLightning( Draw, Simulation, Particles, TreeLightningSelection, CurrentEmitter, Texture->GetHandle(), MaskHandle, DistortionTextures.IsValidIndex( CurrentEmitter ) && DistortionTextures[CurrentEmitter].IsValid() ? DistortionTextures[CurrentEmitter]->GetHandle() : -1, PathSeed );
+			}
 		}
-		if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None ) continue;
-		if ( bMeshRequested && ( Emitter.Flipbook.bEnabled || !Emitter.Mesh.IsValidSettings() ) ) continue;
+		if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None )
+		{
+			continue;
+		}
+		if ( bMeshRequested && ( Emitter.Flipbook.bEnabled || !Emitter.Mesh.IsValidSettings() ) )
+		{
+			continue;
+		}
 		if ( bMeshRequested )
 		{
-			if ( !MeshParticleSelection.IsValidIndex( ParticleIndex ) || MeshParticleSelection[ParticleIndex] == 0 || !MeshGeometries.IsValidIndex( Particle.Emitter ) ) continue;
+			if ( !MeshParticleSelection.IsValidIndex( ParticleIndex ) || MeshParticleSelection[ParticleIndex] == 0 || !MeshGeometries.IsValidIndex( Particle.Emitter ) )
+			{
+				continue;
+			}
 			const FEffectMeshGeometry& Geometry = MeshGeometries[Particle.Emitter];
 			const int32 MeshTextureHandle = MeshTextureHandles.IsValidIndex( Particle.Emitter ) ? MeshTextureHandles[Particle.Emitter] : -1;
-			if ( Geometry.Vertices.IsEmpty() || Geometry.Indices.IsEmpty() || MeshTextureHandle < 0 ) continue;
+			if ( Geometry.Vertices.IsEmpty() || Geometry.Indices.IsEmpty() || MeshTextureHandle < 0 )
+			{
+				continue;
+			}
 			// 描画呼出し間で使い回す粒子固有のワールド頂点。
 			thread_local TArray<FMeshVertex> WorldVertices;
 			WorldVertices.SetNum( Geometry.Vertices.Num() );
@@ -843,7 +1101,10 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 			const int32 MeshDistortionHandle = MeshDistortionTexture.IsValid() ? MeshDistortionTexture->GetHandle() : -1;
 			// 材質・transform検証で失敗した粒子はmeshもquadも記録しない。
 			FDrawMaterialMeshData MeshData;
-			if ( !BuildMaterialMeshData( Emitter, Particle, MeshTextureHandle, MeshMaskHandle, MeshDistortionHandle, MeshData ) ) continue;
+			if ( !BuildMaterialMeshData( Emitter, Particle, MeshTextureHandle, MeshMaskHandle, MeshDistortionHandle, MeshData ) )
+			{
+				continue;
+			}
 			MeshData.NumVertices = WorldVertices.Num();
 			MeshData.NumIndices = Geometry.Indices.Num();
 			Draw.MaterialMesh3D( MeshData, WorldVertices.GetData(), Geometry.Indices.GetData() );
@@ -877,7 +1138,10 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 			Data.Up[1] = Up.y;
 			Data.Up[2] = Up.z;
 		}
-		else if ( Emitter.Orient == EParticleOrient::Camera ) Data.Angle = Particle.Angle;
+		else if ( Emitter.Orient == EParticleOrient::Camera )
+		{
+			Data.Angle = Particle.Angle;
+		}
 		// マテリアル（Particle ドメイン）で描くエミッター: 生の色を渡し、画像の座標は全体（0〜1）。同じマテリアルが続く間は、設定を使い回す
 		const CMaterial* EmitterMaterial = !bUseFlipbook && EmitterMaterials.IsValidIndex( Particle.Emitter ) ? EmitterMaterials[Particle.Emitter].Get() : nullptr;
 		if ( EmitterMaterial != ActiveMaterial )
@@ -954,14 +1218,23 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 			const FEffectUVDistortionDefinition& DistortionDefinition = Emitter.Material.Distortion;
 			if ( DistortionDefinition.bEnabled )
 			{
-				if ( !DistortionDefinition.IsValidSettings() || !NMath::IsFinite( Particle.Age ) || !NMath::IsFinite( Particle.NormalizedAge ) ) continue;
+				if ( !DistortionDefinition.IsValidSettings() || !NMath::IsFinite( Particle.Age ) || !NMath::IsFinite( Particle.NormalizedAge ) )
+				{
+					continue;
+				}
 				const float32 Strength = DistortionDefinition.Strength.Evaluate( Particle.NormalizedAge, 0.05f );
-				if ( !NMath::IsFinite( Strength ) || Strength < 0.0f || Strength > 1.0f ) continue;
+				if ( !NMath::IsFinite( Strength ) || Strength < 0.0f || Strength > 1.0f )
+				{
+					continue;
+				}
 				if ( Strength > 0.0f )
 				{
 					// 再生開始時に保持できなかった画像では、通常画像へ黙って切り替えない。
 					const TSharedPtr<CTexture>& DistortionTexture = DistortionTextures.IsValidIndex( Particle.Emitter ) ? DistortionTextures[Particle.Emitter] : TSharedPtr<CTexture>();
-					if ( !DistortionTexture.IsValid() || DistortionTexture->GetHandle() < 0 ) continue;
+					if ( !DistortionTexture.IsValid() || DistortionTexture->GetHandle() < 0 )
+					{
+						continue;
+					}
 					// 粒子秒齢と速度の積をdouble剰余し、長時間後も小数位相だけを渡す。
 					const double DistortionAge = static_cast<double>( Particle.Age );
 					const double DistortionScrollU = NMath::Fmod( DistortionAge * DistortionDefinition.UVScroll.x, 1.0 );
@@ -975,8 +1248,14 @@ void FParticlePlayback::Record( FDrawContext& Draw ) const
 					DistortedData.Strength = Strength;
 					DistortedData.UVScale[0] = DistortionDefinition.UVScale.x; DistortedData.UVScale[1] = DistortionDefinition.UVScale.y;
 					DistortedData.UVOffset[0] = static_cast<float32>( WrappedU ); DistortedData.UVOffset[1] = static_cast<float32>( WrappedV );
-					if ( DistortedData.UVOffset[0] >= 1.0f ) DistortedData.UVOffset[0] = 0.0f;
-					if ( DistortedData.UVOffset[1] >= 1.0f ) DistortedData.UVOffset[1] = 0.0f;
+					if ( DistortedData.UVOffset[0] >= 1.0f )
+					{
+						DistortedData.UVOffset[0] = 0.0f;
+					}
+					if ( DistortedData.UVOffset[1] >= 1.0f )
+					{
+						DistortedData.UVOffset[1] = 0.0f;
+					}
 					Draw.DistortedMaterialQuad3D( DistortedData );
 					continue;
 				}

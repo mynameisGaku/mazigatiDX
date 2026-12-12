@@ -2,7 +2,14 @@
 # ゲーム描画・GPU・OS文字・UIの依存が責務の境界を越えないか確認する。
 param([string]$Root = '')
 $ErrorActionPreference = 'Stop'
-$rootPath = if ($Root) { [IO.Path]::GetFullPath($Root) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) } # 検査する作業コピー。
+$rootPath = if ($Root)
+{
+    [IO.Path]::GetFullPath($Root)
+}
+else
+{
+    [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+} # 検査する作業コピー。
 $groups = @(
     @{ Directory = 'Library/Framework/Render/Thread'; Names = @('RenderCommandThread', 'ThreadedRenderSurface'); Forbidden = '(?i)imgui|dxlib|Platform/|d3d|dxgi|WindowsInclude|wrl/' },
     @{ Directory = 'Library/Platform/DX12/Render/Capture'; Names = @('DX12CaptureTarget'); Forbidden = '(?i)imgui|dxlib|DX12Device|Framework/|Core/Interfaces/(Asset|Platform)|IRenderSurface' },
@@ -47,5 +54,8 @@ foreach ($group in $groups)
         }
     }
 }
-if ($failed) { exit 1 }
+if ($failed)
+{
+    exit 1
+}
 Write-Output 'GAME RENDER DEPENDENCIES PASS'

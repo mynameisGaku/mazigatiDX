@@ -601,7 +601,10 @@ bool CDX12ForwardMeshRenderer::DrawInternal( const FForwardMeshDraw& Draw, IRend
 	}
 	for ( const float32 Value : Draw.Fog )
 	{
-		if ( !NMath::IsFinite( Value ) ) { return false; }
+		if ( !NMath::IsFinite( Value ) )
+		{
+			return false;
+		}
 	}
 	for ( const int32 Offset : { 7, 15 } )
 	{

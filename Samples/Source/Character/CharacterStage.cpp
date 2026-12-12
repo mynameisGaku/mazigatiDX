@@ -174,12 +174,18 @@ void CCharacterStage::Tick( float32 DeltaTime )
 	}
 
 	const TOptional<FString> PoseMode = NCommandLine::GetValue( "character-pose" ); // 画像検査で固定時と変更後を比較する。
-	if ( !PoseMode.IsSet() ) { return; }
+	if ( !PoseMode.IsSet() )
+	{
+		return;
+	}
 	if ( PoseMode.GetValue() == "frozen" )
 	{
 		const FModelPoseSnapshot Pose = FModelPoseSnapshot::Capture( *Instance ); // 変更前の姿勢を借りずに保持する。
 		CSceneDrawList List( CharacterCamera() ); // 通常描画と同じカメラを固定する。
-		if ( !List.AddModel( Pose, ESceneDrawClass::Opaque, FVector3::Zero, FMatrix4x4::Identity, false ) ) { return; }
+		if ( !List.AddModel( Pose, ESceneDrawClass::Opaque, FVector3::Zero, FMatrix4x4::Identity, false ) )
+		{
+			return;
+		}
 		Frozen = List.Freeze();
 		Move( EBone::Center, FVector3( 4, 0, 0 ) );
 		Instance.Reset();
@@ -193,7 +199,10 @@ void CCharacterStage::Tick( float32 DeltaTime )
 
 void CCharacterStage::Draw( FDrawContext& Draw )
 {
-	if ( Frozen.IsValid() ) { return; }
+	if ( Frozen.IsValid() )
+	{
+		return;
+	}
 	if ( Instance.IsValid() )
 	{
 		const FCamera Camera = CharacterCamera(); // 固定経路と同じビュー。
@@ -227,5 +236,8 @@ void CCharacterStage::Draw( FDrawContext& Draw )
 
 void CCharacterStage::DrawFrozen( IDrawExecutor& Executor ) const
 {
-	if ( Frozen.IsValid() ) { Frozen.Replay( Executor ); }
+	if ( Frozen.IsValid() )
+	{
+		Frozen.Replay( Executor );
+	}
 }

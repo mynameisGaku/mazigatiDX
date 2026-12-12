@@ -874,9 +874,18 @@ FTextureResourceHandle CDX12PlatformSubsystem::CreateTextureRGBA8Mipped( int32 W
 FTextureResourceHandle CDX12PlatformSubsystem::CreateTextureRGBA8DataMipped( int32 Width, int32 Height, const FColor32 *Pixels )
 {
 	GAME_THREAD_ONLY( FTextureResourceHandle() );
-	if ( !( bInitialized && Device ) ) { return FTextureResourceHandle(); }
+	if ( !( bInitialized && Device ) )
+	{
+		return FTextureResourceHandle();
+	}
 	FTextureResourceHandle Result = FTextureResourceHandle(); // 同期処理の完了後に返す画像。
-	auto Work = [&]() { if ( auto *Resources = Device->GetTextureResources() ) { Result = Resources->CreateTextureRGBA8DataMipped( Width, Height, Pixels ); } };
+	auto Work = [&]()
+	{
+		if ( auto *Resources = Device->GetTextureResources() )
+		{
+			Result = Resources->CreateTextureRGBA8DataMipped( Width, Height, Pixels );
+		}
+	};
 	return ExecuteRender( MoveTemp( Work ) ) ? Result : FTextureResourceHandle();
 }
 
@@ -1177,7 +1186,12 @@ void CDX12PlatformSubsystem::ReleaseTexture( FTextureResourceHandle Texture )
 		return;
 	}
 	auto Work = [&]()
-	{ if ( auto* Resources = Device->GetTextureResources() ) { Resources->ReleaseTexture( Texture ); } };
+	{
+		if ( auto* Resources = Device->GetTextureResources() )
+		{
+			Resources->ReleaseTexture( Texture );
+		}
+	};
 	ExecuteRender( MoveTemp( Work ) );
 }
 
@@ -1231,7 +1245,12 @@ void CDX12PlatformSubsystem::ReleaseBuffer( FBufferResourceHandle Buffer )
 		return;
 	}
 	auto Work = [&]()
-	{ if ( auto* Resources = Device->GetBufferResources() ) { Resources->ReleaseBuffer( Buffer ); } };
+	{
+		if ( auto* Resources = Device->GetBufferResources() )
+		{
+			Resources->ReleaseBuffer( Buffer );
+		}
+	};
 	ExecuteRender( MoveTemp( Work ) );
 }
 
@@ -1311,7 +1330,12 @@ void CDX12PlatformSubsystem::ReleaseComputePipeline( FComputePipelineHandle Pipe
 		return;
 	}
 	auto Work = [&]()
-	{ if ( auto* Resources = Device->GetComputePipelineResources() ) { Resources->ReleaseComputePipeline( Pipeline ); } };
+	{
+		if ( auto* Resources = Device->GetComputePipelineResources() )
+		{
+			Resources->ReleaseComputePipeline( Pipeline );
+		}
+	};
 	ExecuteRender( MoveTemp( Work ) );
 }
 
@@ -1337,7 +1361,12 @@ void CDX12PlatformSubsystem::ReleaseGraphicsPipeline( FGraphicsPipelineHandle Pi
 		return;
 	}
 	auto Work = [&]()
-	{ if ( auto* Resources = Device->GetGraphicsPipelineResources() ) { Resources->ReleaseGraphicsPipeline( Pipeline ); } };
+	{
+		if ( auto* Resources = Device->GetGraphicsPipelineResources() )
+		{
+			Resources->ReleaseGraphicsPipeline( Pipeline );
+		}
+	};
 	ExecuteRender( MoveTemp( Work ) );
 }
 

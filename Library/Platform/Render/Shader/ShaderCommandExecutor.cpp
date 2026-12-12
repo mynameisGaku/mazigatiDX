@@ -229,7 +229,10 @@ CShaderCommandExecutor::EResult CShaderCommandExecutor::Execute( const FDrawComm
 		Textures[Data.Stage] = Data.Handle; // 解放済みの色画像の番号は、描くときに空の画像になる。
 		const uint32 Mask = 1u << Data.Stage; // この段だけ色と深度を切り替える。
 		DepthTextureStages &= ~Mask;
-		if ( Data.Handle >= 0 && View.Has( FDrawShaderTextureData::DepthFlag ) ) { DepthTextureStages |= Mask; }
+		if ( Data.Handle >= 0 && View.Has( FDrawShaderTextureData::DepthFlag ) )
+		{
+			DepthTextureStages |= Mask;
+		}
 		return EResult::Executed;
 	}
 	case EDrawCommand::ShaderOutputTarget:

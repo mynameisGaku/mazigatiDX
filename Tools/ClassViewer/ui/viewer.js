@@ -50,7 +50,8 @@ function showMode(value, focus) {
   N = data.nodes;
   E = data.edges;
   rel = N.map(() => []);
-  for (const e of E) {
+  for (const e of E)
+  {
     rel[e[0]].push(e);
     rel[e[1]].push(e);
   }
@@ -93,12 +94,20 @@ function showList() {
     p = $("project").value,
     ids = [];
   for (let i = 0; i < N.length; i++)
-    if ((!p || p == project(i)) && (!q || (N[i][0] + " " + N[i][1]).toLowerCase().includes(q))) ids.push(i);
+  {
+    if ((!p || p == project(i)) && (!q || (N[i][0] + " " + N[i][1]).toLowerCase().includes(q)))
+    {
+      ids.push(i);
+    }
+  }
   if (q)
+  {
     ids.sort((a, b) => Number(N[b][0].toLowerCase().startsWith(q)) - Number(N[a][0].toLowerCase().startsWith(q)));
+  }
   $("num").textContent = fmt(ids.length) + " / " + fmt(N.length);
   const cache = p + "|" + q;
-  if (lastList !== cache) {
+  if (lastList !== cache)
+  {
     $("list").innerHTML =
       ids
         .map(
@@ -124,14 +133,22 @@ function showList() {
   }
   $("list").querySelector(".active")?.classList.remove("active");
   let item = $("list").querySelector('[data-id="' + root + '"]');
-  if (item) {
+  if (item)
+  {
     item.classList.add("active");
-    if (!q) $("list").scrollTop = Math.max(0, Math.round((item.offsetTop - $("list").clientHeight / 2) / 28) * 28);
+    if (!q)
+    {
+      $("list").scrollTop = Math.max(0, Math.round((item.offsetTop - $("list").clientHeight / 2) / 28) * 28);
+    }
   }
 }
 function go(id, record = true) {
-  if (id == null || !N[id]) return;
-  if (record && id !== root) {
+  if (id == null || !N[id])
+  {
+    return;
+  }
+  if (record && id !== root)
+  {
     historyIds.splice(++pos);
     historyIds.push(id);
   }
@@ -144,16 +161,25 @@ function go(id, record = true) {
   render();
 }
 function back(dir) {
-  if (historyIds[pos + dir] != null) go(historyIds[(pos += dir)], false);
+  if (historyIds[pos + dir] != null)
+  {
+    go(historyIds[(pos += dir)], false);
+  }
 }
 function links(id, side) {
   const dic = new Map();
   for (const e of rel[id])
-    if (e[side] === id && enabled[gmap[e[2]]]) {
+  {
+    if (e[side] === id && enabled[gmap[e[2]]])
+    {
       const other = e[1 - side];
-      if (!dic.has(other)) dic.set(other, []);
+      if (!dic.has(other))
+      {
+        dic.set(other, []);
+      }
       dic.get(other).push(e);
     }
+  }
   return Array.from(dic, ([i, es]) => ({ i, es, kind: es.reduce((m, e) => Math.min(m, gmap[e[2]]), 10) })).sort(
     (a, b) =>
       a.kind - b.kind ||
@@ -290,27 +316,38 @@ function render() {
     );
   }
   node(root, 0, 0);
-  for (let side of [1, 0]) {
+  for (let side of [1, 0])
+  {
     const level = Number($(side ? "left" : "right").value);
-    if (!level) continue;
+    if (!level)
+    {
+      continue;
+    }
     let sign = side ? -1 : 1,
       first = links(root, side),
       shown = first.slice(0, limit + expand[side]),
       second = [],
       used = new Set([root, ...shown.map((e) => e.i)]);
     if (level === 2)
+    {
       for (const p of shown)
-        for (const e of links(p.i, side)) {
-          if (!used.has(e.i)) {
+      {
+        for (const e of links(p.i, side))
+        {
+          if (!used.has(e.i))
+          {
             second.push({ ...e, parent: p.i });
             used.add(e.i);
           }
         }
+      }
+    }
     const positions = new Map([[root, [0, 0]]]);
     for (let [dist, arr, total] of [
       [1, shown, first.length],
       [2, second.slice(0, limit + expand[side]), second.length],
-    ]) {
+    ])
+    {
       const more = total > arr.length;
       arr.forEach((v, j) => {
         let x = sign * (dist == 1 ? 369 : 716),
@@ -319,10 +356,17 @@ function render() {
           [px, py] = positions.get(p);
         positions.set(v.i, [x, y]);
         node(v.i, x, y, v, side ? v.i : p, side ? p : v.i);
-        if (side) wire(v.i, p, x, y, px, py, v.kind);
-        else wire(p, v.i, px, py, x, y, v.kind);
+        if (side)
+        {
+          wire(v.i, p, x, y, px, py, v.kind);
+        }
+        else
+        {
+          wire(p, v.i, px, py, x, y, v.kind);
+        }
       });
-      if (more) {
+      if (more)
+      {
         let x = sign * (dist == 1 ? 369 : 716),
           y = (arr.length - 1) * 52 + 51;
         extend(x, y, 228, 32);
@@ -371,8 +415,12 @@ function details() {
   $("method").innerHTML =
     '<option value="">すべての関数</option>' +
     methods.map((m, i) => '<option value="' + i + '" title="' + esc(m) + '">' + esc(m) + "</option>").join("");
-  if (!methods.includes(selected)) selected = "";
-  if (selected) {
+  if (!methods.includes(selected))
+  {
+    selected = "";
+  }
+  if (selected)
+  {
     $("method").value = methods.indexOf(selected);
     rows = rows.filter((e) => symbol(e, 0) + "::" + e[3] === selected);
   }
@@ -387,7 +435,8 @@ function details() {
   document.querySelectorAll("[data-link]").forEach((el) => {
     let hit = pair && el.dataset.link === key(...pair);
     el.classList.toggle("selected", !!hit);
-    if (el.tagName === "g") {
+    if (el.tagName === "g")
+    {
       el.style.opacity = hit ? 1 : 0.69;
       el.querySelector(".wire").style.strokeWidth = hit ? 4 : 2.2;
     }
@@ -439,28 +488,41 @@ function selectEdge(a, b) {
 }
 $("world").onclick = (e) => {
   const m = e.target.closest("[data-more]");
-  if (m) {
+  if (m)
+  {
     expand[m.dataset.more] += 4;
     render();
     return;
   }
   const l = e.target.closest("[data-link]");
-  if (l) {
-    if (l.dataset.link) selectEdge(...l.dataset.link.split("-").map(Number));
-    else selectEdge();
+  if (l)
+  {
+    if (l.dataset.link)
+    {
+      selectEdge(...l.dataset.link.split("-").map(Number));
+    }
+    else
+    {
+      selectEdge();
+    }
   }
 };
 $("world").ondblclick = (e) => {
   const n = e.target.closest("[data-n]");
-  if (n) go(+n.dataset.n);
+  if (n)
+  {
+    go(+n.dataset.n);
+  }
 };
 $("rows").onclick = (e) => {
   const cell = e.target.closest("[data-file]");
-  if (cell) {
+  if (cell)
+  {
     jump(cell.dataset.file, +cell.dataset.line);
     return;
   }
-  if (e.target.closest(".moreRows")) {
+  if (e.target.closest(".moreRows"))
+  {
     const scroll = $("rows").scrollTop;
     pageSize += 300;
     details();
@@ -468,16 +530,28 @@ $("rows").onclick = (e) => {
     return;
   }
   const t = e.target.closest("tr[data-from]");
-  if (t && !pair) selectEdge(+t.dataset.from, +t.dataset.to);
+  if (t && !pair)
+  {
+    selectEdge(+t.dataset.from, +t.dataset.to);
+  }
 };
 $("rows").ondblclick = (e) => {
-  if (e.target.closest("[data-file]")) return;
+  if (e.target.closest("[data-file]"))
+  {
+    return;
+  }
   const t = e.target.closest("tr[data-from]");
-  if (t) go(+t.dataset.to === root ? +t.dataset.from : +t.dataset.to);
+  if (t)
+  {
+    go(+t.dataset.to === root ? +t.dataset.from : +t.dataset.to);
+  }
 };
 $("showall").onclick = () => selectEdge();
 $("center").onclick = () => {
-  if (pair) go(pair[1] === root ? pair[0] : pair[1]);
+  if (pair)
+  {
+    go(pair[1] === root ? pair[0] : pair[1]);
+  }
 };
 $("collapse").onclick = () => {
   $("collapse").textContent = $("details").classList.toggle("closed") ? "⌃" : "⌄";
@@ -490,30 +564,47 @@ $("search").oninput = showList;
 $("project").onchange = showList;
 $("list").onclick = (e) => {
   let b = e.target.closest("button");
-  if (b) go(+b.dataset.id);
+  if (b)
+  {
+    go(+b.dataset.id);
+  }
 };
 $("search").onkeydown = (e) => {
-  if (e.key === "Enter") $("list").querySelector("button")?.click();
+  if (e.key === "Enter")
+  {
+    $("list").querySelector("button")?.click();
+  }
 };
 $("prev").onclick = () => back(-1);
 $("next").onclick = () => back(1);
 $("home").onclick = () => go(start);
 $("filters").onclick = (e) => {
   let i = e.target.dataset.filter;
-  if (i == null) return;
-  if (e.shiftKey) enabled.fill(false);
+  if (i == null)
+  {
+    return;
+  }
+  if (e.shiftKey)
+  {
+    enabled.fill(false);
+  }
   enabled[i] = !enabled[i];
   pair = null;
   selected = "";
   render();
 };
 for (const id of ["width", "left", "right"])
+{
   $(id).onchange = () => {
-    if (id === "width") $("width").value = Math.max(1, Math.min(16, parseInt($("width").value) || 4));
+    if (id === "width")
+    {
+      $("width").value = Math.max(1, Math.min(16, parseInt($("width").value) || 4));
+    }
     expand = [0, 0];
     pair = null;
     render();
   };
+}
 $("fit").onclick = fit;
 $("reset").onclick = () => {
   enabled.fill(true);
@@ -575,13 +666,17 @@ $("save").onclick = () => {
 let drag = null;
 const c = $("canvas");
 c.onpointerdown = (e) => {
-  if (e.target.closest("[data-link],[data-more]") && e.button !== 1) return;
+  if (e.target.closest("[data-link],[data-more]") && e.button !== 1)
+  {
+    return;
+  }
   drag = [e.clientX - tx, e.clientY - ty];
   c.setPointerCapture(e.pointerId);
   c.classList.add("drag");
 };
 c.onpointermove = (e) => {
-  if (drag) {
+  if (drag)
+  {
     tx = e.clientX - drag[0];
     ty = e.clientY - drag[1];
     transform();
@@ -603,12 +698,19 @@ c.onwheel = (e) => {
   transform();
 };
 document.onkeydown = (e) => {
-  if (e.ctrlKey && e.key === "k") {
+  if (e.ctrlKey && e.key === "k")
+  {
     e.preventDefault();
     $("search").focus();
     $("search").select();
-  } else if (e.altKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+  }
+  else if (e.altKey && ["ArrowLeft", "ArrowRight"].includes(e.key))
+  {
     e.preventDefault();
     back(e.key === "ArrowLeft" ? -1 : 1);
-  } else if (e.target.tagName !== "INPUT" && e.key.toLowerCase() === "f") fit();
+  }
+  else if (e.target.tagName !== "INPUT" && e.key.toLowerCase() === "f")
+  {
+    fit();
+  }
 };

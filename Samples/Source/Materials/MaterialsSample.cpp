@@ -78,7 +78,10 @@ void CMaterialsSample::OnEnter()
 	if ( SnapshotMode.IsSet() )
 	{
 		SnapshotScene = MakeShared<CMaterialSnapshotScene>();
-		if ( !SnapshotScene->Initialize( SnapshotMode.GetValue() ) ) { SnapshotScene.Reset(); }
+		if ( !SnapshotScene->Initialize( SnapshotMode.GetValue() ) )
+		{
+			SnapshotScene.Reset();
+		}
 		return;
 	}
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
@@ -181,16 +184,25 @@ void CMaterialsSample::OnSampleDraw( FImmediateDraw& Screen )
 		Screen.Flush();
 		if ( GlassScene )
 		{
-			if ( IDrawExecutor* Executor = GetDrawExecutor() ) { GlassScene->Draw( *Executor ); }
+			if ( IDrawExecutor* Executor = GetDrawExecutor() )
+			{
+				GlassScene->Draw( *Executor );
+			}
 			Screen.Text( 16, 57, "Substrate glass  |  Clear pane   /   Tinted sphere   /   Frosted sphere", FColor32::White );
 		}
-		else { Screen.Text( 16, 57, "The Substrate glass sample requires DX12.", FColor32::White ); }
+		else
+		{
+			Screen.Text( 16, 57, "The Substrate glass sample requires DX12.", FColor32::White );
+		}
 		return;
 	}
 	if ( SnapshotScene )
 	{
 		Screen.Flush();
-		if ( IDrawExecutor* Executor = GetDrawExecutor() ) { SnapshotScene->Draw( *Executor ); }
+		if ( IDrawExecutor* Executor = GetDrawExecutor() )
+		{
+			SnapshotScene->Draw( *Executor );
+		}
 		return;
 	}
 	Screen.Text( 16, 56, "Materials: keys 1-3 toggle post-process passes, 4 = time, drag = orbit, wheel = zoom, R = auto orbit.", FColor32::Gray );

@@ -16,18 +16,21 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TemplateTools.ps1')
 
-if ($Name -notmatch '^[A-Za-z][A-Za-z0-9_]*$') {
+if ($Name -notmatch '^[A-Za-z][A-Za-z0-9_]*$')
+{
     throw "-Name must start with a letter and contain only letters, digits and '_' (got '$Name')."
 }
 
 $frameworkRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
 $templateDir = Join-Path (Join-Path $frameworkRoot 'Templates') $Template
-if (-not (Test-Path -LiteralPath $templateDir)) {
+if (-not (Test-Path -LiteralPath $templateDir))
+{
     throw "Template not found: $templateDir"
 }
 
 $target = Join-Path ([IO.Path]::GetFullPath($Destination)) $Name
-if ((Test-Path -LiteralPath $target) -and @(Get-ChildItem -LiteralPath $target -Force).Count -gt 0) {
+if ((Test-Path -LiteralPath $target) -and @(Get-ChildItem -LiteralPath $target -Force).Count -gt 0)
+{
     throw "The folder already exists and is not empty: $target"
 }
 
@@ -47,7 +50,10 @@ Copy-TemplateTree $templateDir $target $replacements
 Write-Host ''
 Write-Host 'Generating the file list of the project...'
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'GenerateProjectFiles.ps1') -Root $target
-if ($LASTEXITCODE -ne 0) { throw 'GenerateProjectFiles.ps1 failed.' }
+if ($LASTEXITCODE -ne 0)
+{
+    throw 'GenerateProjectFiles.ps1 failed.'
+}
 
 Write-Host ''
 Write-Host 'Done. Next:'

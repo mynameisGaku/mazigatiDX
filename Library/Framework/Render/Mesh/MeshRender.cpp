@@ -63,7 +63,10 @@ namespace
 			const FMeshMaterialEffectResources::FChunk& SourceChunk = Resources.Chunks[ChunkIndex];
 			TArray<FMeshVertex>& WorldVertices = OutVertices[ChunkIndex];
 			const FDrawMaterialMeshData Data = MakeMeshEffectData( Resources, SourceChunk.Vertices.Num(), SourceChunk.Indices.Num(), NormalizedTime, SourceOffsetU, SourceOffsetV, NoiseOffsetU, NoiseOffsetV );
-			if ( !NDrawMaterialMesh::IsValidHeader( Data ) ) return false;
+			if ( !NDrawMaterialMesh::IsValidHeader( Data ) )
+			{
+				return false;
+			}
 			WorldVertices.SetNum( SourceChunk.Vertices.Num() );
 			for ( int32 VertexIndex = 0; VertexIndex < SourceChunk.Vertices.Num(); ++VertexIndex )
 			{
@@ -73,7 +76,10 @@ namespace
 				const FVector3 WorldPosition = World.TransformPoint( LocalPosition );
 				const FVector3 LocalNormal( SourceVertex.Normal[0], SourceVertex.Normal[1], SourceVertex.Normal[2] );
 				const FVector3 WorldNormal = TransformMeshNormal( LocalNormal, World );
-				if ( !NMath::IsFinite( WorldPosition.x ) || !NMath::IsFinite( WorldPosition.y ) || !NMath::IsFinite( WorldPosition.z ) || !NMath::IsFinite( WorldNormal.x ) || !NMath::IsFinite( WorldNormal.y ) || !NMath::IsFinite( WorldNormal.z ) ) return false;
+				if ( !NMath::IsFinite( WorldPosition.x ) || !NMath::IsFinite( WorldPosition.y ) || !NMath::IsFinite( WorldPosition.z ) || !NMath::IsFinite( WorldNormal.x ) || !NMath::IsFinite( WorldNormal.y ) || !NMath::IsFinite( WorldNormal.z ) )
+				{
+					return false;
+				}
 				WorldVertex = SourceVertex;
 				WorldVertex.Position[0] = WorldPosition.x;
 				WorldVertex.Position[1] = WorldPosition.y;
@@ -83,7 +89,10 @@ namespace
 				WorldVertex.Normal[2] = WorldNormal.z;
 				WorldVertex.Color[3] = static_cast<uint8>( NMath::Clamp( static_cast<int32>( NMath::RoundToInt( static_cast<float64>( SourceVertex.Color[3] ) * Opacity ) ), 0, 255 ) );
 			}
-			if ( !NDrawMaterialMesh::IsValid( Data, WorldVertices.GetData(), SourceChunk.Indices.GetData() ) ) return false;
+			if ( !NDrawMaterialMesh::IsValid( Data, WorldVertices.GetData(), SourceChunk.Indices.GetData() ) )
+			{
+				return false;
+			}
 		}
 		return true;
 	}
@@ -94,7 +103,10 @@ void FMeshRenderer::Update( float32 DeltaTime )
 {
 	for ( FMeshDrawBatch& Batch : Batches )
 	{
-		if ( !Batch.EffectResources.IsValid() ) continue;
+		if ( !Batch.EffectResources.IsValid() )
+		{
+			continue;
+		}
 		Batch.Update( DeltaTime, Batch.EffectResources->Definition );
 	}
 }
@@ -103,7 +115,10 @@ void FMeshRenderer::PlayEffects()
 {
 	for ( FMeshDrawBatch& Batch : Batches )
 	{
-		if ( !Batch.bEffectRequested ) continue;
+		if ( !Batch.bEffectRequested )
+		{
+			continue;
+		}
 		Batch.Play();
 	}
 }
@@ -113,23 +128,35 @@ bool FMeshRenderer::IsEffectsFinished() const
 	bool bHasValidEffect = false;
 	for ( const FMeshDrawBatch& Batch : Batches )
 	{
-		if ( !Batch.bEffectRequested || !Batch.EffectResources.IsValid() ) continue;
+		if ( !Batch.bEffectRequested || !Batch.EffectResources.IsValid() )
+		{
+			continue;
+		}
 		bHasValidEffect = true;
-		if ( Batch.EffectState != EPlaybackState::Finished ) return false;
+		if ( Batch.EffectState != EPlaybackState::Finished )
+		{
+			return false;
+		}
 	}
 	return bHasValidEffect;
 }
 
 void FMeshRenderer::PauseEffects()
 {
-	for ( FMeshDrawBatch& Batch : Batches ) Batch.Pause();
+	for ( FMeshDrawBatch& Batch : Batches )
+	{
+		Batch.Pause();
+	}
 }
 
 void FMeshRenderer::StopEffects()
 {
 	for ( FMeshDrawBatch& Batch : Batches )
 	{
-		if ( !Batch.bEffectRequested ) continue;
+		if ( !Batch.bEffectRequested )
+		{
+			continue;
+		}
 		Batch.Stop();
 	}
 }
@@ -138,54 +165,90 @@ void FMeshRenderer::RestartEffects()
 {
 	for ( FMeshDrawBatch& Batch : Batches )
 	{
-		if ( !Batch.bEffectRequested ) continue;
+		if ( !Batch.bEffectRequested )
+		{
+			continue;
+		}
 		Batch.Restart();
 	}
 }
 
 bool FMeshRenderer::IsEffectsPlaying() const
 {
-	for ( const FMeshDrawBatch& Batch : Batches ) if ( Batch.bEffectRequested && Batch.EffectState == EPlaybackState::Playing ) return true;
+	for ( const FMeshDrawBatch& Batch : Batches )
+	{
+		if ( Batch.bEffectRequested && Batch.EffectState == EPlaybackState::Playing )
+		{
+			return true;
+		}
+	}
 	return false;
 }
 
 bool FMeshRenderer::IsEffectsPaused() const
 {
-	for ( const FMeshDrawBatch& Batch : Batches ) if ( Batch.bEffectRequested && Batch.EffectState == EPlaybackState::Paused ) return true;
+	for ( const FMeshDrawBatch& Batch : Batches )
+	{
+		if ( Batch.bEffectRequested && Batch.EffectState == EPlaybackState::Paused )
+		{
+			return true;
+		}
+	}
 	return false;
 }
 
 float64 FMeshRenderer::GetEffectTime( int32 BatchIndex ) const
 {
-	if ( !Batches.IsValidIndex( BatchIndex ) || !Batches[BatchIndex].bEffectRequested || Batches[BatchIndex].EffectState == EPlaybackState::Stopped ) return 0.0;
+	if ( !Batches.IsValidIndex( BatchIndex ) || !Batches[BatchIndex].bEffectRequested || Batches[BatchIndex].EffectState == EPlaybackState::Stopped )
+	{
+		return 0.0;
+	}
 	return Batches[BatchIndex].EffectTimeSeconds;
 }
 
 bool FMeshRenderer::HasEffectPreparationFailures() const
 {
-	for ( const FMeshDrawBatch& Batch : Batches ) if ( Batch.bEffectRequested && !Batch.EffectResources.IsValid() ) return true;
+	for ( const FMeshDrawBatch& Batch : Batches )
+	{
+		if ( Batch.bEffectRequested && !Batch.EffectResources.IsValid() )
+		{
+			return true;
+		}
+	}
 	return false;
 }
 
 void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World ) const
 {
-	if ( !bVisible || !Buffer.IsValid() || Buffer->GetVertexBuffer() < 0 || Buffer->GetIndexBuffer() < 0 ) return;
+	if ( !bVisible || !Buffer.IsValid() || Buffer->GetVertexBuffer() < 0 || Buffer->GetIndexBuffer() < 0 )
+	{
+		return;
+	}
 	const FMatrix4x4 Matrix = World.ToMatrix();
 	for ( const FMeshDrawBatch& Batch : Batches )
 	{
-		if ( Batch.NumIndices < 3 ) continue;
+		if ( Batch.NumIndices < 3 )
+		{
+			continue;
+		}
 		if ( !Batch.bEffectRequested || Batch.EffectState == EPlaybackState::Stopped )
 		{
 			const int32 TextureHandle = Batch.Texture.IsValid() ? Batch.Texture->GetHandle() : -1;
 			Draw.Mesh3D( Buffer->GetVertexBuffer(), Buffer->GetIndexBuffer(), Buffer->GetNumVertices(), Batch.StartIndex, Batch.NumIndices, TextureHandle, Matrix, Batch.bTwoSided );
 			continue;
 		}
-		if ( !Batch.EffectResources.IsValid() || Batch.EffectResources->Chunks.IsEmpty() ) continue;
+		if ( !Batch.EffectResources.IsValid() || Batch.EffectResources->Chunks.IsEmpty() )
+		{
+			continue;
+		}
 		const FMeshMaterialEffectResources& Resources = *Batch.EffectResources;
 		const float32 Duration = Resources.Definition.Duration;
 		const float32 NormalizedTime = NMath::Clamp( static_cast<float32>( Batch.EffectTimeSeconds / Duration ), 0.0f, 1.0f );
 		TArray<TArray<FMeshVertex>> WorldVertices;
-		if ( !BuildWorldEffectChunks( Resources, World, NormalizedTime, Batch.EffectUVOffset[0], Batch.EffectUVOffset[1], Batch.DistortionUVOffset[0], Batch.DistortionUVOffset[1], WorldVertices ) ) continue;
+		if ( !BuildWorldEffectChunks( Resources, World, NormalizedTime, Batch.EffectUVOffset[0], Batch.EffectUVOffset[1], Batch.DistortionUVOffset[0], Batch.DistortionUVOffset[1], WorldVertices ) )
+		{
+			continue;
+		}
 		const FBlendState PreviousBlend = Draw.GetBlendState();
 		const bool bChangeBlend = PreviousBlend.Mode != Resources.Definition.Blend || PreviousBlend.Param != 255;
 		if ( bChangeBlend )

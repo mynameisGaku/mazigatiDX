@@ -132,7 +132,8 @@ private:
 			{ \
 				ProfileRecorder->RecordCounter( ProfileRecorder->InternLiteral( Name ), static_cast<float64>( Value ), Unit ); \
 			} \
-		} while ( 0 )
+		}                                                                                           \
+		while ( 0 )
 	#define PROFILE_COUNTER( Name, Value )                PROFILE_COUNTER_UNIT( Name, Value, EProfileCounterUnit::Count )
 	#define PROFILE_COUNTER_BYTES( Name, Value )          PROFILE_COUNTER_UNIT( Name, Value, EProfileCounterUnit::Bytes )
 	#define PROFILE_COUNTER_MS( Name, Value )             PROFILE_COUNTER_UNIT( Name, Value, EProfileCounterUnit::Milliseconds )

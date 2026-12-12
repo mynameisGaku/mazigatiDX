@@ -82,7 +82,10 @@ float3 ForwardLight( float3 world, float3 n, float3 vertexDiffuse, float3 vertex
 // 影の絵と比べて、光が届く割合（3x3 の平均）。BuiltIn.hlsl の ShadowFactor と同じ。
 float ShadowFactor( float3 p )
 {
-	if ( p.z < 0.0 || p.z > 1.0 || abs( p.x ) > 1.0 || abs( p.y ) > 1.0 ) { return 1.0; }
+	if ( p.z < 0.0 || p.z > 1.0 || abs( p.x ) > 1.0 || abs( p.y ) > 1.0 )
+	{
+		return 1.0;
+	}
 	float2 size = g_ShadowParams.xy;
 	float2 texel = float2( p.x * 0.5 + 0.5, 0.5 - p.y * 0.5 ) * size;
 	int2 center = int2( floor( texel ) );
@@ -106,20 +109,39 @@ float FogFactor( float4 settings, float value, bool height )
 	int mode = int( settings.w );
 	float depth = height ? max( 0.0, settings.x - value ) : value;
 	float factor = 1.0;
-	if ( mode == 1 ) { factor = exp( min( -settings.z * depth, 80.0 ) ); }
-	else if ( mode == 2 ) { float d = settings.z * depth; factor = exp( -d * d ); }
+	if ( mode == 1 )
+	{
+		factor = exp( min( -settings.z * depth, 80.0 ) );
+	}
+	else if ( mode == 2 )
+	{
+		float d = settings.z * depth;
+		factor = exp( -d * d );
+	}
 	else if ( mode == 3 )
 	{
-		if ( height ) { factor = 1.0 - ( settings.y != settings.x ? ( value - settings.x ) / ( settings.y - settings.x ) : ( value < settings.y ? 1.0 : 0.0 ) ); }
-		else { factor = settings.y > settings.x ? ( settings.y - depth ) / ( settings.y - settings.x ) : ( depth < settings.y ? 1.0 : 0.0 ); }
+		if ( height )
+		{
+			factor = 1.0 - ( settings.y != settings.x ? ( value - settings.x ) / ( settings.y - settings.x ) : ( value < settings.y ? 1.0 : 0.0 ) );
+		}
+		else
+		{
+			factor = settings.y > settings.x ? ( settings.y - depth ) / ( settings.y - settings.x ) : ( depth < settings.y ? 1.0 : 0.0 );
+		}
 	}
 	return isfinite( factor ) ? factor : 1.0;
 }
 // 補間した係数（x = 距離、y = 高さ）を、画素ごとに 0..1 へ丸めて、フォグの色へ混ぜる（距離 → 高さの順。区間の版は、線形の光で混ぜる）。
 float3 ApplyFog( float3 color, float2 factors )
 {
-	if ( g_DistanceFog.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_DistanceFogColor.rgb ), color, saturate( factors.x ) ); }
-	if ( g_HeightFog.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_HeightFogColor.rgb ), color, saturate( factors.y ) ); }
+	if ( g_DistanceFog.w != 0.0 )
+	{
+		color = lerp( LIGHT_COLOR( g_DistanceFogColor.rgb ), color, saturate( factors.x ) );
+	}
+	if ( g_HeightFog.w != 0.0 )
+	{
+		color = lerp( LIGHT_COLOR( g_HeightFogColor.rgb ), color, saturate( factors.y ) );
+	}
 	return color;
 }
 float3 RoundFogColor( float3 value ) { return floor( saturate( value ) * 255.0 + 0.5 ) / 255.0; }
@@ -154,7 +176,10 @@ VO ForwardVS( VI i )
 	o.Specular = LIGHT_COLOR( i.Specular.rgb );
 	float3 color;
 	float3 shadowed = float3( 0.0, 0.0, 0.0 );
-	if ( g_Params.z > 0.5 ) { color = LIGHT_COLOR( i.Diffuse.rgb ); }
+	if ( g_Params.z > 0.5 )
+	{
+		color = LIGHT_COLOR( i.Diffuse.rgb );
+	}
 	else if ( g_Params.x > 0.5 )
 	{
 		color = ForwardLightSplit( o.World, o.Normal, LIGHT_COLOR( i.Diffuse.rgb ), LIGHT_COLOR( i.Specular.rgb ), shadowed );
@@ -169,8 +194,14 @@ VO ForwardVS( VI i )
 #if !defined( SCENE_LINEAR_OUTPUT )
 		color = RoundFogColor( color ); // DxLib と同じく、フォグを混ぜる前の色を 8 ビットに丸める（区間の版は、丸めない）
 #endif
-		if ( g_DistanceFog.w != 0.0 ) { o.Fog.x = FogFactor( g_DistanceFog, dot( float4( o.World, 1.0 ), g_FogDepth ), false ); }
-		if ( g_HeightFog.w != 0.0 ) { o.Fog.y = FogFactor( g_HeightFog, o.World.y, true ); }
+		if ( g_DistanceFog.w != 0.0 )
+		{
+			o.Fog.x = FogFactor( g_DistanceFog, dot( float4( o.World, 1.0 ), g_FogDepth ), false );
+		}
+		if ( g_HeightFog.w != 0.0 )
+		{
+			o.Fog.y = FogFactor( g_HeightFog, o.World.y, true );
+		}
 	}
 	o.Color = float4( color, i.Diffuse.a * g_Params.y );
 	o.Shadowed = shadowed;
@@ -192,13 +223,32 @@ float4 ForwardPS( VO i ) : SV_Target
 float4 ForwardTexturedPS( VO i ) : SV_Target
 {
 	float4 c = ForwardColor( i ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) );
-	if ( c.a <= 0.0 ) { discard; }
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
 	c.rgb = ApplyFog( c.rgb, i.Fog.xy );
 	return c;
 }
 float4 ForwardShadowColor( VO i ) { float s = ShadowFactor( i.LightPos ); return float4( i.Color.rgb + i.Shadowed * s, i.Color.a ); }
-float4 ForwardShadowPS( VO i ) : SV_Target { float4 c = ForwardShadowColor( i ); if ( c.a <= 0.0 ) { discard; } return c; }
-float4 ForwardShadowTexturedPS( VO i ) : SV_Target { float4 c = ForwardShadowColor( i ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ); if ( c.a <= 0.0 ) { discard; } return c; }
+float4 ForwardShadowPS( VO i ) : SV_Target
+{
+	float4 c = ForwardShadowColor( i );
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
+	return c;
+}
+float4 ForwardShadowTexturedPS( VO i ) : SV_Target
+{
+	float4 c = ForwardShadowColor( i ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) );
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
+	return c;
+}
 // 影の絵へ、光から見た深度だけを書く（BuiltIn.hlsl の ShadowDepthMain と同じ）。b0 の g_Clip だけを使う。
 struct DepthVO { float4 Position : SV_POSITION; };
 #ifdef SKINNED

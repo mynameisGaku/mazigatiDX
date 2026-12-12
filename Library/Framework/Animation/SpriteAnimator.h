@@ -82,7 +82,13 @@ struct FSpriteAnimator
 	// クリップの NormalizedStart（0..1）の位置から再生する
 	bool PlayFrom( const FString& ClipName, float32 NormalizedStart );
 	void Pause() { bPlaying = false; }
-	void Resume() { if ( ClipIndex != INDEX_NONE && !bFinished ) bPlaying = true; }
+	void Resume()
+	{
+		if ( ClipIndex != INDEX_NONE && !bFinished )
+		{
+			bPlaying = true;
+		}
+	}
 	// 止めて、クリップの最初のコマに戻す
 	void Stop();
 	// アニメーションを使わず、スプライトシートのコマ 1 つを表示したままにする

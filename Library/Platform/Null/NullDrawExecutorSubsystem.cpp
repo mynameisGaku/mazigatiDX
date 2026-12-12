@@ -227,13 +227,19 @@ void CNullDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 		if ( Command.Type == EDrawCommand::SharedShaderMesh3D )
 		{
 			FDrawCommandView Mesh = Command; // 参照先のバイトはSpanの長さに加えない。
-			if ( !FShaderMeshSnapshot::Resolve( Span, Mesh ) ) { ++Stats.NumBrokenCommands; }
+			if ( !FShaderMeshSnapshot::Resolve( Span, Mesh ) )
+			{
+				++Stats.NumBrokenCommands;
+			}
 			return;
 		}
 
 		if ( Command.Type == EDrawCommand::ModelPoseSnapshot3D )
 		{
-			if ( !FModelPoseSnapshot::Resolve( Span, Command ) ) { ++Stats.NumBrokenCommands; }
+			if ( !FModelPoseSnapshot::Resolve( Span, Command ) )
+			{
+				++Stats.NumBrokenCommands;
+			}
 			return;
 		}
 
@@ -265,7 +271,11 @@ void CNullDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 		if ( Command.Type == EDrawCommand::PushTarget && Command.Flags == FDrawTargetWithDepthData::Flag )
 		{
 			FDrawTargetWithDepthData Target; // Null では書式だけを確認して描画しない。
-			if ( !TryReadDrawTarget( Command, Target ) ) { ++Stats.NumBrokenCommands; return; }
+			if ( !TryReadDrawTarget( Command, Target ) )
+			{
+				++Stats.NumBrokenCommands;
+				return;
+			}
 		}
 
 		EPair Pair = EPair::Target;

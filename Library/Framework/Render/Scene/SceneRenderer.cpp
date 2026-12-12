@@ -11,17 +11,26 @@ namespace
 	// 一つの段階を組み立ててから一括記録する。失敗した段階の命令は提出しない。
 	bool RunPasses( const char* Stage, const TRenderPassDelegate<FSceneRenderInputs>& Delegate, const FSceneRenderInputs& Inputs, IDrawExecutor& Executor, FString* OutError )
 	{
-		if ( !Delegate.IsBound() ) { return true; }
+		if ( !Delegate.IsBound() )
+		{
+			return true;
+		}
 		CRenderGraphBuilder Graph; // 段階ごとに独立した画像の宣言と処理を集める。
 		FDrawBuffer Commands; // この段階の実行中は一時資源も保持する。
 		FDrawContext Draw( Commands ); // 通常の描画と同じ命令列へ変換する。
 		FString Reason; // 初期化やパスの記録に失敗した場合の詳細。
 		if ( !Delegate.Broadcast( Graph, Inputs ) || !Graph.Record( Draw, &Reason ) )
 		{
-			if ( OutError ) { *OutError = FString::Printf( "%s: %s", Stage, Reason.IsEmpty() ? "pass registration failed" : *Reason ); }
+			if ( OutError )
+			{
+				*OutError = FString::Printf( "%s: %s", Stage, Reason.IsEmpty() ? "pass registration failed" : *Reason );
+			}
 			return false;
 		}
-		if ( Draw.GetNumWords() > 0 ) { Executor.Execute( Draw.GetCommands() ); }
+		if ( Draw.GetNumWords() > 0 )
+		{
+			Executor.Execute( Draw.GetCommands() );
+		}
 		return true;
 	}
 
@@ -42,10 +51,16 @@ namespace
 
 bool CSceneRenderer::RenderScene( const FSceneRenderInputs& Inputs, IDrawExecutor& Executor, CRenderPassSubsystem& Passes, const TCallable<void()>& RenderWorld, FString* OutError )
 {
-	if ( OutError ) { OutError->Empty(); }
+	if ( OutError )
+	{
+		OutError->Empty();
+	}
 	if ( !IsInGameThread() || !RenderWorld )
 	{
-		if ( OutError ) { *OutError = "Scene rendering requires a world callback on the game thread."; }
+		if ( OutError )
+		{
+			*OutError = "Scene rendering requires a world callback on the game thread.";
+		}
 		return false;
 	}
 
@@ -62,7 +77,10 @@ bool CSceneRenderer::RenderScene( const FSceneRenderInputs& Inputs, IDrawExecuto
 
 FImageHandle CSceneRenderer::CreateSceneColorCopy( CRenderGraphBuilder& Graph, const FSceneRenderInputs& Inputs, ITextureBackend& Owner, const FString& Name )
 {
-	if ( Name.IsEmpty() ) { return {}; }
+	if ( Name.IsEmpty() )
+	{
+		return {};
+	}
 	const FRenderTargetDesc Desc{ Inputs.Width, Inputs.Height, false, false }; // 画面と同じ RGBA8、深度なし。
 	const auto Image = Graph.CreateDrawTarget( Owner, Desc ); // 命令列が実行されるまで保持する。
 	return Image.IsValid() && AddColorCopy( Graph, Inputs, Image, Name ) ? Image : FImageHandle();
@@ -70,9 +88,15 @@ FImageHandle CSceneRenderer::CreateSceneColorCopy( CRenderGraphBuilder& Graph, c
 
 bool CSceneRenderer::AddSceneColorCopyPass( CRenderGraphBuilder& Graph, const FSceneRenderInputs& Inputs, const TSharedPtr<CRenderTarget>& Destination, const FString& Name )
 {
-	if ( !Destination || Name.IsEmpty() ) { return false; }
+	if ( !Destination || Name.IsEmpty() )
+	{
+		return false;
+	}
 	const auto& Desc = Destination->GetDesc(); // 画面の色を変換せず、そのまま複写できるか調べる。
-	if ( !Desc.IsValid() || Desc.Width != Inputs.Width || Desc.Height != Inputs.Height || Desc.Format != ERenderTargetFormat::Color8 || Desc.MultiSamples != 0 ) { return false; }
+	if ( !Desc.IsValid() || Desc.Width != Inputs.Width || Desc.Height != Inputs.Height || Desc.Format != ERenderTargetFormat::Color8 || Desc.MultiSamples != 0 )
+	{
+		return false;
+	}
 	const auto Image = Destination->GetImageHandle(); // この番号の所有者は呼び出し側。
 	return Graph.ImportImage( Image, false ) && AddColorCopy( Graph, Inputs, Image, Name );
 }

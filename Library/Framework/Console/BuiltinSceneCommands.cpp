@@ -13,7 +13,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<FString> Name )
 		 {
 			 CSceneManager* Manager = FindSceneManager();
-			 if ( Manager == nullptr ) return false;
+			 if ( Manager == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( !Name.IsSet() )
 			 {
 				 const CScene* Scene = Manager->GetCurrentScene();
@@ -36,10 +39,16 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CSceneManager* Manager = FindSceneManager();
-			 if ( Manager == nullptr ) return false;
+			 if ( Manager == nullptr )
+			 {
+				 return false;
+			 }
 			 Context.Print( "registered: " + FString::Join( GetSceneNames(), ", " ) );
 			 FString Stack;
-			 for ( const TUniquePtr<CScene>& Scene : Manager->GetSceneStack() ) Stack += ( Stack.IsEmpty() ? "" : " > " ) + Scene->GetName();
+			 for ( const TUniquePtr<CScene>& Scene : Manager->GetSceneStack() )
+			 {
+				 Stack += ( Stack.IsEmpty() ? "" : " > " ) + Scene->GetName();
+			 }
 			 Context.Print( "stack (bottom to top): " + ( Stack.IsEmpty() ? FString( "(empty)" ) : Stack ) );
 			 return true;
 		 },
@@ -49,7 +58,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, const FString& Name )
 		 {
 			 CSceneManager* Manager = FindSceneManager();
-			 if ( Manager == nullptr ) return false;
+			 if ( Manager == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( !Manager->IsSceneRegistered( Name ) )
 			 {
 				 Context.Error( "scene '" + Name + "' is not registered (see 'scenes')" );
@@ -65,7 +77,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []()
 		 {
 			 CSceneManager* Manager = FindSceneManager();
-			 if ( Manager == nullptr ) return false;
+			 if ( Manager == nullptr )
+			 {
+				 return false;
+			 }
 			 Manager->PopScene();
 			 return true;
 		 },
@@ -91,22 +106,46 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<FString> Filter )
 		 {
 			 CScene* Scene = FindCurrentScene();
-			 if ( Scene == nullptr ) return false;
+			 if ( Scene == nullptr )
+			 {
+				 return false;
+			 }
 			 constexpr int32 MaxLines = 200;
 			 int32 Matched = 0;
 			 for ( const TSharedPtr<CGameObject>& Object : Scene->GetObjects() )
 			 {
 				 const FString Name = Object->GetDebugName();
-				 if ( Filter.IsSet() && !Name.Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) ) continue;
-				 if ( ++Matched > MaxLines ) continue;
+				 if ( Filter.IsSet() && !Name.Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) )
+				 {
+					 continue;
+				 }
+				 if ( ++Matched > MaxLines )
+				 {
+					 continue;
+				 }
 				 FString Line = FString::Printf( "  #%-5llu %s", static_cast<unsigned long long>( Object->GetId() ), *Name );
-				 if ( const CTransformComponent* Transform = Object->GetComponent<CTransformComponent>() ) Line += "  " + Vec3Text( Transform->GetWorldPosition() );
-				 if ( !Object->IsVisible() ) Line += "  [hidden]";
-				 if ( !Object->IsTickEnabled() ) Line += "  [no tick]";
-				 if ( Object->IsPendingDestroy() ) Line += "  [destroying]";
+				 if ( const CTransformComponent* Transform = Object->GetComponent<CTransformComponent>() )
+				 {
+					 Line += "  " + Vec3Text( Transform->GetWorldPosition() );
+				 }
+				 if ( !Object->IsVisible() )
+				 {
+					 Line += "  [hidden]";
+				 }
+				 if ( !Object->IsTickEnabled() )
+				 {
+					 Line += "  [no tick]";
+				 }
+				 if ( Object->IsPendingDestroy() )
+				 {
+					 Line += "  [destroying]";
+				 }
 				 Context.Print( Line );
 			 }
-			 if ( Matched > MaxLines ) Context.Print( FString::Printf( "  ... %d more (narrow it with a filter)", Matched - MaxLines ) );
+			 if ( Matched > MaxLines )
+			 {
+				 Context.Print( FString::Printf( "  ... %d more (narrow it with a filter)", Matched - MaxLines ) );
+			 }
 			 Context.Print( FString::Printf( "%d object(s)%s", Matched, Filter.IsSet() ? " matched" : "" ) );
 			 return true;
 		 },
@@ -115,7 +154,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 	Add( "object", "Show the details of one object: parent, children, transform and components",
 		 []( FConsoleContext& Context, int64 Id )
 		 {
-			 if ( FindCurrentScene() == nullptr ) return false;
+			 if ( FindCurrentScene() == nullptr )
+			 {
+				 return false;
+			 }
 			 const TSharedPtr<CGameObject> Object = FindObjectByIdSafe( Id );
 			 if ( !Object.IsValid() )
 			 {
@@ -125,8 +167,14 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 			 Context.Print( Object->GetDebugName() + FString::Printf( "  (type %s)", *Object->GetTypeName() ) );
 			 Context.Print( FString::Printf( "  visible %s, tick %s, draw order %d%s", Object->IsVisible() ? "yes" : "no", Object->IsTickEnabled() ? "on" : "off", Object->GetDrawOrder(),
 											 Object->IsPendingDestroy() ? ", destroying" : "" ) );
-			 if ( const CGameObject* Parent = Object->GetParent() ) Context.Print( "  parent: " + Parent->GetDebugName() );
-			 for ( const CGameObject* Child : Object->GetChildren() ) Context.Print( "  child: " + Child->GetDebugName() );
+			 if ( const CGameObject* Parent = Object->GetParent() )
+			 {
+				 Context.Print( "  parent: " + Parent->GetDebugName() );
+			 }
+			 for ( const CGameObject* Child : Object->GetChildren() )
+			 {
+				 Context.Print( "  child: " + Child->GetDebugName() );
+			 }
 			 if ( const CTransformComponent* Transform = Object->GetComponent<CTransformComponent>() )
 			 {
 				 const FTransform& Local = Transform->GetLocalTransform();
@@ -136,7 +184,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 			 }
 			 for ( int32 i = 0; i < Object->GetNumComponents(); ++i )
 			 {
-				 if ( const CComponent* Component = Object->GetComponentAt( i ) ) Context.Print( "  component: " + Component->GetTypeName() );
+				 if ( const CComponent* Component = Object->GetComponentAt( i ) )
+				 {
+					 Context.Print( "  component: " + Component->GetTypeName() );
+				 }
 			 }
 			 return true;
 		 },
@@ -209,7 +260,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []()
 		 {
 			 CScene* Scene = FindCurrentScene();
-			 if ( Scene == nullptr ) return FString( "no scene is running" );
+			 if ( Scene == nullptr )
+			 {
+				 return FString( "no scene is running" );
+			 }
 			 const NEcs::FSystemScheduler& Systems = Scene->GetSystems();
 			 return FString::Printf( "scene %s: %d entit(ies), %d object(s), %d system(s) (update stages: %d pre, %d post; draw: %d)", *Scene->GetName(), Scene->GetEcsWorld().GetNumEntities(), Scene->GetNumObjects(),
 									 Systems.GetNumSystems(), Systems.GetNumStages( NEcs::EPhase::PreUpdate ), Systems.GetNumStages( NEcs::EPhase::PostUpdate ), Systems.GetNumStages( NEcs::EPhase::Draw ) );
@@ -220,7 +274,10 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CScene* Scene = FindCurrentScene();
-			 if ( Scene == nullptr ) return false;
+			 if ( Scene == nullptr )
+			 {
+				 return false;
+			 }
 			 const NEcs::FSystemScheduler& Systems = Scene->GetSystems();
 			 const char* Phases[] = { "PreUpdate", "PostUpdate", "Draw" };
 			 for ( int32 i = 0; i < Systems.GetNumSystems(); ++i )

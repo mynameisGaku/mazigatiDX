@@ -38,11 +38,26 @@ FScreenConfig::FScreenConfig( const FString& Filename )
 FWindowSettings FScreenConfig::ToWindowSettings( const FWindowSettings& Base ) const
 {
 	FWindowSettings Settings = Base;
-	if ( Width > 0 ) Settings.Width = Width;
-	if ( Height > 0 ) Settings.Height = Height;
-	if ( !Title.IsEmpty() ) Settings.Title = Title;
-	if ( ExtendRate > 0.0 ) Settings.WindowExtendRate = ExtendRate;
-	if ( WindowMode.IsSet() ) Settings.WindowMode = WindowMode.GetValue();
+	if ( Width > 0 )
+	{
+		Settings.Width = Width;
+	}
+	if ( Height > 0 )
+	{
+		Settings.Height = Height;
+	}
+	if ( !Title.IsEmpty() )
+	{
+		Settings.Title = Title;
+	}
+	if ( ExtendRate > 0.0 )
+	{
+		Settings.WindowExtendRate = ExtendRate;
+	}
+	if ( WindowMode.IsSet() )
+	{
+		Settings.WindowMode = WindowMode.GetValue();
+	}
 	if ( OffsetX != 0 || OffsetY != 0 )  // 未指定 (0, 0) なら中央のまま
 	{
 		Settings.PositionX = OffsetX;

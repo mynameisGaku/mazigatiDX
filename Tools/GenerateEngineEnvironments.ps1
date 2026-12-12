@@ -12,7 +12,10 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if ($Destination -eq '') { $Destination = Join-Path $frameworkRoot 'EngineContent' }
+if ($Destination -eq '')
+{
+    $Destination = Join-Path $frameworkRoot 'EngineContent'
+}
 $directory = Join-Path $Destination 'Environments'
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
 

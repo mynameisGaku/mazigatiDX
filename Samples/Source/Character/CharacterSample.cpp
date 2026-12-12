@@ -20,6 +20,9 @@ void CCharacterSample::OnSampleDraw( FImmediateDraw& Screen )
 	if ( Stage && Stage->HasFrozenPose() )
 	{
 		Screen.Flush();
-		if ( IDrawExecutor* Executor = GetDrawExecutor() ) { Stage->DrawFrozen( *Executor ); }
+		if ( IDrawExecutor* Executor = GetDrawExecutor() )
+		{
+			Stage->DrawFrozen( *Executor );
+		}
 	}
 }

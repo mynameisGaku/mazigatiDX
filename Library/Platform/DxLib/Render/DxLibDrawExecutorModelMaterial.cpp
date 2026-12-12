@@ -19,7 +19,10 @@ namespace
 		MATRIX Result{};
 		for ( int32 Row = 0; Row < 4; ++Row )
 		{
-			for ( int32 Column = 0; Column < 3; ++Column ) Result.m[Row][Column] = Values[Row * 3 + Column];
+			for ( int32 Column = 0; Column < 3; ++Column )
+			{
+				Result.m[Row][Column] = Values[Row * 3 + Column];
+			}
 			Result.m[Row][3] = Row == 3 ? 1.0f : 0.0f;
 		}
 		return Result;
@@ -29,23 +32,42 @@ namespace
 	bool GetModelMaterialFrameVisibility( int32 Model, int32 FrameIndex, int32 FrameCount, bool& OutVisible )
 	{
 		OutVisible = false;
-		if ( FrameIndex < 0 || FrameIndex >= FrameCount ) return false;
+		if ( FrameIndex < 0 || FrameIndex >= FrameCount )
+		{
+			return false;
+		}
 		// 親を循環参照せず調べたframe番号。
 		TArray<int32> Visited;
 		int32 Current = FrameIndex;
 		bool bVisible = true;
 		while ( Current >= 0 )
 		{
-			if ( Current >= FrameCount || Visited.Contains( Current ) ) return false;
+			if ( Current >= FrameCount || Visited.Contains( Current ) )
+			{
+				return false;
+			}
 			// 現在frame自身のnative可視値。
 			const int32 FrameVisible = MV1GetFrameVisible( Model, Current );
-			if ( FrameVisible != FALSE && FrameVisible != TRUE ) return false;
-			if ( FrameVisible == FALSE ) bVisible = false;
+			if ( FrameVisible != FALSE && FrameVisible != TRUE )
+			{
+				return false;
+			}
+			if ( FrameVisible == FALSE )
+			{
+				bVisible = false;
+			}
 			Visited.Add( Current );
 			// 親frameまたはroot終端番号。
 			const int32 Parent = MV1GetFrameParent( Model, Current );
-			if ( Parent == -2 ) { OutVisible = bVisible; return true; }
-			if ( Parent < 0 || Parent >= FrameCount ) return false;
+			if ( Parent == -2 )
+			{
+				OutVisible = bVisible;
+				return true;
+			}
+			if ( Parent < 0 || Parent >= FrameCount )
+			{
+				return false;
+			}
 			Current = Parent;
 		}
 		return false;
@@ -55,10 +77,16 @@ namespace
 	bool IsModelMaterialFrameMesh( int32 Model, int32 Frame, int32 Mesh )
 	{
 		const int32 FrameMeshCount = MV1GetFrameMeshNum( Model, Frame );
-		if ( FrameMeshCount <= 0 ) return false;
+		if ( FrameMeshCount <= 0 )
+		{
+			return false;
+		}
 		for ( int32 Index = 0; Index < FrameMeshCount; ++Index )
 		{
-			if ( MV1GetFrameMesh( Model, Frame, Index ) == Mesh ) return true;
+			if ( MV1GetFrameMesh( Model, Frame, Index ) == Mesh )
+			{
+				return true;
+			}
 		}
 		return false;
 	}
@@ -76,14 +104,26 @@ namespace
 
 		void Restore()
 		{
-			if ( bRestored ) return;
-			for ( int32 Index = 0; Index < Meshes.Num(); ++Index ) MV1SetMeshVisible( Model, Meshes[Index], Visible[Index] );
+			if ( bRestored )
+			{
+				return;
+			}
+			for ( int32 Index = 0; Index < Meshes.Num(); ++Index )
+			{
+				MV1SetMeshVisible( Model, Meshes[Index], Visible[Index] );
+			}
 			bRestored = true;
 		}
 		// 一時非表示にする前に対象meshが表示されていたか返す。
 		bool WasVisible( int32 Mesh ) const
 		{
-			for ( int32 Index = 0; Index < Meshes.Num(); ++Index ) if ( Meshes[Index] == Mesh ) return Visible[Index] != FALSE;
+			for ( int32 Index = 0; Index < Meshes.Num(); ++Index )
+			{
+				if ( Meshes[Index] == Mesh )
+				{
+					return Visible[Index] != FALSE;
+				}
+			}
 			return false;
 		}
 		~FModelMaterialVisibilityRestore() { Restore(); }
@@ -102,7 +142,11 @@ void CDxLibDrawExecutorSubsystem::ExecuteModelMaterial( const FDrawCommandView& 
 	static bool bModelMaterialDrawFailedLogged = false;
 	if ( Command.NumDataWords != DataWords )
 	{
-		if ( !bInvalidLogged ) { LOG( LogDxLibDraw, Warning, "モデル材質効果命令のpayload長が不正なため描画を読み飛ばしました" ); bInvalidLogged = true; }
+		if ( !bInvalidLogged )
+		{
+			LOG( LogDxLibDraw, Warning, "モデル材質効果命令のpayload長が不正なため描画を読み飛ばしました" );
+			bInvalidLogged = true;
+		}
 		return;
 	}
 	// command bytesから型付き固定値へ複写するheader。
@@ -110,7 +154,11 @@ void CDxLibDrawExecutorSubsystem::ExecuteModelMaterial( const FDrawCommandView& 
 	FMemory::Memcpy( &Data, Command.Data, sizeof( Data ) );
 	if ( !NDrawModelMaterial::IsValid( Data ) )
 	{
-		if ( !bInvalidLogged ) { LOG( LogDxLibDraw, Warning, "モデル材質効果命令の設定値が不正なため描画を読み飛ばしました" ); bInvalidLogged = true; }
+		if ( !bInvalidLogged )
+		{
+			LOG( LogDxLibDraw, Warning, "モデル材質効果命令の設定値が不正なため描画を読み飛ばしました" );
+			bInvalidLogged = true;
+		}
 		return;
 	}
 	// 行列配列からDxLibのinstance変換を作る値。
@@ -118,28 +166,58 @@ void CDxLibDrawExecutorSubsystem::ExecuteModelMaterial( const FDrawCommandView& 
 	// 対応機能がない場合にも原モデルを通常描画する。
 	const auto DrawNativeFallback = [&]()
 	{
-		if ( MV1GetMeshNum( Data.Handle ) <= 0 ) return;
+		if ( MV1GetMeshNum( Data.Handle ) <= 0 )
+		{
+			return;
+		}
 		MV1SetMatrix( Data.Handle, WorldMatrix );
 		MV1DrawModel( Data.Handle );
 	};
-	if ( AssetBackend == nullptr || !EffectMaterialRenderer.IsMeshAvailable() ) { DrawNativeFallback(); return; }
+	if ( AssetBackend == nullptr || !EffectMaterialRenderer.IsMeshAvailable() )
+	{
+		DrawNativeFallback();
+		return;
+	}
 	// handleからbackend所有の不変mesh形状を参照するresource。
 	const FDxLibModelMaterialGeometry* Geometry = AssetBackend->FindModelMaterialGeometry( Data.Geometry );
-	if ( Geometry == nullptr || Geometry->Meshes.IsEmpty() ) { DrawNativeFallback(); return; }
+	if ( Geometry == nullptr || Geometry->Meshes.IsEmpty() )
+	{
+		DrawNativeFallback();
+		return;
+	}
 	// modelが保持するnative mesh数。
 	const int32 NativeMeshCount = MV1GetMeshNum( Data.Handle );
 	// modelのframe数。
 	const int32 NativeFrameCount = MV1GetFrameNum( Data.Handle );
-	if ( NativeMeshCount <= 0 || NativeFrameCount <= 0 ) { DrawNativeFallback(); return; }
+	if ( NativeMeshCount <= 0 || NativeFrameCount <= 0 )
+	{
+		DrawNativeFallback();
+		return;
+	}
 	// modelと通常mesh分類の有効な可視状態。
 	const int32 ModelVisible = MV1GetVisible( Data.Handle );
 	const int32 CategoryVisible = MV1GetMeshCategoryVisible( Data.Handle, DX_MV1_MESHCATEGORY_NORMAL );
-	if ( ( ModelVisible != FALSE && ModelVisible != TRUE ) || ( CategoryVisible != FALSE && CategoryVisible != TRUE ) ) { DrawNativeFallback(); return; }
-	if ( ModelVisible == FALSE ) return;
+	if ( ( ModelVisible != FALSE && ModelVisible != TRUE ) || ( CategoryVisible != FALSE && CategoryVisible != TRUE ) )
+	{
+		DrawNativeFallback();
+		return;
+	}
+	if ( ModelVisible == FALSE )
+	{
+		return;
+	}
 	// 効果の部分にも個体の不透明度を適用する。
 	float32 ModelOpacity = 1.0f;
-	if ( !AssetBackend->GetModelOpacity( Data.Handle, ModelOpacity ) || !NMath::IsFinite( ModelOpacity ) || ModelOpacity < 0.0f || ModelOpacity > 1.0f ) { DrawNativeFallback(); return; }
-	if ( ModelOpacity == 0.0f ) { MV1SetMatrix( Data.Handle, WorldMatrix ); return; }
+	if ( !AssetBackend->GetModelOpacity( Data.Handle, ModelOpacity ) || !NMath::IsFinite( ModelOpacity ) || ModelOpacity < 0.0f || ModelOpacity > 1.0f )
+	{
+		DrawNativeFallback();
+		return;
+	}
+	if ( ModelOpacity == 0.0f )
+	{
+		MV1SetMatrix( Data.Handle, WorldMatrix );
+		return;
+	}
 	// 通常mesh分類が表示中かをcustom部分だけへ適用する値。
 	const bool bNormalCategoryVisible = CategoryVisible != FALSE;
 	// command個体行列をrenderer用の数値型へ変換した値。
@@ -156,28 +234,51 @@ void CDxLibDrawExecutorSubsystem::ExecuteModelMaterial( const FDrawCommandView& 
 	FrameVisibility.Reserve( Geometry->Meshes.Num() );
 	for ( const FDxLibModelMaterialGeometry::FMesh& Mesh : Geometry->Meshes )
 	{
-		if ( Mesh.SourceMeshIndex < 0 || Mesh.SourceMeshIndex >= NativeMeshCount || Mesh.SourceFrameIndex < 0 || Mesh.SourceFrameIndex >= NativeFrameCount || Mesh.MaterialIndex < 0 || MV1GetMeshMaterial( Data.Handle, Mesh.SourceMeshIndex ) != Mesh.MaterialIndex || !IsModelMaterialFrameMesh( Data.Handle, Mesh.SourceFrameIndex, Mesh.SourceMeshIndex ) || Mesh.Chunks.IsEmpty() ) { bPreflightValid = false; break; }
+		if ( Mesh.SourceMeshIndex < 0 || Mesh.SourceMeshIndex >= NativeMeshCount || Mesh.SourceFrameIndex < 0 || Mesh.SourceFrameIndex >= NativeFrameCount || Mesh.MaterialIndex < 0 || MV1GetMeshMaterial( Data.Handle, Mesh.SourceMeshIndex ) != Mesh.MaterialIndex || !IsModelMaterialFrameMesh( Data.Handle, Mesh.SourceFrameIndex, Mesh.SourceMeshIndex ) || Mesh.Chunks.IsEmpty() )
+		{
+			bPreflightValid = false;
+			break;
+		}
 		// 元meshの一時非表示前のraw状態。
 		const int32 MeshVisible = MV1GetMeshVisible( Data.Handle, Mesh.SourceMeshIndex );
 		// 同じ個体meshに適用される裏面設定。
 		const int32 NativeCull = MV1GetMeshBackCulling( Data.Handle, Mesh.SourceMeshIndex );
 		// frameの親まで含めた表示状態を受け取る値。
 		bool bFrameVisible = false;
-		if ( ( MeshVisible != FALSE && MeshVisible != TRUE ) || ( NativeCull != DX_CULLING_LEFT && NativeCull != DX_CULLING_RIGHT && NativeCull != DX_CULLING_NONE ) || !GetModelMaterialFrameVisibility( Data.Handle, Mesh.SourceFrameIndex, NativeFrameCount, bFrameVisible ) ) { bPreflightValid = false; break; }
+		if ( ( MeshVisible != FALSE && MeshVisible != TRUE ) || ( NativeCull != DX_CULLING_LEFT && NativeCull != DX_CULLING_RIGHT && NativeCull != DX_CULLING_NONE ) || !GetModelMaterialFrameVisibility( Data.Handle, Mesh.SourceFrameIndex, NativeFrameCount, bFrameVisible ) )
+		{
+			bPreflightValid = false;
+			break;
+		}
 		NativeCullModes.Add( NativeCull );
 		FrameVisibility.Add( bFrameVisible ? 1 : 0 );
 		for ( const FMeshGeometryChunk& Chunk : Mesh.Chunks )
 		{
-			if ( Chunk.Vertices.Num() < 3 || Chunk.Indices.Num() < 3 || Chunk.Indices.Num() % 3 != 0 || Chunk.Vertices.Num() > FDrawMaterialMeshData::MaxVertices || Chunk.Indices.Num() > FDrawMaterialMeshData::MaxIndices ) { bPreflightValid = false; break; }
+			if ( Chunk.Vertices.Num() < 3 || Chunk.Indices.Num() < 3 || Chunk.Indices.Num() % 3 != 0 || Chunk.Vertices.Num() > FDrawMaterialMeshData::MaxVertices || Chunk.Indices.Num() > FDrawMaterialMeshData::MaxIndices )
+			{
+				bPreflightValid = false;
+				break;
+			}
 			// chunk配列長を設定した、描画可否の一時header。
 			FDrawMaterialMeshData MeshData = Data.Material;
 			MeshData.NumVertices = Chunk.Vertices.Num();
 			MeshData.NumIndices = Chunk.Indices.Num();
-			if ( !NDrawMaterialMesh::IsValid( MeshData, Chunk.Vertices.GetData(), Chunk.Indices.GetData() ) || !EffectMaterialRenderer.CanDrawModelMesh( MeshData, &World ) ) { bPreflightValid = false; break; }
+			if ( !NDrawMaterialMesh::IsValid( MeshData, Chunk.Vertices.GetData(), Chunk.Indices.GetData() ) || !EffectMaterialRenderer.CanDrawModelMesh( MeshData, &World ) )
+			{
+				bPreflightValid = false;
+				break;
+			}
 		}
-		if ( !bPreflightValid ) break;
+		if ( !bPreflightValid )
+		{
+			break;
+		}
 	}
-	if ( !bPreflightValid ) { DrawNativeFallback(); return; }
+	if ( !bPreflightValid )
+	{
+		DrawNativeFallback();
+		return;
+	}
 	// model全体が非表示ならnativeとcustomどちらも描かない。
 	// 選択meshの一時非表示と復元情報。
 	FModelMaterialVisibilityRestore VisibilityRestore;
@@ -187,7 +288,10 @@ void CDxLibDrawExecutorSubsystem::ExecuteModelMaterial( const FDrawCommandView& 
 		const int32 PreviousVisible = MV1GetMeshVisible( Data.Handle, Mesh.SourceMeshIndex );
 		VisibilityRestore.Meshes.Add( Mesh.SourceMeshIndex );
 		VisibilityRestore.Visible.Add( PreviousVisible );
-		if ( PreviousVisible != FALSE ) MV1SetMeshVisible( Data.Handle, Mesh.SourceMeshIndex, FALSE );
+		if ( PreviousVisible != FALSE )
+		{
+			MV1SetMeshVisible( Data.Handle, Mesh.SourceMeshIndex, FALSE );
+		}
 	}
 	// command個体変換で残りのnative材質を一度描く。
 	MV1SetMatrix( Data.Handle, WorldMatrix );
@@ -208,7 +312,10 @@ void CDxLibDrawExecutorSubsystem::ExecuteModelMaterial( const FDrawCommandView& 
 	{
 		// 不変形状resourceとnative状態を対応させる要素。
 		const FDxLibModelMaterialGeometry::FMesh& Mesh = Geometry->Meshes[MeshIndex];
-		if ( !VisibilityRestore.WasVisible( Mesh.SourceMeshIndex ) || FrameVisibility[MeshIndex] == 0 ) continue;
+		if ( !VisibilityRestore.WasVisible( Mesh.SourceMeshIndex ) || FrameVisibility[MeshIndex] == 0 )
+		{
+			continue;
+		}
 		// 元meshの裏面設定。
 		const int32 NativeCull = NativeCullModes[MeshIndex];
 		for ( const FMeshGeometryChunk& Chunk : Mesh.Chunks )

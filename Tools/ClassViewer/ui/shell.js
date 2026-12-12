@@ -12,12 +12,18 @@ async function api(name, body = {}) {
     body: JSON.stringify(body),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "操作に失敗しました");
+  if (!response.ok)
+  {
+    throw new Error(result.error || "操作に失敗しました");
+  }
   return result;
 }
 function notify(error) {
   $("reason").textContent = error.message || error;
-  if (!$("message").open) $("message").showModal();
+  if (!$("message").open)
+  {
+    $("message").showModal();
+  }
 }
 function options(sel) {
   selection = sel;
@@ -36,13 +42,20 @@ function options(sel) {
   $("options").showModal();
 }
 $("choose").onclick = $("start").onclick = async () => {
-  try {
+  try
+  {
     $("choose").disabled = $("start").disabled = true;
     const sel = await api("pick");
-    if (sel.name) options(sel);
-  } catch (e) {
+    if (sel.name)
+    {
+      options(sel);
+    }
+  }
+  catch (e)
+  {
     notify(e);
-  } finally {
+  }
+  finally {
     $("choose").disabled = $("start").disabled = false;
   }
 };
@@ -57,10 +70,13 @@ $("scan").onclick = async () => {
     fresh: $("fresh").checked,
     auto: $("auto").checked,
   };
-  try {
+  try
+  {
     await api("scan", opts);
     $("options").close();
-  } catch (e) {
+  }
+  catch (e)
+  {
     notify(e);
   }
 };
@@ -76,8 +92,12 @@ $("quit").onclick = async () => {
 $("status").onclick = () => notify($("status").title);
 window.jump = (file, line) => api("jump", { file, line, version }).catch(notify);
 async function poll() {
-  if (closed) return;
-  try {
+  if (closed)
+  {
+    return;
+  }
+  try
+  {
     const s = await api("status");
     $("watch").checked = s.auto;
     $("watch").disabled = !s.version || s.busy;
@@ -90,7 +110,8 @@ async function poll() {
       : s.status.includes("更新できません")
         ? "#fc796a"
         : "#73c7a1";
-    if (!s.busy && s.version !== version) {
+    if (!s.busy && s.version !== version)
+    {
       const data = await api("data");
       const same = current?.name === s.current.name;
       current = s.current;
@@ -102,15 +123,25 @@ async function poll() {
       document.title = data.solution + " ｜ クラス参照ビューア";
       $("intro").hidden = !!data.nodes.length;
       panel.hidden = !data.nodes.length;
-      if (!data.nodes.length) $("report").textContent = "この構成で見つかったクラスはありません。";
+      if (!data.nodes.length)
+      {
+        $("report").textContent = "この構成で見つかったクラスはありません。";
+      }
       panel.src = data.nodes.length ? "viewer.html?v=" + version : "about:blank";
       if (Object.keys(data.errors).length)
+      {
         notify("一部を解析できませんでした。詳細は「解析範囲」で確認できます。");
+      }
     }
-  } catch (e) {
+  }
+  catch (e)
+  {
     $("status").textContent = "接続できません。ビューアを起動し直してください。";
     $("report").textContent = e.message;
   }
-  if (!closed) setTimeout(poll, 850);
+  if (!closed)
+  {
+    setTimeout(poll, 850);
+  }
 }
 poll();

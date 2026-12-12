@@ -19,7 +19,10 @@ namespace NConsole::NBuiltin
 	FString Pad( const FString& Text, int32 Width )
 	{
 		FString Result = Text;
-		while ( Result.Len() < Width ) Result += " ";
+		while ( Result.Len() < Width )
+		{
+			Result += " ";
+		}
 		return Result;
 	}
 
@@ -45,7 +48,10 @@ namespace NConsole::NBuiltin
 	TSharedPtr<CGameObject> FindObjectByIdSafe( int64 Id )
 	{
 		CScene* Scene = FindCurrentScene();
-		if ( Scene == nullptr || Id < 0 ) return TSharedPtr<CGameObject>();
+		if ( Scene == nullptr || Id < 0 )
+		{
+			return TSharedPtr<CGameObject>();
+		}
 		return Scene->FindObjectById( static_cast<uint64>( Id ) );
 	}
 
@@ -58,7 +64,10 @@ namespace NConsole::NBuiltin
 	TArray<FString> GetBusNames()
 	{
 		TArray<FString> Names;
-		for ( int32 i = 0; i < static_cast<int32>( EAudioBus::Count ); ++i ) Names.Add( ToString( static_cast<EAudioBus>( i ) ) );
+		for ( int32 i = 0; i < static_cast<int32>( EAudioBus::Count ); ++i )
+		{
+			Names.Add( ToString( static_cast<EAudioBus>( i ) ) );
+		}
 		return Names;
 	}
 
@@ -70,14 +79,20 @@ namespace NConsole::NBuiltin
 	TArray<FString> GetVerbosityNames()
 	{
 		TArray<FString> Names;
-		for ( int32 i = 0; i <= static_cast<int32>( ELogVerbosity::VeryVerbose ); ++i ) Names.Add( LogVerbosityToString( static_cast<ELogVerbosity>( i ) ) );
+		for ( int32 i = 0; i <= static_cast<int32>( ELogVerbosity::VeryVerbose ); ++i )
+		{
+			Names.Add( LogVerbosityToString( static_cast<ELogVerbosity>( i ) ) );
+		}
 		return Names;
 	}
 
 	TArray<FString> GetLogCategoryNames()
 	{
 		TArray<FString> Names;
-		for ( FLogCategory* Category : CLogManager::Get().GetCategories() ) Names.Add( Category->GetName() );
+		for ( FLogCategory* Category : CLogManager::Get().GetCategories() )
+		{
+			Names.Add( Category->GetName() );
+		}
 		Names.Sort();
 		return Names;
 	}
@@ -86,7 +101,10 @@ namespace NConsole::NBuiltin
 	{
 		for ( FLogCategory* Category : CLogManager::Get().GetCategories() )
 		{
-			if ( Name.Equals( Category->GetName(), ESearchCase::IgnoreCase ) ) return Category;
+			if ( Name.Equals( Category->GetName(), ESearchCase::IgnoreCase ) )
+			{
+				return Category;
+			}
 		}
 		return nullptr;
 	}
@@ -94,10 +112,16 @@ namespace NConsole::NBuiltin
 	bool ReadTextFile( const FString& Path, FString& OutText )
 	{
 		TArray<uint8> Raw;
-		if ( !NFile::ReadAllBytes( Path, Raw ) ) return false;
+		if ( !NFile::ReadAllBytes( Path, Raw ) )
+		{
+			return false;
+		}
 		// UTF-8 の BOM は読み飛ばす
 		int32 Begin = 0;
-		if ( Raw.Num() >= 3 && Raw[0] == 0xEF && Raw[1] == 0xBB && Raw[2] == 0xBF ) Begin = 3;
+		if ( Raw.Num() >= 3 && Raw[0] == 0xEF && Raw[1] == 0xBB && Raw[2] == 0xBF )
+		{
+			Begin = 3;
+		}
 		const uint8* const Bytes = Raw.GetData() + Begin;
 		const int32 Num = Raw.Num() - Begin;
 		const FString Text( reinterpret_cast<const char*>( Bytes ), Num );
@@ -127,7 +151,10 @@ namespace NConsole::NBuiltin
 		FString Line;
 		for ( int32 i = Start; i < Args.Num(); ++i )
 		{
-			if ( i > Start ) Line += " ";
+			if ( i > Start )
+			{
+				Line += " ";
+			}
 			Line += NConsole::Quote( Args[i] );
 		}
 		return Line;
@@ -143,13 +170,19 @@ namespace NConsole::NBuiltin
 		// 説明のある引数だけ、詳しく出す
 		for ( const FConsoleArgDesc& Arg : Info.Args )
 		{
-			if ( Arg.Description.IsEmpty() ) continue;
+			if ( Arg.Description.IsEmpty() )
+			{
+				continue;
+			}
 			Context.Print( "  " + Arg.Name + " (" + Arg.TypeName + ( Arg.bOptional ? ", optional" : "" ) + "): " + Arg.Description );
 		}
 		if ( Info.bVariable )
 		{
 			FString Value;
-			if ( Context.GetRegistry().GetVariableText( Info.Name, Value ) ) Context.Print( "  current value: " + Value );
+			if ( Context.GetRegistry().GetVariableText( Info.Name, Value ) )
+			{
+				Context.Print( "  current value: " + Value );
+			}
 		}
 	}
 
@@ -188,7 +221,10 @@ namespace NConsole::NBuiltin
 		if ( !Aliases.IsEmpty() )
 		{
 			Context.Print( "[Aliases]" );
-			for ( const TPair<FString, FString>& Alias : Aliases ) Context.Print( "  " + Pad( Alias.Key, 22 ) + Alias.Value );
+			for ( const TPair<FString, FString>& Alias : Aliases )
+			{
+				Context.Print( "  " + Pad( Alias.Key, 22 ) + Alias.Value );
+			}
 		}
 		return true;
 	}
@@ -208,7 +244,10 @@ namespace NConsole::NBuiltin
 									 Type.NumNotReady > 0 ? " (loading)" : "" );
 		}
 		Text += FString::Printf( "loads %d (%.1f ms total, slowest %.1f ms), %d shared, %d failed, %d loading now", Stats.NumLoads, Stats.TotalLoadMs, Stats.MaxLoadMs, Stats.NumCacheHits, Stats.NumLoadFailures, Stats.NumLoading );
-		if ( Stats.Backend.VideoMemoryTotal > 0 ) Text += FString::Printf( "\nvideo memory %s / %s, process %s", *FormatBytes( Stats.Backend.VideoMemoryUsed ), *FormatBytes( Stats.Backend.VideoMemoryTotal ), *FormatBytes( Stats.Backend.ProcessWorkingSet ) );
+		if ( Stats.Backend.VideoMemoryTotal > 0 )
+		{
+			Text += FString::Printf( "\nvideo memory %s / %s, process %s", *FormatBytes( Stats.Backend.VideoMemoryUsed ), *FormatBytes( Stats.Backend.VideoMemoryTotal ), *FormatBytes( Stats.Backend.ProcessWorkingSet ) );
+		}
 		Text += FString::Printf( "\nhandles: %d graph, %d model, %d sound, %d font", Stats.Backend.NumTextureHandles, Stats.Backend.NumModelHandles, Stats.Backend.NumSoundHandles, Stats.Backend.NumFontHandles );
 		return Text;
 	}

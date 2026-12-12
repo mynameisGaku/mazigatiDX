@@ -32,8 +32,14 @@ namespace
 
 	float32 WrapPi( float32 Angle )
 	{
-		while ( Angle > NMath::PI ) Angle -= NMath::TWO_PI;
-		while ( Angle < -NMath::PI ) Angle += NMath::TWO_PI;
+		while ( Angle > NMath::PI )
+		{
+			Angle -= NMath::TWO_PI;
+		}
+		while ( Angle < -NMath::PI )
+		{
+			Angle += NMath::TWO_PI;
+		}
 		return Angle;
 	}
 
@@ -64,7 +70,10 @@ FEditorGizmoFrame NWorldEditor::MakeGizmoFrame( const FEditorCamera& Camera, con
 	Frame.PixelSize = Camera.GetPixelSize( Viewport, Origin );
 	Frame.Length = Frame.PixelSize * ScreenLength;
 	const FVector3 ToCamera = Camera.GetEye() - Origin;
-	for ( int32 Axis = 0; Axis < 3; ++Axis ) Frame.Flip[Axis] = FVector3::Dot( Frame.Axes[Axis], ToCamera ) < 0.0f ? -1.0f : 1.0f;
+	for ( int32 Axis = 0; Axis < 3; ++Axis )
+	{
+		Frame.Flip[Axis] = FVector3::Dot( Frame.Axes[Axis], ToCamera ) < 0.0f ? -1.0f : 1.0f;
+	}
 	return Frame;
 }
 
@@ -111,17 +120,29 @@ EEditorGizmoHandle NWorldEditor::HitTestGizmo( const FEditorGizmoFrame& Frame, E
 		for ( int32 Axis = 0; Axis < 3; ++Axis )
 		{
 			float32 T = 0.0f;
-			if ( !RayVsPlane( Ray, Frame.Origin, Frame.Axes[Axis], T ) ) continue;
+			if ( !RayVsPlane( Ray, Frame.Origin, Frame.Axes[Axis], T ) )
+			{
+				continue;
+			}
 			const FVector3 Offset = Ray.PointAt( T ) - Frame.Origin;
-			if ( NMath::Abs( Offset.Length() - Radius ) > Tolerance ) continue;
-			if ( FVector3::Dot( Offset, Ray.Origin - Frame.Origin ) < 0.0f ) continue;
+			if ( NMath::Abs( Offset.Length() - Radius ) > Tolerance )
+			{
+				continue;
+			}
+			if ( FVector3::Dot( Offset, Ray.Origin - Frame.Origin ) < 0.0f )
+			{
+				continue;
+			}
 			if ( T < BestT )
 			{
 				BestT = T;
 				Best = GetGizmoAxisHandle( Axis );
 			}
 		}
-		if ( Best != EEditorGizmoHandle::None && OutT != nullptr ) *OutT = BestT;
+		if ( Best != EEditorGizmoHandle::None && OutT != nullptr )
+		{
+			*OutT = BestT;
+		}
 		return Best;
 	}
 
@@ -129,7 +150,10 @@ EEditorGizmoHandle NWorldEditor::HitTestGizmo( const FEditorGizmoFrame& Frame, E
 	float32 T = 0.0f;
 	if ( RayVsSphere( Ray, Frame.Origin, GetGizmoCenterRadius( Frame ), T ) )
 	{
-		if ( OutT != nullptr ) *OutT = T;
+		if ( OutT != nullptr )
+		{
+			*OutT = T;
+		}
 		return EEditorGizmoHandle::Free;
 	}
 
@@ -158,7 +182,10 @@ EEditorGizmoHandle NWorldEditor::HitTestGizmo( const FEditorGizmoFrame& Frame, E
 	for ( int32 Axis = 0; Axis < 3; ++Axis )
 	{
 		float32 Distance = 0.0f;
-		if ( !NearAxis( Frame, Axis, Ray, Tolerance, Distance ) || Distance >= BestDistance ) continue;
+		if ( !NearAxis( Frame, Axis, Ray, Tolerance, Distance ) || Distance >= BestDistance )
+		{
+			continue;
+		}
 		FVector3 Start, End;
 		GetGizmoAxisSegment( Frame, Axis, Start, End );
 		float32 SegmentS = 0.0f;
@@ -170,10 +197,16 @@ EEditorGizmoHandle NWorldEditor::HitTestGizmo( const FEditorGizmoFrame& Frame, E
 	// 面と軸が重なったら、手前のほう
 	if ( BestPlane != EEditorGizmoHandle::None && ( BestAxis == EEditorGizmoHandle::None || BestPlaneT <= BestAxisT ) )
 	{
-		if ( OutT != nullptr ) *OutT = BestPlaneT;
+		if ( OutT != nullptr )
+		{
+			*OutT = BestPlaneT;
+		}
 		return BestPlane;
 	}
-	if ( BestAxis != EEditorGizmoHandle::None && OutT != nullptr ) *OutT = BestAxisT;
+	if ( BestAxis != EEditorGizmoHandle::None && OutT != nullptr )
+	{
+		*OutT = BestAxisT;
+	}
 	return BestAxis;
 }
 
@@ -187,43 +220,79 @@ bool FEditorGizmoDrag::Begin( const FEditorGizmoFrame& InFrame, EEditorGizmoMode
 	AxisIndex = AxisIndexOf( Handle );
 	AccumulatedAngle = 0.0f;
 	LastRawAngle = 0.0f;
-	if ( Handle == EEditorGizmoHandle::None ) return false;
+	if ( Handle == EEditorGizmoHandle::None )
+	{
+		return false;
+	}
 
 	const bool bAxis = IsAxisHandle( Handle );
 	if ( bAxis && Mode != EEditorGizmoMode::Rotate )
 	{
 		// 軸に沿って動かす: 軸の直線の上の、光線にいちばん近い点
-		if ( NMath::Abs( FVector3::Dot( StartRay.Direction, Frame.Axes[AxisIndex] ) ) >= AxisParallelLimit ) return false;
+		if ( NMath::Abs( FVector3::Dot( StartRay.Direction, Frame.Axes[AxisIndex] ) ) >= AxisParallelLimit )
+		{
+			return false;
+		}
 		float32 RayT = 0.0f;
-		if ( !NWorldEditor::ClosestPointsOnLines( StartRay.Origin, StartRay.Direction, Frame.Origin, Frame.Axes[AxisIndex], RayT, StartAxisParam ) ) return false;
+		if ( !NWorldEditor::ClosestPointsOnLines( StartRay.Origin, StartRay.Direction, Frame.Origin, Frame.Axes[AxisIndex], RayT, StartAxisParam ) )
+		{
+			return false;
+		}
 		bActive = true;
 		return true;
 	}
 
 	// 面の中で動かす・回す・画面に平行に動かす
-	if ( bAxis ) PlaneNormal = Frame.Axes[AxisIndex];   // 回転: 軸に垂直な面
-	else if ( IsPlaneHandle( Handle ) ) PlaneNormal = Frame.Axes[AxisIndex];
-	else PlaneNormal = -Camera.GetForward();
+	if ( bAxis )
+	{
+		PlaneNormal = Frame.Axes[AxisIndex];   // 回転: 軸に垂直な面
+	}
+	else if ( IsPlaneHandle( Handle ) )
+	{
+		PlaneNormal = Frame.Axes[AxisIndex];
+	}
+	else
+	{
+		PlaneNormal = -Camera.GetForward();
+	}
 	DiagonalDirection = ( Camera.GetRight() + Camera.GetUp() ).Normalized();
 
-	if ( NMath::Abs( FVector3::Dot( StartRay.Direction, PlaneNormal ) ) < ParallelLimit ) return false;
+	if ( NMath::Abs( FVector3::Dot( StartRay.Direction, PlaneNormal ) ) < ParallelLimit )
+	{
+		return false;
+	}
 	float32 T = 0.0f;
-	if ( !NWorldEditor::RayVsPlane( StartRay, Frame.Origin, PlaneNormal, T ) ) return false;
+	if ( !NWorldEditor::RayVsPlane( StartRay, Frame.Origin, PlaneNormal, T ) )
+	{
+		return false;
+	}
 	StartPoint = StartRay.PointAt( T );
-	if ( Mode == EEditorGizmoMode::Rotate && ( StartPoint - Frame.Origin ).LengthSquared() < 1.0e-10f ) return false;
+	if ( Mode == EEditorGizmoMode::Rotate && ( StartPoint - Frame.Origin ).LengthSquared() < 1.0e-10f )
+	{
+		return false;
+	}
 	bActive = true;
 	return true;
 }
 
 FEditorGizmoDelta FEditorGizmoDrag::Update( const FEditorRay& Ray, float32 Snap )
 {
-	if ( !bActive ) return Last;
+	if ( !bActive )
+	{
+		return Last;
+	}
 
 	if ( IsAxisHandle( Handle ) && Mode != EEditorGizmoMode::Rotate )
 	{
-		if ( NMath::Abs( FVector3::Dot( Ray.Direction, Frame.Axes[AxisIndex] ) ) >= AxisParallelLimit ) return Last;
+		if ( NMath::Abs( FVector3::Dot( Ray.Direction, Frame.Axes[AxisIndex] ) ) >= AxisParallelLimit )
+		{
+			return Last;
+		}
 		float32 RayT = 0.0f, Param = 0.0f;
-		if ( !NWorldEditor::ClosestPointsOnLines( Ray.Origin, Ray.Direction, Frame.Origin, Frame.Axes[AxisIndex], RayT, Param ) ) return Last;
+		if ( !NWorldEditor::ClosestPointsOnLines( Ray.Origin, Ray.Direction, Frame.Origin, Frame.Axes[AxisIndex], RayT, Param ) )
+		{
+			return Last;
+		}
 
 		FEditorGizmoDelta Delta;
 		if ( Mode == EEditorGizmoMode::Translate )
@@ -240,9 +309,15 @@ FEditorGizmoDelta FEditorGizmoDrag::Update( const FEditorRay& Ray, float32 Snap 
 		return Last;
 	}
 
-	if ( NMath::Abs( FVector3::Dot( Ray.Direction, PlaneNormal ) ) < ParallelLimit ) return Last;
+	if ( NMath::Abs( FVector3::Dot( Ray.Direction, PlaneNormal ) ) < ParallelLimit )
+	{
+		return Last;
+	}
 	float32 T = 0.0f;
-	if ( !NWorldEditor::RayVsPlane( Ray, Frame.Origin, PlaneNormal, T ) ) return Last;
+	if ( !NWorldEditor::RayVsPlane( Ray, Frame.Origin, PlaneNormal, T ) )
+	{
+		return Last;
+	}
 	const FVector3 Point = Ray.PointAt( T );
 
 	FEditorGizmoDelta Delta;
@@ -250,7 +325,10 @@ FEditorGizmoDelta FEditorGizmoDrag::Update( const FEditorRay& Ray, float32 Snap 
 	{
 		const FVector3 From = StartPoint - Frame.Origin;
 		const FVector3 To = Point - Frame.Origin;
-		if ( To.LengthSquared() < 1.0e-10f ) return Last;
+		if ( To.LengthSquared() < 1.0e-10f )
+		{
+			return Last;
+		}
 		const float32 Raw = NMath::Atan2( FVector3::Dot( PlaneNormal, FVector3::Cross( From, To ) ), FVector3::Dot( From, To ) );
 		AccumulatedAngle += WrapPi( Raw - LastRawAngle );   // 1 周を超えても、続けて数える
 		LastRawAngle = Raw;
@@ -263,7 +341,10 @@ FEditorGizmoDelta FEditorGizmoDrag::Update( const FEditorRay& Ray, float32 Snap 
 		// 面の中の動きを、ギズモの 3 軸に分けて、それぞれ刻む
 		const FVector3 Move = Point - StartPoint;
 		FVector3 Result = FVector3::Zero;
-		for ( int32 Axis = 0; Axis < 3; ++Axis ) Result = Result + Frame.Axes[Axis] * SnapValue( FVector3::Dot( Move, Frame.Axes[Axis] ), Snap );
+		for ( int32 Axis = 0; Axis < 3; ++Axis )
+		{
+			Result = Result + Frame.Axes[Axis] * SnapValue( FVector3::Dot( Move, Frame.Axes[Axis] ), Snap );
+		}
 		Delta.Translation = Result;
 	}
 	else
@@ -289,7 +370,10 @@ FVector3 NWorldEditor::ApplyGizmoDeltaToPoint( const FVector3& Point, const FEdi
 	{
 		const FVector3 Offset = Point - Frame.Origin;
 		FVector3 Result = Frame.Origin;
-		for ( int32 Axis = 0; Axis < 3; ++Axis ) Result = Result + Frame.Axes[Axis] * ( FVector3::Dot( Offset, Frame.Axes[Axis] ) * Component( Delta.Scale, Axis ) );
+		for ( int32 Axis = 0; Axis < 3; ++Axis )
+		{
+			Result = Result + Frame.Axes[Axis] * ( FVector3::Dot( Offset, Frame.Axes[Axis] ) * Component( Delta.Scale, Axis ) );
+		}
 		return Result;
 	}
 	}
@@ -316,11 +400,17 @@ FTransform NWorldEditor::ApplyGizmoDelta( const FTransform& Start, const FEditor
 		for ( int32 Local = 0; Local < 3; ++Local )
 		{
 			float32 Factor = 1.0f;
-			if ( bUniform ) Factor = Delta.Scale.x;
+			if ( bUniform )
+			{
+				Factor = Delta.Scale.x;
+			}
 			else
 			{
 				// ギズモの軸ごとの倍率を、オブジェクト自身の軸に、向きの近さに応じて配る
-				for ( int32 Axis = 0; Axis < 3; ++Axis ) Factor += ( Component( Delta.Scale, Axis ) - 1.0f ) * NMath::Abs( FVector3::Dot( ObjectAxes[Local], Frame.Axes[Axis] ) );
+				for ( int32 Axis = 0; Axis < 3; ++Axis )
+				{
+					Factor += ( Component( Delta.Scale, Axis ) - 1.0f ) * NMath::Abs( FVector3::Dot( ObjectAxes[Local], Frame.Axes[Axis] ) );
+				}
 			}
 			SetComponent( Factors, Local, NMath::Max( Factor, MinFactor ) );
 		}

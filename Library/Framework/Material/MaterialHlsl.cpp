@@ -482,8 +482,14 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	}
 	Source += FString::Printf( "cbuffer cbMaterialParams : register( b%d )\n{\n\tfloat4 g_Params[%d];\n};\n", bSurface ? 6 : 4, Program.Params.Num() > 0 ? Program.Params.Num() : 1 );
 	const bool bMasked = bSurface && Program.OpacityCutoff >= 0.0f; // 切り抜き材質だけ専用の入口を生成する。
-	if ( bMasked ) { Source += "#define MATERIAL_MASKED\n"; }
-	if ( bShadowDepth || ( ModelLighting && bMasked ) ) { Source += "#define MATERIAL_CUTOFF " + Literal( Program.OpacityCutoff ) + "\n"; }
+	if ( bMasked )
+	{
+		Source += "#define MATERIAL_MASKED\n";
+	}
+	if ( bShadowDepth || ( ModelLighting && bMasked ) )
+	{
+		Source += "#define MATERIAL_CUTOFF " + Literal( Program.OpacityCutoff ) + "\n";
+	}
 	Source += bSurface ? SurfaceDeclarations : FrameDeclarations;
 	if ( Program.bUsesGlassTransmission )
 	{
@@ -546,13 +552,19 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	if ( ModelLighting )
 	{
 		const bool bUnlit = Program.Shading == EMaterialShading::Unlit; // 発光だけの材質は照明を省く。
-		if ( bUnlit ) { Source += "\n#define MODEL_SURFACE_UNLIT\n"; }
+		if ( bUnlit )
+		{
+			Source += "\n#define MODEL_SURFACE_UNLIT\n";
+		}
 		if ( ModelLighting->IsEmpty() )
 		{
 			Source += "\n#define MODEL_SURFACE_GBUFFER\n";
 			Source += NEngineShaderSources::Deferred_GBufferWrite;
 		}
-		else { Source += *ModelLighting; }
+		else
+		{
+			Source += *ModelLighting;
+		}
 		Source += "\n";
 		Source += NEngineShaderSources::Material_ModelSurface;
 		Source += "\nModelSurfaceValues EvaluateModelSurface( VertexOutput i )\n{\n";
@@ -573,9 +585,18 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	}
 
 	// 本文: 命令を、1 つずつ、変数にする
-	if ( bShadowDepth ) { Source += "\nfloat EvaluateShadowOpacity( VertexOutput i )\n{\n"; }
-	else if ( bMasked ) { Source += "\nfloat4 EvaluateMaskedSurface( VertexOutput i )\n{\n"; }
-	else { Source += bSurface ? "\nfloat4 MatEvaluatePixel( VertexOutput i )\n{\n" : "\nfloat4 MatEvaluatePixel( PixelInput i )\n{\n"; }
+	if ( bShadowDepth )
+	{
+		Source += "\nfloat EvaluateShadowOpacity( VertexOutput i )\n{\n";
+	}
+	else if ( bMasked )
+	{
+		Source += "\nfloat4 EvaluateMaskedSurface( VertexOutput i )\n{\n";
+	}
+	else
+	{
+		Source += bSurface ? "\nfloat4 MatEvaluatePixel( VertexOutput i )\n{\n" : "\nfloat4 MatEvaluatePixel( PixelInput i )\n{\n";
+	}
 	Source += EmitInstructions( Program, nullptr, false );
 
 	if ( bShadowDepth )
@@ -633,13 +654,19 @@ FString NMaterialHlsl::Generate( const FMaterialProgram& Program, const FString&
 
 FString NMaterialHlsl::GenerateModelSurface( const FMaterialProgram& Program, const FString& ForwardLighting )
 {
-	if ( !Program.bValid || Program.Domain != EMaterialDomain::Surface || Program.bCustomHlsl || Program.bUsesOpaqueDepth || Program.bUsesGlassTransmission || Program.Shading == EMaterialShading::Substrate ) { return {}; }
+	if ( !Program.bValid || Program.Domain != EMaterialDomain::Surface || Program.bCustomHlsl || Program.bUsesOpaqueDepth || Program.bUsesGlassTransmission || Program.Shading == EMaterialShading::Substrate )
+	{
+		return {};
+	}
 	return GeneratePixel( Program, {}, {}, false, &ForwardLighting );
 }
 
 FString NMaterialHlsl::GetMaskedSurfaceDepthPixelSource( const FMaterialProgram& Program )
 {
-	if ( !Program.bValid || Program.Domain != EMaterialDomain::Surface || Program.bCustomHlsl || Program.OpacityCutoff < 0.0f ) { return FString(); }
+	if ( !Program.bValid || Program.Domain != EMaterialDomain::Surface || Program.bCustomHlsl || Program.OpacityCutoff < 0.0f )
+	{
+		return FString();
+	}
 	return GeneratePixel( Program, FString(), FMaterialHlslFeatures(), true );
 }
 

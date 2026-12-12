@@ -566,7 +566,12 @@ bool CThreadedRenderSurface::DrawGeometry( const FGeometryVertex *Vertices, int3
 	}
 	bool bResult = false;
 	auto Draw = [&]()
-	{ if ( IRenderGeometry3D* Geometry = GetTargetGeometry() ) { bResult = Geometry->DrawGeometry( Vertices, Count, State ); } };
+	{
+		if ( IRenderGeometry3D* Geometry = GetTargetGeometry() )
+		{
+			bResult = Geometry->DrawGeometry( Vertices, Count, State );
+		}
+	};
 	return TrackPassResult( Execute( MoveTemp( Draw ) ) && bResult );
 }
 
@@ -580,7 +585,12 @@ bool CThreadedRenderSurface::DrawTexturedGeometry( const FGeometryVertex *Vertic
 	}
 	bool bResult = false;
 	auto Draw = [&]()
-	{ if ( IRenderGeometry3D* Geometry = GetTargetGeometry() ) { bResult = Geometry->DrawTexturedGeometry( Vertices, Count, State, Texture ); } };
+	{
+		if ( IRenderGeometry3D* Geometry = GetTargetGeometry() )
+		{
+			bResult = Geometry->DrawTexturedGeometry( Vertices, Count, State, Texture );
+		}
+	};
 	return TrackPassResult( Execute( MoveTemp( Draw ) ) && bResult );
 }
 
@@ -594,7 +604,12 @@ bool CThreadedRenderSurface::DrawBufferGeometry( const FGeometryBufferDraw &Draw
 	}
 	bool bResult = false;
 	auto Work = [&]()
-	{ if ( IRenderGeometry3D* Geometry = GetTargetGeometry() ) { bResult = Geometry->DrawBufferGeometry( Draw, State, Texture ); } };
+	{
+		if ( IRenderGeometry3D* Geometry = GetTargetGeometry() )
+		{
+			bResult = Geometry->DrawBufferGeometry( Draw, State, Texture );
+		}
+	};
 	return TrackPassResult( Execute( MoveTemp( Work ) ) && bResult );
 }
 
@@ -608,7 +623,12 @@ bool CThreadedRenderSurface::DrawGraphicsPipeline( const FGraphicsPipelineDraw &
 	}
 	bool bResult = false;
 	auto Work = [&]()
-	{ if ( IRenderGeometry3D *Geometry = GetTargetGeometry() ) { bResult = Geometry->DrawGraphicsPipeline( Draw ); } };
+	{
+		if ( IRenderGeometry3D *Geometry = GetTargetGeometry() )
+		{
+			bResult = Geometry->DrawGraphicsPipeline( Draw );
+		}
+	};
 	return TrackPassResult( Execute( MoveTemp( Work ) ) && bResult );
 }
 
@@ -622,7 +642,12 @@ bool CThreadedRenderSurface::DrawGraphicsPipelineTransient( const FGraphicsPipel
 	}
 	bool bResult = false;
 	auto Work = [&]()
-	{ if ( IRenderGeometry3D *Geometry = GetTargetGeometry() ) { bResult = Geometry->DrawGraphicsPipelineTransient( Draw ); } };
+	{
+		if ( IRenderGeometry3D *Geometry = GetTargetGeometry() )
+		{
+			bResult = Geometry->DrawGraphicsPipelineTransient( Draw );
+		}
+	};
 	return TrackPassResult( Execute( MoveTemp( Work ) ) && bResult );
 }
 
@@ -1030,7 +1055,12 @@ bool CThreadedRenderSurface::SetTextureFilter( bool bLinear )
 	}
 	bool bResult = false;
 	auto Set = [&]()
-	{ if ( IRenderCanvas2D* Canvas = GetTargetCanvas() ) { bResult = Canvas->SetTextureFilter( bLinear ); } };
+	{
+		if ( IRenderCanvas2D* Canvas = GetTargetCanvas() )
+		{
+			bResult = Canvas->SetTextureFilter( bLinear );
+		}
+	};
 	if ( !Execute( MoveTemp( Set ) ) )
 	{
 		return false;

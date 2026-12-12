@@ -22,7 +22,10 @@ namespace NProfilerTimelineUI
 	{
 		for ( const FProfileSample& Sample : Samples )
 		{
-			if ( Sample.DurationTick > 0 && ( State.MinSampleTicks == 0 || Sample.DurationTick < State.MinSampleTicks ) ) State.MinSampleTicks = Sample.DurationTick;
+			if ( Sample.DurationTick > 0 && ( State.MinSampleTicks == 0 || Sample.DurationTick < State.MinSampleTicks ) )
+			{
+				State.MinSampleTicks = Sample.DurationTick;
+			}
 		}
 	}
 
@@ -31,15 +34,24 @@ namespace NProfilerTimelineUI
 	{
 		const int32 Level = State.PyramidLevels.Num();
 		State.PyramidLevels.Emplace();
-		if ( Level == 0 ) return;
+		if ( Level == 0 )
+		{
+			return;
+		}
 
 		const TArray<float32>& Below = State.PyramidLevels[Level - 1];
 		TArray<float32>& Entries = State.PyramidLevels[Level];
 		for ( int32 i = 0; i < Below.Num(); ++i )
 		{
 			const int32 Index = i >> 1;
-			while ( Entries.Num() <= Index ) Entries.Add( 0.0f );
-			if ( Below[i] > Entries[Index] ) Entries[Index] = Below[i];
+			while ( Entries.Num() <= Index )
+			{
+				Entries.Add( 0.0f );
+			}
+			if ( Below[i] > Entries[Index] )
+			{
+				Entries[Index] = Below[i];
+			}
 		}
 	}
 
@@ -51,43 +63,76 @@ namespace NProfilerTimelineUI
 		while ( Low < High )
 		{
 			const int32 Mid = ( Low + High ) / 2;
-			if ( Profiler.GetFrame( Mid ).FrameNumber < State.PyramidNextNumber ) Low = Mid + 1;
-			else High = Mid;
+			if ( Profiler.GetFrame( Mid ).FrameNumber < State.PyramidNextNumber )
+			{
+				Low = Mid + 1;
+			}
+			else
+			{
+				High = Mid;
+			}
 		}
 
 		for ( int32 i = Low; i < NumFrames; ++i )
 		{
 			const FProfilerFrame& Frame = Profiler.GetFrame( i );
 			State.PyramidNextNumber = Frame.FrameNumber + 1;
-			if ( Frame.FrameNumber < State.PyramidBaseNumber ) continue;
+			if ( Frame.FrameNumber < State.PyramidBaseNumber )
+			{
+				continue;
+			}
 
 			const uint64 Id = Frame.FrameNumber - State.PyramidBaseNumber;
 			const float32 Ms = static_cast<float32>( NPlatformTime::TicksToMs( Frame.GetDurationTick() ) );
-			if ( Ms > State.MaxFrameMsSeen ) State.MaxFrameMsSeen = Ms;
+			if ( Ms > State.MaxFrameMsSeen )
+			{
+				State.MaxFrameMsSeen = Ms;
+			}
 			NoteSampleDurations( State, Frame.Samples );
-			for ( const FProfilerThreadTrack& Track : Frame.Threads ) NoteSampleDurations( State, Track.Samples );
+			for ( const FProfilerThreadTrack& Track : Frame.Threads )
+			{
+				NoteSampleDurations( State, Track.Samples );
+			}
 
 			// 一番上の段は、Id の 2 進数の桁数より 1 つ上（そこでは全体で 1 つの値になる）
 			int32 Top = 0;
-			while ( ( ( Id + 1 ) >> Top ) > 0 ) ++Top;
+			while ( ( ( Id + 1 ) >> Top ) > 0 )
+			{
+				++Top;
+			}
 			for ( int32 Level = 0; Level <= Top; ++Level )
 			{
-				if ( State.PyramidLevels.Num() <= Level ) AddPyramidLevel( State );
+				if ( State.PyramidLevels.Num() <= Level )
+				{
+					AddPyramidLevel( State );
+				}
 				TArray<float32>& Entries = State.PyramidLevels[Level];
 				const int32 Index = static_cast<int32>( Id >> Level );
-				while ( Entries.Num() <= Index ) Entries.Add( 0.0f );
-				if ( Ms > Entries[Index] ) Entries[Index] = Ms;
+				while ( Entries.Num() <= Index )
+				{
+					Entries.Add( 0.0f );
+				}
+				if ( Ms > Entries[Index] )
+				{
+					Entries[Index] = Ms;
+				}
 			}
 		}
 
 		// 別スレッドのツリーは、終わってから（数フレーム遅れて）始まったフレームに足されることがあるので、直近のフレームの分は毎回見直す
 		for ( int32 i = NMath::Max( 0, NumFrames - 4 ); i < NumFrames; ++i )
 		{
-			for ( const FProfilerThreadTrack& Track : Profiler.GetFrame( i ).Threads ) NoteSampleDurations( State, Track.Samples );
+			for ( const FProfilerThreadTrack& Track : Profiler.GetFrame( i ).Threads )
+			{
+				NoteSampleDurations( State, Track.Samples );
+			}
 		}
 
 		// ズームの限界 = 一番短い命令に合わせる（タイマーの 2 カウントより細かくはできない）
-		if ( State.MinSampleTicks > 0 ) State.MinSpanMs = NPlatformTime::TicksToMs( NMath::Max<int64>( State.MinSampleTicks, 2 ) );
+		if ( State.MinSampleTicks > 0 )
+		{
+			State.MinSpanMs = NPlatformTime::TicksToMs( NMath::Max<int64>( State.MinSampleTicks, 2 ) );
+		}
 	}
 
 	// 表示するフレーム数と幅から、フレームを 2^Level 個ずつまとめる段を選ぶ（まとめた群が画面で 3 ピクセル程度になるように）。0 ならまとめない
@@ -95,7 +140,10 @@ namespace NProfilerTimelineUI
 	{
 		const int32 MaxEntries = NMath::Max( 1, static_cast<int32>( Width / 3.0f ) );
 		int32 Level = 0;
-		while ( ( NumFrames >> Level ) > MaxEntries && Level < 30 ) ++Level;
+		while ( ( NumFrames >> Level ) > MaxEntries && Level < 30 )
+		{
+			++Level;
+		}
 		return Level;
 	}
 
@@ -161,7 +209,10 @@ namespace NProfilerTimelineUI
 		GetPanLimits( State, Mode, MinStart, MaxStart );
 		const bool bAtEnd = NewStartMs >= MaxStart - 1.0e-6;
 		State.ViewStartMs[Mode] = NMath::Clamp( NewStartMs, MinStart, MaxStart );
-		if ( bControlsFollow ) bFollow = bAtEnd;
+		if ( bControlsFollow )
+		{
+			bFollow = bAtEnd;
+		}
 	}
 
 	// 横スクロールバー（時間軸の下）。つまみ = 今見えている範囲。右端まで動かすと Auto Scroll が戻る
@@ -181,7 +232,10 @@ namespace NProfilerTimelineUI
 		const float Free = Width - ThumbWidth;
 		const auto ThumbLeft = [&]() -> float
 		{
-			if ( !bScrollable ) return 0.0f;
+			if ( !bScrollable )
+			{
+				return 0.0f;
+			}
 			return static_cast<float>( NMath::Clamp( ( State.ViewStartMs[Mode] - State.PanMinMs ) / Scrollable, 0.0, 1.0 ) ) * Free;
 		};
 

@@ -29,17 +29,29 @@ bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& O
 	}
 
 	const FCameraViewport Viewport { Platform->GetScreenWidth(), Platform->GetScreenHeight() }; // このフレームの記録サイズ。
-	if ( !Commands.CaptureSpans( Spans, {}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError, MaterialBindings ) ) { return false; }
+	if ( !Commands.CaptureSpans( Spans, {}, Camera, Viewport, *Models, GetAppSubsystem<ITextureDrawSource>(), &OutError, MaterialBindings ) )
+	{
+		return false;
+	}
 	const auto& Color = Renderer.GetColor(); // 現在の方式で使っている描画先。
 	if ( !Color || PreparedPath != Path || Renderer.HasDepthPrepass() != bDepthPrepass || Color->GetDesc().Width != Viewport.Width || Color->GetDesc().Height != Viewport.Height )
 	{
 		const FString Name = FString::Printf( "ModelSceneView.%p.%llu", static_cast<void*>( this ), static_cast<unsigned long long>( Generation + 1 ) ); // 同時に存在するビューと旧版を分ける名前。
-		if ( !Renderer.Initialize( *Assets, Name, Path, Viewport, &OutError, bDepthPrepass ) ) { return false; }
+		if ( !Renderer.Initialize( *Assets, Name, Path, Viewport, &OutError, bDepthPrepass ) )
+		{
+			return false;
+		}
 		PreparedPath = Path;
 		++Generation;
-		if ( Timings ) { Timings->Initialize( GetAppSubsystem<IGpuTimestampResources>() ); }
+		if ( Timings )
+		{
+			Timings->Initialize( GetAppSubsystem<IGpuTimestampResources>() );
+		}
 	}
 
-	if ( ( !Surfaces.IsEmpty() || !Commands.GetBoundSurfaces().IsEmpty() ) && !Renderer.PrepareSurfaceInputs( *Assets, Surfaces, &OutError, Commands.GetBoundSurfaces() ) ) { return false; }
+	if ( ( !Surfaces.IsEmpty() || !Commands.GetBoundSurfaces().IsEmpty() ) && !Renderer.PrepareSurfaceInputs( *Assets, Surfaces, &OutError, Commands.GetBoundSurfaces() ) )
+	{
+		return false;
+	}
 	return Renderer.Record( Output, Commands, Background, &OutError, Timings, true, ForwardOpaque, Surfaces, SetupGraph );
 }

@@ -30,10 +30,34 @@ struct FMemory
 		_aligned_free( Ptr );
 	}
 
-	FORCEINLINE static void Memcpy( void* Dest, const void* Src, usize Size ) { if ( Size > 0 ) std::memcpy( Dest, Src, Size ); }
-	FORCEINLINE static void Memmove( void* Dest, const void* Src, usize Size ) { if ( Size > 0 ) std::memmove( Dest, Src, Size ); }
-	FORCEINLINE static void Memzero( void* Dest, usize Size ) { if ( Size > 0 ) std::memset( Dest, 0, Size ); }
-	FORCEINLINE static void Memset( void* Dest, int32 Value, usize Size ) { if ( Size > 0 ) std::memset( Dest, Value, Size ); }
+	FORCEINLINE static void Memcpy( void* Dest, const void* Src, usize Size )
+	{
+		if ( Size > 0 )
+		{
+			std::memcpy( Dest, Src, Size );
+		}
+	}
+	FORCEINLINE static void Memmove( void* Dest, const void* Src, usize Size )
+	{
+		if ( Size > 0 )
+		{
+			std::memmove( Dest, Src, Size );
+		}
+	}
+	FORCEINLINE static void Memzero( void* Dest, usize Size )
+	{
+		if ( Size > 0 )
+		{
+			std::memset( Dest, 0, Size );
+		}
+	}
+	FORCEINLINE static void Memset( void* Dest, int32 Value, usize Size )
+	{
+		if ( Size > 0 )
+		{
+			std::memset( Dest, Value, Size );
+		}
+	}
 	FORCEINLINE static int32 Memcmp( const void* A, const void* B, usize Size ) { return Size > 0 ? std::memcmp( A, B, Size ) : 0; }
 
 	// T 型 Count 個分の未初期化メモリ
@@ -56,7 +80,10 @@ namespace NMemoryOps
 	template<typename T>
 	FORCEINLINE void DefaultConstructItems( T* Dest, int32 Count )
 	{
-		for ( int32 i = 0; i < Count; ++i ) new ( Dest + i ) T();
+		for ( int32 i = 0; i < Count; ++i )
+		{
+			new ( Dest + i ) T();
+		}
 	}
 
 	template<typename T>
@@ -68,7 +95,10 @@ namespace NMemoryOps
 		}
 		else
 		{
-			for ( int32 i = 0; i < Count; ++i ) new ( Dest + i ) T( Src[i] );
+			for ( int32 i = 0; i < Count; ++i )
+			{
+				new ( Dest + i ) T( Src[i] );
+			}
 		}
 	}
 
@@ -77,14 +107,20 @@ namespace NMemoryOps
 	{
 		if constexpr ( !bIsTriviallyDestructible<T> )
 		{
-			for ( int32 i = 0; i < Count; ++i ) Items[i].~T();
+			for ( int32 i = 0; i < Count; ++i )
+			{
+				Items[i].~T();
+			}
 		}
 	}
 
 	template<typename T>
 	FORCEINLINE void DestructItem( T* Item )
 	{
-		if constexpr ( !bIsTriviallyDestructible<T> ) Item->~T();
+		if constexpr ( !bIsTriviallyDestructible<T> )
+		{
+			Item->~T();
+		}
 	}
 
 	// Src から Dest（未初期化・重ならない）へ移動し、Src を破棄する

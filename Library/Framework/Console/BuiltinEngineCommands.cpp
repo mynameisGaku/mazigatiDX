@@ -13,7 +13,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []()
 		 {
 			 IPlatform* Platform = GetAppSubsystem<IPlatform>();
-			 if ( Platform == nullptr ) return FString( NotRunning );
+			 if ( Platform == nullptr )
+			 {
+				 return FString( NotRunning );
+			 }
 			 return FString::Printf( "%.1f FPS, frame time %.2f ms, frame %llu", Platform->GetFPS(), Platform->GetDeltaTime() * 1000.0f, static_cast<unsigned long long>( Platform->GetFrameCount() ) );
 		 },
 		 {}, CategoryEngine );
@@ -23,7 +26,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 {
 			 IPlatform* Platform = GetAppSubsystem<IPlatform>();
 			 CEngine* Engine = CEngine::Get();
-			 if ( Platform == nullptr || Engine == nullptr ) return FString( NotRunning );
+			 if ( Platform == nullptr || Engine == nullptr )
+			 {
+				 return FString( NotRunning );
+			 }
 			 const FEngineTimeControl& Control = Engine->GetTimeControl();
 			 return FString::Printf( "%.2f s since start, timescale %s, %s%s", Platform->GetTime(), *NConsole::FormatFloat( Control.GetScale() ), Control.IsPaused() ? "paused" : "running",
 									 Control.GetStepsRemaining() > 0 ? *FString::Printf( " (%d step(s) left)", Control.GetStepsRemaining() ) : "" );
@@ -34,11 +40,20 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<bool> On )
 		 {
 			 CEngine* Engine = CEngine::Get();
-			 if ( Engine == nullptr ) return false;
+			 if ( Engine == nullptr )
+			 {
+				 return false;
+			 }
 			 FEngineTimeControl& Control = Engine->GetTimeControl();
 			 const bool bPause = On.IsSet() ? On.GetValue() : !Control.IsPaused();
-			 if ( bPause ) Control.Pause();
-			 else Control.Resume();
+			 if ( bPause )
+			 {
+				 Control.Pause();
+			 }
+			 else
+			 {
+				 Control.Resume();
+			 }
 			 Context.Print( bPause ? "paused (use 'step' to advance, 'resume' to continue)" : "resumed" );
 			 return true;
 		 },
@@ -48,7 +63,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CEngine* Engine = CEngine::Get();
-			 if ( Engine == nullptr ) return false;
+			 if ( Engine == nullptr )
+			 {
+				 return false;
+			 }
 			 Engine->GetTimeControl().Resume();
 			 Context.Print( "resumed" );
 			 return true;
@@ -59,7 +77,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<int32> Frames )
 		 {
 			 CEngine* Engine = CEngine::Get();
-			 if ( Engine == nullptr ) return false;
+			 if ( Engine == nullptr )
+			 {
+				 return false;
+			 }
 			 const int32 Count = Frames.IsSet() ? NMath::Max( Frames.GetValue(), 1 ) : 1;
 			 Engine->GetTimeControl().Step( Count );
 			 Context.Print( FString::Printf( "stepping %d frame(s)", Count ) );
@@ -79,11 +100,17 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []()
 		 {
 			 CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
-			 if ( Assets == nullptr ) return FString( NotRunning );
+			 if ( Assets == nullptr )
+			 {
+				 return FString( NotRunning );
+			 }
 			 Assets->UpdateStats();
 			 const FAssetStats& Stats = Assets->GetStats();
 			 FString Text = FString::Printf( "process %s", *FormatBytes( Stats.Backend.ProcessWorkingSet ) );
-			 if ( Stats.Backend.VideoMemoryTotal > 0 ) Text += FString::Printf( ", video %s / %s", *FormatBytes( Stats.Backend.VideoMemoryUsed ), *FormatBytes( Stats.Backend.VideoMemoryTotal ) );
+			 if ( Stats.Backend.VideoMemoryTotal > 0 )
+			 {
+				 Text += FString::Printf( ", video %s / %s", *FormatBytes( Stats.Backend.VideoMemoryUsed ), *FormatBytes( Stats.Backend.VideoMemoryTotal ) );
+			 }
 			 Text += FString::Printf( ", assets ~%s (peak ~%s)", *FormatBytes( Stats.TotalMemoryBytes ), *FormatBytes( Stats.PeakMemoryBytes ) );
 			 return Text;
 		 },
@@ -186,7 +213,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []()
 		 {
 			 IPlatform* Platform = GetAppSubsystem<IPlatform>();
-			 if ( Platform == nullptr ) return FString( NotRunning );
+			 if ( Platform == nullptr )
+			 {
+				 return FString( NotRunning );
+			 }
 			 return FString::Printf( "%d x %d, %s, title '%s'", Platform->GetScreenWidth(), Platform->GetScreenHeight(), WindowModeToString( Platform->GetWindowMode() ), *Platform->GetWindowTitle() );
 		 },
 		 {}, CategoryWindow );
@@ -195,7 +225,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<FString> Mode )
 		 {
 			 IPlatform* Platform = GetAppSubsystem<IPlatform>();
-			 if ( Platform == nullptr ) return false;
+			 if ( Platform == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( !Mode.IsSet() )
 			 {
 				 Context.Print( WindowModeToString( Platform->GetWindowMode() ) );
@@ -218,7 +251,10 @@ void NConsole::NBuiltin::RegisterEngineCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 IPlatform* Platform = GetAppSubsystem<IPlatform>();
-			 if ( Platform == nullptr ) return false;
+			 if ( Platform == nullptr )
+			 {
+				 return false;
+			 }
 			 Platform->ToggleFullscreen();
 			 Context.Print( FString( "window mode: " ) + WindowModeToString( Platform->GetWindowMode() ) );
 			 return true;

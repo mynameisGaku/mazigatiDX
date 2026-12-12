@@ -121,12 +121,18 @@ void CTileLightBuilder::Release()
 
 bool CTileLightBuilder::ReadStats( FTileLightListStats& Out ) const
 {
-	if ( !IsInGameThread() || !IsValid() ) { return false; }
+	if ( !IsInGameThread() || !IsValid() )
+	{
+		return false;
+	}
 	const int32 Width = GetImageWidth( Viewport, Desc ); // 横に並んだ全区画のテクセル数。
 	const int32 Height = GetImageHeight( Viewport, Desc ); // タイルの行数と層数の積。
 	const int32 Stride = Desc.MaxLightsPerTile / CTileLightGrid::LightsPerTexel; // 隣の区画の先頭までの画素数。
 	TArray<FColor32> Pixels; // GPU が直近に書いた一覧。転送は診断を要求した時だけ行う。
-	if ( !Texture->ReadPixels( 0, 0, Width, Height, Pixels ) || Pixels.Num() != Width * Height ) { return false; }
+	if ( !Texture->ReadPixels( 0, 0, Width, Height, Pixels ) || Pixels.Num() != Width * Height )
+	{
+		return false;
+	}
 
 	FTileLightListStats Stats; // 全区画の先頭が有効なときだけ呼び出し側に渡す。
 	Stats.NumClusters = Pixels.Num() / Stride;
@@ -135,8 +141,14 @@ bool CTileLightBuilder::ReadStats( FTileLightListStats& Out ) const
 	{
 		const FColor32 Header = Pixels[First]; // GPU の照明シェーダーも区画の先頭の赤成分から超過を判定する。
 		const bool bOverflowed = Header.r == 255; // 超過印なら RGB がすべて 255。通常の光番号は 254 まで。
-		if ( Header.a != 255 || ( Header.g == 255 ) != bOverflowed || ( Header.b == 255 ) != bOverflowed ) { return false; }
-		if ( bOverflowed ) { ++Stats.NumOverflowedClusters; }
+		if ( Header.a != 255 || ( Header.g == 255 ) != bOverflowed || ( Header.b == 255 ) != bOverflowed )
+		{
+			return false;
+		}
+		if ( bOverflowed )
+		{
+			++Stats.NumOverflowedClusters;
+		}
 	}
 	Out = Stats;
 	return true;
@@ -161,9 +173,15 @@ bool CTileLightBuilder::Record( FDrawContext& CommandList, const FCamera& Camera
 		CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot, &Data.View, static_cast<int32>( sizeof( Data.View ) ) );
 		CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot + 1, Data.Positions, static_cast<int32>( sizeof( Data.Positions ) ) );
 		CommandList.ShaderConstants( EShaderStage::Pixel, FirstConstantSlot + 2, Data.Axes, static_cast<int32>( sizeof( Data.Axes ) ) );
-		if ( Query.IsValid() && !CommandList.BeginGpuTimestamp( Query ) ) { return false; }
+		if ( Query.IsValid() && !CommandList.BeginGpuTimestamp( Query ) )
+		{
+			return false;
+		}
 		CommandList.ShaderRect( 0.0f, 0.0f, static_cast<float32>( GetImageWidth( Viewport, Desc ) ), static_cast<float32>( GetImageHeight( Viewport, Desc ) ) );
-		if ( Query.IsValid() && !CommandList.EndGpuTimestamp( Query ) ) { return false; }
+		if ( Query.IsValid() && !CommandList.EndGpuTimestamp( Query ) )
+		{
+			return false;
+		}
 		CommandList.StopUsingPixelShader();
 		CommandList.PopTarget();
 		return true;

@@ -26,13 +26,15 @@ $Filter = @($Filter | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 $ErrorActionPreference = 'Continue'
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $selfTest = Join-Path $frameworkRoot 'Source\SelfTest'
-if (-not (Test-Path -LiteralPath (Join-Path $selfTest 'RunSelfTests.ps1'))) {
+if (-not (Test-Path -LiteralPath (Join-Path $selfTest 'RunSelfTests.ps1')))
+{
     throw 'Source\SelfTest is not mounted. Run Tools\SetupSelfTests.ps1 first.'
 }
 
 # 動いている実行ファイルが、ビルドの出力を、掴んでいないか
 $running = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith((Join-Path $frameworkRoot 'x64'), [StringComparison]::OrdinalIgnoreCase) })
-if ($running.Count -gt 0) {
+if ($running.Count -gt 0)
+{
     throw ("These programs are running from the build folder and would block the build (close them first): " + (($running | ForEach-Object { "$($_.Name) (pid $($_.ProcessId))" }) -join ', '))
 }
 
@@ -42,15 +44,20 @@ $results = New-Object System.Collections.Generic.List[object]
 
 # 1 つのステップを、子の PowerShell で実行する。出力は、ログへ。終了コードが 0 なら、成功
 function Invoke-Step([string]$Name, [string]$ScriptPath, [string[]]$Arguments = @(), [int]$MaxAttempts = 1) {
-    if ($Filter.Count -gt 0 -and -not ($Filter | Where-Object { $Name -like $_ })) { return } # -Filter に合わない手順は、動かさず、数えない
+    if ($Filter.Count -gt 0 -and -not ($Filter | Where-Object { $Name -like $_ }))
+    {
+        return
+    } # -Filter に合わない手順は、動かさず、数えない
     $safeName = ($Name -replace '[^A-Za-z0-9_.-]', '_')
     $started = Get-Date
     $attempt = 0
     $code = 1
     $log = Join-Path $logDirectory "$safeName.log"
     $failedAttemptLogs = @() # 失敗した試行のログ（やり直して通ったとき、原因を調べられるように、上書きせず残す）
-    while ($attempt -lt $MaxAttempts -and $code -ne 0) {
-        if ($attempt -gt 0) {
+    while ($attempt -lt $MaxAttempts -and $code -ne 0)
+    {
+        if ($attempt -gt 0)
+        {
             $failedAttemptLog = Join-Path $logDirectory "$safeName.attempt$attempt.log"
             Move-Item -LiteralPath $log -Destination $failedAttemptLog -Force
             $failedAttemptLogs += $failedAttemptLog
@@ -60,13 +67,24 @@ function Invoke-Step([string]$Name, [string]$ScriptPath, [string[]]$Arguments = 
         $code = $LASTEXITCODE
     }
     $seconds = [int]((Get-Date) - $started).TotalSeconds
-    $note = if ($attempt -gt 1) { " (attempt $attempt of $MaxAttempts)" } else { '' }
-    if ($code -eq 0) {
+    $note = if ($attempt -gt 1)
+    {
+        " (attempt $attempt of $MaxAttempts)"
+    }
+    else
+    {
+        ''
+    }
+    if ($code -eq 0)
+    {
         Write-Host ("  ok   {0}  {1} s{2}" -f $Name, $seconds, $note)
-        if ($attempt -gt 1) {
+        if ($attempt -gt 1)
+        {
             Write-Host ("       passed only after a retry; the failed attempt's log: {0}" -f ($failedAttemptLogs -join ', ')) -ForegroundColor Yellow
         }
-    } else {
+    }
+    else
+    {
         Write-Host ("  FAIL {0}  {1} s{2}  (log: {3})" -f $Name, $seconds, $note, $log) -ForegroundColor Red
         Get-Content -LiteralPath $log -Tail 8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('       ' + $_) }
     }
@@ -74,16 +92,19 @@ function Invoke-Step([string]$Name, [string]$ScriptPath, [string[]]$Arguments = 
 }
 
 $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
-if (-not $SkipBuild) {
+if (-not $SkipBuild)
+{
     Write-Host '== build'
-    foreach ($configuration in $Configurations) {
+    foreach ($configuration in $Configurations)
+    {
         $log = Join-Path $logDirectory "build_$configuration.log"
         $arguments = @((Join-Path $frameworkRoot 'project.sln'), "/p:Configuration=$configuration", '/p:Platform=x64', '/nologo', '/v:minimal')
         & $msbuild @arguments '/m' *> $log
         $code = $LASTEXITCODE
         $buildAttempts = 1
         $firstBuildLog = $null
-        if ($code -ne 0) {
+        if ($code -ne 0)
+        {
             # リンクが、まれに、デバッグ情報の食い違い（LNK1103 / LNK1236）で失敗する（再試行で通る）。1 回だけ、順番に作り直す
             $firstBuildLog = Join-Path $logDirectory "build_$configuration.attempt1.log"
             Move-Item -LiteralPath $log -Destination $firstBuildLog -Force # 最初の失敗の出力を、上書きせず残す
@@ -94,8 +115,16 @@ if (-not $SkipBuild) {
         # MSB8029（一時フォルダーの下で作ると出る警告）は、確認用の clone でだけ出る既知のものなので、数えない
         $problems = @(Select-String -Path $log -Pattern 'error|warning' | ForEach-Object { $_.Line } | Where-Object { $_ -notmatch 'MSB8029' } | Sort-Object -Unique)
         $ok = $code -eq 0 -and $problems.Count -eq 0
-        if ($ok) { Write-Host "  ok   build $configuration (0 warnings, 0 errors)" } else { Write-Host "  FAIL build $configuration (exit $code, $($problems.Count) warning/error line(s); log: $log)" -ForegroundColor Red }
-        if ($ok -and $buildAttempts -gt 1) {
+        if ($ok)
+        {
+            Write-Host "  ok   build $configuration (0 warnings, 0 errors)"
+        }
+        else
+        {
+            Write-Host "  FAIL build $configuration (exit $code, $($problems.Count) warning/error line(s); log: $log)" -ForegroundColor Red
+        }
+        if ($ok -and $buildAttempts -gt 1)
+        {
             Write-Host "       passed only after a retry (/m:1); the failed attempt's log: $firstBuildLog" -ForegroundColor Yellow
         }
         $results.Add([pscustomobject]@{ Name = "build $configuration"; Passed = $ok; Attempts = $buildAttempts; FailedAttemptLogs = @($firstBuildLog | Where-Object { $_ }) })
@@ -116,13 +145,15 @@ Invoke-Step 'light culling mutations' (Join-Path $selfTest 'RunLightCullingMutat
 Invoke-Step 'texture mips mutations' (Join-Path $selfTest 'RunTextureMipsMutationTests.ps1') @('-FrameworkRoot', $frameworkRoot)
 
 Write-Host '== source format and clean'
-Invoke-Step 'source format' (Join-Path $selfTest 'CheckSourceFormat.ps1')
+Invoke-Step 'source format' (Join-Path $selfTest 'CheckSourceFormat.ps1') @('-CheckAllmanControlBraces')
 Invoke-Step 'source format check (self)' (Join-Path $selfTest 'RunSourceFormatCheckTest.ps1')
 Invoke-Step 'Clean.bat' (Join-Path $selfTest 'RunCleanTest.ps1')
 
 Write-Host '== self tests'
-foreach ($configuration in $Configurations) {
-    foreach ($suite in 'ecs', 'assets', 'world') {
+foreach ($configuration in $Configurations)
+{
+    foreach ($suite in 'ecs', 'assets', 'world')
+    {
         Invoke-Step "self test $suite $configuration" (Join-Path $selfTest 'RunSelfTests.ps1') @('-Suite', $suite, '-Configuration', $configuration) $Retries
     }
     Invoke-Step "thread execution contracts $configuration" (Join-Path $selfTest 'RunThreadExecutionTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
@@ -161,17 +192,20 @@ foreach ($configuration in $Configurations) {
     Invoke-Step "photometry contracts $configuration" (Join-Path $selfTest 'RunPhotometryTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
 }
 
-if (-not $Quick) {
+if (-not $Quick)
+{
     Write-Host '== samples and template (they build and run by themselves; this takes a while)'
     Invoke-Step 'samples' (Join-Path $selfTest 'RunSamplesTest.ps1')
     Invoke-Step 'template project' (Join-Path $selfTest 'RunTemplateTest.ps1')
-    if ($Configurations -contains 'Release') {
+    if ($Configurations -contains 'Release')
+    {
         Write-Host '== package (Tools\PackageGame.ps1)'
         Invoke-Step 'package' (Join-Path $selfTest 'RunPackageTest.ps1')
     }
 }
 
-if ($Filter.Count -gt 0 -and $results.Count -eq 0) {
+if ($Filter.Count -gt 0 -and $results.Count -eq 0)
+{
     Write-Host ("NO STEP MATCHED the filter: " + ($Filter -join ", ")) -ForegroundColor Red
     exit 1
 }
@@ -179,13 +213,16 @@ $failed = @($results | Where-Object { -not $_.Passed })
 $retried = @($results | Where-Object { $_.Passed -and $_.Attempts -gt 1 }) # やり直して、やっと通った手順（まれな失敗が、隠れないように、最後に挙げる）
 Write-Host ''
 Write-Host "Logs: $logDirectory"
-if ($retried.Count -gt 0) {
+if ($retried.Count -gt 0)
+{
     Write-Host "PASSED ONLY AFTER A RETRY ($($retried.Count) steps; look at the failed attempts' logs, they may be a real flaky failure):" -ForegroundColor Yellow
-    foreach ($step in $retried) {
+    foreach ($step in $retried)
+    {
         Write-Host ("  {0}  (attempts: {1}; failed logs: {2})" -f $step.Name, $step.Attempts, ($step.FailedAttemptLogs -join ', ')) -ForegroundColor Yellow
     }
 }
-if ($failed.Count -eq 0) {
+if ($failed.Count -eq 0)
+{
     Write-Host "ALL CHECKS PASS ($($results.Count) steps)" -ForegroundColor Green
     exit 0
 }

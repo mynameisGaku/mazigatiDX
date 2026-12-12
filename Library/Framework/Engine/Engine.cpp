@@ -21,7 +21,10 @@ namespace
 		const FString Prefix = "--scene-render-path="; // 明示指定の値の直前まで。
 		for ( const FString& Argument : NCommandLine::Split( NCommandLine::Get() ) )
 		{
-			if ( Argument != "--scene-render-path" && !Argument.StartsWith( Prefix ) ) { continue; }
+			if ( Argument != "--scene-render-path" && !Argument.StartsWith( Prefix ) )
+			{
+				continue;
+			}
 			if ( OutPath.IsSet() )
 			{
 				OutError = "Specify --scene-render-path only once.";
@@ -189,7 +192,8 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 		}
 		NumReturnedTasks = NGameThread::RunPendingTasks();
 		NumLateTasks += NumReturnedTasks;
-	} while ( NumReturnedTasks > 0 );
+	}
+	while ( NumReturnedTasks > 0 );
 	if ( NumLateTasks > 0 )
 	{
 		LOG( LogEngine, Log, "Ran %d game thread task(s) left at the end of the main loop", NumLateTasks );

@@ -83,7 +83,10 @@ void NConsole::NBuiltin::RegisterAICommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, int32 Frames )
 		 {
 			 IProfiler* Profiler = GetAppSubsystem<IProfiler>();
-			 if ( Profiler == nullptr ) return false;
+			 if ( Profiler == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( Frames < 1 )
 			 {
 				 Context.Error( "frames must be 1 or more" );
@@ -99,7 +102,10 @@ void NConsole::NBuiltin::RegisterAICommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 IProfiler* Profiler = GetAppSubsystem<IProfiler>();
-			 if ( Profiler == nullptr ) return false;
+			 if ( Profiler == nullptr )
+			 {
+				 return false;
+			 }
 			 Profiler->Clear();
 			 Context.Print( "cleared" );
 			 return true;
@@ -110,7 +116,10 @@ void NConsole::NBuiltin::RegisterAICommands( FConsoleRegistry& Registry )
 		 []()
 		 {
 			 IProfiler* Profiler = GetAppSubsystem<IProfiler>();
-			 if ( Profiler == nullptr ) return FString( NotRunning );
+			 if ( Profiler == nullptr )
+			 {
+				 return FString( NotRunning );
+			 }
 			 return FString::Printf( "%s, %d frame(s), %lld sample(s), %s stored (limit %d MB%s), overhead ~%.0f ns per sample", Profiler->IsEnabled() ? "recording" : "off", Profiler->GetNumFrames(),
 									 static_cast<long long>( Profiler->GetNumStoredSamples() ), *FormatBytes( Profiler->GetStoredBytes() ), Profiler->GetMemoryLimitMB(), Profiler->IsMemoryLimitReached() ? ", REACHED" : "",
 									 Profiler->GetOverheadNsPerSample() );
@@ -121,7 +130,10 @@ void NConsole::NBuiltin::RegisterAICommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<FString> Path )
 		 {
 			 IProfiler* Profiler = GetAppSubsystem<IProfiler>();
-			 if ( Profiler == nullptr ) return false;
+			 if ( Profiler == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( Profiler->GetNumFrames() == 0 )
 			 {
 				 Context.Error( "nothing is recorded (use 'profiler on' first)" );
@@ -130,7 +142,10 @@ void NConsole::NBuiltin::RegisterAICommands( FConsoleRegistry& Registry )
 			 FString Target = Path.IsSet() && !Path.GetValue().IsEmpty() ? Path.GetValue() : NProfilerExport::MakeDefaultTracePath();
 			 Target = Target.Replace( "\\", "/" );
 			 const int32 Slash = Target.FindLast( "/" );
-			 if ( Slash > 0 ) NFileSystem::EnsureDirectory( Target.Left( Slash ) );
+			 if ( Slash > 0 )
+			 {
+				 NFileSystem::EnsureDirectory( Target.Left( Slash ) );
+			 }
 			 if ( !NProfilerExport::WriteChromeTrace( *Profiler, 0, -1, Target ) )
 			 {
 				 Context.Error( "could not write " + Target );

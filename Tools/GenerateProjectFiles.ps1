@@ -12,7 +12,8 @@ $root = $Root.TrimEnd('\')
 function Get-RelPath([string]$base, [string]$full) {
     $b = [IO.Path]::GetFullPath($base).TrimEnd('\') + '\'
     $f = [IO.Path]::GetFullPath($full)
-    if ($f.StartsWith($b, [StringComparison]::OrdinalIgnoreCase)) {
+    if ($f.StartsWith($b, [StringComparison]::OrdinalIgnoreCase))
+    {
         return $f.Substring($b.Length)
     }
     return $f
@@ -21,7 +22,8 @@ function Get-RelPath([string]$base, [string]$full) {
 # ---- Find the .vcxproj files (the solution has more than one: the framework library, the game, ...) ----
 $vcxprojFiles = @(Get-ChildItem -Path $root -Filter '*.vcxproj' -File |
                   Where-Object { $_.Name -notmatch '\.user$' })
-if ($vcxprojFiles.Count -eq 0) {
+if ($vcxprojFiles.Count -eq 0)
+{
     Write-Error "No .vcxproj file found in: $root"
     exit 1
 }
@@ -29,17 +31,26 @@ if ($vcxprojFiles.Count -eq 0) {
 # ---- Directories to exclude from scan ----
 # Skips: hidden dirs (.*), build output dirs (named after the projects), known platform/config names
 $excludeNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($d in @('Debug', 'Release', 'x64', 'x86', 'Win32', 'ARM', 'ARM64', 'bin', 'obj', 'out')) {
+foreach ($d in @('Debug', 'Release', 'x64', 'x86', 'Win32', 'ARM', 'ARM64', 'bin', 'obj', 'out'))
+{
     [void]$excludeNames.Add($d)
 }
-foreach ($f in $vcxprojFiles) {
+foreach ($f in $vcxprojFiles)
+{
     [void]$excludeNames.Add([IO.Path]::GetFileNameWithoutExtension($f.FullName))
 }
 
 function Should-Exclude([string]$relPath) {
-    foreach ($part in ($relPath -split '[\\\/]' | Select-Object -SkipLast 1)) {
-        if ($part.StartsWith('.')) { return $true }
-        if ($excludeNames.Contains($part)) { return $true }
+    foreach ($part in ($relPath -split '[\\\/]' | Select-Object -SkipLast 1))
+    {
+        if ($part.StartsWith('.'))
+        {
+            return $true
+        }
+        if ($excludeNames.Contains($part))
+        {
+            return $true
+        }
     }
     return $false
 }
@@ -68,7 +79,8 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     $nsm.AddNamespace('ms', $ns)
 
     $rootsNode = $vcx.SelectSingleNode('//ms:MazigatiSourceRoots', $nsm)
-    if (-not $rootsNode) {
+    if (-not $rootsNode)
+    {
         Write-Host '  (skipped: no <MazigatiSourceRoots> in the project)' -ForegroundColor Yellow
         Write-Host ''
         return
@@ -83,9 +95,11 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     $allFilters    = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
     $sourceFiles = @()
-    foreach ($r in $sourceRoots) {
+    foreach ($r in $sourceRoots)
+    {
         $rootPath = Join-Path $root $r
-        if (Test-Path -LiteralPath $rootPath) {
+        if (Test-Path -LiteralPath $rootPath)
+        {
             $sourceFiles += @(Get-ChildItem -LiteralPath $rootPath -Recurse -File |
                               Where-Object { $_.Extension -in (@('.cpp', '.c', '.h', '.hpp', '.inl') + $shaderExtensions) })
         }
@@ -99,41 +113,73 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     $selfTestInclude = [System.Collections.Generic.List[hashtable]]::new()
     $hasSource = $sourceRoots -contains 'Source'
 
-    foreach ($file in $sourceFiles) {
+    foreach ($file in $sourceFiles)
+    {
         $relPath = Get-RelPath $root $file.FullName
 
-        if (Should-Exclude $relPath) { continue }
-        if ($relPath.StartsWith($selfTestDir + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+        if (Should-Exclude $relPath)
+        {
+            continue
+        }
+        if ($relPath.StartsWith($selfTestDir + '\', [StringComparison]::OrdinalIgnoreCase))
+        {
+            continue
+        }
 
         $dirPart = [IO.Path]::GetDirectoryName($relPath)
-        $filter  = if ($dirPart) { $dirPart } else { '' }
+        $filter  = if ($dirPart)
+        {
+            $dirPart
+        }
+        else
+        {
+            ''
+        }
 
         # Register filter and all ancestor filters
-        if ($filter) {
+        if ($filter)
+        {
             $parts = $filter -split '[\\\/]'
-            for ($i = 1; $i -le $parts.Length; $i++) {
+            for ($i = 1; $i -le $parts.Length; $i++)
+            {
                 [void]$allFilters.Add(($parts[0..($i-1)] -join '\'))
             }
         }
 
-        if ($file.Extension -in @('.cpp', '.c')) {
+        if ($file.Extension -in @('.cpp', '.c'))
+        {
             $compileItems.Add(@{ RelPath = $relPath; Filter = $filter })
-        } elseif ($file.Extension -in $shaderExtensions) {
+        }
+        elseif ($file.Extension -in $shaderExtensions)
+        {
             $shaderItems.Add(@{ RelPath = $relPath; Filter = $filter })
-        } else {
+        }
+        else
+        {
             $includeItems.Add(@{ RelPath = $relPath; Filter = $filter })
         }
     }
 
     # Source\SelfTest is usually a junction, which the scan above does not enter: list it by its own path
     $selfTestPath = Join-Path $root $selfTestDir
-    if ($hasSource -and (Test-Path -LiteralPath $selfTestPath)) {
-        foreach ($file in (Get-ChildItem -LiteralPath $selfTestPath -Recurse -File | Where-Object { $_.Extension -in @('.cpp', '.h') })) {
+    if ($hasSource -and (Test-Path -LiteralPath $selfTestPath))
+    {
+        foreach ($file in (Get-ChildItem -LiteralPath $selfTestPath -Recurse -File | Where-Object { $_.Extension -in @('.cpp', '.h') }))
+        {
             $relPath = Get-RelPath $root $file.FullName
-            if (Should-Exclude $relPath) { continue }
+            if (Should-Exclude $relPath)
+            {
+                continue
+            }
             $selfTestFilter = [IO.Path]::GetDirectoryName($relPath)
-            if ($file.Extension -eq '.cpp') { $selfTestCompile.Add(@{ RelPath = $relPath; Filter = $selfTestFilter }) }
-            else { $selfTestInclude.Add(@{ RelPath = $relPath; Filter = $selfTestFilter }) }
+            if ($file.Extension -eq '.cpp')
+            {
+                $selfTestCompile.Add(@{ RelPath = $relPath; Filter = $selfTestFilter })
+            }
+            else
+            {
+                $selfTestInclude.Add(@{ RelPath = $relPath; Filter = $selfTestFilter })
+            }
         }
     }
 
@@ -142,9 +188,11 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     $wildcardInclude = "$selfTestDir\**\*.h"
 
     # .filters: the existing files, with their sub folders as filters
-    foreach ($item in @($selfTestCompile) + @($selfTestInclude)) {
+    foreach ($item in @($selfTestCompile) + @($selfTestInclude))
+    {
         $parts = $item.Filter -split '[\\\/]'
-        for ($i = 1; $i -le $parts.Length; $i++) {
+        for ($i = 1; $i -le $parts.Length; $i++)
+        {
             [void]$allFilters.Add(($parts[0..($i-1)] -join '\'))
         }
     }
@@ -156,28 +204,33 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     # Update .vcxproj
     # =========================================================
     # Remove old ClCompile / ClInclude ItemGroups
-    foreach ($g in @($vcx.SelectNodes('//ms:ItemGroup[ms:ClCompile or ms:ClInclude]', $nsm))) {
+    foreach ($g in @($vcx.SelectNodes('//ms:ItemGroup[ms:ClCompile or ms:ClInclude]', $nsm)))
+    {
         [void]$g.ParentNode.RemoveChild($g)
     }
 
-    foreach ($g in @($vcx.SelectNodes('//ms:ItemGroup[@Label="EngineShaderSources"]', $nsm))) {
+    foreach ($g in @($vcx.SelectNodes('//ms:ItemGroup[@Label="EngineShaderSources"]', $nsm)))
+    {
         [void]$g.ParentNode.RemoveChild($g)
     }
     $proj = $vcx.DocumentElement
 
     $cg = $vcx.CreateElement('ItemGroup', $ns)
-    foreach ($item in $compileItems) {
+    foreach ($item in $compileItems)
+    {
         $el = $vcx.CreateElement('ClCompile', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         [void]$cg.AppendChild($el)
     }
-    foreach ($item in $selfTestCompile) {
+    foreach ($item in $selfTestCompile)
+    {
         $el = $vcx.CreateElement('ClCompile', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         $el.SetAttribute('Condition', "Exists('$($item.RelPath)')")
         [void]$cg.AppendChild($el)
     }
-    if ($hasSource) {
+    if ($hasSource)
+    {
         $el = $vcx.CreateElement('ClCompile', $ns)
         $el.SetAttribute('Include', $wildcardCompile)
         $el.SetAttribute('Exclude', '@(ClCompile)')
@@ -186,18 +239,21 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     [void]$proj.AppendChild($cg)
 
     $ig = $vcx.CreateElement('ItemGroup', $ns)
-    foreach ($item in $includeItems) {
+    foreach ($item in $includeItems)
+    {
         $el = $vcx.CreateElement('ClInclude', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         [void]$ig.AppendChild($el)
     }
-    foreach ($item in $selfTestInclude) {
+    foreach ($item in $selfTestInclude)
+    {
         $el = $vcx.CreateElement('ClInclude', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         $el.SetAttribute('Condition', "Exists('$($item.RelPath)')")
         [void]$ig.AppendChild($el)
     }
-    if ($hasSource) {
+    if ($hasSource)
+    {
         $el = $vcx.CreateElement('ClInclude', $ns)
         $el.SetAttribute('Include', $wildcardInclude)
         $el.SetAttribute('Exclude', '@(ClInclude)')
@@ -207,7 +263,8 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
 
     $sg = $vcx.CreateElement('ItemGroup', $ns)
     $sg.SetAttribute('Label', 'EngineShaderSources')
-    foreach ($item in $shaderItems) {
+    foreach ($item in $shaderItems)
+    {
         $el = $vcx.CreateElement('None', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         [void]$sg.AppendChild($el)
@@ -227,17 +284,20 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     [void]$fxml.AppendChild($fp)
 
     $fg1 = $fxml.CreateElement('ItemGroup', $ns)
-    foreach ($item in $compileItems) {
+    foreach ($item in $compileItems)
+    {
         $el = $fxml.CreateElement('ClCompile', $ns)
         $el.SetAttribute('Include', $item.RelPath)
-        if ($item.Filter) {
+        if ($item.Filter)
+        {
             $fe = $fxml.CreateElement('Filter', $ns)
             $fe.InnerText = $item.Filter
             [void]$el.AppendChild($fe)
         }
         [void]$fg1.AppendChild($el)
     }
-    foreach ($item in $selfTestCompile) {
+    foreach ($item in $selfTestCompile)
+    {
         $el = $fxml.CreateElement('ClCompile', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         $fe = $fxml.CreateElement('Filter', $ns)
@@ -248,17 +308,20 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     [void]$fp.AppendChild($fg1)
 
     $fg2 = $fxml.CreateElement('ItemGroup', $ns)
-    foreach ($item in $includeItems) {
+    foreach ($item in $includeItems)
+    {
         $el = $fxml.CreateElement('ClInclude', $ns)
         $el.SetAttribute('Include', $item.RelPath)
-        if ($item.Filter) {
+        if ($item.Filter)
+        {
             $fe = $fxml.CreateElement('Filter', $ns)
             $fe.InnerText = $item.Filter
             [void]$el.AppendChild($fe)
         }
         [void]$fg2.AppendChild($el)
     }
-    foreach ($item in $selfTestInclude) {
+    foreach ($item in $selfTestInclude)
+    {
         $el = $fxml.CreateElement('ClInclude', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         $fe = $fxml.CreateElement('Filter', $ns)
@@ -269,7 +332,8 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     [void]$fp.AppendChild($fg2)
 
     $fgShaders = $fxml.CreateElement('ItemGroup', $ns)
-    foreach ($item in $shaderItems) {
+    foreach ($item in $shaderItems)
+    {
         $el = $fxml.CreateElement('None', $ns)
         $el.SetAttribute('Include', $item.RelPath)
         $fe = $fxml.CreateElement('Filter', $ns)
@@ -281,7 +345,8 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     # Filter declarations with deterministic GUIDs
     $fg3 = $fxml.CreateElement('ItemGroup', $ns)
     $md5 = [Security.Cryptography.MD5]::Create()
-    foreach ($filterName in $allFilters) {
+    foreach ($filterName in $allFilters)
+    {
         $el = $fxml.CreateElement('Filter', $ns)
         $el.SetAttribute('Include', $filterName)
         $gu = $fxml.CreateElement('UniqueIdentifier', $ns)
@@ -300,7 +365,8 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
 
 Write-Host 'Scanning...'
 Write-Host ''
-foreach ($f in $vcxprojFiles) {
+foreach ($f in $vcxprojFiles)
+{
     Update-Project $f
 }
 

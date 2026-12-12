@@ -221,7 +221,10 @@ namespace NConsoleDetail
 		FConsoleArgDesc Desc;
 		const bool bHasSpec = Specs.IsValidIndex( Index );
 		Desc.Name = bHasSpec && !Specs[Index].Name.IsEmpty() ? Specs[Index].Name : FString::Printf( "arg%d", Index + 1 );
-		if ( bHasSpec ) Desc.Description = Specs[Index].Description;
+		if ( bHasSpec )
+		{
+			Desc.Description = Specs[Index].Description;
+		}
 		Desc.TypeName = Info::Arg::TypeName();
 		Desc.NumTokens = Info::Arg::NumTokens;
 		Desc.bOptional = Info::bOptional;
@@ -259,9 +262,15 @@ namespace NConsoleDetail
 	template<typename T>
 	bool ParseOne( TOptional<T>& Out, const TArray<FString>& Tokens, int32& Cursor, const FConsoleArgDesc& Desc, FString& Error )
 	{
-		if ( Cursor >= Tokens.Num() ) return true;   // 省略された
+		if ( Cursor >= Tokens.Num() )
+		{
+			return true;   // 省略された
+		}
 		T Value{};
-		if ( !ParseOne( Value, Tokens, Cursor, Desc, Error ) ) return false;
+		if ( !ParseOne( Value, Tokens, Cursor, Desc, Error ) )
+		{
+			return false;
+		}
 		Out = Value;
 		return true;
 	}
@@ -282,7 +291,10 @@ namespace NConsoleDetail
 	}
 	inline EConsoleResult HandleReturn( FConsoleContext& Context, const TResult<void>& Result )
 	{
-		if ( Result.IsOk() ) return EConsoleResult::Ok;
+		if ( Result.IsOk() )
+		{
+			return EConsoleResult::Ok;
+		}
 		Context.Error( Result.UnwrapErr() );
 		return EConsoleResult::Failed;
 	}
@@ -296,12 +308,24 @@ namespace NConsoleDetail
 			{
 				if constexpr ( bIsVoid<typename Traits::Return> )
 				{
-					if constexpr ( Split::bHasContext ) Function( Context, V... );
-					else Function( V... );
+					if constexpr ( Split::bHasContext )
+					{
+						Function( Context, V... );
+					}
+					else
+					{
+						Function( V... );
+					}
 					return HandleReturn( Context );
 				}
-				else if constexpr ( Split::bHasContext ) return HandleReturn( Context, Function( Context, V... ) );
-				else return HandleReturn( Context, Function( V... ) );
+				else if constexpr ( Split::bHasContext )
+				{
+					return HandleReturn( Context, Function( Context, V... ) );
+				}
+				else
+				{
+					return HandleReturn( Context, Function( V... ) );
+				}
 			},
 			Values );
 	}
@@ -351,7 +375,10 @@ public:
 		{
 			Values Parsed{};
 			int32 Cursor = 0;
-			if ( !NConsoleDetail::ParseAll( Parsed, Tokens, Cursor, Descs, OutError, TMakeIndexSequence<TupleSize<Values>>() ) ) return EConsoleResult::BadArguments;
+			if ( !NConsoleDetail::ParseAll( Parsed, Tokens, Cursor, Descs, OutError, TMakeIndexSequence<TupleSize<Values>>() ) )
+			{
+				return EConsoleResult::BadArguments;
+			}
 			if ( Cursor < Tokens.Num() )
 			{
 				OutError = Descs.IsEmpty() ? FString( "this command takes no arguments" ) : "too many arguments (unexpected '" + Tokens[Cursor] + "')";
@@ -391,12 +418,21 @@ public:
 				T Value = NewValue.GetValue();
 				if constexpr ( bIsArithmetic<T> )
 				{
-					if ( Options.Min.IsSet() && Value < Options.Min.GetValue() ) Value = Options.Min.GetValue();
-					if ( Options.Max.IsSet() && Value > Options.Max.GetValue() ) Value = Options.Max.GetValue();
+					if ( Options.Min.IsSet() && Value < Options.Min.GetValue() )
+					{
+						Value = Options.Min.GetValue();
+					}
+					if ( Options.Max.IsSet() && Value > Options.Max.GetValue() )
+					{
+						Value = Options.Max.GetValue();
+					}
 				}
 				Setter( Value );
 				Context.Print( Name + " = " + TConsoleArg<T>::ToText( Getter() ) );
-				if ( Options.OnChanged ) Options.OnChanged( Value );
+				if ( Options.OnChanged )
+				{
+					Options.OnChanged( Value );
+				}
 			},
 			TArray<FConsoleArgSpec> { "value" }, Category );
 		MarkVariable( Name, [Getter]() { return TConsoleArg<T>::ToText( Getter() ); }, [Setter, DefaultValue]() { Setter( DefaultValue ); } );

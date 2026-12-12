@@ -13,7 +13,10 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if ($Destination -eq '') { $Destination = Join-Path $frameworkRoot 'EngineContent' }
+if ($Destination -eq '')
+{
+    $Destination = Join-Path $frameworkRoot 'EngineContent'
+}
 $iconDirectory = Join-Path $Destination 'Icons'
 New-Item -ItemType Directory -Force -Path $iconDirectory | Out-Null
 
@@ -31,7 +34,10 @@ $thinPen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 function P([double]$X, [double]$Y) { return New-Object System.Drawing.PointF([single]$X, [single]$Y) }
 function Pts([double[]]$Values) {
     $list = New-Object System.Collections.Generic.List[System.Drawing.PointF]
-    for ($i = 0; $i -lt $Values.Length; $i += 2) { $list.Add((P $Values[$i] $Values[$i + 1])) }
+    for ($i = 0; $i -lt $Values.Length; $i += 2)
+    {
+        $list.Add((P $Values[$i] $Values[$i + 1]))
+    }
     return $list.ToArray()
 }
 function Stroke-Lines($G, [double[]]$Values) { $G.DrawLines($pen, (Pts $Values)) }
@@ -42,8 +48,12 @@ function Fill-Circle($G, [double]$Cx, [double]$Cy, [double]$R) { $G.FillEllipse(
 function Stroke-Rect($G, [double]$X, [double]$Y, [double]$W, [double]$H, [double]$R) {
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
     $d = [Math]::Min($R * 2, [Math]::Min($W, $H))
-    if ($d -le 0) { $path.AddRectangle((New-Object System.Drawing.RectangleF([single]$X, [single]$Y, [single]$W, [single]$H))) }
-    else {
+    if ($d -le 0)
+    {
+        $path.AddRectangle((New-Object System.Drawing.RectangleF([single]$X, [single]$Y, [single]$W, [single]$H)))
+    }
+    else
+    {
         $path.AddArc($X, $Y, $d, $d, 180, 90); $path.AddArc($X + $W - $d, $Y, $d, $d, 270, 90)
         $path.AddArc($X + $W - $d, $Y + $H - $d, $d, $d, 0, 90); $path.AddArc($X, $Y + $H - $d, $d, $d, 90, 90); $path.CloseFigure()
     }
@@ -69,7 +79,8 @@ function Clear-Circle($G, [double]$Cx, [double]$Cy, [double]$R) {
 }
 function Arc-Points([double]$Cx, [double]$Cy, [double]$R, [double]$FromDeg, [double]$ToDeg, [int]$Steps) {
     $values = New-Object System.Collections.Generic.List[double]
-    for ($i = 0; $i -le $Steps; ++$i) {
+    for ($i = 0; $i -le $Steps; ++$i)
+    {
         $a = ($FromDeg + ($ToDeg - $FromDeg) * $i / $Steps) * [Math]::PI / 180
         $values.Add($Cx + $R * [Math]::Cos($a)); $values.Add($Cy + $R * [Math]::Sin($a))
     }
@@ -85,9 +96,18 @@ function Icon([string]$Name, [string]$Tags, [scriptblock]$Draw, [string]$Rotate 
     $g.Clear([System.Drawing.Color]::FromArgb(0, 0, 0, 0))
     & $Draw $g
     $g.Dispose()
-    if ($Rotate -eq '90') { $bitmap.RotateFlip([System.Drawing.RotateFlipType]::Rotate90FlipNone) }
-    if ($Rotate -eq '180') { $bitmap.RotateFlip([System.Drawing.RotateFlipType]::Rotate180FlipNone) }
-    if ($Rotate -eq '270') { $bitmap.RotateFlip([System.Drawing.RotateFlipType]::Rotate270FlipNone) }
+    if ($Rotate -eq '90')
+    {
+        $bitmap.RotateFlip([System.Drawing.RotateFlipType]::Rotate90FlipNone)
+    }
+    if ($Rotate -eq '180')
+    {
+        $bitmap.RotateFlip([System.Drawing.RotateFlipType]::Rotate180FlipNone)
+    }
+    if ($Rotate -eq '270')
+    {
+        $bitmap.RotateFlip([System.Drawing.RotateFlipType]::Rotate270FlipNone)
+    }
     $bitmap.Save((Join-Path $iconDirectory "$Name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
     $bitmap.Dispose()
     $script:names[$Name] = $Tags
@@ -116,9 +136,11 @@ Icon 'Search' 'search find zoom' { param($g) Stroke-Circle $g 28 28 16; Stroke-L
 Icon 'Settings' 'settings gear options config' {
     param($g)
     $values = New-Object System.Collections.Generic.List[double]
-    for ($i = 0; $i -lt 8; ++$i) {
+    for ($i = 0; $i -lt 8; ++$i)
+    {
         $a = $i * 45.0
-        foreach ($pair in @(@(($a - 11), 20), @(($a - 7), 28), @(($a + 7), 28), @(($a + 11), 20))) {
+        foreach ($pair in @(@(($a - 11), 20), @(($a - 7), 28), @(($a + 7), 28), @(($a + 11), 20)))
+        {
             $r = [double]$pair[0] * [Math]::PI / 180
             $values.Add(32 + $pair[1] * [Math]::Cos($r)); $values.Add(32 + $pair[1] * [Math]::Sin($r))
         }
@@ -149,7 +171,8 @@ Icon 'Eye' 'eye view visible show' { param($g) $g.DrawLines($pen, (Pts (Arc-Poin
 Icon 'EyeClosed' 'eye closed hidden hide sleep blink' {
     param($g)
     $g.DrawLines($pen, (Pts (Arc-Points 32 6 40 45 135 12)))
-    foreach ($deg in @(60, 90, 120)) {
+    foreach ($deg in @(60, 90, 120))
+    {
         $r = $deg * [Math]::PI / 180
         Stroke-Lines $g @((32 + 40 * [Math]::Cos($r)), (6 + 40 * [Math]::Sin($r)), (32 + 50 * [Math]::Cos($r)), (6 + 50 * [Math]::Sin($r)))
     }
@@ -163,13 +186,26 @@ Icon 'Flag' 'flag goal mark' { param($g) Stroke-Lines $g @(14, 56, 14, 8); Fill-
 Icon 'Star' 'star favorite rating' {
     param($g)
     $values = New-Object System.Collections.Generic.List[double]
-    for ($i = 0; $i -lt 10; ++$i) { $r = if ($i % 2 -eq 0) { 27 } else { 11.5 }; $a = (-90 + $i * 36) * [Math]::PI / 180; $values.Add(32 + $r * [Math]::Cos($a)); $values.Add(34 + $r * [Math]::Sin($a)) }
+    for ($i = 0; $i -lt 10; ++$i)
+    {
+        $r = if ($i % 2 -eq 0)
+        {
+            27
+        }
+        else
+        {
+            11.5
+        }; $a = (-90 + $i * 36) * [Math]::PI / 180; $values.Add(32 + $r * [Math]::Cos($a)); $values.Add(34 + $r * [Math]::Sin($a))
+    }
     Fill-Poly $g $values.ToArray()
 }
 Icon 'Heart' 'heart like life health' {
     param($g)
     $values = New-Object System.Collections.Generic.List[double]
-    for ($i = 0; $i -le 48; ++$i) { $t = $i * 2 * [Math]::PI / 48; $values.Add(32 + 1.55 * 16 * [Math]::Pow([Math]::Sin($t), 3) / 1.0 * 0.95); $values.Add(30 - (13 * [Math]::Cos($t) - 5 * [Math]::Cos(2 * $t) - 2 * [Math]::Cos(3 * $t) - [Math]::Cos(4 * $t)) * 1.55) }
+    for ($i = 0; $i -le 48; ++$i)
+    {
+        $t = $i * 2 * [Math]::PI / 48; $values.Add(32 + 1.55 * 16 * [Math]::Pow([Math]::Sin($t), 3) / 1.0 * 0.95); $values.Add(30 - (13 * [Math]::Cos($t) - 5 * [Math]::Cos(2 * $t) - 2 * [Math]::Cos(3 * $t) - [Math]::Cos(4 * $t)) * 1.55)
+    }
     Fill-Poly $g $values.ToArray()
 }
 
@@ -217,7 +253,10 @@ $manifest = [ordered]@{
     Description = 'Engine UI icons. 64x64, white, meant to be tinted by the brush color. Tags are search words.'
     Icons = @()
 }
-foreach ($key in $names.Keys) { $manifest.Icons += [ordered]@{ Name = $key; File = "$key.png"; Tags = $names[$key] } }
+foreach ($key in $names.Keys)
+{
+    $manifest.Icons += [ordered]@{ Name = $key; File = "$key.png"; Tags = $names[$key] }
+}
 $json = $manifest | ConvertTo-Json -Depth 6
 [IO.File]::WriteAllText((Join-Path $iconDirectory 'manifest.json'), ($json -replace "`r?`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
 Write-Host "Generated $($names.Count) icon(s) in $iconDirectory"

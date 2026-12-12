@@ -35,13 +35,16 @@ namespace
 		const ImVec2 BottomRight( Origin.x + Width, Origin.y + Height );
 		// 透明度を見せる背景格子の一辺。
 		const float32 Cell = 8.0f;
-		for ( float32 Y = Origin.y; Y < BottomRight.y; Y += Cell ) for ( float32 X = Origin.x; X < BottomRight.x; X += Cell )
+		for ( float32 Y = Origin.y; Y < BottomRight.y; Y += Cell )
+		{
+			for ( float32 X = Origin.x; X < BottomRight.x; X += Cell )
 		{
 			// 交互に明暗を変える格子セルか。
 			const bool bLightCell = ( static_cast<int32>( ( X - Origin.x ) / Cell ) + static_cast<int32>( ( Y - Origin.y ) / Cell ) ) % 2 == 0;
 			// 透明色の後ろに見せる格子色。
 			const ImU32 Checker = bLightCell ? IM_COL32( 180, 180, 180, 255 ) : IM_COL32( 110, 110, 110, 255 );
 			DrawList->AddRectFilled( ImVec2( X, Y ), ImVec2( NMath::Min( X + Cell, BottomRight.x ), NMath::Min( Y + Cell, BottomRight.y ) ), Checker );
+		}
 		}
 		// 寿命開始時の既存RGBA。
 		const FColor Start = Emitter.StartColor.ToColor();
@@ -75,7 +78,12 @@ bool NEffectEditorUI::DrawAppearancePanel( FEffectEditorState& State, FParticleE
 	bool bChanged = false;
 	ImGui::SeparatorText( "Appearance curves" );
 	ImGui::TextDisabled( "Curves multiply the existing Start/End size and color." );
-	if ( ImGui::SmallButton( "Reset appearance" ) ) { Appearance = FEffectAppearanceDefinition(); bChanged = true; State.Document.EndEditSession(); }
+	if ( ImGui::SmallButton( "Reset appearance" ) )
+	{
+		Appearance = FEffectAppearanceDefinition();
+		bChanged = true;
+		State.Document.EndEditSession();
+	}
 	bChanged |= NEffectEditorUI::DrawScalarCurve( "Size multiplier", Appearance.Size, State.Document, 1.0f, 0.0f, 32.0f );
 	ImGui::TextDisabled( "No size keys: the existing Start/End size is unchanged." );
 	bChanged |= NEffectEditorUI::DrawColorCurve( "Color multiplier", Appearance.Color, State.Document );

@@ -20,7 +20,10 @@ void FDrawContextCore::EndScene3D()
 
 bool FDrawContextCore::SceneDrawKey3D( ESceneDrawClass Class, float32 Depth )
 {
-	if ( Class > ESceneDrawClass::Translucent || !NMath::IsFinite( Depth ) ) { return false; }
+	if ( Class > ESceneDrawClass::Translucent || !NMath::IsFinite( Depth ) )
+	{
+		return false;
+	}
 	FDrawSceneKeyData Data; // 直後の描画と一緒に並べ替える値。
 	Data.Class = Class;
 	Data.Depth = Depth;

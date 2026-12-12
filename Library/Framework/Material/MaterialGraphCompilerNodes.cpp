@@ -428,7 +428,10 @@ namespace NMaterialGraphCompiler
 				const int32 Pair = Emit( EMaterialOp::Append, EMaterialValueType::Float2, Id, PinValue( Node, OctavesPin ), PinValue( Node, OctavesPin + 1 ) );
 				Layers = Emit( EMaterialOp::Append, EMaterialValueType::Float3, Id, Pair, PinValue( Node, OctavesPin + 2 ) );
 			}
-			if ( Node.Kind == K::Noise3D ) { return ScalarResult( Emit( EMaterialOp::Noise3D, EMaterialValueType::Float, Id, Scaled, Layers ) ); }
+			if ( Node.Kind == K::Noise3D )
+			{
+				return ScalarResult( Emit( EMaterialOp::Noise3D, EMaterialValueType::Float, Id, Scaled, Layers ) );
+			}
 			return ScalarResult( Emit( EMaterialOp::Noise3DNormal, EMaterialValueType::Float3, Id, Scaled, PinValue( Node, 2 ), Layers ) );
 		}
 		case K::TravelingWaves:

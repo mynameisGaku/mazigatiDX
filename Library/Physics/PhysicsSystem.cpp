@@ -68,7 +68,10 @@ namespace
 
 	void AcquireJolt()
 	{
-		if ( GJoltUserCount++ > 0 ) return;
+		if ( GJoltUserCount++ > 0 )
+		{
+			return;
+		}
 
 		JPH::RegisterDefaultAllocator();
 		JPH::Trace = JoltTrace;
@@ -79,7 +82,10 @@ namespace
 
 	void ReleaseJolt()
 	{
-		if ( --GJoltUserCount > 0 ) return;
+		if ( --GJoltUserCount > 0 )
+		{
+			return;
+		}
 
 		JPH::UnregisterTypes();
 		delete JPH::Factory::sInstance;
@@ -112,7 +118,10 @@ namespace
 	public:
 		bool ShouldCollide( JPH::ObjectLayer Layer1, JPH::BroadPhaseLayer Layer2 ) const override
 		{
-			if ( !NPhysics::IsMovingObjectLayer( Layer1 ) ) return Layer2 == NPhysicsBroadPhaseLayers::Moving;  // 静的同士は衝突しない
+			if ( !NPhysics::IsMovingObjectLayer( Layer1 ) )
+			{
+				return Layer2 == NPhysicsBroadPhaseLayers::Moving;  // 静的同士は衝突しない
+			}
 			return true;
 		}
 	};
@@ -127,7 +136,10 @@ namespace
 
 		bool ShouldCollide( JPH::ObjectLayer Layer1, JPH::ObjectLayer Layer2 ) const override
 		{
-			if ( !NPhysics::IsMovingObjectLayer( Layer1 ) && !NPhysics::IsMovingObjectLayer( Layer2 ) ) return false;
+			if ( !NPhysics::IsMovingObjectLayer( Layer1 ) && !NPhysics::IsMovingObjectLayer( Layer2 ) )
+			{
+				return false;
+			}
 			return ( LayerCollisionMasks[NPhysics::ToCollisionLayer( Layer1 )] & NCollisionLayer::ToMask( NPhysics::ToCollisionLayer( Layer2 ) ) ) != 0;
 		}
 
@@ -151,7 +163,10 @@ struct CPhysicsSystem::FLayerFilters
 
 CPhysicsSystem::CPhysicsSystem()
 {
-	for ( uint32& Mask : LayerCollisionMasks ) Mask = NCollisionLayer::AllMask;  // 初めはすべてぶつかる
+	for ( uint32& Mask : LayerCollisionMasks )
+	{
+		Mask = NCollisionLayer::AllMask;  // 初めはすべてぶつかる
+	}
 }
 
 CPhysicsSystem::~CPhysicsSystem()
@@ -161,8 +176,14 @@ CPhysicsSystem::~CPhysicsSystem()
 
 TResult<void> CPhysicsSystem::Init( const FPhysicsSettings& InSettings )
 {
-	if ( bInitialized ) return TResult<void>::Err( "PhysicsSystem is already initialized" );
-	if ( InSettings.FixedDeltaTime <= 0.0f ) return TResult<void>::Err( "FixedDeltaTime must be positive" );
+	if ( bInitialized )
+	{
+		return TResult<void>::Err( "PhysicsSystem is already initialized" );
+	}
+	if ( InSettings.FixedDeltaTime <= 0.0f )
+	{
+		return TResult<void>::Err( "FixedDeltaTime must be positive" );
+	}
 
 	Settings    = InSettings;
 	Accumulator = 0.0f;
@@ -192,7 +213,10 @@ TResult<void> CPhysicsSystem::Init( const FPhysicsSettings& InSettings )
 
 void CPhysicsSystem::Shutdown()
 {
-	if ( !bInitialized ) return;
+	if ( !bInitialized )
+	{
+		return;
+	}
 
 	DestroyAllBodies();
 	DestroyAllConstraints();
@@ -213,7 +237,10 @@ void CPhysicsSystem::Shutdown()
 
 void CPhysicsSystem::Update( float32 DeltaTime )
 {
-	if ( !bInitialized || NMath::IsNaN( DeltaTime ) ) return;  // NaN を蓄積に混ぜると、以後ずっと進まなくなる
+	if ( !bInitialized || NMath::IsNaN( DeltaTime ) )
+	{
+		return;  // NaN を蓄積に混ぜると、以後ずっと進まなくなる
+	}
 
 	// 処理落ち時に無限にステップを重ねないよう上限を設ける
 	const float32 MaxAccumulated = Settings.FixedDeltaTime * static_cast<float32>( Settings.MaxSubSteps );
@@ -341,7 +368,10 @@ FRigidBody* CPhysicsSystem::CreateBody( const FCollisionShape& Shape, EBodyType 
 
 void CPhysicsSystem::DestroyBody( FRigidBody* Body )
 {
-	if ( !Body || !bInitialized ) return;
+	if ( !Body || !bInitialized )
+	{
+		return;
+	}
 
 	const PhysBodyID BodyID = Body->GetBodyID();
 	const TUniquePtr<FRigidBody>* Found = Bodies.Find( BodyID.GetIndexAndSequenceNumber() );
@@ -370,11 +400,23 @@ void CPhysicsSystem::DestroyBody( FRigidBody* Body )
 
 void CPhysicsSystem::DestroyAllBodies()
 {
-	if ( !bInitialized ) return;
+	if ( !bInitialized )
+	{
+		return;
+	}
 
-	if ( !Bodies.IsEmpty() ) LOG( LogPhysics, Verbose, "Destroying all %d body(ies)", Bodies.Num() );
-	for ( const TUniquePtr<FPhysicsConstraint>& Constraint : Constraints ) DetachConstraint( *Constraint, false );
-	for ( const TUniquePtr<FPhysicsCharacter>& Character : Characters ) DetachCharacter( *Character );  // 剛体は、キャラクターと一緒に片付く
+	if ( !Bodies.IsEmpty() )
+	{
+		LOG( LogPhysics, Verbose, "Destroying all %d body(ies)", Bodies.Num() );
+	}
+	for ( const TUniquePtr<FPhysicsConstraint>& Constraint : Constraints )
+	{
+		DetachConstraint( *Constraint, false );
+	}
+	for ( const TUniquePtr<FPhysicsCharacter>& Character : Characters )
+	{
+		DetachCharacter( *Character );  // 剛体は、キャラクターと一緒に片付く
+	}
 	JPH::BodyInterface& BodyInterface = GetBodyInterface();
 	for ( auto& [Key, Body] : Bodies )
 	{
@@ -410,7 +452,10 @@ void CPhysicsSystem::OptimizeBroadPhase()
 
 bool CPhysicsSystem::AddContactListener( IPhysicsContactListener* Listener, const FPhysicsContactFilter& Filter )
 {
-	if ( Listener == nullptr ) return false;
+	if ( Listener == nullptr )
+	{
+		return false;
+	}
 
 	bool   bHasBody = false;
 	uint32 BodyKey  = 0;
@@ -426,18 +471,27 @@ bool CPhysicsSystem::AddContactListener( IPhysicsContactListener* Listener, cons
 	}
 
 	ContactListeners.Add( *Listener, Filter.LayerMask, Filter.bPersisted, bHasBody, BodyKey );
-	if ( ContactQueue ) ContactQueue->SetEnabled( true );
+	if ( ContactQueue )
+	{
+		ContactQueue->SetEnabled( true );
+	}
 	LOG( LogPhysics, Verbose, "Contact listener added (%d listener(s))", ContactListeners.Num() );
 	return true;
 }
 
 void CPhysicsSystem::RemoveContactListener( IPhysicsContactListener* Listener )
 {
-	if ( Listener == nullptr ) return;
+	if ( Listener == nullptr )
+	{
+		return;
+	}
 
 	const int32 Before = ContactListeners.Num();
 	ContactListeners.Remove( *Listener );
-	if ( ContactListeners.Num() != Before ) LOG( LogPhysics, Verbose, "Contact listener removed (%d listener(s) left)", ContactListeners.Num() );
+	if ( ContactListeners.Num() != Before )
+	{
+		LOG( LogPhysics, Verbose, "Contact listener removed (%d listener(s) left)", ContactListeners.Num() );
+	}
 	if ( ContactQueue && ContactListeners.IsEmpty() )
 	{
 		ContactQueue->SetEnabled( false );
@@ -462,7 +516,10 @@ int32 CPhysicsSystem::GetContactPairCount() const
 void CPhysicsSystem::SetGravity( const FVector3& Gravity )
 {
 	Settings.Gravity = Gravity;
-	if ( bInitialized ) JoltSystem->SetGravity( NPhysics::ToPhys( Gravity ) );
+	if ( bInitialized )
+	{
+		JoltSystem->SetGravity( NPhysics::ToPhys( Gravity ) );
+	}
 	LOG( LogPhysics, Verbose, "Gravity set to (%s)", *Gravity.ToString() );
 }
 

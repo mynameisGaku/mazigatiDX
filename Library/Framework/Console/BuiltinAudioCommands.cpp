@@ -13,7 +13,10 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
-			 if ( Audio == nullptr ) return false;
+			 if ( Audio == nullptr )
+			 {
+				 return false;
+			 }
 			 const FAudioListener& Listener = Audio->GetListener();
 			 Context.Print( FString::Printf( "%d voice(s)%s, listener at %s facing %s", Audio->GetNumVoices(), Audio->IsPaused() ? " (paused)" : "", *Vec3Text( Listener.Position ), *Vec3Text( Listener.Forward ) ) );
 			 for ( int32 i = 0; i < static_cast<int32>( EAudioBus::Count ); ++i )
@@ -29,7 +32,10 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
-			 if ( Audio == nullptr ) return false;
+			 if ( Audio == nullptr )
+			 {
+				 return false;
+			 }
 			 const TArray<FVoiceInfo> Voices = Audio->GetVoiceInfos();
 			 for ( const FVoiceInfo& Voice : Voices )
 			 {
@@ -46,13 +52,19 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
 			 EAudioBus Bus = EAudioBus::Master;
-			 if ( Audio == nullptr ) return false;
+			 if ( Audio == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( !ParseBus( BusName, Bus ) )
 			 {
 				 Context.Error( "unknown bus '" + BusName + "' (" + FString::Join( GetBusNames(), ", " ) + ")" );
 				 return false;
 			 }
-			 if ( Volume.IsSet() ) Audio->SetBusVolume( Bus, NMath::Max( Volume.GetValue(), 0.0f ) );
+			 if ( Volume.IsSet() )
+			 {
+				 Audio->SetBusVolume( Bus, NMath::Max( Volume.GetValue(), 0.0f ) );
+			 }
 			 Context.Print( FString( ToString( Bus ) ) + " volume " + NConsole::FormatFloat( Audio->GetBusVolume( Bus ) ) );
 			 return true;
 		 },
@@ -64,7 +76,10 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
 			 EAudioBus Bus = EAudioBus::Master;
-			 if ( Audio == nullptr ) return false;
+			 if ( Audio == nullptr )
+			 {
+				 return false;
+			 }
 			 if ( !ParseBus( BusName, Bus ) )
 			 {
 				 Context.Error( "unknown bus '" + BusName + "' (" + FString::Join( GetBusNames(), ", " ) + ")" );
@@ -82,7 +97,10 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<bool> On )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
-			 if ( Audio == nullptr ) return false;
+			 if ( Audio == nullptr )
+			 {
+				 return false;
+			 }
 			 const bool bPause = On.IsSet() ? On.GetValue() : !Audio->IsPaused();
 			 Audio->SetPaused( bPause );
 			 Context.Print( bPause ? "audio paused" : "audio resumed" );
@@ -94,7 +112,10 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<float32> Fade )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
-			 if ( Audio == nullptr ) return false;
+			 if ( Audio == nullptr )
+			 {
+				 return false;
+			 }
 			 Audio->StopAll( Fade.IsSet() ? NMath::Max( Fade.GetValue(), 0.0f ) : 0.0f );
 			 Context.Print( "stopped" );
 			 return true;
@@ -106,15 +127,24 @@ void NConsole::NBuiltin::RegisterAudioCommands( FConsoleRegistry& Registry )
 		 {
 			 CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>();
 			 CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
-			 if ( Audio == nullptr || Assets == nullptr ) return false;
+			 if ( Audio == nullptr || Assets == nullptr )
+			 {
+				 return false;
+			 }
 			 FSoundPlayParams Params;
 			 if ( BusName.IsSet() && !ParseBus( BusName.GetValue(), Params.Bus ) )
 			 {
 				 Context.Error( "unknown bus '" + BusName.GetValue() + "' (" + FString::Join( GetBusNames(), ", " ) + ")" );
 				 return false;
 			 }
-			 if ( Volume.IsSet() ) Params.Volume = Volume.GetValue();
-			 if ( Pitch.IsSet() ) Params.Pitch = Pitch.GetValue();
+			 if ( Volume.IsSet() )
+			 {
+				 Params.Volume = Volume.GetValue();
+			 }
+			 if ( Pitch.IsSet() )
+			 {
+				 Params.Pitch = Pitch.GetValue();
+			 }
 			 Params.bLoop = Loop.IsSet() && Loop.GetValue();
 			 const TSharedPtr<CSound> Sound = Assets->LoadSound( Path );
 			 if ( !Sound.IsValid() )

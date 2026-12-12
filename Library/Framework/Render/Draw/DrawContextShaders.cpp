@@ -87,7 +87,10 @@ bool FDrawContextShaders::ShaderTexture( int32 Stage, FImageHandle Image )
 
 bool FDrawContextShaders::ShaderTargetDepth( int32 Stage, FImageHandle Target )
 {
-	if ( Stage < 0 || Stage >= NDrawShader::NumTextureStages || !Target.IsValid() ) { return false; }
+	if ( Stage < 0 || Stage >= NDrawShader::NumTextureStages || !Target.IsValid() )
+	{
+		return false;
+	}
 	const FDrawShaderTextureData Data { Stage, Target.Value }; // 色とは別の、描画先の深度を解決する。
 	Push( EDrawCommand::ShaderTexture, FDrawShaderTextureData::DepthFlag, Data );
 	return true;

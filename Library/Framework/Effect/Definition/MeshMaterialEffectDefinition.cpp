@@ -52,7 +52,10 @@ namespace
 	{
 		// 読めない値を後の有限値検査で見つける。
 		Out = TNumericLimits<float32>::QuietNaN();
-		if ( !Json.is_number() ) return false;
+		if ( !Json.is_number() )
+		{
+			return false;
+		}
 		try
 		{
 			Out = Json.get<float32>();
@@ -67,33 +70,60 @@ namespace
 	// Alpha/Addだけを保存名から読み取る。
 	bool ParseBlend( const FString& Text, EDrawBlend& Out )
 	{
-		if ( Text.Equals( "Alpha", ESearchCase::IgnoreCase ) ) Out = EDrawBlend::Alpha;
-		else if ( Text.Equals( "Add", ESearchCase::IgnoreCase ) ) Out = EDrawBlend::Add;
-		else return false;
+		if ( Text.Equals( "Alpha", ESearchCase::IgnoreCase ) )
+		{
+			Out = EDrawBlend::Alpha;
+		}
+		else if ( Text.Equals( "Add", ESearchCase::IgnoreCase ) )
+		{
+			Out = EDrawBlend::Add;
+		}
+		else
+		{
+			return false;
+		}
 		return true;
 	}
 
 	// Blendの保存名を返し、許可外値をInvalidにする。
 	const char* BlendName( EDrawBlend Blend )
 	{
-		if ( Blend == EDrawBlend::Alpha ) return "Alpha";
-		if ( Blend == EDrawBlend::Add ) return "Add";
+		if ( Blend == EDrawBlend::Alpha )
+		{
+			return "Alpha";
+		}
+		if ( Blend == EDrawBlend::Add )
+		{
+			return "Add";
+		}
 		return "Invalid";
 	}
 
 	// 曲線の補間設定と全キーを直接比較する。
 	bool SameCurve( const FEffectScalarCurve& A, const FEffectScalarCurve& B )
 	{
-		if ( A.Interpolation != B.Interpolation || A.Keys.Num() != B.Keys.Num() ) return false;
+		if ( A.Interpolation != B.Interpolation || A.Keys.Num() != B.Keys.Num() )
+		{
+			return false;
+		}
 		// 直接照合する曲線キーの番号。
-		for ( int32 Index = 0; Index < A.Keys.Num(); ++Index ) if ( A.Keys[Index].Time != B.Keys[Index].Time || A.Keys[Index].Value != B.Keys[Index].Value ) return false;
+		for ( int32 Index = 0; Index < A.Keys.Num(); ++Index )
+		{
+			if ( A.Keys[Index].Time != B.Keys[Index].Time || A.Keys[Index].Value != B.Keys[Index].Value )
+			{
+				return false;
+			}
+		}
 		return true;
 	}
 
 	// 歪み設定の可視fieldと不正型markerをJSON構造で比較する。
 	bool SameDistortion( const FEffectUVDistortionDefinition& A, const FEffectUVDistortionDefinition& B )
 	{
-		if ( A.bEnabled != B.bEnabled || A.Texture != B.Texture || A.UVScale != B.UVScale || A.UVScroll != B.UVScroll || !SameCurve( A.Strength, B.Strength ) ) return false;
+		if ( A.bEnabled != B.bEnabled || A.Texture != B.Texture || A.UVScale != B.UVScale || A.UVScroll != B.UVScroll || !SameCurve( A.Strength, B.Strength ) )
+		{
+			return false;
+		}
 		return A.ToJson() == B.ToJson();
 	}
 
@@ -116,7 +146,10 @@ bool FMeshMaterialEffectDefinition::IsValidSettings() const
 
 NlohmannJson FMeshMaterialEffectDefinition::ToJson() const
 {
-	if ( bInvalidRoot ) return nullptr;
+	if ( bInvalidRoot )
+	{
+		return nullptr;
+	}
 	// 材質効果の保存先object。
 	NlohmannJson Json = NlohmannJson::object();
 	Json["Material"] = ( InvalidFieldTypes & InvalidMaterial ) != 0 ? NlohmannJson( nullptr ) : Material.ToJson();
@@ -135,7 +168,10 @@ bool FMeshMaterialEffectDefinition::FromJson( const NlohmannJson& Json, FMeshMat
 	{
 		Definition.bInvalidRoot = true;
 		Definition.InvalidFieldTypes = InvalidAll;
-		if ( Warnings != nullptr ) Warnings->Add( "Effect はobjectにしてください" );
+		if ( Warnings != nullptr )
+		{
+			Warnings->Add( "Effect はobjectにしてください" );
+		}
 		Out = MoveTemp( Definition );
 		return true;
 	}
@@ -144,23 +180,42 @@ bool FMeshMaterialEffectDefinition::FromJson( const NlohmannJson& Json, FMeshMat
 		if ( !FEffectMaterialDefinition::FromJson( Json["Material"], Definition.Material, Warnings ) )
 		{
 			Definition.InvalidFieldTypes |= InvalidMaterial;
-			if ( Warnings != nullptr ) Warnings->Add( "Effect.Material はobjectにしてください" );
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( "Effect.Material はobjectにしてください" );
+			}
 		}
 	}
 	if ( Json.contains( "Duration" ) && !ReadFloat( Json["Duration"], Definition.Duration ) )
 	{
 		Definition.InvalidFieldTypes |= InvalidDuration;
-		if ( Warnings != nullptr ) Warnings->Add( "Effect.Duration は数値にしてください" );
+		if ( Warnings != nullptr )
+		{
+			Warnings->Add( "Effect.Duration は数値にしてください" );
+		}
 	}
 	if ( Json.contains( "Loop" ) )
 	{
-		if ( Json["Loop"].is_boolean() ) Definition.bLoop = Json["Loop"].get<bool>();
-		else { Definition.InvalidFieldTypes |= InvalidLoop; if ( Warnings != nullptr ) Warnings->Add( "Effect.Loop はtrue/falseにしてください" ); }
+		if ( Json["Loop"].is_boolean() )
+		{
+			Definition.bLoop = Json["Loop"].get<bool>();
+		}
+		else
+		{
+			Definition.InvalidFieldTypes |= InvalidLoop;
+			if ( Warnings != nullptr )
+			{
+				Warnings->Add( "Effect.Loop はtrue/falseにしてください" );
+			}
+		}
 	}
 	if ( Json.contains( "Opacity" ) && !ReadFloat( Json["Opacity"], Definition.Opacity ) )
 	{
 		Definition.InvalidFieldTypes |= InvalidOpacity;
-		if ( Warnings != nullptr ) Warnings->Add( "Effect.Opacity は数値にしてください" );
+		if ( Warnings != nullptr )
+		{
+			Warnings->Add( "Effect.Opacity は数値にしてください" );
+		}
 	}
 	if ( Json.contains( "Blend" ) )
 	{
@@ -168,10 +223,19 @@ bool FMeshMaterialEffectDefinition::FromJson( const NlohmannJson& Json, FMeshMat
 		{
 			// JSONに保存された合成名。
 			const FString Text = NJson::GetOr<FString>( Json, "Blend", FString() );
-			if ( !ParseBlend( Text, Definition.Blend ) ) Definition.InvalidFieldTypes |= InvalidBlend;
+			if ( !ParseBlend( Text, Definition.Blend ) )
+			{
+				Definition.InvalidFieldTypes |= InvalidBlend;
+			}
 		}
-		else Definition.InvalidFieldTypes |= InvalidBlend;
-		if ( ( Definition.InvalidFieldTypes & InvalidBlend ) != 0 && Warnings != nullptr ) Warnings->Add( "Effect.Blend はAlphaまたはAddにしてください" );
+		else
+		{
+			Definition.InvalidFieldTypes |= InvalidBlend;
+		}
+		if ( ( Definition.InvalidFieldTypes & InvalidBlend ) != 0 && Warnings != nullptr )
+		{
+			Warnings->Add( "Effect.Blend はAlphaまたはAddにしてください" );
+		}
 	}
 	Out = MoveTemp( Definition );
 	return true;
@@ -181,22 +245,58 @@ TArray<FString> FMeshMaterialEffectDefinition::Validate() const
 {
 	// 検証で見つかった問題。
 	TArray<FString> Issues;
-	if ( bInvalidRoot ) Issues.Add( "Effectのroot型がobjectではありません" );
-	if ( ( InvalidFieldTypes & InvalidMaterial ) != 0 ) Issues.Add( "Effect.Materialの型が不正です" );
-	if ( ( InvalidFieldTypes & InvalidDuration ) != 0 ) Issues.Add( "Effect.Durationの型が不正です" );
-	if ( ( InvalidFieldTypes & InvalidLoop ) != 0 ) Issues.Add( "Effect.Loopの型が不正です" );
-	if ( ( InvalidFieldTypes & InvalidOpacity ) != 0 ) Issues.Add( "Effect.Opacityの型が不正です" );
-	if ( ( InvalidFieldTypes & InvalidBlend ) != 0 ) Issues.Add( "Effect.Blendの値が不正です" );
-	if ( !NMath::IsFinite( Duration ) || Duration <= 0.0f || Duration > 3600.0f ) Issues.Add( "Effect.Durationは有限の0より大きく3600以下にしてください" );
-	if ( !NMath::IsFinite( Opacity ) || Opacity < 0.0f || Opacity > 1.0f ) Issues.Add( "Effect.Opacityは有限の0から1にしてください" );
-	if ( Blend != EDrawBlend::Alpha && Blend != EDrawBlend::Add ) Issues.Add( "Effect.BlendはAlphaまたはAddにしてください" );
+	if ( bInvalidRoot )
+	{
+		Issues.Add( "Effectのroot型がobjectではありません" );
+	}
+	if ( ( InvalidFieldTypes & InvalidMaterial ) != 0 )
+	{
+		Issues.Add( "Effect.Materialの型が不正です" );
+	}
+	if ( ( InvalidFieldTypes & InvalidDuration ) != 0 )
+	{
+		Issues.Add( "Effect.Durationの型が不正です" );
+	}
+	if ( ( InvalidFieldTypes & InvalidLoop ) != 0 )
+	{
+		Issues.Add( "Effect.Loopの型が不正です" );
+	}
+	if ( ( InvalidFieldTypes & InvalidOpacity ) != 0 )
+	{
+		Issues.Add( "Effect.Opacityの型が不正です" );
+	}
+	if ( ( InvalidFieldTypes & InvalidBlend ) != 0 )
+	{
+		Issues.Add( "Effect.Blendの値が不正です" );
+	}
+	if ( !NMath::IsFinite( Duration ) || Duration <= 0.0f || Duration > 3600.0f )
+	{
+		Issues.Add( "Effect.Durationは有限の0より大きく3600以下にしてください" );
+	}
+	if ( !NMath::IsFinite( Opacity ) || Opacity < 0.0f || Opacity > 1.0f )
+	{
+		Issues.Add( "Effect.Opacityは有限の0から1にしてください" );
+	}
+	if ( Blend != EDrawBlend::Alpha && Blend != EDrawBlend::Add )
+	{
+		Issues.Add( "Effect.BlendはAlphaまたはAddにしてください" );
+	}
 	// 正の強度キーがない歪みは実行時に強度0となり、画像を使わない。
 	FEffectMaterialDefinition MaterialForValidation = Material;
 	bool bHasPositiveDistortionStrength = false;
-	for ( const FEffectScalarCurve::FKey& Key : MaterialForValidation.Distortion.Strength.Keys ) bHasPositiveDistortionStrength = bHasPositiveDistortionStrength || Key.Value > 0.0f;
-	if ( !bHasPositiveDistortionStrength ) MaterialForValidation.Distortion.bEnabled = false;
+	for ( const FEffectScalarCurve::FKey& Key : MaterialForValidation.Distortion.Strength.Keys )
+	{
+		bHasPositiveDistortionStrength = bHasPositiveDistortionStrength || Key.Value > 0.0f;
+	}
+	if ( !bHasPositiveDistortionStrength )
+	{
+		MaterialForValidation.Distortion.bEnabled = false;
+	}
 	// 内包材質の問題をEffectの項目名付きで返す。
-	for ( const FString& Issue : MaterialForValidation.Validate() ) Issues.Add( FString( "Effect.Material: " ) + Issue );
+	for ( const FString& Issue : MaterialForValidation.Validate() )
+	{
+		Issues.Add( FString( "Effect.Material: " ) + Issue );
+	}
 	return Issues;
 }
 

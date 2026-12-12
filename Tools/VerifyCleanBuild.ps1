@@ -22,18 +22,39 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if ($Source -eq '') { $Source = (& git -C $frameworkRoot remote get-url origin).Trim() }
-if ($WorkDirectory -eq '') { $WorkDirectory = Join-Path ([IO.Path]::GetTempPath()) 'mazigati_clean_verify' }
+if ($Source -eq '')
+{
+    $Source = (& git -C $frameworkRoot remote get-url origin).Trim()
+}
+if ($WorkDirectory -eq '')
+{
+    $WorkDirectory = Join-Path ([IO.Path]::GetTempPath()) 'mazigati_clean_verify'
+}
 $WorkDirectory = [IO.Path]::GetFullPath($WorkDirectory)
 
 $failures = New-Object System.Collections.Generic.List[string]
 function Check([bool]$Ok, [string]$Message) {
-    if ($Ok) { Write-Host "  ok   $Message" } else { Write-Host "  FAIL $Message" -ForegroundColor Red; $script:failures.Add($Message) }
+    if ($Ok)
+    {
+        Write-Host "  ok   $Message"
+    }
+    else
+    {
+        Write-Host "  FAIL $Message" -ForegroundColor Red; $script:failures.Add($Message)
+    }
 }
 
 # DxLib が、ビルドの探す場所にあるか（Build\mazigatiDX.props の MazigatiDxLibDir。環境変数で上書きできる）
-$dxDir = if ($env:MazigatiDxLibDir) { $env:MazigatiDxLibDir } else { 'C:\DxLib' }
-if (-not (Test-Path -LiteralPath (Join-Path $dxDir 'DxLib.h'))) {
+$dxDir = if ($env:MazigatiDxLibDir)
+{
+    $env:MazigatiDxLibDir
+}
+else
+{
+    'C:\DxLib'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $dxDir 'DxLib.h')))
+{
     throw "DxLib was not found in $dxDir. Run FetchDxLib.bat first."
 }
 
@@ -41,14 +62,20 @@ if (-not (Test-Path -LiteralPath (Join-Path $dxDir 'DxLib.h'))) {
 $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
 $leaf = Split-Path $WorkDirectory -Leaf
 $testsDirectory = $WorkDirectory + '_tests'
-foreach ($candidate in @($WorkDirectory, $testsDirectory)) {
-    if (Test-Path -LiteralPath $candidate) {
-        if (-not ($candidate.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $candidate -Leaf).StartsWith('mazigati_clean'))) {
+foreach ($candidate in @($WorkDirectory, $testsDirectory))
+{
+    if (Test-Path -LiteralPath $candidate)
+    {
+        if (-not ($candidate.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $candidate -Leaf).StartsWith('mazigati_clean')))
+        {
             throw "The folder already exists and is not a temporary mazigati_clean* folder: $candidate"
         }
         # 取り付けたジャンクションがあれば、中身（検査のリポジトリ）ごと消さないよう、ジャンクションだけを、先に外す
         $mounted = Join-Path $candidate 'Source\SelfTest'
-        if ((Test-Path -LiteralPath $mounted) -and ((Get-Item -LiteralPath $mounted -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { & cmd /c "rmdir `"$mounted`"" | Out-Null }
+        if ((Test-Path -LiteralPath $mounted) -and ((Get-Item -LiteralPath $mounted -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))
+        {
+            & cmd /c "rmdir `"$mounted`"" | Out-Null
+        }
         Remove-Item -LiteralPath $candidate -Recurse -Force
     }
 }
@@ -56,11 +83,15 @@ foreach ($candidate in @($WorkDirectory, $testsDirectory)) {
 Write-Host "== clone ($Source, branch $Branch)"
 & git clone --quiet --branch $Branch --single-branch $Source $WorkDirectory
 Check ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $WorkDirectory 'project.sln'))) 'the repository was cloned'
-if ($failures.Count -gt 0) { exit 1 }
+if ($failures.Count -gt 0)
+{
+    exit 1
+}
 
 Write-Host '== GenerateProjectFiles'
 Push-Location $WorkDirectory
-try {
+try
+{
     & cmd /c ".\GenerateProjectFiles.bat < NUL" | Out-Null
     Check ($LASTEXITCODE -eq 0) 'the project files were generated'
 
@@ -71,7 +102,8 @@ try {
     $arguments = @('project.sln', "/p:Configuration=$Configuration", '/p:Platform=x64', '/p:IgnoreWarnIntDirInTempDetected=true', '/nologo', '/v:minimal')
     & $msbuild @arguments '/m' *> $log
     $code = $LASTEXITCODE
-    if ($code -ne 0) {
+    if ($code -ne 0)
+    {
         # リンクが、まれに、デバッグ情報の食い違いで失敗する（再試行で通る）。1 回だけ、順番に作り直す
         Write-Host '  (retrying once, serially)'
         & $msbuild @arguments '/m:1' *> $log
@@ -80,7 +112,8 @@ try {
     $problems = @(Select-String -Path $log -Pattern 'error|warning' | ForEach-Object { $_.Line } | Sort-Object -Unique)
     Check ($code -eq 0) "msbuild exit code $code"
     Check ($problems.Count -eq 0) "no build warnings or errors ($($problems.Count))"
-    foreach ($exe in 'project', 'Samples', 'Editor') {
+    foreach ($exe in 'project', 'Samples', 'Editor')
+    {
         Check (Test-Path -LiteralPath (Join-Path $WorkDirectory "x64\$Configuration\$exe.exe")) "$exe.exe was built"
     }
 
@@ -91,16 +124,24 @@ try {
         @{ Exe = 'Samples'; Directory = (Join-Path $WorkDirectory 'Samples'); Arguments = '--backend=null --max-frames=30 --sample=Platformer3D' },
         @{ Exe = 'Samples'; Directory = (Join-Path $WorkDirectory 'Samples'); Arguments = '--backend=null --max-frames=30 --sample=Adventure' }
     )
-    foreach ($run in $runs) {
+    foreach ($run in $runs)
+    {
         $exePath = Join-Path $WorkDirectory "x64\$Configuration\$($run.Exe).exe"
-        if (-not (Test-Path -LiteralPath $exePath)) { continue }
+        if (-not (Test-Path -LiteralPath $exePath))
+        {
+            continue
+        }
         $process = Start-Process -FilePath $exePath -ArgumentList $run.Arguments -WorkingDirectory $run.Directory -PassThru -WindowStyle Hidden
         $done = $process.WaitForExit(120000)
-        if (-not $done) { $process.Kill() }
+        if (-not $done)
+        {
+            $process.Kill()
+        }
         Check ($done -and $process.ExitCode -eq 0) "$($run.Exe) $($run.Arguments) exits with 0"
     }
 
-    if ($RunChecks) {
+    if ($RunChecks)
+    {
         Write-Host '== self tests (mount framework-test, then Tools\RunAllChecks.ps1 -Quick)'
         if ($TestRepository -eq '')
         {
@@ -122,9 +163,14 @@ try {
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $WorkDirectory 'Tools\RunAllChecks.ps1') -Configurations $Configuration -Quick | Out-Host
         Check ($LASTEXITCODE -eq 0) 'Tools\RunAllChecks.ps1 -Quick passes'
     }
-} finally { Pop-Location }
+}
+finally
+{
+    Pop-Location
+}
 
-if ($failures.Count -eq 0) {
+if ($failures.Count -eq 0)
+{
     Write-Host 'CLEAN BUILD PASS'
     exit 0
 }

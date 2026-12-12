@@ -358,7 +358,10 @@ namespace
 			}
 		}
 		// 深度専用の画素シェーダーは色を出力しない。既存の色一枚を保持して D32 にだけ描く。
-		if ( PsDesc.OutputParameters == 0 ) { return Desc.NumRenderTargets == 1 && Desc.DepthFormat == EGraphicsDepthFormat::D32Float && Desc.bDepthTest && Desc.bDepthWrite && !Desc.bAlphaBlend && !Desc.bSceneLinear; }
+		if ( PsDesc.OutputParameters == 0 )
+		{
+			return Desc.NumRenderTargets == 1 && Desc.DepthFormat == EGraphicsDepthFormat::D32Float && Desc.bDepthTest && Desc.bDepthWrite && !Desc.bAlphaBlend && !Desc.bSceneLinear;
+		}
 		bool TargetSeen[FGraphicsPipelineDesc::MaxRenderTargets] = {}; // 各SV_TargetNが過不足なく存在するか。
 		for ( UINT i = 0; i < PsDesc.OutputParameters; ++i )
 		{
@@ -719,7 +722,10 @@ FGraphicsPipelineHandle CDX12GraphicsPipelineStore::CreateGraphicsPipeline( cons
 	{
 		NDX12BlendState::ConfigureSceneCoverage( PsoDesc.BlendState.RenderTarget[0], Desc.bAlphaBlend, Desc.Blend ); // アルファは「3D が触れた割合」
 	}
-	if ( PsDesc.OutputParameters == 0 ) { PsoDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = 0; } // 色の書き込みをすべて止め、深度だけを更新する。
+	if ( PsDesc.OutputParameters == 0 )
+	{
+		PsoDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = 0;
+	} // 色の書き込みをすべて止め、深度だけを更新する。
 	PsoDesc.SampleMask = UINT_MAX;
 	PsoDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
 	PsoDesc.RasterizerState.CullMode = CullMode;

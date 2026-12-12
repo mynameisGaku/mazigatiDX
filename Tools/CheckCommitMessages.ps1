@@ -6,13 +6,29 @@ param(
     [string]$Repository = ''
 )
 $ErrorActionPreference = 'Stop'
-$repositoryPath = if ($Repository) { [IO.Path]::GetFullPath($Repository) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) } # 比較する作業コピー。
+$repositoryPath = if ($Repository)
+{
+    [IO.Path]::GetFullPath($Repository)
+}
+else
+{
+    [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+} # 比較する作業コピー。
 $baseSha = & git -C $repositoryPath rev-parse --verify "$Base`^{commit}" # 名前を検証済みのコミット番号へ固定する。
-if ($LASTEXITCODE -ne 0) { throw 'Base commit was not found.' }
+if ($LASTEXITCODE -ne 0)
+{
+    throw 'Base commit was not found.'
+}
 $headSha = & git -C $repositoryPath rev-parse --verify "$Head`^{commit}" # 未公開の変更の終点。
-if ($LASTEXITCODE -ne 0) { throw 'Head commit was not found.' }
+if ($LASTEXITCODE -ne 0)
+{
+    throw 'Head commit was not found.'
+}
 & git -C $repositoryPath merge-base --is-ancestor $baseSha $headSha
-if ($LASTEXITCODE -ne 0) { throw 'Base is not an ancestor of Head.' }
+if ($LASTEXITCODE -ne 0)
+{
+    throw 'Base is not an ancestor of Head.'
+}
 # 件名は、git にファイルへ書かせて UTF-8 で読む。標準出力で受けると、PowerShell 5.1 がコンソールのコードページ（日本語の Windows は CP932）で読み、
 # 「す」「る」などで終わる件名のあとの改行が呑まれて、次の件名とつながる（後ろの件名の誤りを見逃し、件数も減る）
 $subjectFile = [IO.Path]::GetTempFileName() # git が件名を書く一時ファイル。

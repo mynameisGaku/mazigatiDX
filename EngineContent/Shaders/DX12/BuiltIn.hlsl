@@ -13,7 +13,10 @@ Texture2D g_ShadowMap : register( t1 );
 SamplerState g_Sampler : register( s0 );
 float ShadowFactor( float3 p )
 {
-	if ( p.z < 0.0 || p.z > 1.0 || abs( p.x ) > 1.0 || abs( p.y ) > 1.0 ) { return 1.0; }
+	if ( p.z < 0.0 || p.z > 1.0 || abs( p.x ) > 1.0 || abs( p.y ) > 1.0 )
+	{
+		return 1.0;
+	}
 	float2 size = g_Shadow.xy;
 	float2 texel = float2( p.x * 0.5 + 0.5, 0.5 - p.y * 0.5 ) * size;
 	int2 center = int2( floor( texel ) );
@@ -32,24 +35,62 @@ float ShadowFactor( float3 p )
 }
 // 影の外の色（Color）と、影の中で消える色（Shadowed）は、CPU が頂点ごとに計算した sRGB の値。区間の版は、線形の光へ直してから、影の割合で足す。
 float4 LitColor( LitOutput i, float4 baseColor ) { float s = ShadowFactor( i.LightPosition.xyz ); return float4( LIGHT_COLOR( i.Color.rgb ) + LIGHT_COLOR( i.Shadowed.rgb ) * s, i.Color.a ) * baseColor; }
-float4 ShadowLitMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, float4( 1, 1, 1, 1 ) ); if ( c.a <= 0.0 ) { discard; } return c; }
-float4 ShadowLitTexturedMain( LitOutput i ) : SV_Target { float4 c = LitColor( i, LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ) ); if ( c.a <= 0.0 ) { discard; } return c; }
+float4 ShadowLitMain( LitOutput i ) : SV_Target
+{
+	float4 c = LitColor( i, float4( 1, 1, 1, 1 ) );
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
+	return c;
+}
+float4 ShadowLitTexturedMain( LitOutput i ) : SV_Target
+{
+	float4 c = LitColor( i, LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ) );
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
+	return c;
+}
 // フォグ: 頂点の LightPosition.xy = 距離・高さの係数（0..1 に丸めない値。DxLib と同じく、補間してから、画素ごとに 0..1 へ丸める）。
 cbuffer cbFog : register( b8 ) { float4 g_FogDistanceColor; float4 g_FogHeightColor; }; // rgb = フォグの色、w = 使うなら 1。
 float3 MixFog( float3 color, float2 factors )
 {
-	if ( g_FogDistanceColor.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_FogDistanceColor.rgb ), color, saturate( factors.x ) ); }
-	if ( g_FogHeightColor.w != 0.0 ) { color = lerp( LIGHT_COLOR( g_FogHeightColor.rgb ), color, saturate( factors.y ) ); }
+	if ( g_FogDistanceColor.w != 0.0 )
+	{
+		color = lerp( LIGHT_COLOR( g_FogDistanceColor.rgb ), color, saturate( factors.x ) );
+	}
+	if ( g_FogHeightColor.w != 0.0 )
+	{
+		color = lerp( LIGHT_COLOR( g_FogHeightColor.rgb ), color, saturate( factors.y ) );
+	}
 	return color;
 }
-float4 FogTexturedMain( LitOutput i ) : SV_Target { float4 c = LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ) * LightTexel( i.Color ); if ( c.a <= 0.0 ) { discard; } c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
+float4 FogTexturedMain( LitOutput i ) : SV_Target
+{
+	float4 c = LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ) * LightTexel( i.Color );
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
+	c.rgb = MixFog( c.rgb, i.LightPosition.xy );
+	return c;
+}
 float4 FogMain( LitOutput i ) : SV_Target { float4 c = LightTexel( i.Color ); c.rgb = MixFog( c.rgb, i.LightPosition.xy ); return c; }
 cbuffer cbImageOp : register( b5 ) { int4 g_Op; int4 g_Where; int4 g_ArgsA; int4 g_ArgsB; };
 Texture2D g_Aux : register( t2 );
 float4 FetchBase( int2 p ) { uint w, h; g_Base.GetDimensions( w, h ); return g_Base.Load( int3( clamp( p, int2( 0, 0 ), int2( w, h ) - 1 ), 0 ) ); }
 float4 FetchAux( int2 p ) { uint w, h; g_Aux.GetDimensions( w, h ); return g_Aux.Load( int3( clamp( p, int2( 0, 0 ), int2( w, h ) - 1 ), 0 ) ); }
 float Luma( float3 c ) { return dot( c, float3( 0.299, 0.587, 0.114 ) ); }
-float4 Unpremultiply( float4 c ) { if ( c.a > 0.0 ) { c.rgb /= c.a; } return c; }
+float4 Unpremultiply( float4 c )
+{
+	if ( c.a > 0.0 )
+	{
+		c.rgb /= c.a;
+	}
+	return c;
+}
 float3 UnpackRgb( int v ) { return float3( ( v >> 16 ) & 255, ( v >> 8 ) & 255, v & 255 ) / 255.0; }
 float3 RgbToHsv( float3 c )
 {
@@ -66,7 +107,20 @@ float3 HsvToRgb( float3 c )
 	return c.z * lerp( k.xxx, saturate( p - k.xxx ), c.y );
 }
 float CubicWeight( float x ) { x = abs( x ); return x < 1.0 ? ( 1.5 * x - 2.5 ) * x * x + 1.0 : ( x < 2.0 ? ( ( -0.5 * x + 2.5 ) * x - 4.0 ) * x + 2.0 : 0.0 ); }
-float LanczosWeight( float x ) { x = abs( x ); if ( x < 1.0e-5 ) { return 1.0; } if ( x >= 3.0 ) { return 0.0; } float px = 3.14159265 * x; return 3.0 * sin( px ) * sin( px / 3.0 ) / ( px * px ); }
+float LanczosWeight( float x )
+{
+	x = abs( x );
+	if ( x < 1.0e-5 )
+	{
+		return 1.0;
+	}
+	if ( x >= 3.0 )
+	{
+		return 0.0;
+	}
+	float px = 3.14159265 * x;
+	return 3.0 * sin( px ) * sin( px / 3.0 ) / ( px * px );
+}
 float4 ScaleSample( int2 pixel, bool lanczos )
 {
 	uint sw, sh;
@@ -88,7 +142,15 @@ float4 ScaleSample( int2 pixel, bool lanczos )
 	}
 	return saturate( sum / total );
 }
-float GaussWeight( int d, float sigma ) { if ( d == 0 ) { return 2.0; } float p = 2.0 * ( ( abs( d ) + 1 ) / 2 ) - 0.5; return exp( -p * p / ( 2.0 * sigma * sigma ) ); }
+float GaussWeight( int d, float sigma )
+{
+	if ( d == 0 )
+	{
+		return 2.0;
+	}
+	float p = 2.0 * ( ( abs( d ) + 1 ) / 2 ) - 0.5;
+	return exp( -p * p / ( 2.0 * sigma * sigma ) );
+}
 float4 ImageFilterMain( VO i ) : SV_Target
 {
 	int type = g_Op.x;
@@ -96,7 +158,10 @@ float4 ImageFilterMain( VO i ) : SV_Target
 	int2 pixel = int2( i.Position.xy ) - g_Where.zw;
 	int2 source = pixel + g_Where.xy;
 	float4 c = FetchBase( source );
-	if ( premultiplied ) { c = Unpremultiply( c ); }
+	if ( premultiplied )
+	{
+		c = Unpremultiply( c );
+	}
 	float4 o = c;
 	if ( type == 0 )
 	{
@@ -128,7 +193,10 @@ float4 ImageFilterMain( VO i ) : SV_Target
 		float4 sum = 0;
 		[loop] for ( int y = 0; y < n; ++y )
 		{
-			[loop] for ( int x = 0; x < n; ++x ) { sum += FetchBase( g_Where.xy + pixel * n + int2( x, y ) ); }
+			[loop] for ( int x = 0; x < n; ++x )
+			{
+				sum += FetchBase( g_Where.xy + pixel * n + int2( x, y ) );
+			}
 		}
 		o = sum / ( n * n );
 	}
@@ -138,7 +206,10 @@ float4 ImageFilterMain( VO i ) : SV_Target
 		bool clip = g_ArgsA.x != 0 ? luminance < g_ArgsA.y : luminance > g_ArgsA.y;
 		if ( clip )
 		{
-			if ( g_ArgsA.z == 0 ) { discard; }
+			if ( g_ArgsA.z == 0 )
+			{
+				discard;
+			}
 			o = float4( UnpackRgb( g_ArgsA.w ), g_ArgsB.x / 255.0 );
 		}
 	}
@@ -146,8 +217,14 @@ float4 ImageFilterMain( VO i ) : SV_Target
 	{
 		float low = g_ArgsA.x / 255.0;
 		float high = g_ArgsA.y / 255.0;
-		if ( low <= high ) { o.rgb = saturate( ( c.rgb - low ) / max( high - low, 1.0 / 255.0 ) ); }
-		else { o.rgb = 1.0 - saturate( ( c.rgb - high ) / max( low - high, 1.0 / 255.0 ) ); }
+		if ( low <= high )
+		{
+			o.rgb = saturate( ( c.rgb - low ) / max( high - low, 1.0 / 255.0 ) );
+		}
+		else
+		{
+			o.rgb = 1.0 - saturate( ( c.rgb - high ) / max( low - high, 1.0 / 255.0 ) );
+		}
 	}
 	else if ( type == 5 )
 	{
@@ -176,7 +253,10 @@ float4 ImageFilterMain( VO i ) : SV_Target
 		uint mw, mh;
 		g_Aux.GetDimensions( mw, mh );
 		float position = min( floor( saturate( Luma( c.rgb ) ) * mw ), mw - 1 );
-		if ( g_ArgsA.x != 0 ) { position = ( mw - 1 ) - position; }
+		if ( g_ArgsA.x != 0 )
+		{
+			position = ( mw - 1 ) - position;
+		}
 		int index = int( floor( position ) );
 		float4 map = FetchAux( int2( index, 0 ) );
 		o = float4( map.rgb, c.a );
@@ -184,7 +264,10 @@ float4 ImageFilterMain( VO i ) : SV_Target
 	else if ( type == 10 )
 	{
 		int4 now = int4( round( c * 255.0 ) );
-		if ( all( now == int4( g_ArgsA.x, g_ArgsA.y, g_ArgsA.z, g_ArgsA.w ) ) ) { o = float4( g_ArgsB ) / 255.0; }
+		if ( all( now == int4( g_ArgsA.x, g_ArgsA.y, g_ArgsA.z, g_ArgsA.w ) ) )
+		{
+			o = float4( g_ArgsB ) / 255.0;
+		}
 	}
 	else if ( type == 11 )
 	{
@@ -202,30 +285,78 @@ float4 ImageFilterMain( VO i ) : SV_Target
 	{
 		o = saturate( ( c - asfloat( g_ArgsB ) ) * asfloat( g_ArgsA ) );
 	}
-	if ( premultiplied ) { o.rgb *= o.a; }
+	if ( premultiplied )
+	{
+		o.rgb *= o.a;
+	}
 	return o;
 }
 float3 BlendColor( int type, float3 b, float3 l )
 {
-	if ( type == 2 ) { return b * l; }
-	if ( type == 3 ) { return saturate( b - l ); }
-	if ( type == 4 ) { return saturate( b + l ); }
-	if ( type == 5 ) { return 1.0 - ( 1.0 - b ) * ( 1.0 - l ); }
-	if ( type == 6 ) { return b < 0.5 ? 2.0 * b * l : 1.0 - 2.0 * ( 1.0 - b ) * ( 1.0 - l ); }
-	if ( type == 7 ) { return saturate( b / max( 1.0 - l, 1.0 / 255.0 ) ); }
-	if ( type == 8 ) { return 1.0 - saturate( ( 1.0 - b ) / max( l, 1.0 / 255.0 ) ); }
-	if ( type == 9 ) { return min( b, l ); }
-	if ( type == 10 ) { return max( b, l ); }
-	if ( type == 11 ) { return ( 1.0 - 2.0 * l ) * b * b + 2.0 * l * b; }
-	if ( type == 12 ) { return l < 0.5 ? 2.0 * b * l : 1.0 - 2.0 * ( 1.0 - b ) * ( 1.0 - l ); }
-	if ( type == 13 ) { return b + l - 2.0 * b * l; }
+	if ( type == 2 )
+	{
+		return b * l;
+	}
+	if ( type == 3 )
+	{
+		return saturate( b - l );
+	}
+	if ( type == 4 )
+	{
+		return saturate( b + l );
+	}
+	if ( type == 5 )
+	{
+		return 1.0 - ( 1.0 - b ) * ( 1.0 - l );
+	}
+	if ( type == 6 )
+	{
+		return b < 0.5 ? 2.0 * b * l : 1.0 - 2.0 * ( 1.0 - b ) * ( 1.0 - l );
+	}
+	if ( type == 7 )
+	{
+		return saturate( b / max( 1.0 - l, 1.0 / 255.0 ) );
+	}
+	if ( type == 8 )
+	{
+		return 1.0 - saturate( ( 1.0 - b ) / max( l, 1.0 / 255.0 ) );
+	}
+	if ( type == 9 )
+	{
+		return min( b, l );
+	}
+	if ( type == 10 )
+	{
+		return max( b, l );
+	}
+	if ( type == 11 )
+	{
+		return ( 1.0 - 2.0 * l ) * b * b + 2.0 * l * b;
+	}
+	if ( type == 12 )
+	{
+		return l < 0.5 ? 2.0 * b * l : 1.0 - 2.0 * ( 1.0 - b ) * ( 1.0 - l );
+	}
+	if ( type == 13 )
+	{
+		return b + l - 2.0 * b * l;
+	}
 	return b;
 }
 float SelectComponent( int k, float4 b, float4 l )
 {
-	if ( k < 4 ) { return b[k]; }
-	if ( k < 8 ) { return l[k - 4]; }
-	if ( k < 12 ) { return 1.0 - b[k - 8]; }
+	if ( k < 4 )
+	{
+		return b[k];
+	}
+	if ( k < 8 )
+	{
+		return l[k - 4];
+	}
+	if ( k < 12 )
+	{
+		return 1.0 - b[k - 8];
+	}
 	return 1.0 - l[k - 12];
 }
 float4 ImageBlendMain( VO i ) : SV_Target
@@ -235,7 +366,11 @@ float4 ImageBlendMain( VO i ) : SV_Target
 	int2 pixel = int2( i.Position.xy ) - g_Where.zw;
 	float4 b = FetchBase( pixel );
 	float4 l = FetchAux( pixel );
-	if ( g_Op.y != 0 ) { b = Unpremultiply( b ); l = Unpremultiply( l ); }
+	if ( g_Op.y != 0 )
+	{
+		b = Unpremultiply( b );
+		l = Unpremultiply( l );
+	}
 	float4 o = b;
 	if ( type == 0 || type == 17 )
 	{
@@ -265,7 +400,10 @@ float4 ImageBlendMain( VO i ) : SV_Target
 	{
 		o.a = b.a * lerp( 1.0, l.a, ratio );
 	}
-	if ( g_Op.y != 0 ) { o.rgb *= o.a; }
+	if ( g_Op.y != 0 )
+	{
+		o.rgb *= o.a;
+	}
 	return o;
 }
 struct PLO { float4 Position : SV_POSITION; float4 Diffuse : COLOR0; float4 Specular : COLOR1; float2 Uv : TEXCOORD0; float3 World : TEXCOORD1; float3 Normal : TEXCOORD2; };
@@ -274,7 +412,15 @@ PLO PixelLitVS( VI i ) { PLO o; o.Position = i.SubPosition; o.Diffuse = i.Diffus
 float3 PixelLightColor( PLO i ) { float3 shadowed; return LightSum( i.World, normalize( i.Normal ), LIGHT_COLOR( i.Diffuse.rgb ), LIGHT_COLOR( i.Specular.rgb ), 0, shadowed ); }
 float4 PixelLitMain( PLO i ) : SV_Target { return float4( PixelLightColor( i ), i.Diffuse.a ); }
 float4 ShadowPreviewMain( VO i ) : SV_Target { uint w, h; g_ShadowMap.GetDimensions( w, h ); int2 p = clamp( int2( i.Uv * float2( w, h ) ), int2( 0, 0 ), int2( w, h ) - 1 ); return float4( saturate( g_ShadowMap.Load( int3( p, 0 ) ).r ), 0, 0, 1 ); }
-float4 PixelLitTexturedMain( PLO i ) : SV_Target { float4 c = float4( PixelLightColor( i ), i.Diffuse.a ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) ); if ( c.a <= 0.0 ) { discard; } return c; }
+float4 PixelLitTexturedMain( PLO i ) : SV_Target
+{
+	float4 c = float4( PixelLightColor( i ), i.Diffuse.a ) * LightTexel( g_Base.Sample( g_Sampler, i.Uv ) );
+	if ( c.a <= 0.0 )
+	{
+		discard;
+	}
+	return c;
+}
 struct MEO { float4 Position : SV_POSITION; float4 Color : COLOR0; float2 Uv : TEXCOORD0; float3 Params : TEXCOORD1; float4 Offsets : TEXCOORD2; };
 MEO EffectMaterialVS( VI i ) { MEO o; o.Position = i.SubPosition; o.Color = i.Diffuse; o.Uv = i.Uv; o.Params = i.Normal; o.Offsets = float4( i.Tangent.xy, i.Binormal.xy ); return o; }
 cbuffer cbEffectMaterial : register( b7 ) { float4 g_EffectA; float4 g_EffectB; float4 g_EffectEdge; float4 g_EffectBright; float4 g_EffectDistortion; float4 g_EffectSourceRect; float4 g_EffectMaskRect; float4 g_EffectDistortionRect; };
@@ -309,13 +455,22 @@ float4 EffectMaterialPS( MEO i ) : SV_Target
 	float edge = 0.0;
 	if ( g_EffectB.x > 0.5 )
 	{
-		if ( dissolve >= 1.0 ) { discard; }
+		if ( dissolve >= 1.0 )
+		{
+			discard;
+		}
 		clip( mask - dissolve );
-		if ( dissolve > 0.0 && g_EffectB.w > 0.0 ) { edge = 1.0 - smoothstep( 0.0, g_EffectB.w, mask - dissolve ); }
+		if ( dissolve > 0.0 && g_EffectB.w > 0.0 )
+		{
+			edge = 1.0 - smoothstep( 0.0, g_EffectB.w, mask - dissolve );
+		}
 	}
 	float4 src = g_Base.SampleLevel( g_Sampler, lerp( g_EffectSourceRect.xy, g_EffectSourceRect.zw, uv ), 0 );
 	float alpha = src.a * i.Color.a * g_EffectB.y;
-	if ( alpha <= 0.0 ) { discard; }
+	if ( alpha <= 0.0 )
+	{
+		discard;
+	}
 	float3 emissive = LIGHT_COLOR( src.rgb ) * LIGHT_COLOR( i.Color.rgb ) * i.Params.y + LIGHT_COLOR( g_EffectEdge.rgb ) * edge;
 #if defined( SCENE_LINEAR_OUTPUT )
 	return float4( emissive * LIGHT_COLOR( g_EffectBright.rgb ), alpha ); // 区間の版は、1 を超える光も、そのまま（書き戻しでトーンマップする）

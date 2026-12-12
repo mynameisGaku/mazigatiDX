@@ -27,23 +27,41 @@ namespace
 	// 指定されたピラミッドを一度だけ準備する。lod は画面高さの 22% を境に二つの形状を切り替える。
 	bool PrepareModel( FDeferredDemoState& State, CAssetSubsystem& Assets, const FString& Mode )
 	{
-		if ( Mode != "lod" && Mode != "base" && Mode != "coarse" ) { return false; }
+		if ( Mode != "lod" && Mode != "base" && Mode != "coarse" )
+		{
+			return false;
+		}
 		// base と coarse は同じ視点で各段を単独表示する参照用。
 		const TSharedPtr<CModel> Source = Assets.LoadModel( Mode == "coarse" ? "StaticModel/PyramidLow.obj" : "StaticModel/Pyramid.obj" );
-		if ( !Source.IsValid() ) { return false; }
+		if ( !Source.IsValid() )
+		{
+			return false;
+		}
 		if ( Mode == "lod" )
 		{
 			// 下位段も基準モデルと同じ位置・大きさで制作してある。
 			const TSharedPtr<CModel> Coarse = Assets.LoadModel( "StaticModel/PyramidLow.obj" );
-			if ( !Coarse.IsValid() || !Source->SetStaticModelLods( { { Coarse, 0.22f } } ) ) { return false; }
+			if ( !Coarse.IsValid() || !Source->SetStaticModelLods( { { Coarse, 0.22f } } ) )
+			{
+				return false;
+			}
 		}
 		// この個体の所有付き形状から、描画時に繰り返し使用する材質範囲を準備する。
 		const TSharedPtr<CModelInstance> Instance = Source->CreateInstance();
-		if ( !Instance.IsValid() ) { return false; }
+		if ( !Instance.IsValid() )
+		{
+			return false;
+		}
 		const FModelPoseSnapshot Pose = FModelPoseSnapshot::Capture( *Instance ); // 準備中の各段を保持する。
-		if ( !Pose.GetView() ) { return false; }
+		if ( !Pose.GetView() )
+		{
+			return false;
+		}
 		State.ModelMesh = FStaticModelPassMesh::Create( *Pose.GetView(), GetAppSubsystem<ITextureDrawSource>() );
-		if ( !State.ModelMesh.IsValid() ) { return false; }
+		if ( !State.ModelMesh.IsValid() )
+		{
+			return false;
+		}
 		FString Message; // 標準シェーダーの準備に失敗した理由。
 		if ( !State.ModelPass.Initialize( &Message ) )
 		{

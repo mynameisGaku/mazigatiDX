@@ -17,7 +17,10 @@ namespace
 		{
 			const uint32 Header = Span.Words[Offset]; // ヘッダーと残りの長さだけを先に読む。
 			const int32 Count = static_cast<int32>( Header >> 16 ); // ヘッダー込みの語数。
-			if ( Count < 1 || Count > Span.NumWords - Offset ) { return false; }
+			if ( Count < 1 || Count > Span.NumWords - Offset )
+			{
+				return false;
+			}
 			const EDrawCommand Type = static_cast<EDrawCommand>( Header & 255 ); // 描画先や提出先が変わる操作はまたがない。
 			switch ( Type )
 			{
@@ -89,7 +92,10 @@ bool CCanvasTargetScopes::EnterTarget( const FRenderTargetDrawView& Target, cons
 		Desc.ColorTarget = Target.Color;
 		Desc.DepthTarget = Target.Depth;
 		Desc.bClearColor = ClearColor != nullptr;
-		if ( ClearColor ) { Desc.ClearColor = *ClearColor; }
+		if ( ClearColor )
+		{
+			Desc.ClearColor = *ClearColor;
+		}
 		Desc.bClearDepth = false;
 		bEntered = Surface.BeginRenderTargetPass( Desc );
 	}
@@ -218,13 +224,19 @@ bool CCanvasTargetScopes::ExecuteScope( const FDrawCommandView& View )
 		FDrawTargetWithDepthData Data; // 通常の変更では色の番号だけを読む。
 		const bool bShared = View.Flags == FDrawTargetWithDepthData::Flag; // 共有深度形式だけを厳密に検査する。
 		const bool bHasTarget = bShared ? TryReadDrawTarget( View, Data ) : View.CanRead<FDrawTargetData>();
-		if ( bHasTarget && !bShared ) { Data.Handle = View.Read<FDrawTargetData>().Handle; }
+		if ( bHasTarget && !bShared )
+		{
+			Data.Handle = View.Read<FDrawTargetData>().Handle;
+		}
 		bool bReady = SkipTargetDepth == 0 && SkipShadowDepth == 0 && Targets && bHasTarget && Targets->GetRenderTargetDrawView( Data.Handle, Next );
 		if ( bReady && Data.DepthOwner >= 0 )
 		{
 			FRenderTargetDrawView Owner; // 深度だけを借りる。色はこのパスに束縛しない。
 			bReady = Targets->GetRenderTargetDrawView( Data.DepthOwner, Owner ) && Owner.Depth.IsValid() && Owner.Width == Next.Width && Owner.Height == Next.Height;
-			if ( bReady ) { Next.Depth = Owner.Depth; }
+			if ( bReady )
+			{
+				Next.Depth = Owner.Depth;
+			}
 		}
 		if ( !bReady )
 		{
@@ -424,16 +436,31 @@ bool CCanvasTargetScopes::ShouldSkip( EDrawCommand Type ) const
 
 void CCanvasTargetScopes::ExecuteTimestamp( const FDrawCommandView& View, int32 NextWord )
 {
-	if ( View.Flags != 0 || View.NumDataWords != sizeof( FGpuTimestampHandle ) / sizeof( uint32 ) ) { return; }
+	if ( View.Flags != 0 || View.NumDataWords != sizeof( FGpuTimestampHandle ) / sizeof( uint32 ) )
+	{
+		return;
+	}
 	const auto Query = View.Read<FGpuTimestampHandle>(); // 4バイト境界の命令列から、番号を値で読む。
-	if ( !Query.IsValid() ) { return; }
+	if ( !Query.IsValid() )
+	{
+		return;
+	}
 	if ( View.Type == EDrawCommand::BeginGpuTimestamp )
 	{
-		if ( !HasTimestampEnd( Run.Span, NextWord, Query ) ) { return; }
+		if ( !HasTimestampEnd( Run.Span, NextWord, Query ) )
+		{
+			return;
+		}
 		// 複数の描画先は最初のシェーダー描画で確定する。始点も同じ GPU 命令列に置く。
 		FShaderDrawRequest Request; // 描画先の確定に必要な出力情報だけを使う。
-		if ( ShaderExecutor.HasOutputTargets() && !PrepareTargets( Request ) ) { return; }
-		if ( Surface.BeginGpuTimestamp( Query ) ) { ActiveTimestamp = Query; }
+		if ( ShaderExecutor.HasOutputTargets() && !PrepareTargets( Request ) )
+		{
+			return;
+		}
+		if ( Surface.BeginGpuTimestamp( Query ) )
+		{
+			ActiveTimestamp = Query;
+		}
 	}
 	else if ( Query == ActiveTimestamp )
 	{
@@ -510,7 +537,11 @@ bool CCanvasTargetScopes::ExecuteTargetCommand( const FDrawCommandView& View )
 void CCanvasTargetScopes::UnwindToScreen()
 {
 	// 描画途中で不正な入力を見つけた場合にも、提出前に開始済みの計時を閉じる。
-	if ( ActiveTimestamp.IsValid() ) { Surface.EndGpuTimestamp( ActiveTimestamp ); ActiveTimestamp = {}; }
+	if ( ActiveTimestamp.IsValid() )
+	{
+		Surface.EndGpuTimestamp( ActiveTimestamp );
+		ActiveTimestamp = {};
+	}
 while ( !TargetStack.IsEmpty() && Canvas )
 {
 	while ( ClipDepth > 0 )

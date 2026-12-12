@@ -59,12 +59,18 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 {
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // このスタジオで使う画像を用意する窓口。
 	CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 共通の材質ライブラリ。
-	if ( !Assets || !Materials || !NBackendInfo::IsDX12() ) { return false; }
+	if ( !Assets || !Materials || !NBackendInfo::IsDX12() )
+	{
+		return false;
+	}
 	const bool bBackground = Mode == "background"; // 透明物なしで、屈折前の色を検査する。
 	const bool bNeutral = Mode == "neutral"; // IORが1・吸収なしなら背景をそのまま伝える。
 	const bool bPolished = Mode == "polished"; // すりガラスのぼけを比較する対照。
 	const bool bNoTint = Mode == "no-tint"; // 色付きガラスの屈折だけを比較する対照。
-	if ( !Mode.IsEmpty() && !bBackground && !bNeutral && !bPolished && !bNoTint ) { return false; }
+	if ( !Mode.IsEmpty() && !bBackground && !bNeutral && !bPolished && !bNoTint )
+	{
+		return false;
+	}
 	FRenderTargetDesc Description; // 色コピー元とコピー先でサイズ・形式・サンプル数をそろえる。
 	Description.Width = RenderWidth;
 	Description.Height = RenderHeight;
@@ -82,7 +88,10 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 	const auto PrecompiledPath = Assets->ResolvePath( "Engine:/Shaders/Material/GlassStudio.ps5.gxshader" ); // この見本の環境マップ付きの版を探す。
 	if ( !Scene || !OpaqueCopy || !Depth || !Studio || !Backdrop || !Backdrop->PrepareShaders() || !Parent || !Parent->PrepareSurfaceShaderVariant( Features, PrecompiledPath.Get( FString() ) ) || !Display.Initialize( *Assets, RenderWidth, RenderHeight ) )
 	{
-		if ( Parent ) { LOG( LogMaterialGlass, Error, "Glass initialization: %s", *Parent->GetLastError() ); }
+		if ( Parent )
+		{
+			LOG( LogMaterialGlass, Error, "Glass initialization: %s", *Parent->GetLastError() );
+		}
 		return false;
 	}
 
@@ -91,11 +100,17 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 	for ( int32 Index = 0; Index < 3; ++Index )
 	{
 		Glass[Index] = CMaterial::CreateInstance( Parent );
-		if ( !Glass[Index] ) { return false; }
+		if ( !Glass[Index] )
+		{
+			return false;
+		}
 		CMaterial& Material = *Glass[Index]; // 色と粗さは個体ごとに変える。
 		const float32 Roughness = bNeutral ? 0.0f : Index == 2 && !bPolished ? FrostRoughness : 0.034f; // 右の球だけ背景と照明の輪郭が広がる。
 		const bool bSet = Material.SetVector( "Transmittance", bNeutral || bNoTint ? FVector4( 1.0f ) : Tints[Index] ) && Material.SetScalar( "ReferenceDistance", Index == 0 ? 0.10f : 1.30f ) && Material.SetScalar( "SphereRadius", Index == 0 ? 0.0f : Radius ) && Material.SetScalar( "Thickness", 0.085f ) && Material.SetScalar( "Roughness", Roughness ) && Material.SetScalar( "MicroNormalStrength", bNeutral ? 0.0f : Index == 2 ? 0.006f : 0.0016f ) && Material.SetScalar( "IOR", bNeutral ? 1.0f : 1.52f );
-		if ( !bSet ) { return false; }
+		if ( !bSet )
+		{
+			return false;
+		}
 	}
 
 	const FVector3 Target = bCloseUp ? FVector3( bFrostFocus ? 2.05f : 0.0f, 1.05f, 0.0f ) : FVector3( 0.0f, 1.20f, 0.35f ); // 撮影の中心。
@@ -144,13 +159,22 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 		Add( FVector3( ( Index - 1 ) * 2.05f, 0.15f, -0.005f ), FVector3( 1.83f, 0.075f, 1.42f ), FVector4( 0.46f, 0.48f, 0.51f, 1.0f ) );
 	}
 	FDrawContext Commands( Frame ); // 最初に全パスを記録し、毎フレーム同じ条件で再生する。
-	if ( !Depth->Begin( Commands, State ) ) { return false; }
+	if ( !Depth->Begin( Commands, State ) )
+	{
+		return false;
+	}
 	for ( const auto& Piece : Pieces )
 	{
-		if ( !Depth->DrawMesh( Commands, Cube.Vertices.GetData(), Cube.Vertices.Num(), Cube.Indices.GetData(), Cube.Indices.Num(), Piece.World ) ) { return false; }
+		if ( !Depth->DrawMesh( Commands, Cube.Vertices.GetData(), Cube.Vertices.Num(), Cube.Indices.GetData(), Cube.Indices.Num(), Piece.World ) )
+		{
+			return false;
+		}
 	}
 	Depth->End( Commands );
-	if ( !Commands.PushTarget( Scene ) ) { return false; }
+	if ( !Commands.PushTarget( Scene ) )
+	{
+		return false;
+	}
 	Commands.Clear( FColor32( 24, 30, 38 ) );
 	Commands.ClearDepth();
 	Commands.Depth( FDepthState::Normal() );
@@ -158,7 +182,10 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 	Commands.Blend( EDrawBlend::Opaque );
 	for ( const auto& Piece : Pieces )
 	{
-		if ( !Backdrop->SetVector( "BackdropColor", Piece.Color ) || !Backdrop->BeginSurface( Commands, State ) || !Backdrop->DrawSurfaceMesh( Commands, Cube.Vertices.GetData(), Cube.Vertices.Num(), Cube.Indices.GetData(), Cube.Indices.Num(), Piece.World, FColor32::White ) ) { return false; }
+		if ( !Backdrop->SetVector( "BackdropColor", Piece.Color ) || !Backdrop->BeginSurface( Commands, State ) || !Backdrop->DrawSurfaceMesh( Commands, Cube.Vertices.GetData(), Cube.Vertices.Num(), Cube.Indices.GetData(), Cube.Indices.Num(), Piece.World, FColor32::White ) )
+		{
+			return false;
+		}
 		Backdrop->EndSurface( Commands );
 	}
 	if ( !bBackground )
@@ -172,12 +199,18 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 		Commands.Culling( EDrawCulling::None ); // ガラスのシェーダーが形状の法線で入射側を選ぶ。
 		const FMatrix4x4 Panel = FMatrix4x4::Scale( FVector3( 1.44f, 1.7f, 0.09f ) ) * FMatrix4x4::RotateY( -0.62f ) * FMatrix4x4::Translate( FVector3( -2.05f, 1.04f, 0.08f ) ); // 傾けた厚い板は、明るい縁と横のずれが見える。
 		constexpr int32 FrontFaceVertex = 20; // 立方体の手前向き（-Z）の四頂点だけを板に使う。
-		if ( !Glass[0]->BeginSurface( Commands, State ) || !Glass[0]->DrawSurfaceMesh( Commands, Cube.Vertices.GetData() + FrontFaceVertex, 4, Cube.Indices.GetData(), 6, Panel, FColor32::White ) ) { return false; }
+		if ( !Glass[0]->BeginSurface( Commands, State ) || !Glass[0]->DrawSurfaceMesh( Commands, Cube.Vertices.GetData() + FrontFaceVertex, 4, Cube.Indices.GetData(), 6, Panel, FColor32::White ) )
+		{
+			return false;
+		}
 		Glass[0]->EndSurface( Commands );
 		for ( int32 Index = 1; Index < 3; ++Index )
 		{
 			const FMatrix4x4 World = FMatrix4x4::Scale( Radius ) * FMatrix4x4::Translate( FVector3( ( Index - 1 ) * 2.05f, 1.08f, 0.0f ) ); // 台に載ったガラス球。
-			if ( !Glass[Index]->BeginSurface( Commands, State ) || !Glass[Index]->DrawSurfaceMesh( Commands, Sphere.Vertices.GetData(), Sphere.Vertices.Num(), Sphere.Indices.GetData(), Sphere.Indices.Num(), World, FColor32::White ) ) { return false; }
+			if ( !Glass[Index]->BeginSurface( Commands, State ) || !Glass[Index]->DrawSurfaceMesh( Commands, Sphere.Vertices.GetData(), Sphere.Vertices.Num(), Sphere.Indices.GetData(), Sphere.Indices.Num(), World, FColor32::White ) )
+			{
+				return false;
+			}
 			Glass[Index]->EndSurface( Commands );
 		}
 		Commands.PopClip();
@@ -188,7 +221,10 @@ bool CMaterialGlassScene::Initialize( const FString& Mode, bool bCloseUp, bool b
 	Commands.PopTarget();
 	FSceneBloom Bloom; // 大きく広がるにじみは、輪郭と粗さの差を見せるため抑える。
 	Bloom.Intensity = 0.10f;
-	if ( !Display.Record( Commands, Scene, MakeNeutralSceneExposure(), 0.0f, false, 1.0f, Bloom ) ) { return false; }
+	if ( !Display.Record( Commands, Scene, MakeNeutralSceneExposure(), 0.0f, false, 1.0f, Bloom ) )
+	{
+		return false;
+	}
 	const auto& Result = Display.RecordAntialiasing( Commands, true ); // 画面へ貼る前に輪郭のエイリアスを抑える。
 	Commands.ImagePart( 0.0f, 80.0f, EdgeMargin, EdgeMargin, ViewWidth, ViewHeight, Result );
 	LOG( LogMaterialGlass, Log, "Substrate glass scene prepared: HDR copy, depth-aware refraction and colored transmission" );

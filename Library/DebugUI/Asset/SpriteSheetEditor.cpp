@@ -20,7 +20,10 @@ namespace NSpriteSheetEditorUI
 	{
 		S.StatusMessage = Text;
 		S.bStatusIsError = bError;
-		if ( bError ) LOG( LogEditorUI, Warning, "%s", *Text );
+		if ( bError )
+		{
+			LOG( LogEditorUI, Warning, "%s", *Text );
+		}
 	}
 
 	//=========================================================================
@@ -29,9 +32,15 @@ namespace NSpriteSheetEditorUI
 	void RescanFiles( FState& S, bool bForce )
 	{
 		CAssetSubsystem* Assets = GetAssets();
-		if ( Assets == nullptr ) return;
+		if ( Assets == nullptr )
+		{
+			return;
+		}
 		const double Now = ImGui::GetTime();
-		if ( !bForce && Now - S.LastScanTime < 3.0 ) return;
+		if ( !bForce && Now - S.LastScanTime < 3.0 )
+		{
+			return;
+		}
 		S.LastScanTime = Now;
 
 		const FString Root = Assets->GetRootDirectory();
@@ -49,8 +58,14 @@ namespace NSpriteSheetEditorUI
 		{
 			S.Preview.Speed = S.PreviewSpeed;
 			S.Preview.PlayIndex( S.SelectedClip );
-			if ( bKeepTime ) S.Preview.Seek( Normalized );
-			if ( !S.bPlaying ) S.Preview.Pause();
+			if ( bKeepTime )
+			{
+				S.Preview.Seek( Normalized );
+			}
+			if ( !S.bPlaying )
+			{
+				S.Preview.Pause();
+			}
 		}
 		else
 		{
@@ -62,7 +77,10 @@ namespace NSpriteSheetEditorUI
 	{
 		CAssetSubsystem* Assets = GetAssets();
 		const FSpriteSheetDefinition& Definition = S.Document.Get();
-		if ( Assets == nullptr ) return;
+		if ( Assets == nullptr )
+		{
+			return;
+		}
 
 		if ( S.SheetTexturePath != Definition.TexturePath )
 		{
@@ -78,15 +96,33 @@ namespace NSpriteSheetEditorUI
 			S.Sheet->SetDefinition( Definition );
 			S.SheetRevision = S.Document.GetRevision();
 			// 選択が範囲外になっていたら直す
-			if ( !Definition.Clips.IsValidIndex( S.SelectedClip ) ) S.SelectedClip = Definition.Clips.IsEmpty() ? INDEX_NONE : Definition.Clips.Num() - 1;
-			if ( !Definition.Grids.IsValidIndex( S.SelectedGrid ) ) S.SelectedGrid = Definition.Grids.IsEmpty() ? INDEX_NONE : Definition.Grids.Num() - 1;
-			if ( S.SelectedFrame >= Definition.GetNumFrames() ) S.SelectedFrame = INDEX_NONE;
+			if ( !Definition.Clips.IsValidIndex( S.SelectedClip ) )
+			{
+				S.SelectedClip = Definition.Clips.IsEmpty() ? INDEX_NONE : Definition.Clips.Num() - 1;
+			}
+			if ( !Definition.Grids.IsValidIndex( S.SelectedGrid ) )
+			{
+				S.SelectedGrid = Definition.Grids.IsEmpty() ? INDEX_NONE : Definition.Grids.Num() - 1;
+			}
+			if ( S.SelectedFrame >= Definition.GetNumFrames() )
+			{
+				S.SelectedFrame = INDEX_NONE;
+			}
 			const FSpriteClip* Clip = Definition.Clips.IsValidIndex( S.SelectedClip ) ? &Definition.Clips[S.SelectedClip] : nullptr;
-			if ( Clip == nullptr || S.SelectedStep >= Clip->Frames.Num() ) S.SelectedStep = INDEX_NONE;
-			if ( Clip == nullptr || S.SelectedEvent >= Clip->Events.Num() ) S.SelectedEvent = INDEX_NONE;
+			if ( Clip == nullptr || S.SelectedStep >= Clip->Frames.Num() )
+			{
+				S.SelectedStep = INDEX_NONE;
+			}
+			if ( Clip == nullptr || S.SelectedEvent >= Clip->Events.Num() )
+			{
+				S.SelectedEvent = INDEX_NONE;
+			}
 			RestartPreview( S, true );
 		}
-		if ( S.PreviewClip != S.SelectedClip ) RestartPreview( S, false );
+		if ( S.PreviewClip != S.SelectedClip )
+		{
+			RestartPreview( S, false );
+		}
 	}
 
 	void ResetSelection( FState& S )
@@ -103,10 +139,16 @@ namespace NSpriteSheetEditorUI
 	bool SaveCurrent( FState& S, const FString& AssetPath )
 	{
 		CAssetSubsystem* Assets = GetAssets();
-		if ( Assets == nullptr || AssetPath.IsEmpty() ) return false;
+		if ( Assets == nullptr || AssetPath.IsEmpty() )
+		{
+			return false;
+		}
 
 		FString Path = NormalizePath( AssetPath );
-		if ( !Path.EndsWith( SheetExtension, ESearchCase::IgnoreCase ) ) Path += SheetExtension;
+		if ( !Path.EndsWith( SheetExtension, ESearchCase::IgnoreCase ) )
+		{
+			Path += SheetExtension;
+		}
 		if ( !Assets->SaveSpriteSheetDefinition( Path, S.Document.Get() ) )
 		{
 			SetStatus( S, "Failed to save '" + Path + "' (see the log).", true );
@@ -128,8 +170,14 @@ namespace NSpriteSheetEditorUI
 			S.bRequestOpenUnsavedPopup = true;
 			return;
 		}
-		if ( Action == FState::EPending::Open ) NDebugUI::OpenSpriteSheetFile( S, Path );
-		else if ( Action == FState::EPending::New ) NDebugUI::NewSpriteSheetFromTexture( S, Path );
+		if ( Action == FState::EPending::Open )
+		{
+			NDebugUI::OpenSpriteSheetFile( S, Path );
+		}
+		else if ( Action == FState::EPending::New )
+		{
+			NDebugUI::NewSpriteSheetFromTexture( S, Path );
+		}
 	}
 }
 
@@ -139,7 +187,10 @@ namespace NSpriteSheetEditorUI
 bool NDebugUI::OpenSpriteSheetFile( FSpriteSheetEditorState& State, const FString& AssetPath )
 {
 	CAssetSubsystem* Assets = GetAssets();
-	if ( Assets == nullptr ) return false;
+	if ( Assets == nullptr )
+	{
+		return false;
+	}
 
 	const TOptional<FString> Full = Assets->ResolvePath( AssetPath );
 	if ( !Full.IsSet() )
@@ -196,9 +247,18 @@ void NDebugUI::DrawSpriteSheetEditor( FSpriteSheetEditorState& S, bool* pOpen )
 	ImGuiIO& IO = ImGui::GetIO();
 	if ( ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) && !IO.WantTextInput )
 	{
-		if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_Z ) ) S.Document.Undo();
-		if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_Y ) || ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z ) ) S.Document.Redo();
-		if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_S ) && !S.FilePath.IsEmpty() ) SaveCurrent( S, S.FilePath );
+		if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_Z ) )
+		{
+			S.Document.Undo();
+		}
+		if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_Y ) || ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z ) )
+		{
+			S.Document.Redo();
+		}
+		if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_S ) && !S.FilePath.IsEmpty() )
+		{
+			SaveCurrent( S, S.FilePath );
+		}
 	}
 
 	const float FooterHeight = ImGui::GetFrameHeightWithSpacing() + 2.0f;
@@ -210,10 +270,26 @@ void NDebugUI::DrawSpriteSheetEditor( FSpriteSheetEditorState& S, bool* pOpen )
 	if ( ImGui::BeginTabBar( "##LeftTabs" ) )
 	{
 		const auto TabFlags = [&S]( int32 Index ) { return S.ForceLeftTab == Index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None; };
-		if ( ImGui::BeginTabItem( "Source", nullptr, TabFlags( 0 ) ) ) { DrawSourceTab( S ); ImGui::EndTabItem(); }
-		if ( ImGui::BeginTabItem( "Grid", nullptr, TabFlags( 1 ) ) ) { DrawGridTab( S ); ImGui::EndTabItem(); }
-		if ( ImGui::BeginTabItem( "Frames", nullptr, TabFlags( 2 ) ) ) { DrawFramesTab( S ); ImGui::EndTabItem(); }
-		if ( ImGui::BeginTabItem( "Clips", nullptr, TabFlags( 3 ) ) ) { DrawClipsTab( S ); ImGui::EndTabItem(); }
+		if ( ImGui::BeginTabItem( "Source", nullptr, TabFlags( 0 ) ) )
+		{
+			DrawSourceTab( S );
+			ImGui::EndTabItem();
+		}
+		if ( ImGui::BeginTabItem( "Grid", nullptr, TabFlags( 1 ) ) )
+		{
+			DrawGridTab( S );
+			ImGui::EndTabItem();
+		}
+		if ( ImGui::BeginTabItem( "Frames", nullptr, TabFlags( 2 ) ) )
+		{
+			DrawFramesTab( S );
+			ImGui::EndTabItem();
+		}
+		if ( ImGui::BeginTabItem( "Clips", nullptr, TabFlags( 3 ) ) )
+		{
+			DrawClipsTab( S );
+			ImGui::EndTabItem();
+		}
 		ImGui::EndTabBar();
 		S.ForceLeftTab = INDEX_NONE;
 	}
@@ -233,10 +309,19 @@ void NDebugUI::DrawSpriteSheetEditor( FSpriteSheetEditorState& S, bool* pOpen )
 	ImGui::EndChild();
 
 	// 下
-	if ( S.bStatusIsError ) ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "%s", UI_TEXT( S.StatusMessage ) );
-	else ImGui::TextDisabled( "%s", UI_TEXT( S.StatusMessage ) );
+	if ( S.bStatusIsError )
+	{
+		ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "%s", UI_TEXT( S.StatusMessage ) );
+	}
+	else
+	{
+		ImGui::TextDisabled( "%s", UI_TEXT( S.StatusMessage ) );
+	}
 
 	// どの項目も操作されていなければ、連続した編集を区切る
-	if ( !ImGui::IsAnyItemActive() ) S.Document.EndEditSession();
+	if ( !ImGui::IsAnyItemActive() )
+	{
+		S.Document.EndEditSession();
+	}
 	ImGui::End();
 }

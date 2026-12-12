@@ -344,7 +344,10 @@ void CGeometryModelCommands::FlushForwardMeshInstances()
 }
 EGeometryCommandResult CGeometryModelCommands::DrawModelViewAt( const FStaticModelDrawView& Model, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend )
 {
-	if ( !Finite( Matrix ) ) { return EGeometryCommandResult::Rejected; }
+	if ( !Finite( Matrix ) )
+	{
+		return EGeometryCommandResult::Rejected;
+	}
 	const FMatrix4x4 OldWorld = World; // 効果の描画後も呼び出し元の配置を保つ。
 	FDrawMatrixData Data;
 	FMemory::Memcpy( Data.M, Matrix, sizeof( Data.M ) );
@@ -356,9 +359,15 @@ EGeometryCommandResult CGeometryModelCommands::DrawModelViewAt( const FStaticMod
 
 EGeometryCommandResult CGeometryModelCommands::DrawValidatedModelSectionAt( const FStaticModelDrawView& Model, int32 SectionIndex, const float32 ( &Matrix )[12], int32 Alpha, bool bAlphaBlend )
 {
-	if ( !Finite( Matrix ) || SectionIndex < 0 || SectionIndex >= Model.NumSections || !Model.Sections || !Model.Indices ) { return EGeometryCommandResult::Rejected; }
+	if ( !Finite( Matrix ) || SectionIndex < 0 || SectionIndex >= Model.NumSections || !Model.Sections || !Model.Indices )
+	{
+		return EGeometryCommandResult::Rejected;
+	}
 	FStaticModelDrawSection Section = Model.Sections[SectionIndex]; // 添字配列の先頭を範囲に合わせる。
-	if ( Section.FirstIndex < 0 || Section.NumIndices <= 0 || static_cast<int64>( Section.FirstIndex ) + Section.NumIndices > Model.NumIndices ) { return EGeometryCommandResult::Rejected; }
+	if ( Section.FirstIndex < 0 || Section.NumIndices <= 0 || static_cast<int64>( Section.FirstIndex ) + Section.NumIndices > Model.NumIndices )
+	{
+		return EGeometryCommandResult::Rejected;
+	}
 	FStaticModelDrawView Slice = Model;
 	Slice.Indices = Model.Indices + Section.FirstIndex;
 	Slice.NumIndices = Section.NumIndices;
@@ -580,8 +589,14 @@ bool CGeometryModelCommands::ValidateModelView( const FStaticModelDrawView& Mode
 EGeometryCommandResult CGeometryModelCommands::DrawModelViewFrom( const FStaticModelDrawView& Model, int32 Alpha, bool bAlphaBlend, bool bTryForward, int32 FirstSection, bool bValidated )
 {
 	PROFILE_SCOPE_OWNER( NProfileCategory::Platform, "Draw", "Geometry.ModelView" );
-	if ( !bValidated && !ValidateModelView( Model ) ) { return EGeometryCommandResult::Rejected; }
-	if ( Model.NumIndices == 0 && Model.NumSections == 0 ) { return EGeometryCommandResult::Executed; }
+	if ( !bValidated && !ValidateModelView( Model ) )
+	{
+		return EGeometryCommandResult::Rejected;
+	}
+	if ( Model.NumIndices == 0 && Model.NumSections == 0 )
+	{
+		return EGeometryCommandResult::Executed;
+	}
 	if ( Model.Opacity == 0 )
 	{
 		return EGeometryCommandResult::Executed;

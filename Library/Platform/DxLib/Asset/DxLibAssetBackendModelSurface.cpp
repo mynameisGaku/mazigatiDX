@@ -13,11 +13,20 @@ namespace
 	{
 		// 解放するnative model handle。
 		int32 Handle = -1;
-		~FTemporaryModel() { if ( Handle >= 0 ) MV1DeleteModel( Handle ); }
+		~FTemporaryModel()
+		{
+			if ( Handle >= 0 )
+			{
+				MV1DeleteModel( Handle );
+			}
+		}
 		// 一時modelを解放し、native失敗を呼出側へ返す。
 		bool Finish()
 		{
-			if ( Handle < 0 ) return false;
+			if ( Handle < 0 )
+			{
+				return false;
+			}
 			const int32 ReleasingHandle = Handle;
 			Handle = -1;
 			return MV1DeleteModel( ReleasingHandle ) >= 0;
@@ -31,11 +40,20 @@ namespace
 		int32 Model = -1;
 		// 参照面がまだ設定中か。
 		bool bActive = false;
-		~FReferenceMeshScope() { if ( bActive ) MV1TerminateReferenceMesh( Model, -1, TRUE, FALSE ); }
+		~FReferenceMeshScope()
+		{
+			if ( bActive )
+			{
+				MV1TerminateReferenceMesh( Model, -1, TRUE, FALSE );
+			}
+		}
 		// 参照面を終了し、native終了失敗を呼出側へ返す。
 		bool Finish()
 		{
-			if ( !bActive ) return false;
+			if ( !bActive )
+			{
+				return false;
+			}
 			bActive = false;
 			return MV1TerminateReferenceMesh( Model, -1, TRUE, FALSE ) >= 0;
 		}
@@ -73,31 +91,49 @@ namespace
 bool CDxLibAssetBackendSubsystem::GetStaticModelSurface( int32 Model, FStaticModelSurfaceData& Out )
 {
 	// 元handleの存在と非同期読み込み完了を確認する。
-	if ( Model < 0 || CheckHandleASyncLoad( Model ) != FALSE ) return false;
+	if ( Model < 0 || CheckHandleASyncLoad( Model ) != FALSE )
+	{
+		return false;
+	}
 	// 変形meshを持つ元モデルは静的snapshotの対象外。
 	const int32 MeshCount = MV1GetMeshNum( Model );
 	const int32 FrameCount = MV1GetFrameNum( Model );
 	const int32 MaterialCount = MV1GetMaterialNum( Model );
 	const int32 TriangleListCount = MV1GetTriangleListNum( Model );
 	const int32 TextureCount = MV1GetTextureNum( Model );
-	if ( MeshCount <= 0 || FrameCount <= 0 || MaterialCount <= 0 || TriangleListCount <= 0 || TextureCount < 0 || MV1GetAnimNum( Model ) != 0 || MV1GetShapeNum( Model ) != 0 ) return false;
+	if ( MeshCount <= 0 || FrameCount <= 0 || MaterialCount <= 0 || TriangleListCount <= 0 || TextureCount < 0 || MV1GetAnimNum( Model ) != 0 || MV1GetShapeNum( Model ) != 0 )
+	{
+		return false;
+	}
 	// すべて通常1frame頂点のtriangle listであることを確認する。
 	for ( int32 ListIndex = 0; ListIndex < TriangleListCount; ++ListIndex )
 	{
-		if ( MV1GetTriangleListVertexType( Model, ListIndex ) != DX_MV1_VERTEX_TYPE_1FRAME ) return false;
+		if ( MV1GetTriangleListVertexType( Model, ListIndex ) != DX_MV1_VERTEX_TYPE_1FRAME )
+		{
+			return false;
+		}
 	}
 	// 参照mesh用の複製handle。元modelのmatrix・参照bufferには触れない。
 	FTemporaryModel Temporary;
 	Temporary.Handle = MV1DuplicateModel( Model );
-	if ( Temporary.Handle < 0 || MV1SetMatrix( Temporary.Handle, MGetIdent() ) < 0 ) return false;
+	if ( Temporary.Handle < 0 || MV1SetMatrix( Temporary.Handle, MGetIdent() ) < 0 )
+	{
+		return false;
+	}
 	// 元modelのframe階層だけを反映する参照mesh。
 	FReferenceMeshScope ReferenceScope;
 	ReferenceScope.Model = Temporary.Handle;
-	if ( MV1SetupReferenceMesh( Temporary.Handle, -1, TRUE, FALSE ) < 0 ) return false;
+	if ( MV1SetupReferenceMesh( Temporary.Handle, -1, TRUE, FALSE ) < 0 )
+	{
+		return false;
+	}
 	ReferenceScope.bActive = true;
 	// DxLibが一時model内に保持する参照mesh配列。
 	const MV1_REF_POLYGONLIST Reference = MV1GetReferenceMesh( Temporary.Handle, -1, TRUE, FALSE );
-	if ( Reference.PolygonNum <= 0 || Reference.VertexNum <= 0 || Reference.Polygons == nullptr || Reference.Vertexs == nullptr || Reference.PolygonNum > TNumericLimits<int32>::Max() / 3 ) return false;
+	if ( Reference.PolygonNum <= 0 || Reference.VertexNum <= 0 || Reference.Polygons == nullptr || Reference.Vertexs == nullptr || Reference.PolygonNum > TNumericLimits<int32>::Max() / 3 )
+	{
+		return false;
+	}
 	// 失敗時にOutを変えないよう、全結果を局所値へ組み立てる。
 	FStaticModelSurfaceData Surface;
 	Surface.Vertices.Reserve( Reference.VertexNum );
@@ -125,17 +161,26 @@ bool CDxLibAssetBackendSubsystem::GetStaticModelSurface( int32 Model, FStaticMod
 		Vertex.Color[1] = Source.DiffuseColor.g;
 		Vertex.Color[2] = Source.DiffuseColor.b;
 		Vertex.Color[3] = Source.DiffuseColor.a;
-		if ( !IsFiniteVertex( Vertex ) ) return false;
+		if ( !IsFiniteVertex( Vertex ) )
+		{
+			return false;
+		}
 	}
 	// 全元材質のdiffuse色とborrowed画像handleを記録する。
 	for ( int32 MaterialIndex = 0; MaterialIndex < MaterialCount; ++MaterialIndex )
 	{
 		// DxLibから取得した拡散色。
 		const COLOR_F Diffuse = MV1GetMaterialDifColor( Model, MaterialIndex );
-		if ( !NMath::IsFinite( Diffuse.r ) || !NMath::IsFinite( Diffuse.g ) || !NMath::IsFinite( Diffuse.b ) || !NMath::IsFinite( Diffuse.a ) ) return false;
+		if ( !NMath::IsFinite( Diffuse.r ) || !NMath::IsFinite( Diffuse.g ) || !NMath::IsFinite( Diffuse.b ) || !NMath::IsFinite( Diffuse.a ) )
+		{
+			return false;
+		}
 		// 元model内のdiffuse map texture index。
 		const int32 TextureIndex = MV1GetMaterialDifMapTexture( Model, MaterialIndex );
-		if ( TextureIndex < -1 || ( TextureIndex >= 0 && TextureIndex >= TextureCount ) ) return false;
+		if ( TextureIndex < -1 || ( TextureIndex >= 0 && TextureIndex >= TextureCount ) )
+		{
+			return false;
+		}
 		// 未使用材質を含めたdiffuse画像handle。handleは元modelから借りる。
 		int32 GraphHandle = -1;
 		if ( TextureIndex >= 0 )
@@ -144,7 +189,10 @@ bool CDxLibAssetBackendSubsystem::GetStaticModelSurface( int32 Model, FStaticMod
 			// 読み込み済み画像の寸法。
 			int Width = 0;
 			int Height = 0;
-			if ( GraphHandle < 0 || GetGraphSize( GraphHandle, &Width, &Height ) != 0 || Width <= 0 || Height <= 0 ) return false;
+			if ( GraphHandle < 0 || GetGraphSize( GraphHandle, &Width, &Height ) != 0 || Width <= 0 || Height <= 0 )
+			{
+				return false;
+			}
 		}
 		// framework材質配列へコピーする値。
 		const int32 MaterialArrayIndex = Surface.Materials.AddDefaulted();
@@ -161,17 +209,26 @@ bool CDxLibAssetBackendSubsystem::GetStaticModelSurface( int32 Model, FStaticMod
 	{
 		// 現在のnative reference polygon。
 		const MV1_REF_POLYGON& Polygon = Reference.Polygons[PolygonIndex];
-		if ( Polygon.VIndexTarget != 0 || Polygon.FrameIndex >= FrameCount || Polygon.MeshIndex >= MeshCount || Polygon.MaterialIndex >= MaterialCount ) return false;
+		if ( Polygon.VIndexTarget != 0 || Polygon.FrameIndex >= FrameCount || Polygon.MeshIndex >= MeshCount || Polygon.MaterialIndex >= MaterialCount )
+		{
+			return false;
+		}
 		for ( int32 Corner = 0; Corner < 3; ++Corner )
 		{
 			// 三角形が参照する元頂点番号。
 			const int32 VertexIndex = Polygon.VIndex[Corner];
-			if ( VertexIndex < 0 || VertexIndex >= Reference.VertexNum ) return false;
+			if ( VertexIndex < 0 || VertexIndex >= Reference.VertexNum )
+			{
+				return false;
+			}
 			Surface.Indices.Add( static_cast<uint32>( VertexIndex ) );
 		}
 		AppendSection( Surface, Polygon );
 	}
-	if ( Surface.Indices.Num() != Reference.PolygonNum * 3 || Surface.Sections.IsEmpty() || !ReferenceScope.Finish() || !Temporary.Finish() ) return false;
+	if ( Surface.Indices.Num() != Reference.PolygonNum * 3 || Surface.Sections.IsEmpty() || !ReferenceScope.Finish() || !Temporary.Finish() )
+	{
+		return false;
+	}
 	Out = MoveTemp( Surface );
 	return true;
 }

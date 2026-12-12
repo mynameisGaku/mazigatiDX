@@ -33,4 +33,5 @@ FORCEINLINE bool IsInRenderThread() { return NRenderThread::IsCurrent(); }
 			NRenderThread::ReportWrongThread( __FUNCTION__ ); \
 			return __VA_ARGS__;                               \
 		}                                                     \
-	} while ( 0 )
+	}                                                                                               \
+	while ( 0 )

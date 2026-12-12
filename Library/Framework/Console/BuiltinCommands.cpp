@@ -25,19 +25,37 @@ FConsoleBuffer& NConsole::GetGlobalOutput()
 //=============================================================================
 FString NConsole::FindScriptFile( const FString& Path )
 {
-	if ( Path.IsEmpty() ) return FString();
-	if ( NFileSystem::FileExists( Path ) ) return Path;
-	if ( TOptional<FString> Found = NFileSystem::FindFile( Path ); Found.IsSet() ) return Found.GetValue();
+	if ( Path.IsEmpty() )
+	{
+		return FString();
+	}
+	if ( NFileSystem::FileExists( Path ) )
+	{
+		return Path;
+	}
+	if ( TOptional<FString> Found = NFileSystem::FindFile( Path ); Found.IsSet() )
+	{
+		return Found.GetValue();
+	}
 	const FString InConfig = NFileSystem::FindProjectRoot() / "Config" / Path;
-	if ( NFileSystem::FileExists( InConfig ) ) return InConfig;
+	if ( NFileSystem::FileExists( InConfig ) )
+	{
+		return InConfig;
+	}
 	return FString();
 }
 
 bool NConsole::ExecuteScriptFile( FConsoleRegistry& Registry, const FString& Path, IConsoleOutput& Output, FString& OutError, int32* OutNumCommands, int32* OutNumFailed )
 {
 	static int32 Depth = 0;
-	if ( OutNumCommands != nullptr ) *OutNumCommands = 0;
-	if ( OutNumFailed != nullptr ) *OutNumFailed = 0;
+	if ( OutNumCommands != nullptr )
+	{
+		*OutNumCommands = 0;
+	}
+	if ( OutNumFailed != nullptr )
+	{
+		*OutNumFailed = 0;
+	}
 	if ( Depth >= 8 )
 	{
 		OutError = "exec is nested too deeply (more than 8 levels)";
@@ -45,8 +63,14 @@ bool NConsole::ExecuteScriptFile( FConsoleRegistry& Registry, const FString& Pat
 	}
 	// スクリプトの中の相対パスは、そのスクリプトのフォルダから先に探す
 	FString Found;
-	if ( !GScriptDirectory.IsEmpty() && !IsAbsolutePath( Path ) && NFileSystem::FileExists( GScriptDirectory / Path ) ) Found = GScriptDirectory / Path;
-	else Found = FindScriptFile( Path );
+	if ( !GScriptDirectory.IsEmpty() && !IsAbsolutePath( Path ) && NFileSystem::FileExists( GScriptDirectory / Path ) )
+	{
+		Found = GScriptDirectory / Path;
+	}
+	else
+	{
+		Found = FindScriptFile( Path );
+	}
 	if ( Found.IsEmpty() )
 	{
 		OutError = "file not found: " + Path;
@@ -66,7 +90,10 @@ bool NConsole::ExecuteScriptFile( FConsoleRegistry& Registry, const FString& Pat
 	for ( const FString& Line : Text.ParseIntoLines( false ) )
 	{
 		++LineNumber;
-		if ( NConsole::SplitCommands( Line ).IsEmpty() ) continue;
+		if ( NConsole::SplitCommands( Line ).IsEmpty() )
+		{
+			continue;
+		}
 		++NumCommands;
 		const EConsoleResult Result = Registry.Execute( Line, Output );
 		if ( Result != EConsoleResult::Ok && Result != EConsoleResult::Empty )
@@ -77,8 +104,14 @@ bool NConsole::ExecuteScriptFile( FConsoleRegistry& Registry, const FString& Pat
 	}
 	GScriptDirectory = OuterScriptDirectory;
 	--Depth;
-	if ( OutNumCommands != nullptr ) *OutNumCommands = NumCommands;
-	if ( OutNumFailed != nullptr ) *OutNumFailed = NumFailed;
+	if ( OutNumCommands != nullptr )
+	{
+		*OutNumCommands = NumCommands;
+	}
+	if ( OutNumFailed != nullptr )
+	{
+		*OutNumFailed = NumFailed;
+	}
 	return true;
 }
 

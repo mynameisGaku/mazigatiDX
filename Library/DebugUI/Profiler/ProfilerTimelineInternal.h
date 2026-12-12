@@ -78,8 +78,14 @@ namespace NProfilerTimelineUI
 	private:
 		bool Test( uint32 Id )
 		{
-			if ( Id == 0 ) return false;
-			if ( const uint8* Found = Cache.Find( Id ) ) return *Found != 0;
+			if ( Id == 0 )
+			{
+				return false;
+			}
+			if ( const uint8* Found = Cache.Find( Id ) )
+			{
+				return *Found != 0;
+			}
 			const bool bMatch = Profiler.GetString( Id ).Contains( Needle, ESearchCase::IgnoreCase );
 			Cache.Add( Id, bMatch ? 1 : 0 );
 			return bMatch;
@@ -129,10 +135,16 @@ namespace NProfilerTimelineUI
 	void ForEachFrameGroup( const IProfiler& Profiler, const FProfilerTimelineState& State, int32 FirstFrame, int32 LastFrame, int32 Level, TCallback&& Callback )
 	{
 		const int32 NumFrames = Profiler.GetNumFrames();
-		if ( NumFrames <= 0 || FirstFrame > LastFrame || Level >= State.PyramidLevels.Num() ) return;
+		if ( NumFrames <= 0 || FirstFrame > LastFrame || Level >= State.PyramidLevels.Num() )
+		{
+			return;
+		}
 
 		const int64 OldestId = static_cast<int64>( Profiler.GetFrame( 0 ).FrameNumber ) - static_cast<int64>( State.PyramidBaseNumber );
-		if ( OldestId < 0 ) return;
+		if ( OldestId < 0 )
+		{
+			return;
+		}
 		const TArray<float32>& Entries = State.PyramidLevels[Level];
 
 		const int64 FirstGroup = ( OldestId + FirstFrame ) >> Level;
@@ -141,7 +153,10 @@ namespace NProfilerTimelineUI
 		{
 			const int64 FirstIndex = NMath::Max<int64>( ( Group << Level ) - OldestId, 0 );
 			const int64 LastIndex = NMath::Min<int64>( ( ( Group + 1 ) << Level ) - 1 - OldestId, NumFrames - 1 );
-			if ( FirstIndex > LastIndex ) continue;
+			if ( FirstIndex > LastIndex )
+			{
+				continue;
+			}
 			const float32 GroupMs = Group < Entries.Num() ? Entries[static_cast<int32>( Group )] : 0.0f;
 			Callback( static_cast<int32>( FirstIndex ), static_cast<int32>( LastIndex ), GroupMs );
 		}

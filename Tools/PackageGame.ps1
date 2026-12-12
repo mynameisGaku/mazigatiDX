@@ -32,58 +32,119 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if ($ProjectRoot -eq '') { $ProjectRoot = $frameworkRoot }
+if ($ProjectRoot -eq '')
+{
+    $ProjectRoot = $frameworkRoot
+}
 $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot)
-if (-not (Test-Path -LiteralPath $ProjectRoot -PathType Container)) { throw "The project folder does not exist: $ProjectRoot" }
+if (-not (Test-Path -LiteralPath $ProjectRoot -PathType Container))
+{
+    throw "The project folder does not exist: $ProjectRoot"
+}
 
 # 実行ファイルを決める
-if ($Executable -eq '') {
+if ($Executable -eq '')
+{
     # サンプル集（Samples）は、リポジトリのルートの x64 にビルドされる
     $buildFolders = @((Join-Path $ProjectRoot "x64\$Configuration"), (Join-Path (Split-Path -Parent $ProjectRoot) "x64\$Configuration")) | Where-Object { Test-Path -LiteralPath $_ }
     $projectName = Split-Path -Leaf $ProjectRoot
     $found = @()
-    foreach ($folder in $buildFolders) {
+    foreach ($folder in $buildFolders)
+    {
         $named = Join-Path $folder ($projectName + '.exe')
-        if (Test-Path -LiteralPath $named) { $found = @($named); break }
+        if (Test-Path -LiteralPath $named)
+        {
+            $found = @($named); break
+        }
         $candidates = @(Get-ChildItem -LiteralPath $folder -Filter *.exe -File | Where-Object { $_.Name -ne 'Editor.exe' -and $_.Name -ne 'Samples.exe' } | ForEach-Object { $_.FullName })
-        if ($candidates.Count -gt 0) { $found = $candidates; break }
+        if ($candidates.Count -gt 0)
+        {
+            $found = $candidates; break
+        }
     }
-    if ($found.Count -eq 0) { throw "No executable was found under $ProjectRoot\x64\$Configuration. Build the game first (configuration $Configuration), or pass -Executable." }
-    if ($found.Count -gt 1) { throw ("More than one executable was found; pass -Executable: " + ($found -join ', ')) }
+    if ($found.Count -eq 0)
+    {
+        throw "No executable was found under $ProjectRoot\x64\$Configuration. Build the game first (configuration $Configuration), or pass -Executable."
+    }
+    if ($found.Count -gt 1)
+    {
+        throw ("More than one executable was found; pass -Executable: " + ($found -join ', '))
+    }
     $Executable = $found[0]
 }
 $Executable = [IO.Path]::GetFullPath($Executable)
-if (-not (Test-Path -LiteralPath $Executable -PathType Leaf)) { throw "The executable does not exist: $Executable" }
-if ($Name -eq '') { $Name = [IO.Path]::GetFileNameWithoutExtension($Executable) }
-if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9_. -]*$') { throw "-Name may contain only letters, digits, space, '_', '.' and '-' (got '$Name')." }
-if ($Version -ne '' -and $Version -notmatch '^[A-Za-z0-9][A-Za-z0-9_.+-]*$') { throw "-Version may contain only letters, digits, '_', '.', '+' and '-' (got '$Version')." }
+if (-not (Test-Path -LiteralPath $Executable -PathType Leaf))
+{
+    throw "The executable does not exist: $Executable"
+}
+if ($Name -eq '')
+{
+    $Name = [IO.Path]::GetFileNameWithoutExtension($Executable)
+}
+if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9_. -]*$')
+{
+    throw "-Name may contain only letters, digits, space, '_', '.' and '-' (got '$Name')."
+}
+if ($Version -ne '' -and $Version -notmatch '^[A-Za-z0-9][A-Za-z0-9_.+-]*$')
+{
+    throw "-Version may contain only letters, digits, '_', '.', '+' and '-' (got '$Version')."
+}
 
-if ($Destination -eq '') { $Destination = Join-Path $ProjectRoot 'Packages' }
+if ($Destination -eq '')
+{
+    $Destination = Join-Path $ProjectRoot 'Packages'
+}
 $Destination = [IO.Path]::GetFullPath($Destination)
-$packageName = if ($Version -ne '') { "$Name-$Version" } else { $Name }
+$packageName = if ($Version -ne '')
+{
+    "$Name-$Version"
+}
+else
+{
+    $Name
+}
 $package = Join-Path $Destination $packageName
 $zipPath = $package + '.zip'
 # 配布物を、素材のフォルダーの中に作ると、自分自身を集めてしまう
-foreach ($source in @((Join-Path $ProjectRoot 'Assets'), (Join-Path $ProjectRoot 'Config'), (Join-Path $frameworkRoot 'EngineContent'))) {
-    if (($package + '\').StartsWith(([IO.Path]::GetFullPath($source) + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw "The destination must not be inside $source" }
+foreach ($source in @((Join-Path $ProjectRoot 'Assets'), (Join-Path $ProjectRoot 'Config'), (Join-Path $frameworkRoot 'EngineContent')))
+{
+    if (($package + '\').StartsWith(([IO.Path]::GetFullPath($source) + '\'), [StringComparison]::OrdinalIgnoreCase))
+    {
+        throw "The destination must not be inside $source"
+    }
 }
-if (Test-Path -LiteralPath $package) {
-    if (-not $Force) { throw "The package folder already exists (pass -Force to replace it): $package" }
+if (Test-Path -LiteralPath $package)
+{
+    if (-not $Force)
+    {
+        throw "The package folder already exists (pass -Force to replace it): $package"
+    }
     Remove-Item -LiteralPath $package -Recurse -Force
 }
-if ($Zip -and (Test-Path -LiteralPath $zipPath)) {
-    if (-not $Force) { throw "The zip already exists (pass -Force to replace it): $zipPath" }
+if ($Zip -and (Test-Path -LiteralPath $zipPath))
+{
+    if (-not $Force)
+    {
+        throw "The zip already exists (pass -Force to replace it): $zipPath"
+    }
     Remove-Item -LiteralPath $zipPath -Force
 }
 New-Item -ItemType Directory -Force -Path $package | Out-Null
 
 # フォルダーを、中身ごと写す（Exclude の名前のファイルは、入れない）
 function Copy-Tree([string]$Source, [string]$Target, [string[]]$Exclude = @()) {
-    if (-not (Test-Path -LiteralPath $Source -PathType Container)) { return 0 }
+    if (-not (Test-Path -LiteralPath $Source -PathType Container))
+    {
+        return 0
+    }
     $count = 0
     $root = [IO.Path]::GetFullPath($Source).TrimEnd('\')
-    foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        if ($Exclude -contains $file.Name) { continue }
+    foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force)
+    {
+        if ($Exclude -contains $file.Name)
+        {
+            continue
+        }
         $relative = $file.FullName.Substring($root.Length + 1)
         $to = Join-Path $Target $relative
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
@@ -96,7 +157,8 @@ function Copy-Tree([string]$Source, [string]$Target, [string[]]$Exclude = @()) {
 # 実行ファイルと、隣の DLL
 Copy-Item -LiteralPath $Executable -Destination (Join-Path $package ($Name + '.exe'))
 $dllCount = 0
-foreach ($dll in Get-ChildItem -LiteralPath (Split-Path -Parent $Executable) -Filter *.dll -File) {
+foreach ($dll in Get-ChildItem -LiteralPath (Split-Path -Parent $Executable) -Filter *.dll -File)
+{
     Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $package $dll.Name)
     ++$dllCount
 }
@@ -104,7 +166,10 @@ foreach ($dll in Get-ChildItem -LiteralPath (Split-Path -Parent $Executable) -Fi
 $configCount = Copy-Tree (Join-Path $ProjectRoot 'Config') (Join-Path $package 'Config') @('autoexec.cfg')
 $assetCount = Copy-Tree (Join-Path $ProjectRoot 'Assets') (Join-Path $package 'Assets') @('.gitkeep')
 $engineCount = Copy-Tree (Join-Path $frameworkRoot 'EngineContent') (Join-Path $package 'EngineContent') @('README.md')
-if ($engineCount -eq 0) { throw "EngineContent was not found in the framework folder: $frameworkRoot" }
+if ($engineCount -eq 0)
+{
+    throw "EngineContent was not found in the framework folder: $frameworkRoot"
+}
 
 # ライセンス
 $licenses = Join-Path $package 'Licenses'
@@ -120,20 +185,36 @@ $licenseFiles = [ordered]@{
     'ufbx-LICENSE.txt'          = 'VendorModules\ufbx\LICENSE'
     'CoreMath-LICENSE.txt'      = 'VendorModules\CoreMath\LICENSE'
 }
-foreach ($entry in $licenseFiles.GetEnumerator()) {
+foreach ($entry in $licenseFiles.GetEnumerator())
+{
     $from = Join-Path $frameworkRoot $entry.Value
-    if (-not (Test-Path -LiteralPath $from)) { throw "A license file is missing in the framework folder: $from" }
+    if (-not (Test-Path -LiteralPath $from))
+    {
+        throw "A license file is missing in the framework folder: $from"
+    }
     Copy-Item -LiteralPath $from -Destination (Join-Path $licenses $entry.Key)
 }
 # ゲーム自身のライセンス（プロジェクトのルートに LICENSE があれば）
-if ($ProjectRoot -ne $frameworkRoot) {
-    foreach ($own in @('LICENSE', 'LICENSE.txt', 'LICENSE.md')) {
+if ($ProjectRoot -ne $frameworkRoot)
+{
+    foreach ($own in @('LICENSE', 'LICENSE.txt', 'LICENSE.md'))
+    {
         $from = Join-Path $ProjectRoot $own
-        if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $licenses ("$Name-" + $own)); break }
+        if (Test-Path -LiteralPath $from)
+        {
+            Copy-Item -LiteralPath $from -Destination (Join-Path $licenses ("$Name-" + $own)); break
+        }
     }
 }
 
-$versionLine = if ($Version -ne '') { " $Version" } else { '' }
+$versionLine = if ($Version -ne '')
+{
+    " $Version"
+}
+else
+{
+    ''
+}
 $readme = @"
 $Name$versionLine
 
@@ -151,26 +232,46 @@ Licenses
 [IO.File]::WriteAllText((Join-Path $package 'README.txt'), ($readme -replace "`r?`n", "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
 
 # 確認: 配布物のフォルダーだけで、動くか（画面を出さずに、30 フレーム）。確認で出来た Saved などは、消す
-if (-not $NoVerify) {
+if (-not $NoVerify)
+{
     $before = @(Get-ChildItem -LiteralPath $package -Force | ForEach-Object { $_.Name })
     $process = Start-Process -FilePath (Join-Path $package ($Name + '.exe')) -ArgumentList '--backend=null', '--max-frames=30' -WorkingDirectory $package -PassThru -WindowStyle Hidden
-    if (-not $process.WaitForExit(120000)) {
+    if (-not $process.WaitForExit(120000))
+    {
         $process.Kill()
         throw 'The packaged game did not finish in 120 seconds (--backend=null --max-frames=30).'
     }
     $code = $process.ExitCode
-    foreach ($item in Get-ChildItem -LiteralPath $package -Force) {
-        if ($before -notcontains $item.Name) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+    foreach ($item in Get-ChildItem -LiteralPath $package -Force)
+    {
+        if ($before -notcontains $item.Name)
+        {
+            Remove-Item -LiteralPath $item.FullName -Recurse -Force
+        }
     }
-    if ($code -ne 0) { throw "The packaged game exited with code $code (--backend=null --max-frames=30)." }
+    if ($code -ne 0)
+    {
+        throw "The packaged game exited with code $code (--backend=null --max-frames=30)."
+    }
 }
 
-if ($Zip) {
+if ($Zip)
+{
     Compress-Archive -Path $package -DestinationPath $zipPath -CompressionLevel Optimal
 }
 
 $size = (Get-ChildItem -LiteralPath $package -Recurse -File | Measure-Object -Property Length -Sum).Sum
 Write-Host ("Packaged {0}: 1 executable, {1} DLL(s), {2} config file(s), {3} asset file(s), {4} engine content file(s), {5} license file(s), {6:N1} MB" -f $packageName, $dllCount, $configCount, $assetCount, $engineCount, @(Get-ChildItem -LiteralPath $licenses -File).Count, ($size / 1MB))
 Write-Host ("  folder: $package")
-if ($Zip) { Write-Host ("  zip:    $zipPath") }
-if ($NoVerify) { Write-Host '  (not verified: -NoVerify)' } else { Write-Host '  verified: the packaged game ran 30 frames with --backend=null' }
+if ($Zip)
+{
+    Write-Host ("  zip:    $zipPath")
+}
+if ($NoVerify)
+{
+    Write-Host '  (not verified: -NoVerify)'
+}
+else
+{
+    Write-Host '  verified: the packaged game ran 30 frames with --backend=null'
+}

@@ -21,7 +21,8 @@ void NAlgo::NSortDetail::InsertionSort( T* First, int32 Num, P& Pred )
 		{
 			First[j] = MoveTemp( First[j - 1] );
 			--j;
-		} while ( j > 0 && Pred( Temp, First[j - 1] ) );
+		}
+		while ( j > 0 && Pred( Temp, First[j - 1] ) );
 		First[j] = MoveTemp( Temp );
 	}
 }

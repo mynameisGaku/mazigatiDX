@@ -67,7 +67,10 @@ public:
 	{
 		const int32 Begin = GetNumWords(); // 呼び出し前からある命令の終端。
 		const int32 Owners = Buffer->Resources.References.Num(); // 内側で成功したグラフも一緒に取り消す。
-		if ( Record() ) { return true; }
+		if ( Record() )
+		{
+			return true;
+		}
 		Buffer->Resources.References.SetNum( Owners );
 		Buffer->Words.SetNum( Begin );
 		return false;
@@ -250,7 +253,10 @@ protected:
 	bool RetainResources( const FDrawResourceOwners& Owners )
 	{
 		constexpr int32 MaxReferences = 65536; // 一つの命令バッファが保持できる参照数。
-		if ( Owners.References.Num() > MaxReferences - Buffer->Resources.References.Num() ) { return false; }
+		if ( Owners.References.Num() > MaxReferences - Buffer->Resources.References.Num() )
+		{
+			return false;
+		}
 		Buffer->Resources.References.Append( Owners.References );
 		return true;
 	}

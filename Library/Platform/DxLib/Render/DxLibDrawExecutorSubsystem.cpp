@@ -602,7 +602,10 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 	ForEachDrawCommand( Span, [&]( const FDrawCommandView& Command )
 	{
 		const bool bSharedMesh = Command.Type == EDrawCommand::SharedShaderMesh3D; // 状態命令と分けて全ての部分を描く。
-		if ( Command.Type == EDrawCommand::BeginScene3D || Command.Type == EDrawCommand::EndScene3D || Command.Type == EDrawCommand::SceneDrawKey3D ) { return; }
+		if ( Command.Type == EDrawCommand::BeginScene3D || Command.Type == EDrawCommand::EndScene3D || Command.Type == EDrawCommand::SceneDrawKey3D )
+		{
+			return;
+		}
 		const int Fill = Command.Has( FDrawFlag::Fill ) ? TRUE : FALSE;
 
 		// 影の絵を描いている間は、描画先・カメラ・クリップなど、影の絵を壊す命令を実行しない
@@ -642,7 +645,10 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 			for ( int32 PartIndex = 0; PartIndex < NumParts; ++PartIndex )
 			{
 				FDrawCommandView Part = Command; // 既存の頂点付き描画へ解決する。
-				if ( !FShaderMeshSnapshot::Resolve( Span, Part, PartIndex ) ) { break; }
+				if ( !FShaderMeshSnapshot::Resolve( Span, Part, PartIndex ) )
+				{
+					break;
+				}
 				ShaderState.Apply( Part );
 			}
 			return;

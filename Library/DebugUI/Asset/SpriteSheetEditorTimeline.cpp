@@ -15,7 +15,10 @@ namespace NSpriteSheetEditorUI
 		}
 		const int32 ClipIndex = S.SelectedClip;
 		const FSpriteClip& Clip = Definition.Clips[ClipIndex];
-		if ( Clip.Frames.IsEmpty() ) return;
+		if ( Clip.Frames.IsEmpty() )
+		{
+			return;
+		}
 
 		const TSharedPtr<CTexture> Texture = S.Sheet.IsValid() ? S.Sheet->GetTexture() : TSharedPtr<CTexture>();
 		const int32 TexW = TextureWidth( S );
@@ -64,7 +67,10 @@ namespace NSpriteSheetEditorUI
 			const bool bSelected = S.SelectedStep == i;
 			const bool bCurrent = S.Preview.GetStep() >= 0 && Clip.Loop != EAnimLoopMode::PingPong && S.Preview.GetClipIndex() == ClipIndex && S.Preview.GetNormalizedTime() * Total >= Cumulative - Duration && S.Preview.GetNormalizedTime() * Total < Cumulative;
 			DrawList->AddRectFilled( ImVec2( X0, BlockTop ), ImVec2( X1 - 1.0f, BlockTop + BlockHeight ), bSelected ? IM_COL32( 80, 110, 170, 255 ) : ( i % 2 == 0 ? IM_COL32( 58, 66, 84, 255 ) : IM_COL32( 50, 58, 74, 255 ) ) );
-			if ( bCurrent ) DrawList->AddRect( ImVec2( X0, BlockTop ), ImVec2( X1 - 1.0f, BlockTop + BlockHeight ), IM_COL32( 255, 220, 80, 255 ), 0.0f, 0, 2.0f );
+			if ( bCurrent )
+			{
+				DrawList->AddRect( ImVec2( X0, BlockTop ), ImVec2( X1 - 1.0f, BlockTop + BlockHeight ), IM_COL32( 255, 220, 80, 255 ), 0.0f, 0, 2.0f );
+			}
 			const FSpriteFrame* Frame = S.Sheet.IsValid() ? S.Sheet->GetFrame( Clip.Frames[i] ) : nullptr;
 			if ( Frame != nullptr && Frame->Width > 0 && X1 - X0 > 28.0f )
 			{
@@ -84,7 +90,10 @@ namespace NSpriteSheetEditorUI
 			ImGui::SetCursorScreenPos( ImVec2( X1 - 5.0f, BlockTop ) );
 			ImGui::PushID( 5000 + i );
 			ImGui::InvisibleButton( "##Resize", ImVec2( 8.0f, BlockHeight ) );
-			if ( ImGui::IsItemHovered() || ImGui::IsItemActive() ) ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeEW );
+			if ( ImGui::IsItemHovered() || ImGui::IsItemActive() )
+			{
+				ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeEW );
+			}
 			if ( ImGui::IsItemActive() && IO.MouseDelta.x != 0.0f )
 			{
 				const float32 NewDuration = NMath::Max( Duration + IO.MouseDelta.x / PixelsPerSecond, 0.005f );
@@ -101,7 +110,10 @@ namespace NSpriteSheetEditorUI
 			{
 				S.SelectedStep = i;
 				S.SelectedFrame = Clip.Frames[i];
-				if ( !S.bPlaying ) S.Preview.Seek( ( Cumulative - Duration + Duration * 0.5f ) / Total );
+				if ( !S.bPlaying )
+				{
+					S.Preview.Seek( ( Cumulative - Duration + Duration * 0.5f ) / Total );
+				}
 			}
 			ImGui::PopID();
 		}
@@ -111,7 +123,10 @@ namespace NSpriteSheetEditorUI
 		for ( int32 i = 0; i < Clip.Events.Num(); ++i )
 		{
 			const FSpriteAnimEvent& Event = Clip.Events[i];
-			if ( Event.Step < 0 || Event.Step >= NumDrawn ) continue;
+			if ( Event.Step < 0 || Event.Step >= NumDrawn )
+			{
+				continue;
+			}
 			const float X = StepStartX[Event.Step] + 1.0f + static_cast<float>( i % 3 ) * 0.0f;
 			const float Y = Origin.y + RulerHeight + ( i % 2 ) * 14.0f;
 			const bool bSelected = S.SelectedEvent == i;
@@ -123,7 +138,10 @@ namespace NSpriteSheetEditorUI
 			ImGui::SetCursorScreenPos( Flag0 );
 			ImGui::PushID( 7000 + i );
 			ImGui::InvisibleButton( "##Event", ImVec2( Flag1.x - Flag0.x, Flag1.y - Flag0.y ) );
-			if ( ImGui::IsItemClicked() ) S.SelectedEvent = i;
+			if ( ImGui::IsItemClicked() )
+			{
+				S.SelectedEvent = i;
+			}
 			if ( ImGui::IsItemActive() && ImGui::IsMouseDragging( ImGuiMouseButton_Left ) )
 			{
 				// マウスの位置に近いステップへ動かす
@@ -132,7 +150,11 @@ namespace NSpriteSheetEditorUI
 				for ( int32 s = 0; s < NumDrawn; ++s )
 				{
 					const float D = NMath::Abs( IO.MousePos.x - StepStartX[s] );
-					if ( D < Best ) { Best = D; Nearest = s; }
+					if ( D < Best )
+					{
+						Best = D;
+						Nearest = s;
+					}
 				}
 				if ( Nearest != Event.Step )
 				{

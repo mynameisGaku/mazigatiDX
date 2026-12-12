@@ -26,19 +26,28 @@ namespace NSpriteSheetEditorUI
 			for ( const FString& Event : S.Preview.GetEvents() )
 			{
 				S.EventLog.Add( TPair<FString, float32> { Event, 1.2f } );
-				if ( S.EventLog.Num() > 5 ) S.EventLog.RemoveAt( 0 );
+				if ( S.EventLog.Num() > 5 )
+				{
+					S.EventLog.RemoveAt( 0 );
+				}
 			}
 		}
 		for ( int32 i = S.EventLog.Num() - 1; i >= 0; --i )
 		{
 			S.EventLog[i].Value -= DeltaTime;
-			if ( S.EventLog[i].Value <= 0.0f ) S.EventLog.RemoveAt( i );
+			if ( S.EventLog[i].Value <= 0.0f )
+			{
+				S.EventLog.RemoveAt( i );
+			}
 		}
 
 		if ( ImGui::Button( S.bPlaying ? "Pause" : "Play" ) )
 		{
 			S.bPlaying = !S.bPlaying;
-			if ( !S.bPlaying ) S.Preview.Pause();
+			if ( !S.bPlaying )
+			{
+				S.Preview.Pause();
+			}
 		}
 		ImGui::SameLine();
 		if ( ImGui::Button( "Restart" ) )
@@ -81,7 +90,10 @@ namespace NSpriteSheetEditorUI
 			const ImVec2 P1( P0.x + static_cast<float>( Frame->Width ) * Scale, P0.y + static_cast<float>( Frame->Height ) * Scale );
 			ImVec2 Uv0( static_cast<float>( Frame->X ) / static_cast<float>( TexW ), static_cast<float>( Frame->Y ) / static_cast<float>( TexH ) );
 			ImVec2 Uv1( static_cast<float>( Frame->X + Frame->Width ) / static_cast<float>( TexW ), static_cast<float>( Frame->Y + Frame->Height ) / static_cast<float>( TexH ) );
-			if ( S.bPreviewFlipX ) NAlgo::Swap( Uv0.x, Uv1.x );
+			if ( S.bPreviewFlipX )
+			{
+				NAlgo::Swap( Uv0.x, Uv1.x );
+			}
 			NDebugUI::BeginNearest( DrawList );
 			DrawList->AddImage( NDebugUI::GetImGuiTexture( Texture->GetHandle() ), P0, P1, Uv0, Uv1 );
 			NDebugUI::EndNearest( DrawList );

@@ -54,4 +54,5 @@ FORCEINLINE bool IsInGameThread()
 			NGameThread::ReportWrongThread( __FUNCTION__ ); \
 			return __VA_ARGS__; \
 		} \
-	} while ( 0 )
+	}                                                                                               \
+	while ( 0 )

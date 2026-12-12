@@ -15,7 +15,10 @@ namespace NProfilerTimelineUI
 		// 先頭に出すフレーム（Auto Scroll 中は一定の頻度で新しくなる。オフなら固定）
 		const uint64 TopNumber = bFollow ? State.LiveFrameNumber : State.StackedPinnedFrameNumber;
 		int32 TopIndex = FindFrameByNumber( Profiler, TopNumber );
-		if ( TopIndex == INDEX_NONE ) TopIndex = NumFrames - 1;
+		if ( TopIndex == INDEX_NONE )
+		{
+			TopIndex = NumFrames - 1;
+		}
 
 		FHighlight Highlight( Profiler, State.Highlight );
 
@@ -34,7 +37,10 @@ namespace NProfilerTimelineUI
 		// 各フレームの段は同じ高さ（見出し + 深さの最大 + すきま）。深さは先頭付近のフレームから決める（履歴が長くても全フレームは調べない）
 		const float RowHeight = static_cast<float>( State.RowHeight );
 		uint16 MaxDepth = 0;
-		for ( int32 i = NMath::Max( 0, TopIndex - 255 ); i <= TopIndex; ++i ) MaxDepth = NMath::Max( MaxDepth, Profiler.GetFrame( i ).MaxDepth );
+		for ( int32 i = NMath::Max( 0, TopIndex - 255 ); i <= TopIndex; ++i )
+		{
+			MaxDepth = NMath::Max( MaxDepth, Profiler.GetFrame( i ).MaxDepth );
+		}
 		const float Stride = StackedHeaderHeight + RowHeight * static_cast<float>( MaxDepth + 1 ) + StackedGap;
 		const float TotalHeight = Stride * static_cast<float>( TopIndex + 1 );
 
@@ -50,7 +56,10 @@ namespace NProfilerTimelineUI
 		if ( State.PendingScrollFrameNumber != 0 )
 		{
 			const int32 Index = FindFrameByNumber( Profiler, State.PendingScrollFrameNumber );
-			if ( Index != INDEX_NONE && Index <= TopIndex ) ImGui::SetScrollY( Stride * static_cast<float>( TopIndex - Index ) );
+			if ( Index != INDEX_NONE && Index <= TopIndex )
+			{
+				ImGui::SetScrollY( Stride * static_cast<float>( TopIndex - Index ) );
+			}
 			State.PendingScrollFrameNumber = 0;
 		}
 
@@ -84,7 +93,10 @@ namespace NProfilerTimelineUI
 			const float64 FrameMs = NPlatformTime::TicksToMs( Frame.GetDurationTick() );
 			const float Y = SamplesOrigin.y + Top;
 
-			if ( ( Frame.FrameNumber & 1 ) == 0 ) Area.DrawList->AddRectFilled( ImVec2( SamplesOrigin.x, Y ), ImVec2( SamplesOrigin.x + Width, Y + Bottom - Top - StackedGap ), IM_COL32( 255, 255, 255, 10 ) );
+			if ( ( Frame.FrameNumber & 1 ) == 0 )
+			{
+				Area.DrawList->AddRectFilled( ImVec2( SamplesOrigin.x, Y ), ImVec2( SamplesOrigin.x + Width, Y + Bottom - Top - StackedGap ), IM_COL32( 255, 255, 255, 10 ) );
+			}
 
 			// 見出し（番号と時間。フレームの終わりの位置に縦線）
 			char Label[64];

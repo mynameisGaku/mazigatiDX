@@ -20,21 +20,34 @@ namespace
 		{
 			for ( const FUse& Use : Uses )
 			{
-				if ( Use.Access == EAccess::Write ) { Writer = Use.Index; break; }
+				if ( Use.Access == EAccess::Write )
+				{
+					Writer = Use.Index;
+					break;
+				}
 			}
 		}
 		const int32 Initializer = Writer; // 既に先頭へ移した書き込みは二度扱わない。
 		TArray<int32> Readers; // 次の書き込みより前に完了すべき読み取り。
 		for ( const FUse& Use : Uses )
 		{
-			if ( Use.Index == Initializer && Use.Access == EAccess::Write ) { continue; }
-			if ( Writer != INDEX_NONE ) { Edges[Writer * Count + Use.Index] = 1; }
+			if ( Use.Index == Initializer && Use.Access == EAccess::Write )
+			{
+				continue;
+			}
+			if ( Writer != INDEX_NONE )
+			{
+				Edges[Writer * Count + Use.Index] = 1;
+			}
 			if ( Use.Access == EAccess::Read )
 			{
 				Readers.Add( Use.Index );
 				continue;
 			}
-			for ( const int32 Reader : Readers ) { Edges[Reader * Count + Use.Index] = 1; }
+			for ( const int32 Reader : Readers )
+			{
+				Edges[Reader * Count + Use.Index] = 1;
+			}
 			Readers.Reset();
 			Writer = Use.Index;
 		}
@@ -48,18 +61,36 @@ void CRenderGraphBuilder::VisitUses( const FPass& Pass, TVisitor Visit ) const
 	const auto UseTexture = [&]( uint64 Key, EAccess Access ) { Visit( Key, false, Access ); }; // 画像とバッファは別の番号体系。
 	if ( Pass.Compute )
 	{
-		for ( const auto& Slot : Pass.Compute->Buffers ) { Visit( Slot.Resource.Value, true, Slot.Access ); }
+		for ( const auto& Slot : Pass.Compute->Buffers )
+		{
+			Visit( Slot.Resource.Value, true, Slot.Access );
+		}
 		for ( const auto& Slot : Pass.Compute->Textures )
 		{
-			if ( Path != EPath::Draw ) { UseTexture( Slot.Resource.Value, Slot.Access ); }
-			else if ( const int32* Image = ComputeImages.Find( Slot.Resource.Value ) ) { UseTexture( *Image, Slot.Access ); }
+			if ( Path != EPath::Draw )
+			{
+				UseTexture( Slot.Resource.Value, Slot.Access );
+			}
+			else if ( const int32* Image = ComputeImages.Find( Slot.Resource.Value ) )
+			{
+				UseTexture( *Image, Slot.Access );
+			}
 		}
 	}
 	else if ( Pass.Draw )
 	{
-		for ( const auto Image : Pass.DrawDesc.Reads ) { UseTexture( Image.Value, EAccess::Read ); }
-		for ( const auto Image : Pass.DrawDesc.Writes ) { UseTexture( Image.Value, EAccess::Write ); }
-		for ( const auto Image : Pass.DrawDesc.Loads ) { UseTexture( Image.Value, EAccess::ReadWrite ); }
+		for ( const auto Image : Pass.DrawDesc.Reads )
+		{
+			UseTexture( Image.Value, EAccess::Read );
+		}
+		for ( const auto Image : Pass.DrawDesc.Writes )
+		{
+			UseTexture( Image.Value, EAccess::Write );
+		}
+		for ( const auto Image : Pass.DrawDesc.Loads )
+		{
+			UseTexture( Image.Value, EAccess::ReadWrite );
+		}
 	}
 	else if ( Pass.CopySource.IsValid() )
 	{
@@ -68,26 +99,53 @@ void CRenderGraphBuilder::VisitUses( const FPass& Pass, TVisitor Visit ) const
 	}
 	else
 	{
-		for ( const auto Image : Pass.Desc.Reads ) { UseTexture( Image.Value, EAccess::Read ); }
-		for ( const auto& Color : Pass.Desc.Colors ) { UseTexture( Color.Target.Value, Color.bClear ? EAccess::Write : EAccess::ReadWrite ); }
-		if ( Pass.Desc.Depth.IsValid() ) { UseTexture( Pass.Desc.Depth.Value, Pass.Desc.bClearDepth ? EAccess::Write : EAccess::ReadWrite ); }
+		for ( const auto Image : Pass.Desc.Reads )
+		{
+			UseTexture( Image.Value, EAccess::Read );
+		}
+		for ( const auto& Color : Pass.Desc.Colors )
+		{
+			UseTexture( Color.Target.Value, Color.bClear ? EAccess::Write : EAccess::ReadWrite );
+		}
+		if ( Pass.Desc.Depth.IsValid() )
+		{
+			UseTexture( Pass.Desc.Depth.Value, Pass.Desc.bClearDepth ? EAccess::Write : EAccess::ReadWrite );
+		}
 	}
 }
 
 bool CRenderGraphBuilder::CloseLifetime( uint64 Key, bool bBuffer )
 {
-	if ( bExecuting ) { return false; }
+	if ( bExecuting )
+	{
+		return false;
+	}
 	auto& Histories = bBuffer ? BufferLifetimes : ImageLifetimes; // 画像とバッファの同じ番号を区別する。
 	const auto* Previous = Histories.Find( Key ); // 初回はグラフの先頭から調べる。
 	const int32 Start = Previous ? Previous->Start : 0; // 最後に再取得した時点の登録数。
-	if ( Start == INDEX_NONE ) { return false; }
+	if ( Start == INDEX_NONE )
+	{
+		return false;
+	}
 	for ( int32 Index = Passes.Num() - 1; Index >= 0; --Index )
 	{
 		const FPass& Pass = Passes[Index]; // 登録順と配置順は異なる場合がある。
-		if ( Pass.Serial < Start ) { continue; }
+		if ( Pass.Serial < Start )
+		{
+			continue;
+		}
 		bool bUsed = false; // 今の用途で一度は使われたか。
-		VisitUses( Pass, [&]( uint64 Number, bool bIsBuffer, EAccess ) { if ( Key == Number && bBuffer == bIsBuffer ) { bUsed = true; } } );
-		if ( !bUsed ) { continue; }
+		VisitUses( Pass, [&]( uint64 Number, bool bIsBuffer, EAccess )
+		{
+			if ( Key == Number && bBuffer == bIsBuffer )
+			{
+				bUsed = true;
+			}
+		} );
+		if ( !bUsed )
+		{
+			continue;
+		}
 		auto& History = Histories.FindOrAdd( Key ); // 返却に成功した資源だけ履歴を作る。
 		History.Closed.Add( { Start, Passes.Num() } );
 		History.Start = INDEX_NONE;
@@ -98,7 +156,10 @@ bool CRenderGraphBuilder::CloseLifetime( uint64 Key, bool bBuffer )
 
 bool CRenderGraphBuilder::ValidateLifetimes( FString* OutError ) const
 {
-	if ( !ImageLifetimes.Num() && !BufferLifetimes.Num() ) { return true; }
+	if ( !ImageLifetimes.Num() && !BufferLifetimes.Num() )
+	{
+		return true;
+	}
 	TMap<uint64, int32> ImageUses; // 実行順で直前に使った画像の世代に 1 を足した値。
 	TMap<uint64, int32> BufferUses; // 0 はまだ使っていないことを示す。
 	for ( const FPass& Pass : Passes )
@@ -107,17 +168,29 @@ bool CRenderGraphBuilder::ValidateLifetimes( FString* OutError ) const
 		VisitUses( Pass, [&]( uint64 Key, bool bBuffer, EAccess Access )
 		{
 			const auto* History = ( bBuffer ? BufferLifetimes : ImageLifetimes ).Find( Key ); // 返却歴がない場合は通常の初期化検査に任せる。
-			if ( !History ) { return; }
+			if ( !History )
+			{
+				return;
+			}
 			int32& Previous = ( bBuffer ? BufferUses : ImageUses ).FindOrAdd( Key ); // 世代は前にしか進めない。
 			int32 Generation = Previous ? Previous - 1 : 0; // 終了済み区間の次が現在の用途。
-			while ( Generation < History->Closed.Num() && Pass.Serial >= History->Closed[Generation].End ) { ++Generation; }
+			while ( Generation < History->Closed.Num() && Pass.Serial >= History->Closed[Generation].End )
+			{
+				++Generation;
+			}
 			const int32 First = Generation < History->Closed.Num() ? History->Closed[Generation].First : History->Start; // 返却中は使用を禁止する。
-			if ( First == INDEX_NONE || Pass.Serial < First || ( Generation + 1 != Previous && Access != EAccess::Write ) ) { bValid = false; }
+			if ( First == INDEX_NONE || Pass.Serial < First || ( Generation + 1 != Previous && Access != EAccess::Write ) )
+			{
+				bValid = false;
+			}
 			Previous = Generation + 1;
 		} );
 		if ( !bValid )
 		{
-			if ( OutError ) { *OutError = FString::Printf( "%s: resource lifetime overlaps, has ended or needs a full write", *Pass.GetName() ); }
+			if ( OutError )
+			{
+				*OutError = FString::Printf( "%s: resource lifetime overlaps, has ended or needs a full write", *Pass.GetName() );
+			}
 			return false;
 		}
 	}
@@ -128,12 +201,18 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 {
 	if ( bExecuting )
 	{
-		if ( OutError ) { *OutError = "Cannot reorder a graph during execution."; }
+		if ( OutError )
+		{
+			*OutError = "Cannot reorder a graph during execution.";
+		}
 		return false;
 	}
 	if ( Validate() ) // すでに成立する並びは、画像に表れない利用者の順序も含めて維持する。
 	{
-		if ( OutError ) { OutError->Empty(); }
+		if ( OutError )
+		{
+			OutError->Empty();
+		}
 		return true;
 	}
 
@@ -152,7 +231,11 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 	// 再利用した場合は世代ごとに初期化を解決し、前の世代の全利用が終わるまで次の初期化を待つ。
 	const auto OrderUses = [&]( const TArray<FUse>& Uses, const FLifetime* History, bool bInitialized )
 	{
-		if ( !History ) { AddDependencies( Uses, bInitialized, Count, Edges ); return; }
+		if ( !History )
+		{
+			AddDependencies( Uses, bInitialized, Count, Edges );
+			return;
+		}
 		TArray<FUse> Previous; // 一つ前の、利用がある世代。
 		TArray<FUse> Current; // 同じ世代の中では通常の依存規則を使う。
 		const auto OrderInterval = [&]( int32 First, int32 End )
@@ -161,18 +244,33 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 			for ( const auto& Use : Uses )
 			{
 				const int32 Serial = Passes[Use.Index].Serial; // 配置を変えても所属する世代は変わらない。
-				if ( Serial >= First && Serial < End ) { Current.Add( Use ); }
+				if ( Serial >= First && Serial < End )
+				{
+					Current.Add( Use );
+				}
 			}
-			if ( Current.IsEmpty() ) { return; }
+			if ( Current.IsEmpty() )
+			{
+				return;
+			}
 			const int32 Writer = AddDependencies( Current, false, Count, Edges ); // 全面書き込みがない場合は最後の検査で拒否する。
 			if ( Writer != INDEX_NONE )
 			{
-				for ( const auto& Use : Previous ) { Edges[Use.Index * Count + Writer] = 1; }
+				for ( const auto& Use : Previous )
+				{
+					Edges[Use.Index * Count + Writer] = 1;
+				}
 			}
 			Previous = MoveTemp( Current );
 		};
-		for ( const auto& Interval : History->Closed ) { OrderInterval( Interval.First, Interval.End ); }
-		if ( History->Start != INDEX_NONE ) { OrderInterval( History->Start, Count ); }
+		for ( const auto& Interval : History->Closed )
+		{
+			OrderInterval( Interval.First, Interval.End );
+		}
+		if ( History->Start != INDEX_NONE )
+		{
+			OrderInterval( History->Start, Count );
+		}
 	};
 	for ( const auto& Pair : ImageUses )
 	{
@@ -186,31 +284,55 @@ bool CRenderGraphBuilder::SortByDependencies( FString* OutError )
 	}
 	TArray<int32> Pending; // 各パスが待つ先行パス数。選択済みは負にする。
 	Pending.Init( 0, Count );
-	for ( int32 Index = 0; Index < Edges.Num(); ++Index ) { Pending[Index % Count] += Edges[Index]; }
+	for ( int32 Index = 0; Index < Edges.Num(); ++Index )
+	{
+		Pending[Index % Count] += Edges[Index];
+	}
 	TArray<int32> Order; // 実行可能なパスのうち登録位置が最も早いものを選ぶ。
 	Order.Reserve( Count );
 	while ( Order.Num() < Count )
 	{
 		int32 Next = 0; // 未選択で待ちのないパスを探す。
-		while ( Next < Count && Pending[Next] != 0 ) { ++Next; }
+		while ( Next < Count && Pending[Next] != 0 )
+		{
+			++Next;
+		}
 		if ( Next == Count )
 		{
 			int32 Blocked = 0; // 循環または読み書きの衝突により先へ進めないパス。
-			while ( Pending[Blocked] < 0 ) { ++Blocked; }
-			if ( OutError ) { *OutError = FString::Printf( "%s: blocked by a dependency cycle or conflicting access", *Passes[Blocked].GetName() ); }
+			while ( Pending[Blocked] < 0 )
+			{
+				++Blocked;
+			}
+			if ( OutError )
+			{
+				*OutError = FString::Printf( "%s: blocked by a dependency cycle or conflicting access", *Passes[Blocked].GetName() );
+			}
 			return false;
 		}
 		Order.Add( Next );
 		Pending[Next] = -1;
-		for ( int32 To = 0; To < Count; ++To ) { Pending[To] -= Edges[Next * Count + To]; }
+		for ( int32 To = 0; To < Count; ++To )
+		{
+			Pending[To] -= Edges[Next * Count + To];
+		}
 	}
 
 	// 既存の検査で未登録・初期化漏れも確認する。失敗したらコールバックを複製せず元の位置へ戻す。
 	TArray<FPass> Original = MoveTemp( Passes );
 	Passes.Reserve( Count );
-	for ( const int32 Index : Order ) { Passes.Add( MoveTemp( Original[Index] ) ); }
-	if ( Validate( OutError ) ) { return true; }
-	for ( int32 Index = 0; Index < Count; ++Index ) { Original[Order[Index]] = MoveTemp( Passes[Index] ); }
+	for ( const int32 Index : Order )
+	{
+		Passes.Add( MoveTemp( Original[Index] ) );
+	}
+	if ( Validate( OutError ) )
+	{
+		return true;
+	}
+	for ( int32 Index = 0; Index < Count; ++Index )
+	{
+		Original[Order[Index]] = MoveTemp( Passes[Index] );
+	}
 	Passes = MoveTemp( Original );
 	return false;
 }

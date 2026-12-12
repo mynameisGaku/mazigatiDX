@@ -51,7 +51,8 @@ namespace NAssert
 		{                                                                                              \
 			NAssert::ReportCheckFailed( #Expr, __FILE__, __LINE__, __FUNCTION__, nullptr );            \
 		}                                                                                              \
-	} while ( 0 )
+	}                                                                                               \
+	while ( 0 )
 
 #define CHECKF( Expr, Format, ... )                                                                    \
 	do                                                                                                 \
@@ -60,7 +61,8 @@ namespace NAssert
 		{                                                                                              \
 			NAssert::ReportCheckFailed( #Expr, __FILE__, __LINE__, __FUNCTION__, Format, ##__VA_ARGS__ ); \
 		}                                                                                              \
-	} while ( 0 )
+	}                                                                                               \
+	while ( 0 )
 
 // 偽なら false を返す（真なら true）。場所ごとの static で、最初の 1 回だけログに出す
 #define ENSUREF( Expr, Format, ... )                                                                   \
@@ -76,5 +78,9 @@ namespace NAssert
 #ifdef _DEBUG
 #define DEBUG_CHECK( Expr ) CHECK( Expr )
 #else
-#define DEBUG_CHECK( Expr ) do { } while ( 0 )
+#define DEBUG_CHECK( Expr )                                                                         \
+	do                                                                                              \
+	{                                                                                               \
+	}                                                                                               \
+	while ( 0 )
 #endif

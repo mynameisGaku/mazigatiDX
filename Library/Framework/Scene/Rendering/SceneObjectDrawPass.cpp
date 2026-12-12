@@ -18,19 +18,31 @@ void CSceneObjectDrawPass::Run( IDrawExecutor& Executor, const TCallable<void( I
 		~FFrameScope() { Owner.End(); }
 	} FrameScope { *this };
 	DrawObjects( this, ObjectCommands );
-	if ( bReplayDirectly || Ranges.IsEmpty() ) { return; }
+	if ( bReplayDirectly || Ranges.IsEmpty() )
+	{
+		return;
+	}
 	MakeSpans();
 	FDrawContext Draw( Output ); // 失敗時は途中の命令を一つも実行しない。
 	if ( Pass( Spans, Draw ) )
 	{
-		if ( Draw.GetNumWords() > 0 ) { Executor.Execute( Draw.GetCommands() ); }
+		if ( Draw.GetNumWords() > 0 )
+		{
+			Executor.Execute( Draw.GetCommands() );
+		}
 	}
-	else { Replay(); }
+	else
+	{
+		Replay();
+	}
 }
 
 void CSceneObjectDrawPass::Execute( const FDrawSpan& Span )
 {
-	if ( Span.NumWords <= 0 ) { return; }
+	if ( Span.NumWords <= 0 )
+	{
+		return;
+	}
 	if ( !bReplayDirectly && ( !Span.Words || Span.NumWords > MaxCollectedWords - Words.Num() || Ranges.Num() >= MaxCollectedSpans ) )
 	{
 		MakeSpans();
@@ -45,9 +57,18 @@ void CSceneObjectDrawPass::Execute( const FDrawSpan& Span )
 	Words.Append( Span.Words, Span.NumWords );
 	FRange Range; // この範囲の付属データは、実行先の呼び出しが戻っても生存させる。
 	Range.End = Words.Num();
-	if ( Span.Resources ) { Range.Resources = Owners.Add( *Span.Resources ); }
-	if ( Span.ShaderMesh ) { Range.Mesh = Meshes.Add( *Span.ShaderMesh ); }
-	if ( Span.ModelPose ) { Range.Pose = Poses.Add( *Span.ModelPose ); }
+	if ( Span.Resources )
+	{
+		Range.Resources = Owners.Add( *Span.Resources );
+	}
+	if ( Span.ShaderMesh )
+	{
+		Range.Mesh = Meshes.Add( *Span.ShaderMesh );
+	}
+	if ( Span.ModelPose )
+	{
+		Range.Pose = Poses.Add( *Span.ModelPose );
+	}
 	Ranges.Add( Range );
 }
 
@@ -64,7 +85,10 @@ void CSceneObjectDrawPass::MakeSpans()
 
 void CSceneObjectDrawPass::Replay() const
 {
-	for ( const FDrawSpan& Span : Spans ) { Destination->Execute( Span ); }
+	for ( const FDrawSpan& Span : Spans )
+	{
+		Destination->Execute( Span );
+	}
 }
 
 void CSceneObjectDrawPass::End()

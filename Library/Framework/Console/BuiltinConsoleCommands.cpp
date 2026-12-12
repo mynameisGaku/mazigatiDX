@@ -15,7 +15,10 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 	Registry.SetArgCompleter( "help", 0, [&Registry]()
 	{
 		TArray<FString> Names;
-		for ( const FConsoleCommandInfo* Info : Registry.GetCommands() ) Names.Add( Info->Name );
+		for ( const FConsoleCommandInfo* Info : Registry.GetCommands() )
+		{
+			Names.Add( Info->Name );
+		}
 		return Names;
 	} );
 
@@ -31,7 +34,10 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 					 ++Count;
 				 }
 			 }
-			 if ( Count == 0 ) Context.Print( "no command matches '" + Text + "'" );
+			 if ( Count == 0 )
+			 {
+				 Context.Print( "no command matches '" + Text + "'" );
+			 }
 		 },
 		 { { "text", "Part of a command name or description (not case sensitive)." } }, CategoryConsole );
 
@@ -46,8 +52,14 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 			 const FConsoleHistory& History = GetGlobalHistory();
 			 const int32 Show = Count.IsSet() ? NMath::Max( Count.GetValue(), 1 ) : 20;
 			 const int32 First = NMath::Max( History.Num() - Show, 0 );
-			 for ( int32 i = First; i < History.Num(); ++i ) Context.Print( FString::Printf( "  %3d  %s", i + 1, *History.Get( i ) ) );
-			 if ( History.Num() == 0 ) Context.Print( "(no history yet)" );
+			 for ( int32 i = First; i < History.Num(); ++i )
+			 {
+				 Context.Print( FString::Printf( "  %3d  %s", i + 1, *History.Get( i ) ) );
+			 }
+			 if ( History.Num() == 0 )
+			 {
+				 Context.Print( "(no history yet)" );
+			 }
 		 },
 		 { { "count", "How many of the latest entries to show (default 20)." } }, CategoryConsole );
 
@@ -58,8 +70,14 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 			 if ( !Name.IsSet() )
 			 {
 				 const TArray<TPair<FString, FString>> Aliases = Registry.GetAliases();
-				 if ( Aliases.IsEmpty() ) Context.Print( "(no aliases) Define one with: alias <name> <command line>" );
-				 for ( const TPair<FString, FString>& Alias : Aliases ) Context.Print( "  " + Pad( Alias.Key, 16 ) + Alias.Value );
+				 if ( Aliases.IsEmpty() )
+				 {
+					 Context.Print( "(no aliases) Define one with: alias <name> <command line>" );
+				 }
+				 for ( const TPair<FString, FString>& Alias : Aliases )
+				 {
+					 Context.Print( "  " + Pad( Alias.Key, 16 ) + Alias.Value );
+				 }
 				 return true;
 			 }
 			 if ( Context.GetArgs().Num() < 2 )
@@ -87,7 +105,10 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 	Add( "unalias", "Remove an alias",
 		 []( FConsoleContext& Context, const FString& Name )
 		 {
-			 if ( Context.GetRegistry().RemoveAlias( Name ) ) return true;
+			 if ( Context.GetRegistry().RemoveAlias( Name ) )
+			 {
+				 return true;
+			 }
 			 Context.Error( "no alias named '" + Name + "'" );
 			 return false;
 		 },
@@ -136,7 +157,10 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context )
 		 {
 			 IPlatform* Platform = GetAppSubsystem<IPlatform>();
-			 if ( Platform == nullptr ) return false;
+			 if ( Platform == nullptr )
+			 {
+				 return false;
+			 }
 			 Context.Print( "exiting..." );
 			 Platform->RequestExit();
 			 return true;

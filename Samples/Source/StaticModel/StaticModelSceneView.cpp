@@ -61,7 +61,10 @@ namespace
 		}; // 小さい不透明板の左右からはみ出すように置き、同じ板で遮蔽と表示を比較する。
 		const uint16 Indices[] = { 0, 1, 2, 0, 2, 3 }; // 一枚の四角形。
 		const FMatrix4x4 World = FMatrix4x4::Translate( FVector3( 0.0f, 0.0f, Depth ) ); // 既存モデルの前後を切り替える。
-		if ( !Material.BeginSurface( Draw, Scene ) ) { return false; }
+		if ( !Material.BeginSurface( Draw, Scene ) )
+		{
+			return false;
+		}
 		const bool bRecorded = Material.DrawSurfaceMesh( Draw, Vertices, 4, Indices, 6, World, FColor32::White ); // この材質のシェーダーで直接 HDR へ描く。
 		Material.EndSurface( Draw );
 		return bRecorded;
@@ -78,14 +81,26 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		ModelSceneGraphSetup& Setup = GraphMode == "insert" || GraphMode == "temporary" ? PostView : SetupGraph; // 追加だけなら描画の最後に登録する。
 		Setup = [GraphMode]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
 		{
-			if ( GraphMode == "depth" ) { return Graph.SortByDependencies(); }
-			if ( GraphMode == "standard" ) { return true; }
+			if ( GraphMode == "depth" )
+			{
+				return Graph.SortByDependencies();
+			}
+			if ( GraphMode == "standard" )
+			{
+				return true;
+			}
 			// 置換時は不透明までの内容を保持し、半透明の合成を省いた結果を確認する。
-			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) ) { return false; }
+			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) )
+			{
+				return false;
+			}
 			const bool bTiled = GraphMode == "temporary"; // 左右の縮小画像を同じ一時描画先で順に作る。
 			CAssetSubsystem* Assets = bTiled ? GetAppSubsystem<CAssetSubsystem>() : nullptr; // 描画先の登録窓口を借りる。
 			IAssetBackend* Backend = Assets ? Assets->GetBackend() : nullptr; // 記録した命令が使い終わるまで生存する。
-			if ( bTiled && !Backend ) { return false; }
+			if ( bTiled && !Backend )
+			{
+				return false;
+			}
 			const int32 Width = bTiled ? 128 : 256; // 一度に表示する範囲の幅。
 			for ( int32 X = 0; X < 256; X += Width )
 			{
@@ -94,19 +109,28 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 				{
 					FRenderTargetDesc Desc{ Width, 144, false, false }; // 片側だけの面積で済ませる。
 					Preview = Graph.CreateDrawTarget( *Backend, Desc );
-					if ( !Preview.IsValid() ) { return false; }
+					if ( !Preview.IsValid() )
+					{
+						return false;
+					}
 					FRenderGraphDrawPassDesc Resize; // 描画先の外に出た半分は切り取られる。
 					Resize.Name = X == 0 ? "StaticModel.Downsample" : "StaticModel.DownsampleRight";
 					Resize.Reads.Add( Images.Color );
 					Resize.Writes.Add( Preview );
 					if ( !Graph.AddPass( Resize, [Preview, X, Color = Images.Color]( FDrawContext& Draw )
 					{
-						if ( !Draw.PushTarget( Preview ) ) { return false; }
+						if ( !Draw.PushTarget( Preview ) )
+						{
+							return false;
+						}
 						Draw.Blend( EDrawBlend::Opaque );
 						Draw.ImageStretch( -static_cast<float>( X ), 0.0f, 256.0f - X, 144.0f, Color );
 						Draw.PopTarget();
 						return true;
-					} ) ) { return false; }
+					} ) )
+					{
+						return false;
+					}
 				}
 				FRenderGraphDrawPassDesc Pass; // 表示が終わった側の作業領域を次の縮小に返す。
 				Pass.Name = X == 0 ? "StaticModel.Preview" : "StaticModel.PreviewRight";
@@ -114,11 +138,20 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 				if ( !Graph.AddPass( Pass, [Preview, X, Width]( FDrawContext& Draw )
 				{
 					Draw.Blend( EDrawBlend::Opaque );
-					if ( X == 0 ) { Draw.Box( 32, 192, 304, 352, FColor32( 24, 220, 172 ) ); }
+					if ( X == 0 )
+					{
+						Draw.Box( 32, 192, 304, 352, FColor32( 24, 220, 172 ) );
+					}
 					Draw.ImageStretch( 40.0f + X, 200.0f, 40.0f + X + Width, 344.0f, Preview );
 					return true;
-				} ) ) { return false; }
-				if ( bTiled && !Graph.EndLifetime( Preview ) ) { return false; }
+				} ) )
+				{
+					return false;
+				}
+				if ( bTiled && !Graph.EndLifetime( Preview ) )
+				{
+					return false;
+				}
 			}
 			return !bTiled || Graph.GetReuseCount() > 0;
 		};
@@ -133,8 +166,14 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 	DrawError.Reset();
 	Ambient = FColor( 0.12f, 0.12f, 0.12f );
 	const bool bReady = Transparency.IsEmpty() ? AddPyramids( GameScene, OutError ) : AddTransparencyCards( GameScene, Transparency, OutError ); // 資源と配置が揃った時だけビューを差し替える。
-	if ( !bReady ) { return false; }
-	if ( bCompareLights ) { PrepareComparisonLights( LightCount.GetValue() ); }
+	if ( !bReady )
+	{
+		return false;
+	}
+	if ( bCompareLights )
+	{
+		PrepareComparisonLights( LightCount.GetValue() );
+	}
 	ForwardOpaqueMaterial.Reset();
 	ForwardOpaque = {};
 	if ( !ForwardPosition.IsEmpty() )
@@ -150,14 +189,23 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		ForwardMaterialDepth = ForwardPosition == "front" ? -0.5f : 0.5f;
 		ForwardOpaque = [this]( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) { return RecordForwardMaterial( Draw, InCamera, Viewport ); };
 	}
-	if ( !PrepareRefraction( GameScene, RefractionPosition, OutError ) ) { return false; }
-	if ( !SurfaceKind.IsEmpty() && !AddStandardSurface( GameScene, SurfaceKind, OutError ) ) { return false; }
+	if ( !PrepareRefraction( GameScene, RefractionPosition, OutError ) )
+	{
+		return false;
+	}
+	if ( !SurfaceKind.IsEmpty() && !AddStandardSurface( GameScene, SurfaceKind, OutError ) )
+	{
+		return false;
+	}
 	GameScene.SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
 	{
 		FString Reason; // 今のフレームで通常の描画へ戻る理由。
 		if ( !RecordView( Spans, Output, Reason ) )
 		{
-			if ( Reason != DrawError ) { LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *Reason ); }
+			if ( Reason != DrawError )
+			{
+				LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *Reason );
+			}
 			DrawError = MoveTemp( Reason );
 			bReportedReady = false;
 			return false;
@@ -165,10 +213,22 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 		if ( !bReportedReady )
 		{
 			LOG( LogTemp, Log, "StaticModel: prepared model scene path '%s' with %d placements from %d object/system spans and %d local lights", NSceneRenderPath::GetName( Path ), View.GetNumModels(), Spans.Num(), Lights.Num() );
-			if ( ForwardOpaque ) { LOG( LogTemp, Log, "StaticModel: forward-only opaque pass recorded RustedMetal at z=%g", static_cast<double>( ForwardMaterialDepth ) ); }
-			if ( View.GetRenderer().HasDepthPrepass() ) { LOG( LogTemp, Log, "StaticModel: model depth prepass enabled" ); }
-			if ( !MaterialBindings.IsEmpty() ) { LOG( LogTemp, Log, "StaticModel: recorded %d bound model material surfaces", View.GetNumBoundSurfaces() ); }
-			if ( !Surfaces.IsEmpty() ) { LOG( LogTemp, Log, "StaticModel: model scene recorded %d refractive Substrate surfaces", Surfaces.Num() ); }
+			if ( ForwardOpaque )
+			{
+				LOG( LogTemp, Log, "StaticModel: forward-only opaque pass recorded RustedMetal at z=%g", static_cast<double>( ForwardMaterialDepth ) );
+			}
+			if ( View.GetRenderer().HasDepthPrepass() )
+			{
+				LOG( LogTemp, Log, "StaticModel: model depth prepass enabled" );
+			}
+			if ( !MaterialBindings.IsEmpty() )
+			{
+				LOG( LogTemp, Log, "StaticModel: recorded %d bound model material surfaces", View.GetNumBoundSurfaces() );
+			}
+			if ( !Surfaces.IsEmpty() )
+			{
+				LOG( LogTemp, Log, "StaticModel: model scene recorded %d refractive Substrate surfaces", Surfaces.Num() );
+			}
 			bReportedReady = true;
 		}
 		DrawError.Reset();
@@ -267,14 +327,23 @@ bool CStaticModelSceneView::AddTransparencyCards( CScene& GameScene, const FStri
 		}
 		Place( Wall, 2.4f, 3.8f, NMath::PI );
 	}
-	if ( !bReference ) { Place( Backing, 0.0f, 0.8f, NMath::PI * 0.5f ); }
-	if ( Layout == "reversed" ) { Place( Blue, -0.5f, 1.8f, NMath::PI ); }
+	if ( !bReference )
+	{
+		Place( Backing, 0.0f, 0.8f, NMath::PI * 0.5f );
+	}
+	if ( Layout == "reversed" )
+	{
+		Place( Blue, -0.5f, 1.8f, NMath::PI );
+	}
 	if ( Layout != "opaque" && Layout != "refraction-opaque" && Layout != "blue" )
 	{
 		const float32 Depth = Layout == "behind" ? 1.0f : -1.0f; // 小さい板の奥か手前に置く。
 		Place( Gold, bCoplanar ? 0.0f : Depth, 1.8f, 0.0f );
 	}
-	if ( Layout == "layers" || Layout == "blue" ) { Place( Blue, -0.5f, 1.8f, NMath::PI ); }
+	if ( Layout == "layers" || Layout == "blue" )
+	{
+		Place( Blue, -0.5f, 1.8f, NMath::PI );
+	}
 	return true;
 }
 
@@ -320,9 +389,15 @@ bool CStaticModelSceneView::AddMaterialGlass( CScene& GameScene, const FString& 
 		return false;
 	}
 	const FTransform CardPose( FVector3::Zero, FQuaternion::Identity, FVector3( 1.3f, 0.85f, 1.0f ) ); // 中央のガラスからはみ出した部分には前後の材質だけが見える。
-	if ( Layout == "mixed-glass-reversed" ) { PlaceSceneModel( GameScene, *this, Card, CardPose ); }
+	if ( Layout == "mixed-glass-reversed" )
+	{
+		PlaceSceneModel( GameScene, *this, Card, CardPose );
+	}
 	PlaceSceneModel( GameScene, *this, Panel, FTransform( FVector3::Zero, FQuaternion::Identity ) );
-	if ( Layout != "mixed-glass-reversed" ) { PlaceSceneModel( GameScene, *this, Card, CardPose ); }
+	if ( Layout != "mixed-glass-reversed" )
+	{
+		PlaceSceneModel( GameScene, *this, Card, CardPose );
+	}
 	return true;
 }
 
@@ -353,10 +428,16 @@ void CStaticModelSceneView::RecordModel( FDrawContext& Draw, int32 Handle, const
 	int32 NumPushed = 0; // この範囲で記録できた光だけを描画直後に外す。
 	for ( const FLight& Light : Lights )
 	{
-		if ( Draw.PushLight( Light ) ) { ++NumPushed; }
+		if ( Draw.PushLight( Light ) )
+		{
+			++NumPushed;
+		}
 	}
 	Draw.Model( Handle, World );
-	for ( int32 Index = 0; Index < NumPushed; ++Index ) { Draw.PopLight(); }
+	for ( int32 Index = 0; Index < NumPushed; ++Index )
+	{
+		Draw.PopLight();
+	}
 }
 
 bool CStaticModelSceneView::PrepareRefraction( CScene& GameScene, const FString& Position, FString& OutError )
@@ -364,8 +445,14 @@ bool CStaticModelSceneView::PrepareRefraction( CScene& GameScene, const FString&
 	Surfaces.Reset();
 	MaterialBindings.Reset();
 	GlassMaterial.Reset();
-	if ( Position.IsEmpty() ) { return true; }
-	if ( Position == "slot-base" ) { return AddBoundCard( GameScene, Position, {}, OutError ); }
+	if ( Position.IsEmpty() )
+	{
+		return true;
+	}
+	if ( Position == "slot-base" )
+	{
+		return AddBoundCard( GameScene, Position, {}, OutError );
+	}
 
 	CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 見本とゲームで共有する実際のガラス材質。
 	const auto Glass = Materials ? Materials->LoadMaterial( "Engine:/Materials/Surface/Glass.gxmaterial" ) : nullptr; // 生成済みの Substrate 材質定義。
@@ -378,12 +465,18 @@ bool CStaticModelSceneView::PrepareRefraction( CScene& GameScene, const FString&
 		OutError = "Could not prepare the refractive Substrate Glass material.";
 		return false;
 	}
-	if ( bModelSlot ) { return AddBoundCard( GameScene, Position, GlassMaterial, OutError ); }
+	if ( bModelSlot )
+	{
+		return AddBoundCard( GameScene, Position, GlassMaterial, OutError );
+	}
 	const float32 FirstDepth = Position == "behind" || Position == "layers" ? 0.5f : Position == "middle" ? -0.5f : -1.5f; // 不透明板または通常の半透明板の前後に置く。
 	const auto Add = [&]( float32 Depth )
 	{
 		FModelSceneSurfaceDraw Surface; // 深度と背景色の入力は材質定義から決める。
-		if ( !GlassMaterial->ConfigureModelSceneSurface( Surface ) ) { return false; }
+		if ( !GlassMaterial->ConfigureModelSceneSurface( Surface ) )
+		{
+			return false;
+		}
 		Surface.WorldCenter = FVector3( 0.0f, 0.0f, Depth );
 		Surface.Record = [this, Depth]( FDrawContext& Draw, const FModelSceneSurfaceInputs& Inputs )
 		{
@@ -458,7 +551,10 @@ bool CStaticModelSceneView::AddBoundCard( CScene& GameScene, const FString& Posi
 	}
 	PlaceSceneModel( GameScene, *this, Card, FTransform( FVector3( 0.0f, 0.0f, -1.5f ), FQuaternion::Identity, FVector3( 1.35f, 0.50f, 1.0f ) ) );
 	PlaceSceneModel( GameScene, *this, Twin, FTransform( FVector3( 2.1f, 0.0f, -1.5f ), FQuaternion::Identity, FVector3( 0.38f, 0.50f, 1.0f ) ) );
-	if ( Material ) { MaterialBindings.Add( { Card, Gold, Material } ); }
+	if ( Material )
+	{
+		MaterialBindings.Add( { Card, Gold, Material } );
+	}
 	return true;
 }
 
@@ -479,10 +575,20 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 	{
 		return Images.Renderer != &View.GetRenderer() || PostView( Graph, Images );
 	} ) : 0;
-	if ( PostView && !Handle ) { OutError = "Could not register the model preview."; return false; }
+	if ( PostView && !Handle )
+	{
+		OutError = "Could not register the model preview.";
+		return false;
+	}
 	const bool bRecorded = View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass ); // 失敗時も登録を外す。
-	if ( Handle ) { Passes->GetPostViewDelegate().Remove( Handle ); }
-	if ( !bRecorded ) { return false; }
+	if ( Handle )
+	{
+		Passes->GetPostViewDelegate().Remove( Handle );
+	}
+	if ( !bRecorded )
+	{
+		return false;
+	}
 	if ( Previous != View.GetGeneration() )
 	{
 		LightListText.Reset();
@@ -499,7 +605,10 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 		// 初期化直後の空画像は読まない。前回の描画で生成した静止シーンの一覧を採取する。
 		ReadLightList();
 	}
-	if ( bShowTimings ) { UpdateTimingDisplay(); }
+	if ( bShowTimings )
+	{
+		UpdateTimingDisplay();
+	}
 	return true;
 }
 
@@ -536,7 +645,10 @@ void CStaticModelSceneView::UpdateTimingDisplay()
 	}
 	const FModelSceneGpuTimingResult& Result = Timings.GetLatest(); // GPU で全区間の計測が完了した最後の一回。
 	const uint64 Dropped = Timings.GetDroppedSamples(); // 資源不足や計測失敗で結果が得られなかった回数。
-	if ( Result.SampleId == DisplayedSample && Dropped == DisplayedDrops ) { return; }
+	if ( Result.SampleId == DisplayedSample && Dropped == DisplayedDrops )
+	{
+		return;
+	}
 	DisplayedSample = Result.SampleId;
 	DisplayedDrops = Dropped;
 	if ( Result.SampleId == 0 )
@@ -552,7 +664,10 @@ void CStaticModelSceneView::UpdateTimingDisplay()
 	const FString Translucent = FormatMs( Result.TranslucencyMs ); // 半透明面の合成。
 	const char* PathName = NSceneRenderPath::GetName( Result.Path ); // 完了した計測を記録したときの描画方式。
 	TimingText = FString::Printf( "GPU (ms) | %s | %d lights (%d local) | Light list %s | Opaque %s | Deferred light %s | Translucent %s", PathName, Result.NumLights, Result.NumLocalLights, *List, *Opaque, *Deferred, *Translucent );
-	if ( Dropped > 0 ) { TimingText += FString::Printf( " | Skipped %llu", static_cast<unsigned long long>( Dropped ) ); }
+	if ( Dropped > 0 )
+	{
+		TimingText += FString::Printf( " | Skipped %llu", static_cast<unsigned long long>( Dropped ) );
+	}
 	constexpr uint64 LogInterval = 8; // 初回の後は八回以上の間隔を空け、ログ自身の負荷を抑える。
 	if ( LoggedSample == 0 || Result.SampleId - LoggedSample >= LogInterval )
 	{

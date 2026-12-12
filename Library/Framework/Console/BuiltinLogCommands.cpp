@@ -52,7 +52,10 @@ void NConsole::NBuiltin::RegisterLogCommands( FConsoleRegistry& Registry )
 				 Context.Error( "no log category named '" + Category.GetValue() + "' (see 'log')" );
 				 return false;
 			 }
-			 if ( Level.IsSet() ) Found->SetVerbosity( Verbosity );
+			 if ( Level.IsSet() )
+			 {
+				 Found->SetVerbosity( Verbosity );
+			 }
 			 Context.Print( FString( Found->GetName() ) + ": " + LogVerbosityToString( Found->GetVerbosity() ) );
 			 return true;
 		 },

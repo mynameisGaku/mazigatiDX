@@ -18,7 +18,10 @@ namespace
 	// 理由を受け取る呼び出し元へ、失敗した操作を伝える。
 	bool Fail( FString* OutMessage, const char* Reason )
 	{
-		if ( OutMessage ) { *OutMessage = Reason; }
+		if ( OutMessage )
+		{
+			*OutMessage = Reason;
+		}
 		return false;
 	}
 
@@ -52,31 +55,64 @@ namespace
 
 bool CModelSceneRenderer::CheckSupport( ESceneRenderPath Path, FString* OutMessage )
 {
-	if ( OutMessage ) { OutMessage->Reset(); }
-	if ( Path > ESceneRenderPath::DeferredPlus ) { return Fail( OutMessage, "Unknown model scene render path." ); }
+	if ( OutMessage )
+	{
+		OutMessage->Reset();
+	}
+	if ( Path > ESceneRenderPath::DeferredPlus )
+	{
+		return Fail( OutMessage, "Unknown model scene render path." );
+	}
 	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // 面を記録してから光を当てる方式。
 	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // GPU で区画別の光を絞る方式。
 	auto* Resources = GetAppSubsystem<IRenderTextureResources>(); // 描画先の対応状況を一度だけ問い合わせる窓口。
 	FRenderTargetCapabilities Caps; // 実行中のバックエンドが公開している形式と枚数。
-	if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) ) { return Fail( OutMessage, "The active backend cannot report render target capabilities for a model scene." ); }
-	if ( !Caps.bRGBA16FRenderTarget ) { return Fail( OutMessage, "A model scene requires an RGBA16F color target." ); }
-	if ( bClustered && !Caps.bRGBA8RenderTarget ) { return Fail( OutMessage, "Clustered lighting requires an RGBA8 light-list target." ); }
-	if ( bDeferred && ( Caps.MaxColorTargets < CGBuffer::NumTargets || !Caps.bRGBA8RenderTarget || !Caps.bR32FloatRenderTarget ) ) { return Fail( OutMessage, "Deferred model rendering requires four simultaneous targets with RGBA8, RGBA16F and R32Float support." ); }
+	if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) )
+	{
+		return Fail( OutMessage, "The active backend cannot report render target capabilities for a model scene." );
+	}
+	if ( !Caps.bRGBA16FRenderTarget )
+	{
+		return Fail( OutMessage, "A model scene requires an RGBA16F color target." );
+	}
+	if ( bClustered && !Caps.bRGBA8RenderTarget )
+	{
+		return Fail( OutMessage, "Clustered lighting requires an RGBA8 light-list target." );
+	}
+	if ( bDeferred && ( Caps.MaxColorTargets < CGBuffer::NumTargets || !Caps.bRGBA8RenderTarget || !Caps.bR32FloatRenderTarget ) )
+	{
+		return Fail( OutMessage, "Deferred model rendering requires four simultaneous targets with RGBA8, RGBA16F and R32Float support." );
+	}
 	return true;
 }
 
 bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Name, ESceneRenderPath Path, const FCameraViewport& Viewport, FString* OutMessage, bool bDepthPrepass )
 {
-	if ( !IsInGameThread() ) { return Fail( OutMessage, "Model scene resources must be initialized on the game thread." ); }
-	if ( Name.IsEmpty() || !Viewport.IsValid() || Viewport.Width > FRenderTargetDesc::MaxSize || Viewport.Height > FRenderTargetDesc::MaxSize ) { return Fail( OutMessage, "A model scene needs a view name and a valid target size." ); }
-	if ( !CheckSupport( Path, OutMessage ) ) { return false; }
+	if ( !IsInGameThread() )
+	{
+		return Fail( OutMessage, "Model scene resources must be initialized on the game thread." );
+	}
+	if ( Name.IsEmpty() || !Viewport.IsValid() || Viewport.Width > FRenderTargetDesc::MaxSize || Viewport.Height > FRenderTargetDesc::MaxSize )
+	{
+		return Fail( OutMessage, "A model scene needs a view name and a valid target size." );
+	}
+	if ( !CheckSupport( Path, OutMessage ) )
+	{
+		return false;
+	}
 	const bool bDeferred = Path == ESceneRenderPath::Deferred || Path == ESceneRenderPath::DeferredPlus; // 面を記録してから光を当てる方式。
 	const bool bClustered = Path == ESceneRenderPath::ForwardPlus || Path == ESceneRenderPath::DeferredPlus; // GPUで区画別の光を絞る方式。
 
 	CModelSceneRenderer Prepared; // 全資源の準備に成功してから入れ替える。
 	const bool bModelsReady = bDeferred ? Prepared.Models.Initialize( OutMessage ) : Prepared.Models.InitializeVertex( OutMessage ); // Forward は照明側の画素シェーダーを使う。
-	if ( !bModelsReady || !Prepared.Lighting.Initialize( Assets, Name + ".ModelLights", Viewport, bClustered, bDeferred, OutMessage ) ) { return false; }
-	if ( bDeferred && !Prepared.GBuffer.Create( Assets, Name + ".ModelGBuffer", Viewport.Width, Viewport.Height ) ) { return Fail( OutMessage, "Could not allocate the model scene G-buffer." ); }
+	if ( !bModelsReady || !Prepared.Lighting.Initialize( Assets, Name + ".ModelLights", Viewport, bClustered, bDeferred, OutMessage ) )
+	{
+		return false;
+	}
+	if ( bDeferred && !Prepared.GBuffer.Create( Assets, Name + ".ModelGBuffer", Viewport.Width, Viewport.Height ) )
+	{
+		return Fail( OutMessage, "Could not allocate the model scene G-buffer." );
+	}
 	FRenderTargetDesc Desc; // 完成画像は四方式で同じ HDR 形式を使う。
 	Desc.Width = Viewport.Width;
 	Desc.Height = Viewport.Height;
@@ -84,25 +120,40 @@ bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Na
 	Desc.bAlpha = true;
 	Desc.bDepth = !bDeferred;
 	Prepared.Color = Assets.CreateRenderTarget( Name + ".ModelColor", Desc );
-	if ( !Prepared.Color ) { return Fail( OutMessage, "Could not allocate the model scene color target." ); }
+	if ( !Prepared.Color )
+	{
+		return Fail( OutMessage, "Could not allocate the model scene color target." );
+	}
 	if ( bDepthPrepass )
 	{
 		const FString Prepass = FString( NEngineShaderSources::Deferred_StaticModelInterface ) + "\n" + NEngineShaderSources::ModelScene_ModelDepthPrepass; // 頂点と被覆判定は本描画と共通。
 		Prepared.PrepassSolid = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_MASKED 0\n" ) + Prepass, "main", OutMessage );
-		if ( !Prepared.PrepassSolid ) { return false; }
+		if ( !Prepared.PrepassSolid )
+		{
+			return false;
+		}
 		Prepared.PrepassMasked = CShader::Compile( EShaderStage::Pixel, FString( "#define STATIC_MODEL_TEXTURED 1\n#define STATIC_MODEL_MASKED 1\n" ) + Prepass, "main", OutMessage );
-		if ( !Prepared.PrepassMasked ) { return false; }
+		if ( !Prepared.PrepassMasked )
+		{
+			return false;
+		}
 	}
 	Prepared.RenderPath = Path;
 	Prepared.TargetName = Name;
 	*this = MoveTemp( Prepared );
-	if ( OutMessage ) { *OutMessage = FString(); }
+	if ( OutMessage )
+	{
+		*OutMessage = FString();
+	}
 	return true;
 }
 
 bool CModelSceneRenderer::PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayView<const FModelSceneSurfaceDraw> Surfaces, FString* OutMessage, TArrayView<const FModelSceneSurfaceDraw> BoundSurfaces )
 {
-	if ( !IsInGameThread() || !Color ) { return Fail( OutMessage, "Initialize the model scene on the game thread before preparing its surface inputs." ); }
+	if ( !IsInGameThread() || !Color )
+	{
+		return Fail( OutMessage, "Initialize the model scene on the game thread before preparing its surface inputs." );
+	}
 	bool bNeedsDepth = false; // 一つでも要求するなら、同じ画像をすべての半透明で使う。
 	bool bNeedsColor = false; // 合成色の複製先は、描画順に繰り返し使う。
 	for ( const auto Draws : { Surfaces, BoundSurfaces } )
@@ -113,7 +164,10 @@ bool CModelSceneRenderer::PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayV
 			bNeedsColor |= Surface.bNeedsBackgroundColor;
 		}
 	}
-	if ( ( !bNeedsDepth || OpaqueDepth ) && ( !bNeedsColor || BackgroundColor ) ) { return true; }
+	if ( ( !bNeedsDepth || OpaqueDepth ) && ( !bNeedsColor || BackgroundColor ) )
+	{
+		return true;
+	}
 	auto NewDepth = OpaqueDepth; // 全資源に成功してから保持する。
 	auto NewPixel = DepthPixel; // 深度と同じ寿命で保持する変換シェーダー。
 	auto NewBackground = BackgroundColor; // 同じ大きさの RGBA16F。
@@ -122,20 +176,32 @@ bool CModelSceneRenderer::PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayV
 	if ( bNeedsColor && !NewBackground )
 	{
 		NewBackground = Assets.CreateRenderTarget( TargetName + ".SurfaceBackground", Desc );
-		if ( !NewBackground ) { return Fail( OutMessage, "Could not allocate the model scene background color." ); }
+		if ( !NewBackground )
+		{
+			return Fail( OutMessage, "Could not allocate the model scene background color." );
+		}
 	}
 	if ( bNeedsDepth && !NewDepth )
 	{
 		auto* Resources = GetAppSubsystem<IRenderTextureResources>(); // 深度を色として読めるか確認する窓口。
 		FRenderTargetCapabilities Caps; // この深度変換に必要な形式の対応。
-		if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) || !Caps.bR32FloatRenderTarget || !Caps.bReadableDepthD32 ) { return Fail( OutMessage, "Model scene surfaces require readable D32 and a R32Float target." ); }
+		if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) || !Caps.bR32FloatRenderTarget || !Caps.bReadableDepthD32 )
+		{
+			return Fail( OutMessage, "Model scene surfaces require readable D32 and a R32Float target." );
+		}
 		Desc.Format = ERenderTargetFormat::Float32;
 		Desc.Channels = 1;
 		Desc.bAlpha = false;
 		NewDepth = Assets.CreateRenderTarget( TargetName + ".SurfaceOpaqueDepth", Desc );
-		if ( !NewDepth ) { return Fail( OutMessage, "Could not allocate the model scene opaque depth image." ); }
+		if ( !NewDepth )
+		{
+			return Fail( OutMessage, "Could not allocate the model scene opaque depth image." );
+		}
 		NewPixel = CShader::Compile( EShaderStage::Pixel, NEngineShaderSources::ModelScene_ModelSceneOpaqueDepth, "main", OutMessage );
-		if ( !NewPixel ) { return false; }
+		if ( !NewPixel )
+		{
+			return false;
+		}
 	}
 	OpaqueDepth = MoveTemp( NewDepth );
 	DepthPixel = MoveTemp( NewPixel );
@@ -145,7 +211,10 @@ bool CModelSceneRenderer::PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayV
 
 bool CModelSceneRenderer::RecordOpaqueDepth( FDrawContext& Draw, const CRenderTarget& Owner, const FCamera& Camera, const FCameraViewport& Viewport ) const
 {
-	if ( !Draw.PushTarget( OpaqueDepth ) ) { return false; }
+	if ( !Draw.PushTarget( OpaqueDepth ) )
+	{
+		return false;
+	}
 	Draw.Blend( EDrawBlend::Opaque );
 	Draw.Depth( FDepthState::Disabled() );
 	Draw.Culling( EDrawCulling::None );
@@ -170,7 +239,10 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 		Equal.Compare = EDrawCompare::Equal;
 		Draw.Depth( Equal );
 	}
-	else { Draw.Depth( FDepthState::Normal() ); }
+	else
+	{
+		Draw.Depth( FDepthState::Normal() );
+	}
 	Draw.Culling( EDrawCulling::None );
 	Draw.Filter( EDrawFilter::Bilinear );
 	Draw.TextureAddress( EDrawTextureAddress::Clamp );
@@ -185,19 +257,34 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 		const float32 Opacity = Scene.GetOpacity( Index ); // 合成材質に一度だけ掛ける係数。
 		if ( Range.SectionIndex == INDEX_NONE )
 		{
-			if ( !Models.Record( Draw, Mesh, World, Scene.GetCamera(), Scene.GetViewport(), Solid, Textured, 0, Opacity, Masked ) ) { return false; }
+			if ( !Models.Record( Draw, Mesh, World, Scene.GetCamera(), Scene.GetViewport(), Solid, Textured, 0, Opacity, Masked ) )
+			{
+				return false;
+			}
 		}
-		else if ( !Models.RecordSection( Draw, Mesh, World, Scene.GetCamera(), Scene.GetViewport(), Scene.GetLevel( Index ), Range.SectionIndex, Solid, Textured, 0, Opacity, Masked ) ) { return false; }
+		else if ( !Models.RecordSection( Draw, Mesh, World, Scene.GetCamera(), Scene.GetViewport(), Scene.GetLevel( Index ), Range.SectionIndex, Solid, Textured, 0, Opacity, Masked ) )
+		{
+			return false;
+		}
 	}
 	return true;
 }
 
 bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings, bool bCompositeToOutput, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, const ModelSceneGraphSetup& SetupGraph ) const
 {
-	if ( !Color || Scene.GetNumModels() == 0 ) { return Fail( OutMessage, "Initialize the renderer and capture a model scene before recording." ); }
+	if ( !Color || Scene.GetNumModels() == 0 )
+	{
+		return Fail( OutMessage, "Initialize the renderer and capture a model scene before recording." );
+	}
 	const FCameraViewport& Viewport = Scene.GetViewport(); // カメラによる描画と全画面照明は同じ解像度で記録する。
-	if ( Viewport.Width != Color->GetDesc().Width || Viewport.Height != Color->GetDesc().Height ) { return Fail( OutMessage, "The captured view size differs from the model scene target." ); }
-	if ( Scene.GetLights().Num() > CModelSceneLighting::MaxLights ) { return Fail( OutMessage, "A model scene supports at most 254 active lights, including directional lights." ); }
+	if ( Viewport.Width != Color->GetDesc().Width || Viewport.Height != Color->GetDesc().Height )
+	{
+		return Fail( OutMessage, "The captured view size differs from the model scene target." );
+	}
+	if ( Scene.GetLights().Num() > CModelSceneLighting::MaxLights )
+	{
+		return Fail( OutMessage, "A model scene supports at most 254 active lights, including directional lights." );
+	}
 	struct FSortedSurface
 	{
 		int32 Index; // 呼び出し元の登録番号。同じ深度では先に登録した面を先に描く。
@@ -206,8 +293,14 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	CModelScenePassSubsystem* Extensions = IsInGameThread() ? GetAppSubsystem<CModelScenePassSubsystem>() : nullptr; // アプリが共有する拡張口はゲームスレッドからだけ参照する。
 	const bool bBuildGraph = SetupGraph || ( Extensions && Extensions->HasBindings() ); // 拡張がなければ従来の一括記録を使う。
 	const auto BoundSurfaces = Scene.GetBoundSurfaces(); // 元の材質から置き換えた、選択段の範囲。
-	if ( !BoundSurfaces.IsEmpty() && !IsInGameThread() ) { return Fail( OutMessage, "Bound model surfaces must be recorded on the game thread." ); }
-	if ( BoundSurfaces.Num() > TNumericLimits<int32>::Max() - Surfaces.Num() ) { return Fail( OutMessage, "Too many model scene surfaces." ); }
+	if ( !BoundSurfaces.IsEmpty() && !IsInGameThread() )
+	{
+		return Fail( OutMessage, "Bound model surfaces must be recorded on the game thread." );
+	}
+	if ( BoundSurfaces.Num() > TNumericLimits<int32>::Max() - Surfaces.Num() )
+	{
+		return Fail( OutMessage, "Too many model scene surfaces." );
+	}
 	const int32 NumSurfaces = BoundSurfaces.Num() + Surfaces.Num(); // 元のモデルに属する面を先に登録した順として扱う。
 	const auto GetSurface = [&]( int32 Index ) -> const FModelSceneSurfaceDraw& { return Index < BoundSurfaces.Num() ? BoundSurfaces[Index] : Surfaces[Index - BoundSurfaces.Num()]; };
 	TArray<FSortedSurface> TranslucentSurfaces; // 通常モデルの半透明範囲と奥行きを比較する。
@@ -215,23 +308,35 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	for ( int32 Index = 0; Index < NumSurfaces; ++Index )
 	{
 		const auto& Surface = GetSurface( Index ); // 登録した一つの材質の記録と入力。
-		if ( !Surface.Record || Surface.Class > ESceneDrawClass::Translucent || ( Surface.Class != ESceneDrawClass::Translucent && ( Surface.bNeedsOpaqueDepth || Surface.bNeedsBackgroundColor ) ) ) { return Fail( OutMessage, "A model scene surface has an invalid class, callback or inputs." ); }
+		if ( !Surface.Record || Surface.Class > ESceneDrawClass::Translucent || ( Surface.Class != ESceneDrawClass::Translucent && ( Surface.bNeedsOpaqueDepth || Surface.bNeedsBackgroundColor ) ) )
+		{
+			return Fail( OutMessage, "A model scene surface has an invalid class, callback or inputs." );
+		}
 		if ( Surface.Class == ESceneDrawClass::Translucent )
 		{
 			const float32 Depth = Surface.SortDepth.IsSet() ? Surface.SortDepth.GetValue() : FVector3::Dot( Surface.WorldCenter - Scene.GetCamera().Position, Scene.GetCamera().GetForward() ); // 通常モデルと同じ尺度で測る。
-			if ( !NMath::IsFinite( Depth ) || ( Surface.bNeedsBackgroundColor && !BackgroundColor ) ) { return Fail( OutMessage, "A translucent model scene surface has invalid depth or missing background color." ); }
+			if ( !NMath::IsFinite( Depth ) || ( Surface.bNeedsBackgroundColor && !BackgroundColor ) )
+			{
+				return Fail( OutMessage, "A translucent model scene surface has invalid depth or missing background color." );
+			}
 			TranslucentSurfaces.Add( { Index, Depth } );
 			bNeedsDepth |= Surface.bNeedsOpaqueDepth;
 		}
 	}
-	if ( bNeedsDepth && ( !OpaqueDepth || !DepthPixel ) ) { return Fail( OutMessage, "Prepare the model scene surface opaque depth before recording." ); }
+	if ( bNeedsDepth && ( !OpaqueDepth || !DepthPixel ) )
+	{
+		return Fail( OutMessage, "Prepare the model scene surface opaque depth before recording." );
+	}
 	TranslucentSurfaces.Sort( []( const FSortedSurface& A, const FSortedSurface& B ) { return A.Depth == B.Depth ? A.Index < B.Index : A.Depth > B.Depth; } );
 	const TArrayView<const FModelSceneDrawRange> TranslucentModels = Scene.GetTranslucentRanges(); // すでに奥から手前に並んでいる範囲。
 	FModelSceneGpuTimingQueries Queries; // 確定したパスだけを計測する。
 	// 各時計は同じ描画先の中で閉じる。GPUの対応や取得結果に通常の描画は依存しない。
 	const auto Timed = [&]( FGpuTimestampHandle Query, auto&& RecordPass )
 	{
-		if ( !Query.IsValid() ) { return RecordPass(); }
+		if ( !Query.IsValid() )
+		{
+			return RecordPass();
+		}
 		return Draw.BeginGpuTimestamp( Query ) && RecordPass() && Draw.EndGpuTimestamp( Query );
 	};
 	const auto RecordSurface = [&]( const FModelSceneSurfaceDraw& Surface, bool bWriteGBuffer = false )
@@ -242,7 +347,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		{
 			const int32 BeforeCopy = Draw.GetNumWords(); // 複写を記録できた場合だけ古い内容を読む危険がなくなる。
 			Draw.CopyScreen( 0, 0, Viewport.Width, Viewport.Height, BackgroundColor );
-			if ( Draw.GetNumWords() == BeforeCopy ) { return false; }
+			if ( Draw.GetNumWords() == BeforeCopy )
+			{
+				return false;
+			}
 		}
 		const bool bTranslucent = Surface.Class == ESceneDrawClass::Translucent; // 半透明は不透明深度を照合するだけ。
 		Draw.Depth( bTranslucent ? FDepthState::ReadOnly() : FDepthState::Normal() );
@@ -257,12 +365,21 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	{
 		return Timed( Queries.Opaque, [&]()
 		{
-			if ( !RecordModels( Draw, Scene, Scene.GetOpaqueRanges(), false ) ) { return false; }
+			if ( !RecordModels( Draw, Scene, Scene.GetOpaqueRanges(), false ) )
+			{
+				return false;
+			}
 			bool bRestoreList = false; // 材質の画像が一覧と同じ段を使った場合に備えて戻す。
 			for ( const auto& Surface : BoundSurfaces )
 			{
-				if ( !Surface.bStandardModel || Surface.Class == ESceneDrawClass::Translucent ) { continue; }
-				if ( !RecordSurface( Surface, GBuffer.IsValid() ) ) { return false; }
+				if ( !Surface.bStandardModel || Surface.Class == ESceneDrawClass::Translucent )
+				{
+					continue;
+				}
+				if ( !RecordSurface( Surface, GBuffer.IsValid() ) )
+				{
+					return false;
+				}
 				bRestoreList = true;
 			}
 			return !bRestoreList || Lighting.BindLightList( Draw );
@@ -278,11 +395,17 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	// 同じ D32 を使う通常材質だけを先に描く。個別の Surface は本描画で通常の深度比較を行う。
 	const auto RecordPrepass = [&]()
 	{
-		if ( !Draw.PushTarget( DepthOwner ) ) { return false; }
+		if ( !Draw.PushTarget( DepthOwner ) )
+		{
+			return false;
+		}
 		Draw.Clear( GBuffer.IsValid() ? FColor32( 0, 0, 0, 255 ) : Background );
 		Draw.ClearDepth();
 		Draw.Blend( EDrawBlend::Opaque );
-		if ( !RecordModels( Draw, Scene, Scene.GetOpaqueRanges(), false, true ) ) { return Fail( OutMessage, "Could not record model depth prepass." ); }
+		if ( !RecordModels( Draw, Scene, Scene.GetOpaqueRanges(), false, true ) )
+		{
+			return Fail( OutMessage, "Could not record model depth prepass." );
+		}
 		Draw.StopUsingVertexShader();
 		Draw.StopUsingPixelShader();
 		Draw.PopTarget();
@@ -291,7 +414,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	const auto RecordGeometry = [&]()
 	{
 		Draw.Blend( EDrawBlend::Opaque );
-		if ( !GBuffer.BeginGeometryPass( Draw, !HasDepthPrepass() ) || !RecordOpaque() ) { return Fail( OutMessage, "Could not record model geometry into the G-buffer." ); }
+		if ( !GBuffer.BeginGeometryPass( Draw, !HasDepthPrepass() ) || !RecordOpaque() )
+		{
+			return Fail( OutMessage, "Could not record model geometry into the G-buffer." );
+		}
 		GBuffer.EndGeometryPass( Draw );
 		return true;
 	};
@@ -300,14 +426,23 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		if ( bBuildGraph )
 		{
 			Draw.Blend( EDrawBlend::Opaque );
-			if ( !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), {}, false ) ) { return false; }
+			if ( !Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), {}, false ) )
+			{
+				return false;
+			}
 		}
 		const bool bColorReady = GBuffer.IsValid() ? Draw.PushTargetWithDepth( Color, GBuffer.GetTarget( EGBufferTarget::Albedo ), Background ) : Draw.PushTarget( Color ); // 方式が違っても不透明面の深度を合成へ渡す。
-		if ( !bColorReady ) { return Fail( OutMessage, "Invalid model scene color or depth target." ); }
+		if ( !bColorReady )
+		{
+			return Fail( OutMessage, "Invalid model scene color or depth target." );
+		}
 		if ( GBuffer.IsValid() )
 		{
 			Draw.Depth( FDepthState::Disabled() );
-			if ( !Timed( Queries.DeferredLighting, [&]() { return Lighting.RecordDeferred( Draw, GBuffer, Scene.GetCamera() ); } ) ) { return Fail( OutMessage, "Could not record deferred lighting." ); }
+			if ( !Timed( Queries.DeferredLighting, [&]() { return Lighting.RecordDeferred( Draw, GBuffer, Scene.GetCamera() ); } ) )
+			{
+				return Fail( OutMessage, "Could not record deferred lighting." );
+			}
 		}
 		else
 		{
@@ -316,7 +451,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 				Draw.Clear( Background );
 				Draw.ClearDepth();
 			}
-			if ( !RecordOpaque() ) { return Fail( OutMessage, "Could not record forward model geometry." ); }
+			if ( !RecordOpaque() )
+			{
+				return Fail( OutMessage, "Could not record forward model geometry." );
+			}
 		}
 		return true;
 	};
@@ -329,7 +467,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			Draw.Filter( EDrawFilter::Bilinear );
 			Draw.TextureAddress( EDrawTextureAddress::Clamp );
 			const int32 Start = Draw.GetNumWords(); // コールバックが加えた命令だけを検査する。
-			if ( !ForwardOpaque( Draw, Scene.GetCamera(), Viewport ) || !IsSurfaceRange( Draw.GetCommands(), Start ) ) { return Fail( OutMessage, "Could not record the forward-only opaque material pass." ); }
+			if ( !ForwardOpaque( Draw, Scene.GetCamera(), Viewport ) || !IsSurfaceRange( Draw.GetCommands(), Start ) )
+			{
+				return Fail( OutMessage, "Could not record the forward-only opaque material pass." );
+			}
 			Draw.Filter( EDrawFilter::Nearest );
 		}
 		for ( const ESceneDrawClass Class : { ESceneDrawClass::Opaque, ESceneDrawClass::Masked } )
@@ -337,8 +478,14 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			for ( int32 Index = 0; Index < NumSurfaces; ++Index )
 			{
 				const auto& Surface = GetSurface( Index ); // 共用の深度へ書く手前の特殊材質。
-				if ( Surface.Class != Class || ( Index < BoundSurfaces.Num() && Surface.bStandardModel ) ) { continue; }
-				if ( !RecordSurface( Surface ) ) { return Fail( OutMessage, "Could not record a forward opaque or masked model scene surface." ); }
+				if ( Surface.Class != Class || ( Index < BoundSurfaces.Num() && Surface.bStandardModel ) )
+				{
+					continue;
+				}
+				if ( !RecordSurface( Surface ) )
+				{
+					return Fail( OutMessage, "Could not record a forward opaque or masked model scene surface." );
+				}
 			}
 		}
 		return true;
@@ -363,14 +510,23 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 				const auto RestoreLights = [&]()
 				{
 					// 利用者のパスで変更できる定数と画像を戻す。区画別の一覧は再計算しない。
-					if ( !bRestoreLights ) { return true; }
+					if ( !bRestoreLights )
+					{
+						return true;
+					}
 					bRestoreLights = false;
 					return Lighting.RecordLights( Draw, Scene.GetCamera(), Lights.GetData(), Lights.Num(), Scene.GetAmbient(), {}, false );
 				};
 				const auto RecordModelRun = [&]( int32 EndModel )
 				{
-					if ( EndModel == NextModel ) { return true; }
-					if ( !RestoreLights() ) { return false; }
+					if ( EndModel == NextModel )
+					{
+						return true;
+					}
+					if ( !RestoreLights() )
+					{
+						return false;
+					}
 					const bool bRecorded = RecordModels( Draw, Scene, TranslucentModels.Slice( NextModel, EndModel - NextModel ), true ); // 連続する範囲の設定を共有する。
 					NextModel = EndModel;
 					return bRecorded;
@@ -378,19 +534,37 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 				for ( const auto& Sorted : TranslucentSurfaces )
 				{
 					int32 EndModel = NextModel; // 次の特殊材質より奥、または同じ深度のモデルを先に置く。
-					while ( EndModel < TranslucentModels.Num() && TranslucentModels[EndModel].SortDepth >= Sorted.Depth ) { ++EndModel; }
+					while ( EndModel < TranslucentModels.Num() && TranslucentModels[EndModel].SortDepth >= Sorted.Depth )
+					{
+						++EndModel;
+					}
 					const auto& Surface = GetSurface( Sorted.Index ); // 直前の特殊材質が照明定数を変更した場合に復元する。
-					if ( !RecordModelRun( EndModel ) ) { return false; }
-					if ( Surface.bStandardModel && !RestoreLights() ) { return false; }
-					if ( !RecordSurface( Surface ) ) { return false; }
+					if ( !RecordModelRun( EndModel ) )
+					{
+						return false;
+					}
+					if ( Surface.bStandardModel && !RestoreLights() )
+					{
+						return false;
+					}
+					if ( !RecordSurface( Surface ) )
+					{
+						return false;
+					}
 					bRestoreLights = true;
 				}
 				return RecordModelRun( TranslucentModels.Num() );
 			};
-			if ( !Timed( Queries.Translucency, RecordTranslucency ) ) { return Fail( OutMessage, "Could not record sorted translucent model scene geometry and surfaces." ); }
+			if ( !Timed( Queries.Translucency, RecordTranslucency ) )
+			{
+				return Fail( OutMessage, "Could not record sorted translucent model scene geometry and surfaces." );
+			}
 			Draw.Blend( EDrawBlend::Opaque );
 			Draw.Depth( FDepthState::Normal() );
-			if ( GBuffer.IsValid() ) { Draw.Filter( EDrawFilter::Nearest ); }
+			if ( GBuffer.IsValid() )
+			{
+				Draw.Filter( EDrawFilter::Nearest );
+			}
 		}
 		return true;
 	};
@@ -412,13 +586,22 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	// 拡張しない場合は色の描画先を開いたまま使い、宣言の配列も作らない。
 	const auto RecordStandard = [&]()
 	{
-		if ( !RecordLights() || ( HasDepthPrepass() && !RecordPrepass() ) || ( GBuffer.IsValid() && !RecordGeometry() ) || !RecordColor() || !RecordSpecial() ) { return false; }
+		if ( !RecordLights() || ( HasDepthPrepass() && !RecordPrepass() ) || ( GBuffer.IsValid() && !RecordGeometry() ) || !RecordColor() || !RecordSpecial() )
+		{
+			return false;
+		}
 		if ( bNeedsDepth )
 		{
 			Draw.PopTarget();
-			if ( !RecordDepth() || !Reopen() ) { return false; }
+			if ( !RecordDepth() || !Reopen() )
+			{
+				return false;
+			}
 		}
-		if ( !RecordTransparent() ) { return false; }
+		if ( !RecordTransparent() )
+		{
+			return false;
+		}
 		CloseColor();
 		return !bCompositeToOutput || Composite();
 	};
@@ -432,42 +615,84 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		Images.bCompositeToOutput = bCompositeToOutput;
 		Images.Color = Color->GetImageHandle();
 		Images.DepthOwner = DepthOwner->GetImageHandle();
-		if ( GBuffer.IsValid() ) { Images.GBuffer = &GBuffer; }
-		if ( Lighting.GetLightList() ) { Images.LightList = Lighting.GetLightList()->GetImageHandle(); }
-		if ( bNeedsDepth ) { Images.OpaqueDepth = OpaqueDepth->GetImageHandle(); }
+		if ( GBuffer.IsValid() )
+		{
+			Images.GBuffer = &GBuffer;
+		}
+		if ( Lighting.GetLightList() )
+		{
+			Images.LightList = Lighting.GetLightList()->GetImageHandle();
+		}
+		if ( bNeedsDepth )
+		{
+			Images.OpaqueDepth = OpaqueDepth->GetImageHandle();
+		}
 
 		// 利用者のパスが独立して描画先を開けるよう、標準の色パスごとに閉じる。
 		const auto ColorPass = [&]( auto Body, bool bLoad )
 		{
 			return [&, Body, bLoad]( FDrawContext& )
 			{
-				if ( ( bLoad && !Reopen() ) || !Body() ) { return false; }
+				if ( ( bLoad && !Reopen() ) || !Body() )
+				{
+					return false;
+				}
 				CloseColor();
 				return true;
 			};
 		};
 		FModelSceneRenderPasses Passes; // ビュー固有の記録処理を、順序を決める側へ渡す。
 		Passes.Lights = [&]( FDrawContext& ) { return RecordLights(); };
-		if ( HasDepthPrepass() ) { Passes.DepthPrepass = [&]( FDrawContext& ) { return RecordPrepass(); }; }
-		if ( Images.GBuffer ) { Passes.Geometry = [&]( FDrawContext& ) { return RecordGeometry(); }; }
+		if ( HasDepthPrepass() )
+		{
+			Passes.DepthPrepass = [&]( FDrawContext& ) { return RecordPrepass(); };
+		}
+		if ( Images.GBuffer )
+		{
+			Passes.Geometry = [&]( FDrawContext& ) { return RecordGeometry(); };
+		}
 		Passes.Opaque = ColorPass( RecordColor, false );
 		Passes.SpecialOpaque = ColorPass( RecordSpecial, true );
-		if ( bNeedsDepth ) { Passes.OpaqueDepth = [&]( FDrawContext& ) { return RecordDepth(); }; }
+		if ( bNeedsDepth )
+		{
+			Passes.OpaqueDepth = [&]( FDrawContext& ) { return RecordDepth(); };
+		}
 		Passes.Translucency = ColorPass( RecordTransparent, true );
-		if ( bCompositeToOutput ) { Passes.Composite = [&]( FDrawContext& ) { return Composite(); }; }
-		if ( !BuildModelSceneRenderGraph( Graph, Images, Passes, Extensions, OutMessage ) ) { return false; }
-		if ( SetupGraph && !SetupGraph( Graph, Images ) ) { return Fail( OutMessage, "Could not configure the model scene graph." ); }
+		if ( bCompositeToOutput )
+		{
+			Passes.Composite = [&]( FDrawContext& ) { return Composite(); };
+		}
+		if ( !BuildModelSceneRenderGraph( Graph, Images, Passes, Extensions, OutMessage ) )
+		{
+			return false;
+		}
+		if ( SetupGraph && !SetupGraph( Graph, Images ) )
+		{
+			return Fail( OutMessage, "Could not configure the model scene graph." );
+		}
 	}
-	if ( Timings && IsInGameThread() && !Graph.HasDrawReplacements() ) { Queries = Timings->Prepare( RenderPath, Scene, !TranslucentSurfaces.IsEmpty() ); }
+	if ( Timings && IsInGameThread() && !Graph.HasDrawReplacements() )
+	{
+		Queries = Timings->Prepare( RenderPath, Scene, !TranslucentSurfaces.IsEmpty() );
+	}
 	const auto RecordView = [&]() { return bBuildGraph ? Graph.Record( Draw, OutMessage ) : Draw.TryRecord( RecordStandard ); };
 	if ( !RecordView() )
 	{
-		if ( !Queries.SampleId ) { return false; }
+		if ( !Queries.SampleId )
+		{
+			return false;
+		}
 		// 計測命令ぶんだけ容量を超えた場合も、元の描画の可否を変えない。
 		Timings->Cancel( Queries.SampleId );
 		Queries = {};
-		if ( !RecordView() ) { return false; }
+		if ( !RecordView() )
+		{
+			return false;
+		}
 	}
-	if ( OutMessage ) { *OutMessage = FString(); }
+	if ( OutMessage )
+	{
+		*OutMessage = FString();
+	}
 	return true;
 }

@@ -13,8 +13,14 @@ void NConsole::NBuiltin::RegisterProfilerCommands( FConsoleRegistry& Registry )
 		 []( FConsoleContext& Context, TOptional<bool> On )
 		 {
 			 IProfiler* Profiler = GetAppSubsystem<IProfiler>();
-			 if ( Profiler == nullptr ) return false;
-			 if ( On.IsSet() ) Profiler->SetEnabled( On.GetValue() );
+			 if ( Profiler == nullptr )
+			 {
+				 return false;
+			 }
+			 if ( On.IsSet() )
+			 {
+				 Profiler->SetEnabled( On.GetValue() );
+			 }
 			 Context.Print( Profiler->IsEnabled() ? "profiler: recording" : "profiler: off" );
 			 return true;
 		 },

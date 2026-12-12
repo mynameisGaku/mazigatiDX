@@ -287,8 +287,14 @@ void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Backgro
 	{
 		const CGameInstance* Game = GetGameInstance(); // このシーンを所有するゲームの設定を読む。
 		TOptional<ESceneRenderPath> Path = OverridePath; // ビューの指定を優先する。
-		if ( !Path.IsSet() && Game ) { Path = Game->GetSceneRenderPath(); }
-		if ( !Path.IsSet() ) { return false; }
+		if ( !Path.IsSet() && Game )
+		{
+			Path = Game->GetSceneRenderPath();
+		}
+		if ( !Path.IsSet() )
+		{
+			return false;
+		}
 
 		FString Error; // 元の描画へ戻る理由。
 		const TArrayView<const FModelSceneSurfaceDraw> SurfaceDraws = Surfaces ? Surfaces() : TArrayView<const FModelSceneSurfaceDraw>(); // このフレームに記録する特殊材質を借りる。
@@ -406,7 +412,10 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 			const auto ActivePass = ObjectDrawPass; // 記録中に解除されても、実行と判断が終わるまで保持する。
 			ActivePass->Run( *Executor, DrawObjects );
 		}
-		else { DrawObjects( Executor, ObjectCommandList ); }
+		else
+		{
+			DrawObjects( Executor, ObjectCommandList );
+		}
 	};
 
 	// 通常のシーン描画だけを拡張する。撮影のために再描画するときは画面用の処理を重ねない。
@@ -421,7 +430,10 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 			LOG( LogScene, Warning, "Scene pass in '%s' failed: %s", *GetName(), *Reason );
 		}
 	}
-	else { RenderWorld(); }
+	else
+	{
+		RenderWorld();
+	}
 
 	if ( bDrawSceneOverlay )
 	{

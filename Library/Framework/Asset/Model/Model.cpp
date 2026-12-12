@@ -43,17 +43,29 @@ CModel::~CModel()
 
 bool CModel::IsReady() const
 {
-	if ( Handle < 0 ) return false;
-	if ( !bAsync ) return true;
+	if ( Handle < 0 )
+	{
+		return false;
+	}
+	if ( !bAsync )
+	{
+		return true;
+	}
 	IAssetBackend* Backend = NAssetService::GetBackend();
 	return Backend != nullptr && !Backend->IsLoading( Handle );
 }
 
 void CModel::RefreshClips() const
 {
-	if ( bClipsRead ) return;
+	if ( bClipsRead )
+	{
+		return;
+	}
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || !IsReady() ) return;
+	if ( Backend == nullptr || !IsReady() )
+	{
+		return;
+	}
 
 	bClipsRead = true;
 	const int32 Num = Backend->GetModelAnimCount( Handle );
@@ -70,14 +82,23 @@ void CModel::RefreshClips() const
 
 void CModel::RefreshShape() const
 {
-	if ( bShapeRead ) return;
+	if ( bShapeRead )
+	{
+		return;
+	}
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || !IsReady() ) return;
+	if ( Backend == nullptr || !IsReady() )
+	{
+		return;
+	}
 
 	bShapeRead = true;
 	MeshCount = Backend->GetModelMeshCount( Handle );
 	const int32 NumBones = Backend->GetModelFrameCount( Handle );
-	for ( int32 Index = 0; Index < NumBones; ++Index ) Bones.Add( Backend->GetModelFrameName( Handle, Index ) );
+	for ( int32 Index = 0; Index < NumBones; ++Index )
+	{
+		Bones.Add( Backend->GetModelFrameName( Handle, Index ) );
+	}
 	float32 Low[3] = {}, High[3] = {};
 	if ( MeshCount > 0 && Backend->GetModelBounds( Handle, Low, High ) )
 	{
@@ -90,34 +111,55 @@ void CModel::RefreshShape() const
 bool CModel::GetCollisionMesh( TArray<FVector3>& OutVertices, TArray<uint32>& OutIndices ) const
 {
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || !IsReady() || GetMeshCount() <= 0 ) return false;
+	if ( Backend == nullptr || !IsReady() || GetMeshCount() <= 0 )
+	{
+		return false;
+	}
 	TArray<float32> Positions;
 	TArray<uint32> Indices;
-	if ( !Backend->GetModelCollisionMesh( Handle, Positions, Indices ) || Positions.Num() < 9 || Indices.Num() < 3 ) return false;
+	if ( !Backend->GetModelCollisionMesh( Handle, Positions, Indices ) || Positions.Num() < 9 || Indices.Num() < 3 )
+	{
+		return false;
+	}
 	OutVertices.Reset();
 	OutVertices.Reserve( Positions.Num() / 3 );
-	for ( int32 i = 0; i + 2 < Positions.Num(); i += 3 ) OutVertices.Add( FVector3( Positions[i], Positions[i + 1], Positions[i + 2] ) );
+	for ( int32 i = 0; i + 2 < Positions.Num(); i += 3 )
+	{
+		OutVertices.Add( FVector3( Positions[i], Positions[i + 1], Positions[i + 2] ) );
+	}
 	OutIndices = Indices;
 	return true;
 }
 
 TSharedPtr<const FStaticModelSurface> CModel::CreateStaticSurfaceSnapshot() const
 {
-	if ( !NAssetService::IsMainThread() || Handle < 0 ) return nullptr;
+	if ( !NAssetService::IsMainThread() || Handle < 0 )
+	{
+		return nullptr;
+	}
 	// 読み込み済みモデルへ問い合わせるbackend。
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || !IsReady() ) return nullptr;
+	if ( Backend == nullptr || !IsReady() )
+	{
+		return nullptr;
+	}
 
 	// backendが成功時だけ書き込む面データ。
 	FStaticModelSurfaceData Data;
-	if ( !Backend->GetStaticModelSurface( Handle, Data ) ) return nullptr;
+	if ( !Backend->GetStaticModelSurface( Handle, Data ) )
+	{
+		return nullptr;
+	}
 	return MakeShared<FStaticModelSurface>( AsShared(), MoveTemp( Data ) );
 }
 
 bool CModel::GetBounds( FVector3& OutMin, FVector3& OutMax ) const
 {
 	RefreshShape();
-	if ( !bHasBounds ) return false;
+	if ( !bHasBounds )
+	{
+		return false;
+	}
 	OutMin = BoundsMin;
 	OutMax = BoundsMax;
 	return true;
@@ -159,17 +201,29 @@ const FModelClipInfo* CModel::FindClip( const FString& Name ) const
 
 int64 CModel::GetMemoryBytes() const
 {
-	if ( MemoryBytes >= 0 ) return MemoryBytes;
+	if ( MemoryBytes >= 0 )
+	{
+		return MemoryBytes;
+	}
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || !IsReady() ) return 0;
+	if ( Backend == nullptr || !IsReady() )
+	{
+		return 0;
+	}
 	MemoryBytes = Backend->EstimateModelBytes( Handle );
 	return MemoryBytes;
 }
 
 FString CModel::Describe() const
 {
-	if ( !IsReady() ) return "loading...";
-	if ( GetMeshCount() == 0 ) return FString::Printf( "animation only, %d animation(s), %d bone(s)", GetClips().Num(), GetBoneNames().Num() );
+	if ( !IsReady() )
+	{
+		return "loading...";
+	}
+	if ( GetMeshCount() == 0 )
+	{
+		return FString::Printf( "animation only, %d animation(s), %d bone(s)", GetClips().Num(), GetBoneNames().Num() );
+	}
 	return FString::Printf( "%d mesh(es), %d animation(s)", GetMeshCount(), GetClips().Num() );
 }
 
@@ -257,7 +311,10 @@ bool CModel::SetStaticModelLods( TArrayView<const FStaticModelLodSource> Levels 
 TSharedPtr<CModelInstance> CModel::CreateInstance()
 {
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || Handle < 0 ) return nullptr;
+	if ( Backend == nullptr || Handle < 0 )
+	{
+		return nullptr;
+	}
 	if ( IsReady() && GetMeshCount() == 0 )
 	{
 		LOG( LogAsset, Error, "Cannot create an instance of '%s': it has no mesh (it only holds animations). Use it as an animation source for another model.", *GetPath() );
@@ -291,7 +348,10 @@ CModelInstance::~CModelInstance()
 int32 CModelInstance::AttachAnim( const TSharedPtr<CModel>& AnimSource, int32 AnimIndex, bool bReuseExisting )
 {
 	IAssetBackend* Backend = NAssetService::GetBackend();
-	if ( Backend == nullptr || !AnimSource.IsValid() || Handle < 0 ) return -1;
+	if ( Backend == nullptr || !AnimSource.IsValid() || Handle < 0 )
+	{
+		return -1;
+	}
 
 	if ( bReuseExisting )
 	{
@@ -324,9 +384,15 @@ int32 CModelInstance::AttachAnim( const TSharedPtr<CModel>& AnimSource, int32 An
 void CModelInstance::DetachAnim( int32 AttachIndex )
 {
 	const int32 Index = Attached.IndexOfByPredicate( [AttachIndex]( const FAttached& Entry ) { return Entry.AttachIndex == AttachIndex; } );
-	if ( Index == INDEX_NONE ) return;
+	if ( Index == INDEX_NONE )
+	{
+		return;
+	}
 
-	if ( IAssetBackend* Backend = NAssetService::GetBackend() ) Backend->DetachModelAnim( Handle, AttachIndex );
+	if ( IAssetBackend* Backend = NAssetService::GetBackend() )
+	{
+		Backend->DetachModelAnim( Handle, AttachIndex );
+	}
 	Attached.RemoveAt( Index );
 }
 

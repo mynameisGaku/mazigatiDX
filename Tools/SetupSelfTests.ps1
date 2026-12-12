@@ -16,37 +16,59 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $frameworkRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if ($Destination -eq '') { $Destination = Join-Path (Split-Path -Parent $frameworkRoot) 'framework-test' }
+if ($Destination -eq '')
+{
+    $Destination = Join-Path (Split-Path -Parent $frameworkRoot) 'framework-test'
+}
 $Destination = [IO.Path]::GetFullPath($Destination)
 $mount = Join-Path $frameworkRoot 'Source\SelfTest'
 
-if ($Branch -eq '') {
+if ($Branch -eq '')
+{
     $Branch = 'main'
-    if (Test-Path -LiteralPath $TestRepository -PathType Container) {
+    if (Test-Path -LiteralPath $TestRepository -PathType Container)
+    {
         $current = (& git -C $TestRepository branch --show-current 2>$null)
-        if ($LASTEXITCODE -eq 0 -and $current) { $Branch = ([string]$current).Trim() }
+        if ($LASTEXITCODE -eq 0 -and $current)
+        {
+            $Branch = ([string]$current).Trim()
+        }
     }
 }
 
-if (Test-Path -LiteralPath $mount) {
+if (Test-Path -LiteralPath $mount)
+{
     $item = Get-Item -LiteralPath $mount -Force
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Test-Path -LiteralPath (Join-Path $mount 'RunSelfTests.ps1'))) {
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Test-Path -LiteralPath (Join-Path $mount 'RunSelfTests.ps1')))
+    {
         Write-Host "Source\SelfTest is already mounted (-> $($item.Target))."
         exit 0
     }
     throw "Source\SelfTest already exists and is not a mounted framework-test. Preserve it before mounting."
 }
 
-if (Test-Path -LiteralPath $Destination) {
-    if (-not (Test-Path -LiteralPath (Join-Path $Destination 'RunSelfTests.ps1'))) { throw "$Destination already exists and is not framework-test." }
+if (Test-Path -LiteralPath $Destination)
+{
+    if (-not (Test-Path -LiteralPath (Join-Path $Destination 'RunSelfTests.ps1')))
+    {
+        throw "$Destination already exists and is not framework-test."
+    }
     Write-Host "Using the existing framework-test in $Destination."
-} else {
+}
+else
+{
     Write-Host "Cloning $TestRepository (branch $Branch) into $Destination ..."
     & git clone --quiet --branch $Branch --single-branch $TestRepository $Destination
-    if ($LASTEXITCODE -ne 0) { throw 'git clone failed.' }
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw 'git clone failed.'
+    }
 }
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mount) | Out-Null
 & cmd /c "mklink /J `"$mount`" `"$Destination`"" | Out-Null
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $mount 'RunSelfTests.ps1'))) { throw 'Could not mount Source\SelfTest.' }
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $mount 'RunSelfTests.ps1')))
+{
+    throw 'Could not mount Source\SelfTest.'
+}
 Write-Host "Mounted Source\SelfTest -> $Destination. Run GenerateProjectFiles.bat next, then Tools\RunAllChecks.ps1."

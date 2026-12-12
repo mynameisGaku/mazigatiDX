@@ -71,12 +71,18 @@ public:
 	FORCEINLINE TSet( std::initializer_list<T> List )
 	{
 		Reserve( static_cast<int32>( List.size() ) );
-		for ( const T& Item : List ) Add( Item );
+		for ( const T& Item : List )
+		{
+			Add( Item );
+		}
 	}
 	FORCEINLINE explicit TSet( const TArray<T>& Array )
 	{
 		Reserve( Array.Num() );
-		for ( const T& Item : Array ) Add( Item );
+		for ( const T& Item : Array )
+		{
+			Add( Item );
+		}
 	}
 
 	//-------------------------------------------------------------------------
@@ -108,8 +114,20 @@ public:
 	template<typename... Args>
 	FORCEINLINE bool Emplace( Args&&... args ) { return Add( T( Forward<Args>( args )... ) ); }
 
-	FORCEINLINE void Append( const TArray<T>& Items ) { for ( const T& Item : Items ) Add( Item ); }
-	FORCEINLINE void Append( const TSet& Other ) { for ( const T& Item : Other ) Add( Item ); }
+	FORCEINLINE void Append( const TArray<T>& Items )
+	{
+		for ( const T& Item : Items )
+		{
+			Add( Item );
+		}
+	}
+	FORCEINLINE void Append( const TSet& Other )
+	{
+		for ( const T& Item : Other )
+		{
+			Add( Item );
+		}
+	}
 
 	// 削除数 (0 or 1)
 	FORCEINLINE int32 Remove( const T& Item ) { return Table.Remove( Item ) ? 1 : 0; }
@@ -144,7 +162,10 @@ public:
 		TSet Result;
 		for ( const T& Item : Smaller )
 		{
-			if ( Larger.Contains( Item ) ) Result.Add( Item );
+			if ( Larger.Contains( Item ) )
+			{
+				Result.Add( Item );
+			}
 		}
 		return Result;
 	}
@@ -155,7 +176,10 @@ public:
 		TSet Result;
 		for ( const T& Item : *this )
 		{
-			if ( !Other.Contains( Item ) ) Result.Add( Item );
+			if ( !Other.Contains( Item ) )
+			{
+				Result.Add( Item );
+			}
 		}
 		return Result;
 	}
@@ -165,7 +189,10 @@ public:
 	{
 		for ( const T& Item : Other )
 		{
-			if ( !Contains( Item ) ) return false;
+			if ( !Contains( Item ) )
+			{
+				return false;
+			}
 		}
 		return true;
 	}
@@ -174,7 +201,10 @@ public:
 	{
 		TArray<T> Result;
 		Result.Reserve( Num() );
-		for ( const T& Item : *this ) Result.Add( Item );
+		for ( const T& Item : *this )
+		{
+			Result.Add( Item );
+		}
 		return Result;
 	}
 

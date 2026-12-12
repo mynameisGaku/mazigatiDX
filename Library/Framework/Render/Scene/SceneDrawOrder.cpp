@@ -23,7 +23,10 @@ namespace
 		case EDrawCommand::Mesh3D: return Count == 1 + sizeof( FDrawMeshData ) / 4;
 		case EDrawCommand::Model3D:
 		{
-			if ( Count != 1 + sizeof( FDrawModelData ) / 4 ) { return false; }
+			if ( Count != 1 + sizeof( FDrawModelData ) / 4 )
+			{
+				return false;
+			}
 			FDrawModelData Model; // 姿勢を書き換える描画は後続の同じモデルへ影響するため並べない。
 			FMemory::Memcpy( &Model, Words, sizeof( Model ) );
 			return Model.AnimIndex < 0;
@@ -51,7 +54,10 @@ FDrawSpan NSceneDrawOrder::Prepare( const FDrawSpan& Input, TArray<uint32>& Stor
 {
 	Storage.Reset();
 	bValid = false;
-	if ( Input.NumWords < 0 || ( Input.NumWords > 0 && !Input.Words ) ) { return Input; }
+	if ( Input.NumWords < 0 || ( Input.NumWords > 0 && !Input.Words ) )
+	{
+		return Input;
+	}
 	bool bScene = false; // 検査中に開いているシーン。
 	bool bHasScene = false; // 複製が必要なシーン命令があるか。
 	int32 ShadowDepth = 0; // 影の生成中はシーンの並べ替えを開始しない。
@@ -60,47 +66,86 @@ FDrawSpan NSceneDrawOrder::Prepare( const FDrawSpan& Input, TArray<uint32>& Stor
 	{
 		const uint32 Header = Input.Words[Offset]; // 検査する命令のヘッダー。
 		const int32 Count = static_cast<int32>( Header >> 16 ); // 残り長を越えない命令長。
-		if ( Count < 1 || Count > Input.NumWords - Offset ) { return Input; }
+		if ( Count < 1 || Count > Input.NumWords - Offset )
+		{
+			return Input;
+		}
 		const EDrawCommand Type = static_cast<EDrawCommand>( Header & 0xff ); // 命令の種類。
-		if ( Type == EDrawCommand::BeginShadowMap ) { ++ShadowDepth; }
-		if ( Type == EDrawCommand::EndShadowMap && ShadowDepth > 0 ) { --ShadowDepth; }
+		if ( Type == EDrawCommand::BeginShadowMap )
+		{
+			++ShadowDepth;
+		}
+		if ( Type == EDrawCommand::EndShadowMap && ShadowDepth > 0 )
+		{
+			--ShadowDepth;
+		}
 		if ( Type == EDrawCommand::BeginScene3D || Type == EDrawCommand::EndScene3D )
 		{
-			if ( Count != 1 || ( Header & 0xff00 ) != 0 ) { return Input; }
+			if ( Count != 1 || ( Header & 0xff00 ) != 0 )
+			{
+				return Input;
+			}
 			if ( Type == EDrawCommand::BeginScene3D )
 			{
-				if ( bScene || ShadowDepth != 0 ) { return Input; }
+				if ( bScene || ShadowDepth != 0 )
+				{
+					return Input;
+				}
 				bScene = true;
 				bHasScene = true;
 			}
 			else
 			{
-				if ( !bScene ) { return Input; }
+				if ( !bScene )
+				{
+					return Input;
+				}
 				bScene = false;
 			}
 		}
 		if ( Type == EDrawCommand::SceneDrawKey3D )
 		{
-			if ( !bScene || ShadowDepth != 0 || Count != 3 || ( Header & 0xff00 ) != 0 || ++NumKeys > MaxSceneKeys ) { return Input; }
+			if ( !bScene || ShadowDepth != 0 || Count != 3 || ( Header & 0xff00 ) != 0 || ++NumKeys > MaxSceneKeys )
+			{
+				return Input;
+			}
 			FDrawSceneKeyData Key; // 生のword列から安全にコピーするキー。
 			FMemory::Memcpy( &Key, Input.Words + Offset + 1, sizeof( Key ) );
-			if ( Key.Class > ESceneDrawClass::Translucent || !NMath::IsFinite( Key.Depth ) ) { return Input; }
+			if ( Key.Class > ESceneDrawClass::Translucent || !NMath::IsFinite( Key.Depth ) )
+			{
+				return Input;
+			}
 		}
 		Offset += Count;
 	}
-	if ( bScene || ( bHasScene && Input.NumWords > MaxSceneWords ) ) { return Input; }
+	if ( bScene || ( bHasScene && Input.NumWords > MaxSceneWords ) )
+	{
+		return Input;
+	}
 	bValid = true;
-	if ( !bHasScene ) { return Input; }
+	if ( !bHasScene )
+	{
+		return Input;
+	}
 	TArray<FSceneItem> Items; // 同じ状態のまま描ける連続した項目だけを保持する。
 	auto Flush = [&]()
 	{
 		Items.Sort( []( const FSceneItem& A, const FSceneItem& B )
 		{
-			if ( A.Key.Class != B.Key.Class ) { return A.Key.Class < B.Key.Class; }
-			if ( A.Key.Class == ESceneDrawClass::Translucent && A.Key.Depth != B.Key.Depth ) { return A.Key.Depth > B.Key.Depth; }
+			if ( A.Key.Class != B.Key.Class )
+			{
+				return A.Key.Class < B.Key.Class;
+			}
+			if ( A.Key.Class == ESceneDrawClass::Translucent && A.Key.Depth != B.Key.Depth )
+			{
+				return A.Key.Depth > B.Key.Depth;
+			}
 			return A.Ordinal < B.Ordinal;
 		} );
-		for ( const FSceneItem& Item : Items ) { Storage.Append( Input.Words + Item.Offset, Item.Count ); }
+		for ( const FSceneItem& Item : Items )
+		{
+			Storage.Append( Input.Words + Item.Offset, Item.Count );
+		}
 		Items.Reset();
 	}; // 境界の直前で分類順・奥行き順を確定する。
 	for ( int32 Offset = 0; Offset < Input.NumWords; )
@@ -108,8 +153,14 @@ FDrawSpan NSceneDrawOrder::Prepare( const FDrawSpan& Input, TArray<uint32>& Stor
 		const uint32 Header = Input.Words[Offset]; // 検査済み命令のヘッダー。
 		const int32 Count = static_cast<int32>( Header >> 16 ); // この命令のword数。
 		const EDrawCommand Type = static_cast<EDrawCommand>( Header & 0xff ); // 境界か分類付き描画かを選ぶ種類。
-		if ( Type == EDrawCommand::BeginScene3D ) { bScene = true; }
-		if ( Type == EDrawCommand::EndScene3D ) { bScene = false; }
+		if ( Type == EDrawCommand::BeginScene3D )
+		{
+			bScene = true;
+		}
+		if ( Type == EDrawCommand::EndScene3D )
+		{
+			bScene = false;
+		}
 		if ( bScene && Type == EDrawCommand::SceneDrawKey3D && Offset + Count < Input.NumWords )
 		{
 			const uint32 Next = Input.Words[Offset + Count]; // キーの直後の描画候補。

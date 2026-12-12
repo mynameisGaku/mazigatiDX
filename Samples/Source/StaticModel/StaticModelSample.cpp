@@ -30,17 +30,32 @@ void CStaticModelSample::OnEnter()
 	{
 		if ( Argument == "--model-scene-timings" )
 		{
-			if ( bShowTimings ) { PathError = "Specify --model-scene-timings only once."; break; }
+			if ( bShowTimings )
+			{
+				PathError = "Specify --model-scene-timings only once.";
+				break;
+			}
 			bShowTimings = true;
 			continue;
 		}
-		if ( Argument.StartsWith( "--model-scene-timings=" ) ) { PathError = "--model-scene-timings takes no value."; break; }
+		if ( Argument.StartsWith( "--model-scene-timings=" ) )
+		{
+			PathError = "--model-scene-timings takes no value.";
+			break;
+		}
 		// 値なしと重複は明示指定の誤りとして画面に出す。
 		const auto ReadOption = [&]( const FString& Name, TOptional<FString>& Value )
 		{
 			const FString Prefix = Name + "="; // 値に先行する区切りを含む名前。
-			if ( Argument != Name && !Argument.StartsWith( Prefix ) ) { return; }
-			if ( Value.IsSet() ) { PathError = FString::Printf( "Specify %s only once.", *Name ); return; }
+			if ( Argument != Name && !Argument.StartsWith( Prefix ) )
+			{
+				return;
+			}
+			if ( Value.IsSet() )
+			{
+				PathError = FString::Printf( "Specify %s only once.", *Name );
+				return;
+			}
 			Value = Argument.Mid( Prefix.Len() );
 		};
 		ReadOption( "--model-scene-path", Request );
@@ -50,15 +65,24 @@ void CStaticModelSample::OnEnter()
 		ReadOption( "--model-scene-refraction", Refraction );
 		ReadOption( "--model-scene-surface", Surface );
 		ReadOption( "--model-scene-graph", GraphMode );
-		if ( !PathError.IsEmpty() ) { break; }
+		if ( !PathError.IsEmpty() )
+		{
+			break;
+		}
 	}
 	if ( PathError.IsEmpty() && !Request.IsSet() )
 	{
 		const CGameInstance* Game = GetGameInstance(); // 他の対応ビューと共通の起動設定。
 		const TOptional<ESceneRenderPath> Path = Game ? Game->GetSceneRenderPath() : TOptional<ESceneRenderPath>(); // 見本独自の指定が空のときに継承する。
-		if ( Path.IsSet() ) { Request = FString( NSceneRenderPath::GetName( Path.GetValue() ) ); }
+		if ( Path.IsSet() )
+		{
+			Request = FString( NSceneRenderPath::GetName( Path.GetValue() ) );
+		}
 	}
-	if ( PathError.IsEmpty() && bShowTimings && !Request.IsSet() ) { PathError = "--model-scene-timings needs --model-scene-path or --scene-render-path."; }
+	if ( PathError.IsEmpty() && bShowTimings && !Request.IsSet() )
+	{
+		PathError = "--model-scene-timings needs --model-scene-path or --scene-render-path.";
+	}
 	if ( PathError.IsEmpty() && Transparency.IsSet() && ( !Request.IsSet() || Transparency.GetValue().IsEmpty() ) )
 	{
 		PathError = "--model-scene-transparency needs a layout and a scene render path.";
@@ -75,36 +99,66 @@ void CStaticModelSample::OnEnter()
 		{
 			LightCount = static_cast<int32>( Count.GetValue() );
 			// 奥の大きなガラス板の外周と、手前の小さな不透明板を別々に比較できる配置。
-			if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
+			if ( !Transparency.IsSet() )
+			{
+				Transparency = FString( "behind" );
+			}
 		}
 	}
 	if ( PathError.IsEmpty() && ForwardMaterial.IsSet() )
 	{
 		const FString& Position = ForwardMaterial.GetValue(); // 不透明板の手前か奥を選ぶ。
-		if ( !Request.IsSet() || ( Position != "front" && Position != "behind" ) ) { PathError = "--model-scene-forward-material needs a scene render path and front or behind."; }
-		else if ( !Transparency.IsSet() ) { Transparency = FString( "behind" ); }
+		if ( !Request.IsSet() || ( Position != "front" && Position != "behind" ) )
+		{
+			PathError = "--model-scene-forward-material needs a scene render path and front or behind.";
+		}
+		else if ( !Transparency.IsSet() )
+		{
+			Transparency = FString( "behind" );
+		}
 	}
 	if ( PathError.IsEmpty() && GraphMode.IsSet() )
 	{
 		const FString& Mode = GraphMode.GetValue(); // 名前付きパスの操作を選ぶ。
-		if ( !Request.IsSet() || ( Mode != "standard" && Mode != "depth" && Mode != "depth-direct" && Mode != "insert" && Mode != "temporary" && Mode != "replace" ) ) { PathError = "--model-scene-graph needs a scene render path and standard, depth, depth-direct, insert, temporary or replace."; }
+		if ( !Request.IsSet() || ( Mode != "standard" && Mode != "depth" && Mode != "depth-direct" && Mode != "insert" && Mode != "temporary" && Mode != "replace" ) )
+		{
+			PathError = "--model-scene-graph needs a scene render path and standard, depth, depth-direct, insert, temporary or replace.";
+		}
 	}
 	if ( PathError.IsEmpty() && Surface.IsSet() )
 	{
 		const FString& Kind = Surface.GetValue(); // 同じ面で材質と切り抜きの効果を比較する。
-		if ( !Request.IsSet() || Refraction.IsSet() || ( Kind != "lit" && Kind != "metal" && Kind != "unlit" && Kind != "masked" && Kind != "fade" ) ) { PathError = "--model-scene-surface needs a scene path, no refraction and lit, metal, unlit, masked or fade."; }
-		else if ( !Transparency.IsSet() ) { Transparency = FString( "refraction" ); }
+		if ( !Request.IsSet() || Refraction.IsSet() || ( Kind != "lit" && Kind != "metal" && Kind != "unlit" && Kind != "masked" && Kind != "fade" ) )
+		{
+			PathError = "--model-scene-surface needs a scene path, no refraction and lit, metal, unlit, masked or fade.";
+		}
+		else if ( !Transparency.IsSet() )
+		{
+			Transparency = FString( "refraction" );
+		}
 	}
 	if ( PathError.IsEmpty() && Refraction.IsSet() )
 	{
 		const FString& Position = Refraction.GetValue(); // 板の前後関係と中性ガラスの対照を切り替える。
-		if ( !Request.IsSet() || ( Position != "front" && Position != "middle" && Position != "behind" && Position != "neutral" && Position != "layers" && Position != "slot" && Position != "slot-base" && Position != "slot-zero" && Position != "slot-fade" ) ) { PathError = "--model-scene-refraction needs a scene render path and front, middle, behind, neutral, layers, slot, slot-base, slot-zero or slot-fade."; }
-		else if ( !Transparency.IsSet() ) { Transparency = FString( "refraction" ); }
+		if ( !Request.IsSet() || ( Position != "front" && Position != "middle" && Position != "behind" && Position != "neutral" && Position != "layers" && Position != "slot" && Position != "slot-base" && Position != "slot-zero" && Position != "slot-fade" ) )
+		{
+			PathError = "--model-scene-refraction needs a scene render path and front, middle, behind, neutral, layers, slot, slot-base, slot-zero or slot-fade.";
+		}
+		else if ( !Transparency.IsSet() )
+		{
+			Transparency = FString( "refraction" );
+		}
 	}
 	if ( !Request.IsSet() )
 	{
-		if ( PathError.IsEmpty() ) { SpawnObject<CStaticModelGallery>(); }
-		else { LOG( LogTemp, Error, "StaticModel: %s", *PathError ); }
+		if ( PathError.IsEmpty() )
+		{
+			SpawnObject<CStaticModelGallery>();
+		}
+		else
+		{
+			LOG( LogTemp, Error, "StaticModel: %s", *PathError );
+		}
 		return;
 	}
 	ESceneRenderPath Path {}; // 有効な名前を確認してから描画へ渡す。
@@ -135,7 +189,10 @@ void CStaticModelSample::OnSampleDraw( FImmediateDraw& Screen )
 	{
 		Screen.Text( 16, 64, *ModelView.GetTimingText(), FColor32::White );
 	}
-	if ( ModelView.HasForwardMaterial() ) { Screen.Text( 16, 108, "Forward opaque pass: Substrate / RustedMetal", FColor32::White ); }
+	if ( ModelView.HasForwardMaterial() )
+	{
+		Screen.Text( 16, 108, "Forward opaque pass: Substrate / RustedMetal", FColor32::White );
+	}
 	if ( !ModelView.GetLightListText().IsEmpty() )
 	{
 		Screen.Text( 16, ModelView.GetTimingText().IsEmpty() ? 64 : 86, *ModelView.GetLightListText(), FColor32::White );

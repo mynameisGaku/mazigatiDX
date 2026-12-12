@@ -13,11 +13,20 @@ namespace
 	// 共有して描画スレッドへ渡すすべての下位段が、元の登録を解放しても再生できるか確認する。
 	bool HasOwnedLods( const FStaticModelDrawView& Base )
 	{
-		if ( !Base.LodLevels ) { return true; }
-		if ( !Base.bRigidSharedGeometry || Base.SkinVertices || Base.LodLevels->Num() > FStaticModelLodBinding::MaxLevels ) { return false; }
+		if ( !Base.LodLevels )
+		{
+			return true;
+		}
+		if ( !Base.bRigidSharedGeometry || Base.SkinVertices || Base.LodLevels->Num() > FStaticModelLodBinding::MaxLevels )
+		{
+			return false;
+		}
 		for ( const FStaticModelLodLevel& Level : *Base.LodLevels )
 		{
-			if ( !Level.IsOwnedRigidView() ) { return false; }
+			if ( !Level.IsOwnedRigidView() )
+			{
+				return false;
+			}
 		}
 		return true;
 	}
@@ -25,7 +34,10 @@ namespace
 
 FModelPoseSnapshot FModelPoseSnapshot::Capture( const CModelInstance& Instance )
 {
-	if ( !IsInGameThread() ) { return {}; }
+	if ( !IsInGameThread() )
+	{
+		return {};
+	}
 	IStaticModelSource* Source = GetAppSubsystem<IStaticModelSource>(); // 既存のモデル描画窓口へ問い合わせる。
 	return Source ? Capture( *Source, Instance.GetHandle() ) : FModelPoseSnapshot();
 }
@@ -33,14 +45,20 @@ FModelPoseSnapshot FModelPoseSnapshot::Capture( const CModelInstance& Instance )
 FModelPoseSnapshot FModelPoseSnapshot::Capture( IStaticModelSource& Source, int32 Handle )
 {
 	FModelPoseSnapshot Result; // 有効な所有付きビューだけを公開する。
-	if ( !IsInGameThread() || Handle < 0 ) { return Result; }
+	if ( !IsInGameThread() || Handle < 0 )
+	{
+		return Result;
+	}
 	FStaticModelDrawView View; // 個体の最新の評価済み姿勢を保持する。
 	// GPU でスキニングできる個体は、基準の頂点（共有）と、骨と重み（共有）と、骨の行列（この姿勢のぶん。小さい）だけを保持する（変形済みの頂点のコピーを作らない）。
 	const bool bSkinned = Source.GetStaticModelSkinnedDrawView( Handle, View ) && View.SkinVertices && View.BoneMatrices && View.NumBones > 0 && View.SkinOwner && View.SkinOwner.Get() == View.BoneMatrices;
 	if ( !bSkinned )
 	{
 		View = {};
-		if ( !Source.GetStaticModelDrawView( Handle, View ) ) { return Result; }
+		if ( !Source.GetStaticModelDrawView( Handle, View ) )
+		{
+			return Result;
+		}
 	}
 	if ( View.NumIndices == 0 && View.NumSections == 0 )
 	{

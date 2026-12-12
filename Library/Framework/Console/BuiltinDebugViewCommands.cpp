@@ -36,9 +36,18 @@ void NConsole::NBuiltin::RegisterDebugViewCommands( FConsoleRegistry& Registry )
 			 if ( State.IsSet() )
 			 {
 				 const FString& Text = State.GetValue();
-				 if ( Text.Equals( "toggle", ESearchCase::IgnoreCase ) ) Views.Toggle( View->Name );
-				 else if ( Text.Equals( "on", ESearchCase::IgnoreCase ) || Text.Equals( "true", ESearchCase::IgnoreCase ) || Text == "1" ) Views.SetEnabled( View->Name, true );
-				 else if ( Text.Equals( "off", ESearchCase::IgnoreCase ) || Text.Equals( "false", ESearchCase::IgnoreCase ) || Text == "0" ) Views.SetEnabled( View->Name, false );
+				 if ( Text.Equals( "toggle", ESearchCase::IgnoreCase ) )
+				 {
+					 Views.Toggle( View->Name );
+				 }
+				 else if ( Text.Equals( "on", ESearchCase::IgnoreCase ) || Text.Equals( "true", ESearchCase::IgnoreCase ) || Text == "1" )
+				 {
+					 Views.SetEnabled( View->Name, true );
+				 }
+				 else if ( Text.Equals( "off", ESearchCase::IgnoreCase ) || Text.Equals( "false", ESearchCase::IgnoreCase ) || Text == "0" )
+				 {
+					 Views.SetEnabled( View->Name, false );
+				 }
 				 else
 				 {
 					 Context.Error( "'" + Text + "' is not on / off / toggle" );
@@ -52,7 +61,10 @@ void NConsole::NBuiltin::RegisterDebugViewCommands( FConsoleRegistry& Registry )
 	Registry.SetArgCompleter( "view", 0, []()
 	{
 		TArray<FString> Names;
-		for ( int32 Index = 0; Index < FDebugViewRegistry::Global().Num(); ++Index ) Names.Add( FDebugViewRegistry::Global().Get( Index ).Name );
+		for ( int32 Index = 0; Index < FDebugViewRegistry::Global().Num(); ++Index )
+		{
+			Names.Add( FDebugViewRegistry::Global().Get( Index ).Name );
+		}
 		return Names;
 	} );
 	Registry.SetArgChoices( "view", 1, { "on", "off", "toggle" } );
@@ -100,7 +112,10 @@ void NConsole::NBuiltin::RegisterDebugViewCommands( FConsoleRegistry& Registry )
 	Registry.SetArgCompleter( "view.set", 0, []()
 	{
 		TArray<FString> Names;
-		for ( int32 Index = 0; Index < FDebugViewRegistry::Global().Num(); ++Index ) Names.Add( FDebugViewRegistry::Global().Get( Index ).Name );
+		for ( int32 Index = 0; Index < FDebugViewRegistry::Global().Num(); ++Index )
+		{
+			Names.Add( FDebugViewRegistry::Global().Get( Index ).Name );
+		}
 		return Names;
 	} );
 }

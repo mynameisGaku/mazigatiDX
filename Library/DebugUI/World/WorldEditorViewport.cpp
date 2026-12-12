@@ -83,10 +83,22 @@ namespace
 		{
 			const int32 IndexX = CenterX + i, IndexZ = CenterZ + i;
 			const float32 X = static_cast<float32>( IndexX ) * Cell, Z = static_cast<float32>( IndexZ ) * Cell;
-			if ( IndexX == 0 ) Draw.Line3D( FVector3( X, 0, MinZ ), FVector3( X, 0, MaxZ ), FColor32( 70, 100, 190, 255 ) );   // Z 軸
-			else Draw.Line3D( FVector3( X, 0, MinZ ), FVector3( X, 0, MaxZ ), IndexX % 10 == 0 ? Major : Minor );
-			if ( IndexZ == 0 ) Draw.Line3D( FVector3( MinX, 0, Z ), FVector3( MaxX, 0, Z ), FColor32( 190, 75, 75, 255 ) );    // X 軸
-			else Draw.Line3D( FVector3( MinX, 0, Z ), FVector3( MaxX, 0, Z ), IndexZ % 10 == 0 ? Major : Minor );
+			if ( IndexX == 0 )
+			{
+				Draw.Line3D( FVector3( X, 0, MinZ ), FVector3( X, 0, MaxZ ), FColor32( 70, 100, 190, 255 ) );   // Z 軸
+			}
+			else
+			{
+				Draw.Line3D( FVector3( X, 0, MinZ ), FVector3( X, 0, MaxZ ), IndexX % 10 == 0 ? Major : Minor );
+			}
+			if ( IndexZ == 0 )
+			{
+				Draw.Line3D( FVector3( MinX, 0, Z ), FVector3( MaxX, 0, Z ), FColor32( 190, 75, 75, 255 ) );    // X 軸
+			}
+			else
+			{
+				Draw.Line3D( FVector3( MinX, 0, Z ), FVector3( MaxX, 0, Z ), IndexZ % 10 == 0 ? Major : Minor );
+			}
 		}
 	}
 
@@ -111,14 +123,20 @@ namespace
 	{
 		TArray<FVector3> Lines;
 		NWorldEditor::AppendShapeWireLines( Shape, 20, Lines );
-		for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 ) Draw.Line3D( Lines[i], Lines[i + 1], Color );
+		for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 )
+		{
+			Draw.Line3D( Lines[i], Lines[i + 1], Color );
+		}
 	}
 
 	// 入れ子のワールドの、描く形の置き場の鍵（オブジェクトの Id と区別できるよう、上位のビットを立てる。同じ内容は、同じ鍵で共有される）
 	int32 MakeNestedMeshKey( const FString& PathKey, int32 ObjectId )
 	{
 		uint32 Hash = 2166136261u;
-		for ( int32 i = 0; i < PathKey.Len(); ++i ) Hash = ( Hash ^ static_cast<uint32>( PathKey[i] ) ) * 16777619u;
+		for ( int32 i = 0; i < PathKey.Len(); ++i )
+		{
+			Hash = ( Hash ^ static_cast<uint32>( PathKey[i] ) ) * 16777619u;
+		}
 		Hash = ( Hash ^ static_cast<uint32>( ObjectId ) ) * 16777619u;
 		return static_cast<int32>( 0x40000000u | ( Hash & 0x3FFFFFFFu ) );
 	}
@@ -127,20 +145,32 @@ namespace
 	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, const TArray<int32>& HostIds, TArray<FString>& Stack, TSet<int32>& SeenMeshes )
 	{
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
-		if ( Info == nullptr || Path.IsEmpty() || Stack.Num() >= WorldMaxPrefabDepth ) return false;
+		if ( Info == nullptr || Path.IsEmpty() || Stack.Num() >= WorldMaxPrefabDepth )
+		{
+			return false;
+		}
 		const FString Key = NWorld::NormalizeAssetPath( Path );
 		for ( const FString& Visited : Stack )
 		{
-			if ( Visited == Key ) return false;
+			if ( Visited == Key )
+			{
+				return false;
+			}
 		}
 		const FWorldDefinition* Contents = Info->GetWorld( Path );
-		if ( Contents == nullptr ) return false;
+		if ( Contents == nullptr )
+		{
+			return false;
+		}
 		Stack.Add( Key );
 		const TArray<FTransform> Transforms = NWorld::ComputeAllWorldTransforms( *Contents );
 		for ( int32 i = 0; i < Contents->Objects.Num() && i < Transforms.Num(); ++i )
 		{
 			const FWorldObject& Object = Contents->Objects[i];
-			if ( !Object.bEnabled ) continue;
+			if ( !Object.bEnabled )
+			{
+				continue;
+			}
 			const FTransform Placed = FTransform::Combine( Host, Transforms[i] );
 			if ( Object.Mesh.IsSet() )
 			{
@@ -158,7 +188,10 @@ namespace
 			}
 			if ( Object.Billboard.IsSet() )
 			{
-				if ( const TSharedPtr<CTexture> Texture = Info->GetTexture( Object.Billboard.GetValue().Texture ); Texture.IsValid() && Texture->GetHandle() >= 0 ) NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ).Record( Draw, Placed );
+				if ( const TSharedPtr<CTexture> Texture = Info->GetTexture( Object.Billboard.GetValue().Texture ); Texture.IsValid() && Texture->GetHandle() >= 0 )
+				{
+					NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ).Record( Draw, Placed );
+				}
 			}
 			if ( Object.Prefab.IsSet() )
 			{
@@ -184,7 +217,10 @@ namespace
 		S.FrameShapes.Reset();
 		S.FrameShapes.Reserve( World.Objects.Num() );
 
-		if ( S.bShowGrid ) RecordGrid( Draw, S.Session.Camera );
+		if ( S.bShowGrid )
+		{
+			RecordGrid( Draw, S.Session.Camera );
+		}
 		TSet<int32> SeenMeshes;
 
 		for ( int32 Index = 0; Index < World.Objects.Num(); ++Index )
@@ -199,7 +235,10 @@ namespace
 			if ( Object.Mesh.IsSet() )
 			{
 				SeenMeshes.Add( Object.Id );
-				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id ) ) bShownModel = true;
+				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id ) )
+				{
+					bShownModel = true;
+				}
 			}
 			if ( Object.Prefab.IsSet() && Object.bEnabled )
 			{
@@ -207,7 +246,10 @@ namespace
 				// 配置元 Prefab を鎖の先頭にして、同一Prefabの複数配置を区別する。
 				TArray<int32> HostIds;
 				HostIds.Add( Object.Id );
-				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, HostIds, Stack, SeenMeshes ) ) bShownModel = true;
+				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, HostIds, Stack, SeenMeshes ) )
+				{
+					bShownModel = true;
+				}
 			}
 
 			if ( Object.bEnabled && Info != nullptr )
@@ -217,7 +259,10 @@ namespace
 					// ルート配置は自身の Id だけで個体を識別する。
 					FWorldEditorModelPreviewKey PreviewKey;
 					PreviewKey.ObjectIds.Add( Object.Id );
-					if ( NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw ) ) bShownModel = true;
+					if ( NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw ) )
+					{
+						bShownModel = true;
+					}
 				}
 				if ( Object.Billboard.IsSet() )
 				{
@@ -235,24 +280,39 @@ namespace
 				{
 				case EEditorShapeRole::Model:
 					// 読み込めない・無効なものは、枠で場所を示す
-					if ( !bShownModel ) RecordWire( Draw, Shape, Object.bEnabled ? FColor32( 230, 70, 220, 255 ) : FColor32( 90, 90, 100, 255 ) );
+					if ( !bShownModel )
+					{
+						RecordWire( Draw, Shape, Object.bEnabled ? FColor32( 230, 70, 220, 255 ) : FColor32( 90, 90, 100, 255 ) );
+					}
 					break;
 				case EEditorShapeRole::Billboard:
-					if ( !bShownBoard ) RecordWire( Draw, Shape, Object.bEnabled ? FColor32( 230, 70, 220, 255 ) : FColor32( 90, 90, 100, 255 ) );
+					if ( !bShownBoard )
+					{
+						RecordWire( Draw, Shape, Object.bEnabled ? FColor32( 230, 70, 220, 255 ) : FColor32( 90, 90, 100, 255 ) );
+					}
 					break;
 				case EEditorShapeRole::Collider:
 				{
 					const bool bDraw = S.ColliderView == FState::EColliderView::All || ( S.ColliderView == FState::EColliderView::Selected && bSelected );
-					if ( !bDraw ) break;
+					if ( !bDraw )
+					{
+						break;
+					}
 					const FColor32 Color = GetColliderColor( NWorldEditor::ClassifyColliderDisplay( World.Settings, Object ) );
 					// 編集メッシュを使う当たり判定は、面の縁を描く
 					if ( NWorld::UsesEditMeshCollider( Object ) )
 					{
 						TArray<FVector3> Lines;
 						const int32 NumFaces = NMath::Min( Object.Mesh.GetValue().GetNumFaces(), MeshTrianglesLeft );
-						if ( !NWorldEditor::AppendEditMeshWireLines( Object.Mesh.GetValue(), Placed, NumFaces, Lines ) ) S.bMeshWireTruncated = true;
+						if ( !NWorldEditor::AppendEditMeshWireLines( Object.Mesh.GetValue(), Placed, NumFaces, Lines ) )
+						{
+							S.bMeshWireTruncated = true;
+						}
 						MeshTrianglesLeft -= NumFaces;
-						for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 ) Draw.Line3D( Lines[i], Lines[i + 1], Color );
+						for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 )
+						{
+							Draw.Line3D( Lines[i], Lines[i + 1], Color );
+						}
 						break;
 					}
 					// メッシュの当たり判定は、三角形そのものを描く（出せなければ、モデルの大きさの箱）
@@ -262,9 +322,15 @@ namespace
 						{
 							TArray<FVector3> Lines;
 							const int32 NumTriangles = NMath::Min( Mesh->GetNumTriangles(), MeshTrianglesLeft );
-							if ( !NWorldEditor::AppendMeshWireLines( *Mesh, Placed, NumTriangles, Lines ) ) S.bMeshWireTruncated = true;
+							if ( !NWorldEditor::AppendMeshWireLines( *Mesh, Placed, NumTriangles, Lines ) )
+							{
+								S.bMeshWireTruncated = true;
+							}
 							MeshTrianglesLeft -= NumTriangles;
-							for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 ) Draw.Line3D( Lines[i], Lines[i + 1], Color );
+							for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 )
+							{
+								Draw.Line3D( Lines[i], Lines[i + 1], Color );
+							}
 							break;
 						}
 					}
@@ -385,7 +451,10 @@ namespace
 		bool Project( const FVector3& P, ImVec2& Out ) const
 		{
 			FVector2 Pixel;
-			if ( !S.Session.Camera.WorldToScreen( S.View, P, Pixel ) ) return false;
+			if ( !S.Session.Camera.WorldToScreen( S.View, P, Pixel ) )
+			{
+				return false;
+			}
 			Out = ImVec2( Origin.x + Pixel.x, Origin.y + Pixel.y );
 			return true;
 		}
@@ -393,7 +462,10 @@ namespace
 		void Line( const FVector3& A, const FVector3& B, ImU32 Color, float32 Thickness ) const
 		{
 			FVector2 PA, PB;
-			if ( !S.Session.Camera.ProjectSegment( S.View, A, B, PA, PB ) ) return;
+			if ( !S.Session.Camera.ProjectSegment( S.View, A, B, PA, PB ) )
+			{
+				return;
+			}
 			DrawList->AddLine( ImVec2( Origin.x + PA.x, Origin.y + PA.y ), ImVec2( Origin.x + PB.x, Origin.y + PB.y ), Color, Thickness );
 		}
 
@@ -401,13 +473,19 @@ namespace
 		{
 			TArray<FVector3> Lines;
 			NWorldEditor::AppendShapeWireLines( Shape, 24, Lines );
-			for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 ) Line( Lines[i], Lines[i + 1], Color, Thickness );
+			for ( int32 i = 0; i + 1 < Lines.Num(); i += 2 )
+			{
+				Line( Lines[i], Lines[i + 1], Color, Thickness );
+			}
 		}
 
 		void Label( const FVector3& P, const FString& Text, ImU32 Color ) const
 		{
 			ImVec2 Position;
-			if ( !Project( P, Position ) ) return;
+			if ( !Project( P, Position ) )
+			{
+				return;
+			}
 			DrawList->AddText( ImVec2( Position.x + 8.0f, Position.y - 18.0f ), IM_COL32( 0, 0, 0, 200 ), UI_TEXT( Text ) );
 			DrawList->AddText( ImVec2( Position.x + 7.0f, Position.y - 19.0f ), Color, UI_TEXT( Text ) );
 		}
@@ -423,7 +501,10 @@ namespace
 	{
 		const ImVec2 Delta( To.x - From.x, To.y - From.y );
 		const float32 Length = NMath::Sqrt( Delta.x * Delta.x + Delta.y * Delta.y );
-		if ( Length < 4.0f ) return;
+		if ( Length < 4.0f )
+		{
+			return;
+		}
 		const ImVec2 Direction( Delta.x / Length, Delta.y / Length );
 		const ImVec2 Perpendicular( -Direction.y, Direction.x );
 		const ImVec2 Tip( To.x + Direction.x * 12.0f, To.y + Direction.y * 12.0f );
@@ -435,11 +516,17 @@ namespace
 		FState& S = O.S;
 		CWorldEditorSession& Session = S.Session;
 		FEditorGizmoFrame Frame;
-		if ( !S.bShowGizmo || !Session.GetGizmoFrame( S.View, Frame ) ) return;
+		if ( !S.bShowGizmo || !Session.GetGizmoFrame( S.View, Frame ) )
+		{
+			return;
+		}
 		ImDrawList* DL = O.DrawList;
 
 		ImVec2 Center;
-		if ( !O.Project( Frame.Origin, Center ) ) return;
+		if ( !O.Project( Frame.Origin, Center ) )
+		{
+			return;
+		}
 
 		if ( Session.GizmoMode == EEditorGizmoMode::Rotate )
 		{
@@ -475,8 +562,14 @@ namespace
 				NWorldEditor::GetGizmoPlaneCorners( Frame, Normal, Corners );
 				ImVec2 Points[4];
 				bool bAll = true;
-				for ( int32 i = 0; i < 4; ++i ) bAll = bAll && O.Project( Corners[i], Points[i] );
-				if ( !bAll ) continue;
+				for ( int32 i = 0; i < 4; ++i )
+				{
+					bAll = bAll && O.Project( Corners[i], Points[i] );
+				}
+				if ( !bAll )
+				{
+					continue;
+				}
 				const bool bHighlight = IsActiveOrHover( S, GetGizmoPlaneHandle( Normal ) );
 				const ImU32 Color = bHighlight ? NWorldEditorUI::ColorHighlight : AxisColor( Normal );
 				DL->AddConvexPolyFilled( Points, 4, WithAlpha( Color, bHighlight ? 120 : 70 ) );
@@ -488,23 +581,41 @@ namespace
 			FVector3 Start, End;
 			NWorldEditor::GetGizmoAxisSegment( Frame, Axis, Start, End );
 			ImVec2 PA, PB;
-			if ( !O.Project( Start, PA ) || !O.Project( End, PB ) ) continue;
+			if ( !O.Project( Start, PA ) || !O.Project( End, PB ) )
+			{
+				continue;
+			}
 			const bool bHighlight = IsActiveOrHover( S, GetGizmoAxisHandle( Axis ) );
 			const ImU32 Color = bHighlight ? NWorldEditorUI::ColorHighlight : AxisColor( Axis );
 			DL->AddLine( PA, PB, Color, bHighlight ? 4.0f : 3.0f );
-			if ( bScale ) DL->AddRectFilled( ImVec2( PB.x - 5.0f, PB.y - 5.0f ), ImVec2( PB.x + 5.0f, PB.y + 5.0f ), Color );
-			else DrawArrowHead( O, PA, PB, Color );
+			if ( bScale )
+			{
+				DL->AddRectFilled( ImVec2( PB.x - 5.0f, PB.y - 5.0f ), ImVec2( PB.x + 5.0f, PB.y + 5.0f ), Color );
+			}
+			else
+			{
+				DrawArrowHead( O, PA, PB, Color );
+			}
 		}
 		const bool bFree = IsActiveOrHover( S, EEditorGizmoHandle::Free );
 		const ImU32 CenterColor = bFree ? NWorldEditorUI::ColorHighlight : IM_COL32( 235, 235, 235, 255 );
-		if ( bScale ) DL->AddRectFilled( ImVec2( Center.x - 6.0f, Center.y - 6.0f ), ImVec2( Center.x + 6.0f, Center.y + 6.0f ), CenterColor );
-		else DL->AddCircleFilled( Center, 5.5f, CenterColor );
+		if ( bScale )
+		{
+			DL->AddRectFilled( ImVec2( Center.x - 6.0f, Center.y - 6.0f ), ImVec2( Center.x + 6.0f, Center.y + 6.0f ), CenterColor );
+		}
+		else
+		{
+			DL->AddCircleFilled( Center, 5.5f, CenterColor );
+		}
 	}
 
 	void DrawDragReadout( const FOverlay& O )
 	{
 		CWorldEditorSession& Session = O.S.Session;
-		if ( !Session.IsGizmoDragging() ) return;
+		if ( !Session.IsGizmoDragging() )
+		{
+			return;
+		}
 		const FEditorGizmoDelta& Delta = Session.GetGizmoDelta();
 		FString Text;
 		switch ( Session.GizmoMode )
@@ -552,13 +663,22 @@ namespace
 				const bool bPrimary = Object.Id == S.Session.GetPrimary();
 				for ( const FEditorShape& Shape : Shapes )
 				{
-					if ( Shape.Role == EEditorShapeRole::Marker || Shape.Role == EEditorShapeRole::Sound || Shape.Role == EEditorShapeRole::Effect ) O.Wire( Shape, bPrimary ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
-					else O.Wire( Shape, bPrimary ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
+					if ( Shape.Role == EEditorShapeRole::Marker || Shape.Role == EEditorShapeRole::Sound || Shape.Role == EEditorShapeRole::Effect )
+					{
+						O.Wire( Shape, bPrimary ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
+					}
+					else
+					{
+						O.Wire( Shape, bPrimary ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
+					}
 				}
 			}
 			else if ( bHover )
 			{
-				for ( const FEditorShape& Shape : Shapes ) O.Wire( Shape, IM_COL32( 255, 255, 255, 170 ), 1.5f );
+				for ( const FEditorShape& Shape : Shapes )
+				{
+					O.Wire( Shape, IM_COL32( 255, 255, 255, 170 ), 1.5f );
+				}
 			}
 
 			const bool bMarker = !Shapes.IsEmpty() && ( Shapes[0].Role == EEditorShapeRole::Marker || Shapes[0].Role == EEditorShapeRole::Sound || Shapes[0].Role == EEditorShapeRole::Effect );
@@ -570,7 +690,10 @@ namespace
 		}
 
 		DrawGizmo( O );
-		if ( S.Session.IsMeshEditing() ) NWorldEditorUI::DrawMeshOverlay( S, DrawList, Origin );
+		if ( S.Session.IsMeshEditing() )
+		{
+			NWorldEditorUI::DrawMeshOverlay( S, DrawList, Origin );
+		}
 
 		// アセットを置く場所
 		if ( S.bHasDropPreview )
@@ -613,7 +736,10 @@ namespace
 				DrawList->AddText( ImVec2( Origin.x + 24.0f, Y ), IM_COL32( 200, 205, 220, 190 ), NWorldEditor::GetColliderDisplayLabel( Display ) );
 				Y += 14.0f;
 			}
-			if ( S.bMeshWireTruncated ) DrawList->AddText( ImVec2( Origin.x + 8.0f, Y ), IM_COL32( 255, 190, 90, 230 ), "mesh outlines: too many triangles, only part is drawn" );
+			if ( S.bMeshWireTruncated )
+			{
+				DrawList->AddText( ImVec2( Origin.x + 8.0f, Y ), IM_COL32( 255, 190, 90, 230 ), "mesh outlines: too many triangles, only part is drawn" );
+			}
 		}
 	}
 
@@ -627,29 +753,50 @@ namespace
 		S.HoverObjectId = WorldNoId;
 		S.HoverMeshHit = FEditMeshHit();
 		FEditorGizmoFrame Frame;
-		if ( S.bShowGizmo && Session.GetGizmoFrame( S.View, Frame ) ) S.HoverHandle = NWorldEditor::HitTestGizmo( Frame, Session.GizmoMode, Ray );
-		if ( S.HoverHandle != EEditorGizmoHandle::None ) return;
+		if ( S.bShowGizmo && Session.GetGizmoFrame( S.View, Frame ) )
+		{
+			S.HoverHandle = NWorldEditor::HitTestGizmo( Frame, Session.GizmoMode, Ray );
+		}
+		if ( S.HoverHandle != EEditorGizmoHandle::None )
+		{
+			return;
+		}
 		// 編集メッシュの編集中は、オブジェクトでなく、メッシュの要素を指す
 		if ( Session.IsMeshEditing() )
 		{
-			if ( const FEditMesh* Mesh = Session.GetEditedMesh() ) S.HoverMeshHit = NWorldEditor::PickMeshElement( *Mesh, Session.GetEditedWorldTransform(), Session.Camera, S.View, MouseX, MouseY, Session.GetMeshElement() );
+			if ( const FEditMesh* Mesh = Session.GetEditedMesh() )
+			{
+				S.HoverMeshHit = NWorldEditor::PickMeshElement( *Mesh, Session.GetEditedWorldTransform(), Session.Camera, S.View, MouseX, MouseY, Session.GetMeshElement() );
+			}
 			return;
 		}
 		const TArray<FEditorHit> Hits = NWorldEditor::PickObjects( Session.Document.Get(), Ray, NWorldEditorUI::MakeShapeContext( S ) );
-		if ( !Hits.IsEmpty() ) S.HoverObjectId = Hits[0].ObjectId;
+		if ( !Hits.IsEmpty() )
+		{
+			S.HoverObjectId = Hits[0].ObjectId;
+		}
 	}
 
 	CWorldEditorSession::ESelectMode GetSelectMode( const FWorldEditorInput& Input )
 	{
-		if ( Input.bCtrl ) return CWorldEditorSession::ESelectMode::Toggle;
-		if ( Input.bShift ) return CWorldEditorSession::ESelectMode::Add;
+		if ( Input.bCtrl )
+		{
+			return CWorldEditorSession::ESelectMode::Toggle;
+		}
+		if ( Input.bShift )
+		{
+			return CWorldEditorSession::ESelectMode::Add;
+		}
 		return CWorldEditorSession::ESelectMode::Replace;
 	}
 
 	// ImGui の入力から、写しを作る
 	FWorldEditorInput CaptureInput( const FState& S, const ImVec2& Origin, bool bHovered )
 	{
-		if ( S.bUseInputOverride ) return S.InputOverride;
+		if ( S.bUseInputOverride )
+		{
+			return S.InputOverride;
+		}
 		const ImGuiIO& IO = ImGui::GetIO();
 		FWorldEditorInput Input;
 		Input.MouseX = IO.MousePos.x - Origin.x;
@@ -677,7 +824,10 @@ namespace
 	void HandleDrop( FState& S, const ImVec2& Origin )
 	{
 		S.bHasDropPreview = false;
-		if ( !ImGui::BeginDragDropTarget() ) return;
+		if ( !ImGui::BeginDragDropTarget() )
+		{
+			return;
+		}
 		const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload( NWorldEditorUI::AssetPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect );
 		if ( Payload != nullptr && Payload->Data != nullptr )
 		{
@@ -685,14 +835,20 @@ namespace
 			const ImVec2 Mouse = ImGui::GetIO().MousePos;
 			const FEditorRay Ray = S.Session.Camera.ScreenToRay( S.View, Mouse.x - Origin.x, Mouse.y - Origin.y );
 			FEditorPlacementOptions Options;
-			if ( S.Session.bSnap ) Options.SnapStep = S.Session.MoveSnap;
+			if ( S.Session.bSnap )
+			{
+				Options.SnapStep = S.Session.MoveSnap;
+			}
 			const FEditorPlacement Placement = NWorldEditor::ComputePlacement( Ray, &S.Session.Document.Get(), NWorldEditorUI::MakeShapeContext( S ), Options );
 			S.bHasDropPreview = true;
 			S.DropPreviewPosition = Placement.Position;
 			S.DropPreviewName = NWorldEditor::GetAssetDisplayName( Path );
 			if ( Payload->IsDelivery() )
 			{
-				if ( S.Session.CreateAsset( Path, Placement.Position, S.AssetInfo.Get() ) == WorldNoId ) NWorldEditorUI::SetStatus( S, "Cannot place '" + Path + "': not a model, image or sound file", true );
+				if ( S.Session.CreateAsset( Path, Placement.Position, S.AssetInfo.Get() ) == WorldNoId )
+				{
+					NWorldEditorUI::SetStatus( S, "Cannot place '" + Path + "': not a model, image or sound file", true );
+				}
 				S.bHasDropPreview = false;
 			}
 		}
@@ -727,12 +883,18 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	RenderScene( S );
 
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
-	if ( S.ViewTarget.IsValid() ) DrawList->AddImage( NDebugUI::GetImGuiTexture( S.ViewTarget->GetImageHandle().Value ), Origin, ImVec2( Origin.x + static_cast<float32>( S.ViewWidth ), Origin.y + static_cast<float32>( S.ViewHeight ) ) );
+	if ( S.ViewTarget.IsValid() )
+	{
+		DrawList->AddImage( NDebugUI::GetImGuiTexture( S.ViewTarget->GetImageHandle().Value ), Origin, ImVec2( Origin.x + static_cast<float32>( S.ViewWidth ), Origin.y + static_cast<float32>( S.ViewHeight ) ) );
+	}
 
 	ImGui::InvisibleButton( "##WorldView", Size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight );
 	const bool bHovered = ImGui::IsItemHovered();
 	HandleDrop( S, Origin );
-	if ( bHovered && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) ) S.bAnyPanelFocused = true;
+	if ( bHovered && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) )
+	{
+		S.bAnyPanelFocused = true;
+	}
 	NDebugUI::ProcessWorldEditorInput( S, CaptureInput( S, Origin, bHovered ) );
 	DrawOverlay( S, DrawList, Origin, Size );
 }
@@ -752,7 +914,10 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 	const FEditorRay Ray = Camera.ScreenToRay( S.View, Input.MouseX, Input.MouseY );
 	S.bViewHovered = Input.bHovered;
 
-	if ( Input.bHovered && Input.Wheel != 0.0f && S.MouseMode == EMouseMode::None ) Camera.Zoom( Input.Wheel );
+	if ( Input.bHovered && Input.Wheel != 0.0f && S.MouseMode == EMouseMode::None )
+	{
+		Camera.Zoom( Input.Wheel );
+	}
 
 	switch ( S.MouseMode )
 	{
@@ -765,12 +930,24 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			break;
 		}
 		UpdateHover( S, Ray, Input.MouseX, Input.MouseY );
-		if ( Input.bRightClicked ) S.MouseMode = EMouseMode::Look;
-		else if ( Input.bMiddleClicked ) S.MouseMode = EMouseMode::Pan;
+		if ( Input.bRightClicked )
+		{
+			S.MouseMode = EMouseMode::Look;
+		}
+		else if ( Input.bMiddleClicked )
+		{
+			S.MouseMode = EMouseMode::Pan;
+		}
 		else if ( Input.bLeftClicked )
 		{
-			if ( Input.bAlt ) S.MouseMode = EMouseMode::Orbit;
-			else if ( S.HoverHandle != EEditorGizmoHandle::None && Session.BeginGizmoDrag( S.View, S.HoverHandle, Ray ) ) S.MouseMode = EMouseMode::Gizmo;
+			if ( Input.bAlt )
+			{
+				S.MouseMode = EMouseMode::Orbit;
+			}
+			else if ( S.HoverHandle != EEditorGizmoHandle::None && Session.BeginGizmoDrag( S.View, S.HoverHandle, Ray ) )
+			{
+				S.MouseMode = EMouseMode::Gizmo;
+			}
 			else
 			{
 				S.MouseMode = EMouseMode::Pending;
@@ -780,12 +957,24 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 		break;
 	}
 	case EMouseMode::Orbit:
-		if ( Input.bLeftDown ) Camera.Orbit( Input.MouseDeltaX, Input.MouseDeltaY );
-		else S.MouseMode = EMouseMode::None;
+		if ( Input.bLeftDown )
+		{
+			Camera.Orbit( Input.MouseDeltaX, Input.MouseDeltaY );
+		}
+		else
+		{
+			S.MouseMode = EMouseMode::None;
+		}
 		break;
 	case EMouseMode::Pan:
-		if ( Input.bMiddleDown ) Camera.Pan( S.View, Input.MouseDeltaX, Input.MouseDeltaY );
-		else S.MouseMode = EMouseMode::None;
+		if ( Input.bMiddleDown )
+		{
+			Camera.Pan( S.View, Input.MouseDeltaX, Input.MouseDeltaY );
+		}
+		else
+		{
+			S.MouseMode = EMouseMode::None;
+		}
 		break;
 	case EMouseMode::Look:
 		if ( Input.bRightDown )
@@ -794,7 +983,10 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			// 飛ぶ: 右・上・前。Shift で速く
 			Camera.MoveLocal( Input.Fly * ( Camera.Distance * 0.8f * ( Input.bShift ? 3.0f : 1.0f ) * Input.DeltaTime ) );
 		}
-		else S.MouseMode = EMouseMode::None;
+		else
+		{
+			S.MouseMode = EMouseMode::None;
+		}
 		break;
 	case EMouseMode::Gizmo:
 		if ( !Session.IsGizmoDragging() )
@@ -806,7 +998,10 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			Session.CancelGizmoDrag();
 			S.MouseMode = EMouseMode::None;
 		}
-		else if ( Input.bLeftDown ) Session.UpdateGizmoDrag( Ray, Input.bCtrl );
+		else if ( Input.bLeftDown )
+		{
+			Session.UpdateGizmoDrag( Ray, Input.bCtrl );
+		}
 		else
 		{
 			Session.EndGizmoDrag();
@@ -820,7 +1015,10 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 		{
 			// クリック: 同じものを続けて押すと、重なった次のもの。編集メッシュの編集中は、メッシュの要素を選ぶ
 			const CWorldEditorSession::ESelectMode Mode = GetSelectMode( Input );
-			if ( Session.IsMeshEditing() ) Session.MeshClickSelect( S.View, S.PressPosition.x, S.PressPosition.y, Mode );
+			if ( Session.IsMeshEditing() )
+			{
+				Session.MeshClickSelect( S.View, S.PressPosition.x, S.PressPosition.y, Mode );
+			}
 			else
 			{
 				const FEditorRay PressRay = Camera.ScreenToRay( S.View, S.PressPosition.x, S.PressPosition.y );
@@ -828,14 +1026,23 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			}
 			S.MouseMode = EMouseMode::None;
 		}
-		else if ( Moved > DragThreshold ) S.MouseMode = EMouseMode::Marquee;
+		else if ( Moved > DragThreshold )
+		{
+			S.MouseMode = EMouseMode::Marquee;
+		}
 		break;
 	}
 	case EMouseMode::Marquee:
 		if ( !Input.bLeftDown )
 		{
-			if ( Session.IsMeshEditing() ) Session.MeshRectSelect( S.View, S.PressPosition.x, S.PressPosition.y, Input.MouseX, Input.MouseY, GetSelectMode( Input ), !Input.bAlt );
-			else Session.RectSelect( NWorldEditorUI::MakeShapeContext( S ), S.PressPosition.x, S.PressPosition.y, Input.MouseX, Input.MouseY, GetSelectMode( Input ) );
+			if ( Session.IsMeshEditing() )
+			{
+				Session.MeshRectSelect( S.View, S.PressPosition.x, S.PressPosition.y, Input.MouseX, Input.MouseY, GetSelectMode( Input ), !Input.bAlt );
+			}
+			else
+			{
+				Session.RectSelect( NWorldEditorUI::MakeShapeContext( S ), S.PressPosition.x, S.PressPosition.y, Input.MouseX, Input.MouseY, GetSelectMode( Input ) );
+			}
 			S.MouseMode = EMouseMode::None;
 		}
 		break;

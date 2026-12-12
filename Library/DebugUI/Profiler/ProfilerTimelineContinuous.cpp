@@ -55,7 +55,10 @@ namespace NProfilerTimelineUI
 					const float X1 = Header.ToX( TickToMs( State, Profiler.GetFrame( LastIndex ).EndTick ) );
 					const float L = NMath::Max( X0, HeaderOrigin.x );
 					const float R = NMath::Min( X1, HeaderOrigin.x + Width );
-					if ( R <= L ) return;
+					if ( R <= L )
+					{
+						return;
+					}
 
 					const bool bHovered = bHeaderHovered && IO.MousePos.x >= L && IO.MousePos.x < R && IO.MousePos.y >= Y0;
 					if ( bHovered )
@@ -75,10 +78,16 @@ namespace NProfilerTimelineUI
 				const float X1 = Header.ToX( TickToMs( State, Frame.EndTick ) );
 				const float L = NMath::Max( X0, HeaderOrigin.x );
 				const float R = NMath::Min( X1, HeaderOrigin.x + Width );
-				if ( R <= L ) continue;
+				if ( R <= L )
+				{
+					continue;
+				}
 
 				const bool bHovered = bHeaderHovered && IO.MousePos.x >= L && IO.MousePos.x < R && IO.MousePos.y >= Y0;
-				if ( bHovered ) HoveredFrame = i;
+				if ( bHovered )
+				{
+					HoveredFrame = i;
+				}
 				DL->AddRectFilled( ImVec2( L, Y0 + 1.0f ), ImVec2( NMath::Max( R - 1.0f, L + 1.0f ), Y0 + FrameTrackHeight - 1.0f ), FrameBarColor( Ms, bHovered ? 255 : 190 ) );
 				if ( R - L > 74.0f )
 				{
@@ -120,7 +129,10 @@ namespace NProfilerTimelineUI
 		const float RowHeight = static_cast<float>( State.RowHeight );
 		const int32 TotalFrames = Profiler.GetNumFrames();
 		uint16 MaxDepth = 0;
-		for ( int32 i = FirstFrame; GroupLevel == 0 && i <= LastFrame && i < TotalFrames; ++i ) MaxDepth = NMath::Max( MaxDepth, Profiler.GetFrame( i ).MaxDepth );
+		for ( int32 i = FirstFrame; GroupLevel == 0 && i <= LastFrame && i < TotalFrames; ++i )
+		{
+			MaxDepth = NMath::Max( MaxDepth, Profiler.GetFrame( i ).MaxDepth );
+		}
 
 		// メインスレッド以外のスレッドの行（見えているフレームに記録があるスレッドだけ。縮小表示のときは出さない）
 		TArray<int32> ActiveThreads;   // State.Threads のインデックス
@@ -137,21 +149,36 @@ namespace NProfilerTimelineUI
 				for ( const FProfilerThreadTrack& Track : Profiler.GetFrame( i ).Threads )
 				{
 					int32 Found = INDEX_NONE;
-					for ( int32 k = 0; k < State.Threads.Num(); ++k ) if ( State.Threads[k].ThreadId == Track.ThreadId ) Found = k;
+					for ( int32 k = 0; k < State.Threads.Num(); ++k )
+					{
+						if ( State.Threads[k].ThreadId == Track.ThreadId )
+						{
+							Found = k;
+						}
+					}
 					if ( Found == INDEX_NONE )
 					{
 						Found = State.Threads.Emplace();
 						State.Threads[Found].ThreadId = Track.ThreadId;
 					}
 					FProfilerTimelineThread& Thread = State.Threads[Found];
-					if ( Track.Name != 0 ) Thread.NameId = Track.Name;
+					if ( Track.Name != 0 )
+					{
+						Thread.NameId = Track.Name;
+					}
 					Thread.bInView = true;
 					Thread.ViewMaxDepth = NMath::Max( Thread.ViewMaxDepth, Track.MaxDepth );
 				}
 			}
 			if ( State.bShowThreads )
 			{
-				for ( int32 k = 0; k < State.Threads.Num(); ++k ) if ( State.Threads[k].bInView && State.Threads[k].bVisible ) ActiveThreads.Add( k );
+				for ( int32 k = 0; k < State.Threads.Num(); ++k )
+				{
+					if ( State.Threads[k].bInView && State.Threads[k].bVisible )
+					{
+						ActiveThreads.Add( k );
+					}
+				}
 			}
 		}
 
@@ -176,7 +203,10 @@ namespace NProfilerTimelineUI
 		if ( bHovered && IO.MouseWheel != 0.0f )
 		{
 			ImGui::SetItemKeyOwner( ImGuiKey_MouseWheelY );   // 親のウィンドウをスクロールさせない
-			if ( IO.KeyAlt ) ImGui::SetScrollY( ImGui::GetScrollY() - IO.MouseWheel * RowHeight * 3.0f );
+			if ( IO.KeyAlt )
+			{
+				ImGui::SetScrollY( ImGui::GetScrollY() - IO.MouseWheel * RowHeight * 3.0f );
+			}
 		}
 
 		FArea Area = Header;
@@ -225,7 +255,10 @@ namespace NProfilerTimelineUI
 				const float X1 = Area.ToX( TickToMs( State, Profiler.GetFrame( LastIndex ).EndTick ) );
 				const float Left = NMath::Max( X0, SamplesOrigin.x );
 				const float Right = NMath::Min( X1, SamplesOrigin.x + Width );
-				if ( Right <= Left ) return;
+				if ( Right <= Left )
+				{
+					return;
+				}
 				Area.DrawList->AddRectFilled( ImVec2( Left, SamplesOrigin.y + 2.0f ), ImVec2( NMath::Max( Right - 1.0f, Left + 1.0f ), SamplesOrigin.y + 2.0f + RowHeight - 1.0f ),
 											  FrameBarColor( GroupMs, 200 ) );
 			} );
@@ -250,13 +283,19 @@ namespace NProfilerTimelineUI
 			for ( int32 i = ThreadScanFirst; i <= LastFrame && i < TotalFrames; ++i )
 			{
 				const FProfilerFrame& Frame = Profiler.GetFrame( i );
-				if ( Frame.Threads.IsEmpty() ) continue;
+				if ( Frame.Threads.IsEmpty() )
+				{
+					continue;
+				}
 				const float64 FrameStartMs = TickToMs( State, Frame.StartTick );
 				for ( const FProfilerThreadTrack& Track : Frame.Threads )
 				{
 					for ( int32 a = 0; a < ActiveThreads.Num(); ++a )
 					{
-						if ( State.Threads[ActiveThreads[a]].ThreadId != Track.ThreadId ) continue;
+						if ( State.Threads[ActiveThreads[a]].ThreadId != Track.ThreadId )
+						{
+							continue;
+						}
 						DrawFrameSamples( Profiler, State, Area, Frame, i, Track.Samples, Track.ThreadId, FrameStartMs, SamplesOrigin.y + ThreadRowsTop[a], RowHeight, IO.MousePos,
 										  bHovered, Highlight, Hit );
 						break;

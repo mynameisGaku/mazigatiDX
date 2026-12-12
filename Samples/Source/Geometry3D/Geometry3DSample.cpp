@@ -21,9 +21,15 @@ void CGeometry3DSample::OnEnter()
 	if ( Option.IsSet() )
 	{
 		CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // 画像の作成はゲームスレッドで済ませる。
-		if ( !Assets ) { return; }
+		if ( !Assets )
+		{
+			return;
+		}
 		TSharedPtr<CDynamicTexture> Texture = Assets->CreateDynamicTexture( "Geometry3D.Snapshot", FPixelImage( 2, 2, FColor32::White ) ); // 全項目で共有する画像。
-		if ( !Texture ) { return; }
+		if ( !Texture )
+		{
+			return;
+		}
 		const FString Mode = Option.GetValue(); // reference・sorted・reverse・mutated。
 		bSnapshotMode = true;
 		bReferenceMode = Mode == "reference";
@@ -51,11 +57,33 @@ void CGeometry3DSample::OnEnter()
 			Accepted[Step] = Batch.KeepAlive( Texture ) && Batch.Add( { Sources[Index].Words.GetData(), Sources[Index].Words.Num() }, Index == 0 ? ESceneDrawClass::Opaque : ESceneDrawClass::Translucent, FVector3( 0, 0, Quad.Pos[2] ) );
 			Batches[Step] = Batch.Freeze();
 		}; // ジョブからは描画APIや画像作成を呼ばない。
-		if ( IJobSystem* Jobs = GetAppSubsystem<IJobSystem>() ) { Jobs->ParallelFor( 3, 1, "Geometry3D.RecordSnapshot", Record ); }
-		else { for ( int32 Step = 0; Step < 3; ++Step ) { Record( Step ); } }
-		if ( !Accepted[0] || !Accepted[1] || !Accepted[2] ) { bSnapshotMode = false; SpawnObject<CGeometry3DGallery>(); return; }
+		if ( IJobSystem* Jobs = GetAppSubsystem<IJobSystem>() )
+		{
+			Jobs->ParallelFor( 3, 1, "Geometry3D.RecordSnapshot", Record );
+		}
+		else
+		{
+			for ( int32 Step = 0; Step < 3; ++Step )
+			{
+				Record( Step );
+			}
+		}
+		if ( !Accepted[0] || !Accepted[1] || !Accepted[2] )
+		{
+			bSnapshotMode = false;
+			SpawnObject<CGeometry3DGallery>();
+			return;
+		}
 		CSceneDrawList Scene( Camera ); // 所有者が定めた順でのみ合流する。
-		for ( const FSceneDrawSnapshot& Batch : Batches ) { if ( !Scene.Append( Batch ) ) { bSnapshotMode = false; SpawnObject<CGeometry3DGallery>(); return; } }
+		for ( const FSceneDrawSnapshot& Batch : Batches )
+		{
+			if ( !Scene.Append( Batch ) )
+			{
+				bSnapshotMode = false;
+				SpawnObject<CGeometry3DGallery>();
+				return;
+			}
+		}
 		Snapshot = Scene.Freeze();
 		ReferencePackets.SetNum( 3 );
 		for ( int32 Index = 0; Index < 3; ++Index )
@@ -68,7 +96,10 @@ void CGeometry3DSample::OnEnter()
 		if ( Mode == "mutated" )
 		{
 			Camera.Position = FVector3( 1000, 1000, 1000 );
-			for ( FDrawBuffer& Source : Sources ) { Source.Clear(); }
+			for ( FDrawBuffer& Source : Sources )
+			{
+				Source.Clear();
+			}
 		}
 		Texture.Reset(); // 以降、画像は確定した一覧の共有所有で保持する。
 		return;
@@ -78,13 +109,25 @@ void CGeometry3DSample::OnEnter()
 
 void CGeometry3DSample::OnSampleDraw( FImmediateDraw& Screen )
 {
-	if ( !bSnapshotMode ) { return; }
+	if ( !bSnapshotMode )
+	{
+		return;
+	}
 	Screen.Flush();
 	IDrawExecutor* Executor = GetDrawExecutor(); // 再生は既存の描画スレッド窓口へ渡す。
-	if ( !Executor ) { return; }
+	if ( !Executor )
+	{
+		return;
+	}
 	if ( bReferenceMode )
 	{
-		for ( const FDrawBuffer& Packet : ReferencePackets ) { Executor->Execute( { Packet.Words.GetData(), Packet.Words.Num() } ); }
+		for ( const FDrawBuffer& Packet : ReferencePackets )
+		{
+			Executor->Execute( { Packet.Words.GetData(), Packet.Words.Num() } );
+		}
 	}
-	else { Snapshot.Replay( *Executor ); }
+	else
+	{
+		Snapshot.Replay( *Executor );
+	}
 }

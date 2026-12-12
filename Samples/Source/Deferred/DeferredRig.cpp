@@ -81,7 +81,10 @@ CDeferredRig::CDeferredRig( const TSharedPtr<FDeferredDemoState>& InState )
 		if ( ViewDistance.IsSet() )
 		{
 			const float32 Requested = static_cast<float32>( ViewDistance.GetValue().ToFloat( Distance ) ); // 注視点からの距離。
-			if ( NMath::IsFinite( Requested ) ) { Distance = NMath::Clamp( Requested, MinDistance, MaxDistance ); }
+			if ( NMath::IsFinite( Requested ) )
+			{
+				Distance = NMath::Clamp( Requested, MinDistance, MaxDistance );
+			}
 		}
 		const TOptional<FString> FixedTime = NCommandLine::GetValue( "deferred-time" );
 		if ( FixedTime.IsSet() )

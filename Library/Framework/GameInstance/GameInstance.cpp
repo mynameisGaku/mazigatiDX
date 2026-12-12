@@ -14,20 +14,32 @@ bool CGameInstance::SetSceneRenderPath( TOptional<ESceneRenderPath> Path, FStrin
 {
 	if ( !IsInGameThread() )
 	{
-		if ( OutError ) { *OutError = "A scene render path must be changed on the game thread."; }
+		if ( OutError )
+		{
+			*OutError = "A scene render path must be changed on the game thread.";
+		}
 		return false;
 	}
 	if ( Path.IsSet() )
 	{
 		if ( !GetAppSubsystem<IStaticModelSource>() )
 		{
-			if ( OutError ) { *OutError = "The active backend cannot provide static models for this scene render path."; }
+			if ( OutError )
+			{
+				*OutError = "The active backend cannot provide static models for this scene render path.";
+			}
 			return false;
 		}
-		if ( !CModelSceneRenderer::CheckSupport( Path.GetValue(), OutError ) ) { return false; }
+		if ( !CModelSceneRenderer::CheckSupport( Path.GetValue(), OutError ) )
+		{
+			return false;
+		}
 	}
 	SceneRenderPath = Path;
-	if ( OutError ) { OutError->Reset(); }
+	if ( OutError )
+	{
+		OutError->Reset();
+	}
 	return true;
 }
 

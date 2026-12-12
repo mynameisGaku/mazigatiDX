@@ -24,48 +24,74 @@ $folderName = [string]::new([char[]]( 0x30D7, 0x30ED, 0x30B8, 0x30A7, 0x30AF, 0x
 $folderPrefix = 'DxLib_VC/' + $folderName + '/'
 
 $header = Join-Path $Destination 'DxLib.h'
-if (Test-Path -LiteralPath $header) {
-    if ((Get-Content -LiteralPath $header -Raw) -match ('#define\s+DXLIB_VERSION\s+' + $dxVersionHex)) {
+if (Test-Path -LiteralPath $header)
+{
+    if ((Get-Content -LiteralPath $header -Raw) -match ('#define\s+DXLIB_VERSION\s+' + $dxVersionHex))
+    {
         Write-Host "DxLib $dxVersionText is already installed in $Destination."
         exit 0
     }
     throw "$Destination already contains another DxLib. Preserve it before replacing it (or pass another -Destination)."
 }
-if ((Test-Path -LiteralPath $Destination) -and (Get-ChildItem -LiteralPath $Destination -Force | Select-Object -First 1)) {
+if ((Test-Path -LiteralPath $Destination) -and (Get-ChildItem -LiteralPath $Destination -Force | Select-Object -First 1))
+{
     throw "$Destination already exists and is not empty. Pass an empty or new -Destination."
 }
 
 $staging = Join-Path ([IO.Path]::GetTempPath()) ('FrameworkDxLib_' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $staging | Out-Null
-try {
+try
+{
     $archive = $ArchivePath
-    if ($archive -eq '') {
+    if ($archive -eq '')
+    {
         $archive = Join-Path $staging 'DxLib.zip'
         Write-Host "Downloading DxLib $dxVersionText (about 206 MB) from $archiveUrl ..."
         Invoke-WebRequest -Uri $archiveUrl -OutFile $archive -UseBasicParsing
     }
-    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $archiveHash) { throw 'DxLib archive checksum mismatch.' }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $archiveHash)
+    {
+        throw 'DxLib archive checksum mismatch.'
+    }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
-    try {
+    try
+    {
         $entries = @($zip.Entries | Where-Object { $_.FullName.StartsWith($folderPrefix) -and $_.Name -ne '' })
-        if (-not ($entries | Where-Object { $_.Name -eq 'DxLib.h' })) { throw 'DxLib.h is missing in the archive.' }
+        if (-not ($entries | Where-Object { $_.Name -eq 'DxLib.h' }))
+        {
+            throw 'DxLib.h is missing in the archive.'
+        }
         New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-        foreach ($entry in $entries) {
+        foreach ($entry in $entries)
+        {
             # 配布物の、このフォルダーの直下のファイルだけを、そのまま置く
             $relative = $entry.FullName.Substring($folderPrefix.Length)
-            if ($relative.Contains('/')) { continue }
+            if ($relative.Contains('/'))
+            {
+                continue
+            }
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $Destination $relative), $true)
         }
-    } finally { $zip.Dispose() }
-    if (-not (Test-Path -LiteralPath $header)) { throw 'DxLib.h was not installed.' }
+    }
+    finally
+    {
+        $zip.Dispose()
+    }
+    if (-not (Test-Path -LiteralPath $header))
+    {
+        throw 'DxLib.h was not installed.'
+    }
     Write-Host "Installed DxLib $dxVersionText in $Destination."
-} finally {
+}
+finally
+{
     # 作成した一時ディレクトリーだけを消す。
     $resolvedStaging = [IO.Path]::GetFullPath($staging)
     $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if ($resolvedStaging.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolvedStaging -Leaf).StartsWith('FrameworkDxLib_')) {
+    if ($resolvedStaging.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolvedStaging -Leaf).StartsWith('FrameworkDxLib_'))
+    {
         Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
     }
 }

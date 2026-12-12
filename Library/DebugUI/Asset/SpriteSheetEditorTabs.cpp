@@ -12,7 +12,10 @@ namespace NSpriteSheetEditorUI
 		ImGui::TextUnformatted( "Texture" );
 		FString Selected = Definition.TexturePath;
 		ImGui::SetNextItemWidth( -FLT_MIN );
-		if ( NDebugUI::FileCombo( "##Texture", Selected, S.TextureFiles, "(choose a texture)" ) ) NSpriteSheetEdit::SetTexturePath( S.Document, Selected );
+		if ( NDebugUI::FileCombo( "##Texture", Selected, S.TextureFiles, "(choose a texture)" ) )
+		{
+			NSpriteSheetEdit::SetTexturePath( S.Document, Selected );
+		}
 
 		const int32 W = TextureWidth( S );
 		const int32 H = TextureHeight( S );
@@ -32,7 +35,10 @@ namespace NSpriteSheetEditorUI
 		else
 		{
 			ImGui::TextColored( ImVec4( 1.0f, 0.8f, 0.35f, 1.0f ), "%d problem(s):", Problems.Num() );
-			for ( const FString& Problem : Problems ) ImGui::TextWrapped( "- %s", UI_TEXT( Problem ) );
+			for ( const FString& Problem : Problems )
+			{
+				ImGui::TextWrapped( "- %s", UI_TEXT( Problem ) );
+			}
 		}
 	}
 
@@ -65,10 +71,16 @@ namespace NSpriteSheetEditorUI
 			const FSpriteSheetGrid& Grid = Definition.Grids[i];
 			char Label[96];
 			NCString::Format( Label, sizeof( Label ), "Grid %d:  %d x %d,  frames %d..%d###grid%d", i, Grid.Columns, Grid.Rows, Start, Start + Grid.GetNumFrames() - 1, i );
-			if ( ImGui::Selectable( Label, S.SelectedGrid == i ) ) S.SelectedGrid = i;
+			if ( ImGui::Selectable( Label, S.SelectedGrid == i ) )
+			{
+				S.SelectedGrid = i;
+			}
 			Start += Grid.GetNumFrames();
 		}
-		if ( !Definition.Grids.IsValidIndex( S.SelectedGrid ) ) return;
+		if ( !Definition.Grids.IsValidIndex( S.SelectedGrid ) )
+		{
+			return;
+		}
 
 		ImGui::Separator();
 		FSpriteSheetGrid Grid = Definition.Grids[S.SelectedGrid];
@@ -103,7 +115,10 @@ namespace NSpriteSheetEditorUI
 
 		TArray<FSpriteFrame> Frames;
 		CSpriteSheet::ComputeGridFrames( Grid, TextureWidth( S ), TextureHeight( S ), Frames );
-		if ( !Frames.IsEmpty() ) ImGui::TextDisabled( "Cell size: %d x %d px%s", Frames[0].Width, Frames[0].Height, Grid.CellWidth == 0 || Grid.CellHeight == 0 ? " (automatic)" : "" );
+		if ( !Frames.IsEmpty() )
+		{
+			ImGui::TextDisabled( "Cell size: %d x %d px%s", Frames[0].Width, Frames[0].Height, Grid.CellWidth == 0 || Grid.CellHeight == 0 ? " (automatic)" : "" );
+		}
 	}
 
 	//=========================================================================
@@ -151,12 +166,18 @@ namespace NSpriteSheetEditorUI
 				char Label[128];
 				NCString::Format( Label, sizeof( Label ), "%3d  (%d,%d) %dx%d  %s%s###frame%d", Item.Index, Item.Frame.X, Item.Frame.Y, Item.Frame.Width, Item.Frame.Height,
 							   Item.bFree ? "free" : "grid", Item.bOutside ? "  OUTSIDE" : "", Item.Index );
-				if ( ImGui::Selectable( Label, S.SelectedFrame == Item.Index ) ) S.SelectedFrame = Item.Index;
+				if ( ImGui::Selectable( Label, S.SelectedFrame == Item.Index ) )
+				{
+					S.SelectedFrame = Item.Index;
+				}
 			}
 		}
 		ImGui::EndChild();
 
-		if ( !Overlay.IsValidIndex( S.SelectedFrame ) ) return;
+		if ( !Overlay.IsValidIndex( S.SelectedFrame ) )
+		{
+			return;
+		}
 		const FOverlayFrame& Item = Overlay[S.SelectedFrame];
 		ImGui::Text( "Frame %d (%s)", Item.Index, Item.bFree ? "free" : "from a grid" );
 		if ( Item.bFree )
@@ -169,13 +190,19 @@ namespace NSpriteSheetEditorUI
 			bChanged |= ImGui::DragInt( "Height", &Frame.Height, 0.2f, 1, 65535 );
 			bChanged |= ImGui::DragFloat( "Pivot X", &Frame.PivotX, 0.1f, -4096.0f, 4096.0f, "%.1f px" );
 			bChanged |= ImGui::DragFloat( "Pivot Y", &Frame.PivotY, 0.1f, -4096.0f, 4096.0f, "%.1f px" );
-			if ( bChanged ) NSpriteSheetEdit::SetFrame( S.Document, S.SelectedFrame, Frame, "frame" );
+			if ( bChanged )
+			{
+				NSpriteSheetEdit::SetFrame( S.Document, S.SelectedFrame, Frame, "frame" );
+			}
 		}
 		else
 		{
 			ImGui::Text( "Rectangle: %d,%d  %d x %d", Item.Frame.X, Item.Frame.Y, Item.Frame.Width, Item.Frame.Height );
 			ImGui::Text( "Pivot: %.1f, %.1f", Item.Frame.PivotX, Item.Frame.PivotY );
-			if ( ImGui::Button( "Copy as a free frame" ) ) S.SelectedFrame = NSpriteSheetEdit::AddFrame( S.Document, Item.Frame );
+			if ( ImGui::Button( "Copy as a free frame" ) )
+			{
+				S.SelectedFrame = NSpriteSheetEdit::AddFrame( S.Document, Item.Frame );
+			}
 			ImGui::SameLine();
 			ImGui::TextDisabled( "(to give just this frame its own pivot)" );
 		}
@@ -222,22 +249,40 @@ namespace NSpriteSheetEditorUI
 				S.SelectedEvent = INDEX_NONE;
 			}
 		}
-		if ( Definition.Clips.IsEmpty() ) ImGui::TextDisabled( "No clips yet. Click 'Add clip'." );
+		if ( Definition.Clips.IsEmpty() )
+		{
+			ImGui::TextDisabled( "No clips yet. Click 'Add clip'." );
+		}
 		ImGui::EndChild();
 
-		if ( !Definition.Clips.IsValidIndex( S.SelectedClip ) ) return;
+		if ( !Definition.Clips.IsValidIndex( S.SelectedClip ) )
+		{
+			return;
+		}
 		const int32 ClipIndex = S.SelectedClip;
 		const FSpriteClip& Clip = Definition.Clips[ClipIndex];
 
 		// 名前: 入力が終わったときに反映する（途中で同じ名前と重なって番号がつくのを避ける）
-		if ( !ImGui::IsAnyItemActive() ) S.NameBuffer = Clip.Name;
+		if ( !ImGui::IsAnyItemActive() )
+		{
+			S.NameBuffer = Clip.Name;
+		}
 		NDebugUI::InputString( "Name", S.NameBuffer );
-		if ( ImGui::IsItemDeactivatedAfterEdit() ) S.NameBuffer = NSpriteSheetEdit::RenameClip( S.Document, ClipIndex, S.NameBuffer );
+		if ( ImGui::IsItemDeactivatedAfterEdit() )
+		{
+			S.NameBuffer = NSpriteSheetEdit::RenameClip( S.Document, ClipIndex, S.NameBuffer );
+		}
 
 		float32 Fps = Clip.Fps;
-		if ( ImGui::DragFloat( "Fps", &Fps, 0.1f, 0.1f, 240.0f, "%.1f frames/s" ) ) NSpriteSheetEdit::SetClipFps( S.Document, ClipIndex, Fps, "fps" );
+		if ( ImGui::DragFloat( "Fps", &Fps, 0.1f, 0.1f, 240.0f, "%.1f frames/s" ) )
+		{
+			NSpriteSheetEdit::SetClipFps( S.Document, ClipIndex, Fps, "fps" );
+		}
 		int Loop = static_cast<int>( Clip.Loop );
-		if ( ImGui::Combo( "Loop", &Loop, "Once\0Loop\0Ping-pong\0" ) ) NSpriteSheetEdit::SetClipLoop( S.Document, ClipIndex, static_cast<EAnimLoopMode>( Loop ) );
+		if ( ImGui::Combo( "Loop", &Loop, "Once\0Loop\0Ping-pong\0" ) )
+		{
+			NSpriteSheetEdit::SetClipLoop( S.Document, ClipIndex, static_cast<EAnimLoopMode>( Loop ) );
+		}
 		ImGui::TextDisabled( "Length %.3f s (%d step(s)%s)", Clip.GetTotalDuration(), Clip.Frames.Num(), Clip.Durations.IsEmpty() ? ", even" : ", custom times" );
 
 		// ステップ
@@ -268,7 +313,10 @@ namespace NSpriteSheetEditorUI
 		if ( !Clip.Durations.IsEmpty() )
 		{
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "Even times" ) ) NSpriteSheetEdit::ResetDurations( S.Document, ClipIndex );
+			if ( ImGui::SmallButton( "Even times" ) )
+			{
+				NSpriteSheetEdit::ResetDurations( S.Document, ClipIndex );
+			}
 		}
 
 		ImGui::BeginChild( "##Steps", ImVec2( 0.0f, 150.0f ), ImGuiChildFlags_Borders );
@@ -282,7 +330,10 @@ namespace NSpriteSheetEditorUI
 			if ( ImGui::Selectable( Label, bSelected, 0, ImVec2( 26.0f, 24.0f ) ) )
 			{
 				S.SelectedStep = Step;
-				if ( Clip.Frames[Step] >= 0 ) S.SelectedFrame = Clip.Frames[Step];
+				if ( Clip.Frames[Step] >= 0 )
+				{
+					S.SelectedFrame = Clip.Frames[Step];
+				}
 			}
 			ImGui::SameLine();
 			const FSpriteFrame* Frame = S.Sheet.IsValid() ? S.Sheet->GetFrame( Clip.Frames[Step] ) : nullptr;
@@ -299,7 +350,10 @@ namespace NSpriteSheetEditorUI
 			ImGui::SameLine();
 			int32 FrameNumber = Clip.Frames[Step];
 			ImGui::SetNextItemWidth( 56.0f );
-			if ( ImGui::DragInt( "##Frame", &FrameNumber, 0.1f, 0, NMath::Max( Definition.GetNumFrames() - 1, 0 ) ) ) NSpriteSheetEdit::SetStepFrame( S.Document, ClipIndex, Step, FrameNumber );
+			if ( ImGui::DragInt( "##Frame", &FrameNumber, 0.1f, 0, NMath::Max( Definition.GetNumFrames() - 1, 0 ) ) )
+			{
+				NSpriteSheetEdit::SetStepFrame( S.Document, ClipIndex, Step, FrameNumber );
+			}
 			ImGui::SameLine();
 			float32 Milliseconds = Clip.GetDuration( Step ) * 1000.0f;
 			ImGui::SetNextItemWidth( 70.0f );
@@ -309,14 +363,31 @@ namespace NSpriteSheetEditorUI
 				NSpriteSheetEdit::SetStepDuration( S.Document, ClipIndex, Step, Milliseconds / 1000.0f, *Key );
 			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "^" ) && Step > 0 ) { MoveFrom = Step; MoveTo = Step - 1; }
+			if ( ImGui::SmallButton( "^" ) && Step > 0 )
+			{
+				MoveFrom = Step;
+				MoveTo = Step - 1;
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "v" ) && Step + 1 < Clip.Frames.Num() ) { MoveFrom = Step; MoveTo = Step + 1; }
+			if ( ImGui::SmallButton( "v" ) && Step + 1 < Clip.Frames.Num() )
+			{
+				MoveFrom = Step;
+				MoveTo = Step + 1;
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "+" ) ) Duplicate = Step;
-			if ( ImGui::IsItemHovered() ) ImGui::SetTooltip( "Duplicate this step" );
+			if ( ImGui::SmallButton( "+" ) )
+			{
+				Duplicate = Step;
+			}
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Duplicate this step" );
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "x" ) ) RemoveStep = Step;
+			if ( ImGui::SmallButton( "x" ) )
+			{
+				RemoveStep = Step;
+			}
 			ImGui::PopID();
 		}
 		ImGui::EndChild();
@@ -325,7 +396,10 @@ namespace NSpriteSheetEditorUI
 			NSpriteSheetEdit::MoveStep( S.Document, ClipIndex, MoveFrom, MoveTo );
 			S.SelectedStep = MoveTo;
 		}
-		if ( Duplicate != INDEX_NONE ) NSpriteSheetEdit::InsertStep( S.Document, ClipIndex, Duplicate + 1, Clip.Frames[Duplicate] );
+		if ( Duplicate != INDEX_NONE )
+		{
+			NSpriteSheetEdit::InsertStep( S.Document, ClipIndex, Duplicate + 1, Clip.Frames[Duplicate] );
+		}
 		if ( RemoveStep != INDEX_NONE )
 		{
 			NSpriteSheetEdit::RemoveStep( S.Document, ClipIndex, RemoveStep );
@@ -350,7 +424,10 @@ namespace NSpriteSheetEditorUI
 		{
 			ImGui::PushID( 1000 + i );
 			const FSpriteAnimEvent& Event = Current.Events[i];
-			if ( ImGui::Selectable( "##Event", S.SelectedEvent == i, 0, ImVec2( 12.0f, 0.0f ) ) ) S.SelectedEvent = i;
+			if ( ImGui::Selectable( "##Event", S.SelectedEvent == i, 0, ImVec2( 12.0f, 0.0f ) ) )
+			{
+				S.SelectedEvent = i;
+			}
 			ImGui::SameLine();
 			int32 Step = Event.Step;
 			ImGui::SetNextItemWidth( 60.0f );
@@ -361,7 +438,10 @@ namespace NSpriteSheetEditorUI
 			}
 			ImGui::SameLine();
 			// 名前は入力が終わったときに反映する
-			if ( S.EventNameBufferIndex != i || !ImGui::IsAnyItemActive() ) { S.EventNameBuffer = Event.Name; }
+			if ( S.EventNameBufferIndex != i || !ImGui::IsAnyItemActive() )
+			{
+				S.EventNameBuffer = Event.Name;
+			}
 			ImGui::SetNextItemWidth( 140.0f );
 			FString Buffer = S.EventNameBufferIndex == i ? S.EventNameBuffer : Event.Name;
 			if ( NDebugUI::InputString( "##EventName", Buffer ) )
@@ -375,7 +455,10 @@ namespace NSpriteSheetEditorUI
 				S.EventNameBufferIndex = INDEX_NONE;
 			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "x" ) ) RemoveEvent = i;
+			if ( ImGui::SmallButton( "x" ) )
+			{
+				RemoveEvent = i;
+			}
 			ImGui::PopID();
 		}
 		if ( RemoveEvent != INDEX_NONE )

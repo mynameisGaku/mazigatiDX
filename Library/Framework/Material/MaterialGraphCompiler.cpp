@@ -27,7 +27,10 @@ namespace NMaterialGraphCompiler
 			Report( EMaterialSeverity::Error, "invalid SurfaceBlend or OpacityCutoff" );
 			return Program;
 		}
-		if ( Definition.SurfaceBlend == EMaterialSurfaceBlend::Masked ) { Program.OpacityCutoff = Definition.OpacityCutoff; }
+		if ( Definition.SurfaceBlend == EMaterialSurfaceBlend::Masked )
+		{
+			Program.OpacityCutoff = Definition.OpacityCutoff;
+		}
 		if ( !Definition.CustomHlsl.IsEmpty() )
 		{
 			return RunCustom();
@@ -310,11 +313,21 @@ namespace NMaterialGraphCompiler
 
 	int32 FCompiler::TextureSlotFor( const FString& Name, const FString& Path, ETextureMipMode MipMode, int32 Node )
 	{
-		if ( MipMode != ETextureMipMode::Color && MipMode != ETextureMipMode::LinearData ) { Report( EMaterialSeverity::Error, "invalid texture mip mode", Node ); return 0; }
+		if ( MipMode != ETextureMipMode::Color && MipMode != ETextureMipMode::LinearData )
+		{
+			Report( EMaterialSeverity::Error, "invalid texture mip mode", Node );
+			return 0;
+		}
 		const int32 Before = Program.Textures.Num();
 		const int32 Slot = AddTextureSlot( Name, Path, EMaterialTextureSource::Parameter );
-		if ( Program.Textures.Num() > Before ) { Program.Textures[Slot].MipMode = MipMode; }
-		else if ( Program.Textures[Slot].MipMode != MipMode ) { Report( EMaterialSeverity::Error, "the same texture parameter has conflicting mip modes", Node ); }
+		if ( Program.Textures.Num() > Before )
+		{
+			Program.Textures[Slot].MipMode = MipMode;
+		}
+		else if ( Program.Textures[Slot].MipMode != MipMode )
+		{
+			Report( EMaterialSeverity::Error, "the same texture parameter has conflicting mip modes", Node );
+		}
 		if ( Program.Textures.Num() > Before && Program.Textures.Num() > Capabilities.MaxTextures )
 		{
 			Report( EMaterialSeverity::Error, FString::Printf( "there are more than %d textures", Capabilities.MaxTextures ), Node );

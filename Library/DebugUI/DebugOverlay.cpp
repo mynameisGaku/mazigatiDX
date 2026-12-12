@@ -80,8 +80,13 @@ void CDebugOverlay::Init()
 		if ( !NConsole::FindScriptFile( "autoexec.cfg" ).IsEmpty() )
 		{
 			if ( NConsole::ExecuteScriptFile( FConsoleRegistry::Global(), "autoexec.cfg", NConsole::GetGlobalOutput(), ScriptError, &NumCommands, &NumFailed ) )
+			{
 				LOG( LogDebugOverlay, Log, "autoexec.cfg: %d command(s), %d failed", NumCommands, NumFailed );
-			else LOG( LogDebugOverlay, Warning, "autoexec.cfg: %s", *ScriptError );
+			}
+			else
+			{
+				LOG( LogDebugOverlay, Warning, "autoexec.cfg: %s", *ScriptError );
+			}
 		}
 		if ( NCString::Find( *NCommandLine::Get(), "--console" ) != nullptr )
 		{
@@ -104,7 +109,10 @@ bool CDebugOverlay::IsConsoleVisible() const
 void CDebugOverlay::Tick()
 {
 	const IInput* Input = GetAppSubsystem<IInput>();
-	if ( Input == nullptr ) return;
+	if ( Input == nullptr )
+	{
+		return;
+	}
 	HandleKeys( *Input, GetAppSubsystem<IProfiler>(), GetAppSubsystem<IPlatform>() );
 }
 
@@ -113,7 +121,10 @@ void CDebugOverlay::HandleKeys( const IKeyboardInput& Keys, IProfiler* Profiler,
 	// F11 でフルスクリーン切り替え
 	if ( Keys.IsKeyPressed( EKey::F11 ) )
 	{
-		if ( Platform != nullptr ) Platform->ToggleFullscreen();
+		if ( Platform != nullptr )
+		{
+			Platform->ToggleFullscreen();
+		}
 	}
 
 	// F1 でデバッグウィンドウの表示切り替え
@@ -124,7 +135,10 @@ void CDebugOverlay::HandleKeys( const IKeyboardInput& Keys, IProfiler* Profiler,
 	}
 
 	// F2 でプロファイラーの記録を切り替え（止めたあとも記録は残るので、画面で結果を見られる）
-	if ( Keys.IsKeyPressed( EKey::F2 ) ) ToggleProfiler( Profiler );
+	if ( Keys.IsKeyPressed( EKey::F2 ) )
+	{
+		ToggleProfiler( Profiler );
+	}
 
 	// デバッグビューの、キー（物理の形の線は F4）。ビューごとに、決まったキーを持つ
 	{
@@ -145,7 +159,10 @@ void CDebugOverlay::HandleKeys( const IKeyboardInput& Keys, IProfiler* Profiler,
 	if ( Keys.IsKeyPressed( EKey::F3 ) )
 	{
 		bShowConsole = !bShowConsole;
-		if ( bShowConsole ) ConsoleWindow.bFocusInput = true;
+		if ( bShowConsole )
+		{
+			ConsoleWindow.bFocusInput = true;
+		}
 	}
 #endif
 }
@@ -159,7 +176,10 @@ void CDebugOverlay::ToggleProfiler( IProfiler* Profiler )
 	}
 
 	Profiler->SetEnabled( !Profiler->IsEnabled() );
-	if ( Profiler->IsEnabled() ) bShowProfilerWindow = true;
+	if ( Profiler->IsEnabled() )
+	{
+		bShowProfilerWindow = true;
+	}
 }
 
 void CDebugOverlay::ToggleProfiler()
@@ -175,7 +195,10 @@ void CDebugOverlay::Draw( CGameInstance& Game )
 		return;
 	}
 	const IPlatform* Platform = GetAppSubsystem<IPlatform>();
-	if ( Platform == nullptr ) return;
+	if ( Platform == nullptr )
+	{
+		return;
+	}
 
 	const CScene* Scene = Game.GetSceneManager().GetCurrentScene();
 	if ( bShowStatusLine )
@@ -201,7 +224,10 @@ void CDebugOverlay::Draw( CGameInstance& Game )
 		}
 	}
 
-	if ( OnDrawWindows ) OnDrawWindows();
+	if ( OnDrawWindows )
+	{
+		OnDrawWindows();
+	}
 
 #if COG_DEBUG_CONSOLE
 	if ( bShowConsole )
@@ -234,24 +260,36 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 		const EWindowMode Current = Platform->GetWindowMode();
 		for ( EWindowMode Mode : { EWindowMode::Windowed, EWindowMode::Borderless, EWindowMode::Fullscreen } )
 		{
-			if ( ImGui::RadioButton( WindowModeToString( Mode ), Current == Mode ) ) Platform->SetWindowMode( Mode );
+			if ( ImGui::RadioButton( WindowModeToString( Mode ), Current == Mode ) )
+			{
+				Platform->SetWindowMode( Mode );
+			}
 			ImGui::SameLine();
 		}
 		ImGui::NewLine();
 
 		// カーソルの表示はゲーム側が決める（フレームワークは変更しない）
 		bool bCursorVisible = Platform->IsMouseCursorVisible();
-		if ( ImGui::Checkbox( "Mouse Cursor", &bCursorVisible ) ) Platform->SetMouseCursorVisible( bCursorVisible );
+		if ( ImGui::Checkbox( "Mouse Cursor", &bCursorVisible ) )
+		{
+			Platform->SetMouseCursorVisible( bCursorVisible );
+		}
 
 		// プロファイラー: ボタン 1 つで記録のオン / オフ（F2 でも同じ）
 		if ( const IProfiler* Profiler = GetAppSubsystem<IProfiler>() )
 		{
-			if ( ImGui::Button( Profiler->IsEnabled() ? "Profiler: ON   [F2]" : "Profiler: OFF  [F2]" ) ) ToggleProfiler();
+			if ( ImGui::Button( Profiler->IsEnabled() ? "Profiler: ON   [F2]" : "Profiler: OFF  [F2]" ) )
+			{
+				ToggleProfiler();
+			}
 			ImGui::SameLine();
 			ImGui::Checkbox( "Show profiler window", &bShowProfilerWindow );
 		}
 #if COG_DEBUG_CONSOLE
-		if ( ImGui::Checkbox( "Console  [F3]", &bShowConsole ) && bShowConsole ) ConsoleWindow.bFocusInput = true;
+		if ( ImGui::Checkbox( "Console  [F3]", &bShowConsole ) && bShowConsole )
+		{
+			ConsoleWindow.bFocusInput = true;
+		}
 #endif
 
 		// デバッグビュー（FDebugViewRegistry に登録されたもの）: 名前のチェックボックスと、調整項目。登録が無ければ（物理のシーンの前など）、見出しごと出さない
@@ -290,9 +328,15 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 		}
 
 		// ツール（アプリが足すもの: アセット・エディタ・AI のウィンドウの切り替えなど）
-		if ( OnDrawPanelItems && ImGui::CollapsingHeader( "Tools", ImGuiTreeNodeFlags_DefaultOpen ) ) OnDrawPanelItems();
+		if ( OnDrawPanelItems && ImGui::CollapsingHeader( "Tools", ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			OnDrawPanelItems();
+		}
 
-		if ( ImGui::CollapsingHeader( "Log categories" ) ) NDebugUI::DrawLogCategories();
+		if ( ImGui::CollapsingHeader( "Log categories" ) )
+		{
+			NDebugUI::DrawLogCategories();
+		}
 
 		// キーの一覧（固定のキーと、デバッグビューが持つキー）
 		if ( ImGui::CollapsingHeader( "Keys" ) )
@@ -315,7 +359,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 			ImGui::TextUnformatted( "F11  fullscreen" );
 		}
 
-		if ( ImGui::Button( "Exit" ) ) Platform->RequestExit();
+		if ( ImGui::Button( "Exit" ) )
+		{
+			Platform->RequestExit();
+		}
 	}
 	ImGui::End();
 
@@ -341,7 +388,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 			for ( const FGamepadInfo& Info : Devices )
 			{
 				const FGamepadState* State = Gamepads->GetState( Info.Id );
-				if ( State == nullptr ) continue;
+				if ( State == nullptr )
+				{
+					continue;
+				}
 
 				if ( !ImGui::TreeNodeEx( reinterpret_cast<const void*>( static_cast<uintptr>( Info.Id ) ),
 										 ImGuiTreeNodeFlags_DefaultOpen,
@@ -360,7 +410,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 				{
 					const EGamepadSensor SensorType = static_cast<EGamepadSensor>( s );
 					const FGamepadSensorState& Sensor = State->Sensors[s];
-					if ( !Sensor.bAvailable ) continue;
+					if ( !Sensor.bAvailable )
+					{
+						continue;
+					}
 
 					bool bEnabled = Sensor.bEnabled;
 					if ( ImGui::Checkbox( SensorToString( SensorType ), &bEnabled ) )
@@ -380,7 +433,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 				}
 				if ( Info.bTriggerRumble )
 				{
-					if ( Info.bRumble ) ImGui::SameLine();
+					if ( Info.bRumble )
+					{
+						ImGui::SameLine();
+					}
 					if ( ImGui::Button( "Trigger Rumble" ) )
 					{
 						Gamepads->RumbleTriggers( Info.Id, 0.6f, 0.6f, 250 );
@@ -388,7 +444,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 				}
 				if ( Info.bLed )
 				{
-					if ( Info.bRumble || Info.bTriggerRumble ) ImGui::SameLine();
+					if ( Info.bRumble || Info.bTriggerRumble )
+					{
+						ImGui::SameLine();
+					}
 					if ( ImGui::Button( "LED Cyan" ) )
 					{
 						Gamepads->SetLed( Info.Id, 0, 200, 255 );
@@ -410,7 +469,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 		// 登録済みシーンへ切り替え
 		for ( const FString& Name : Scenes.GetRegisteredSceneNames() )
 		{
-			if ( ImGui::Button( *Name ) ) Scenes.ChangeScene( Name );
+			if ( ImGui::Button( *Name ) )
+			{
+				Scenes.ChangeScene( Name );
+			}
 			ImGui::SameLine();
 		}
 		ImGui::NewLine();
@@ -420,7 +482,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 		for ( const TUniquePtr<CScene>& Scene : Scenes.GetSceneStack() )
 		{
 			if ( !ImGui::TreeNodeEx( Scene.Get(), ImGuiTreeNodeFlags_DefaultOpen, "%s  (%d objects, %.1fs)",
-									 *Scene->GetName(), Scene->GetNumObjects(), Scene->GetElapsedTime() ) ) continue;
+									 *Scene->GetName(), Scene->GetNumObjects(), Scene->GetElapsedTime() ) )
+			{
+				continue;
+			}
 
 			NDebugUI::DrawSubsystems( "Scene Subsystems", Scene->GetSubsystems() );
 			if ( ImGui::TreeNodeEx( "Objects", ImGuiTreeNodeFlags_DefaultOpen ) )
@@ -432,7 +497,10 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 		}
 
 		ImGui::Separator();
-		if ( const CEngine* Engine = Game.GetEngine() ) NDebugUI::DrawSubsystems( "App Subsystems", Engine->GetSubsystems() );
+		if ( const CEngine* Engine = Game.GetEngine() )
+		{
+			NDebugUI::DrawSubsystems( "App Subsystems", Engine->GetSubsystems() );
+		}
 		NDebugUI::DrawSubsystems( "GameInstance Subsystems", Game.GetSubsystems() );
 	}
 	ImGui::End();

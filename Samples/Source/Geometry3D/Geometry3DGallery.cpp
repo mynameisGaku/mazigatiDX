@@ -63,7 +63,10 @@ void CGeometry3DGallery::Draw( FDrawContext& Draw )
 		Draw.UseLighting( false );
 		Draw.Depth( FDepthState::ReadOnly() );
 		Draw.Blend( EDrawBlend::Alpha );
-		if ( bSort ) { Draw.BeginScene3D(); }
+		if ( bSort )
+		{
+			Draw.BeginScene3D();
+		}
 		for ( int32 Step = 0; Step < 3; ++Step )
 		{
 			const int32 Index = bReverse ? 2 - Step : Step; // 不透明の奥、青の奥、赤の手前の順が基準。
@@ -73,10 +76,16 @@ void CGeometry3DGallery::Draw( FDrawContext& Draw )
 			Quad.Height = 4;
 			Quad.Handle = Texture->GetHandle();
 			Quad.Color = Index == 0 ? FDrawRgba{ 40, 230, 60, 255 } : Index == 1 ? FDrawRgba{ 50, 70, 240, 128 } : FDrawRgba{ 240, 50, 60, 128 };
-			if ( bSort ) { Draw.SceneDrawKey3D( Index == 0 ? ESceneDrawClass::Opaque : ESceneDrawClass::Translucent, Quad.Pos[2] + 9 ); }
+			if ( bSort )
+			{
+				Draw.SceneDrawKey3D( Index == 0 ? ESceneDrawClass::Opaque : ESceneDrawClass::Translucent, Quad.Pos[2] + 9 );
+			}
 			Draw.Quad3D( Quad );
 		}
-		if ( bSort ) { Draw.EndScene3D(); }
+		if ( bSort )
+		{
+			Draw.EndScene3D();
+		}
 		Draw.PopCamera();
 		return;
 	}
@@ -97,12 +106,30 @@ void CGeometry3DGallery::Draw( FDrawContext& Draw )
 		Draw.LightingOptions( Options );
 		const FColor32 DistanceColor( 70, 100, 160 ); // 距離フォグの比較色。
 		const FColor32 HeightColor( 130, 90, 50 ); // 高さフォグの比較色。
-		if ( Case == "distance-linear" || Case == "combined" ) { Draw.Fog( FFogSettings::MakeLinear( DistanceColor, 4.0f, 20.0f ) ); }
-		if ( Case == "distance-exp" ) { Draw.Fog( FFogSettings::MakeExponential( DistanceColor, 0.08f ) ); }
-		if ( Case == "distance-exp2" ) { Draw.Fog( FFogSettings::MakeExponentialSquared( DistanceColor, 0.08f ) ); }
-		if ( Case == "height-linear" ) { Draw.HeightFog( FFogSettings::MakeLinear( HeightColor, -1.0f, 3.0f ) ); }
-		if ( Case == "height-exp" || Case == "combined" ) { Draw.HeightFog( FFogSettings::MakeExponential( HeightColor, 0.3f, 2.0f ) ); }
-		if ( Case == "height-exp2" ) { Draw.HeightFog( FFogSettings::MakeExponentialSquared( HeightColor, 0.3f, 2.0f ) ); }
+		if ( Case == "distance-linear" || Case == "combined" )
+		{
+			Draw.Fog( FFogSettings::MakeLinear( DistanceColor, 4.0f, 20.0f ) );
+		}
+		if ( Case == "distance-exp" )
+		{
+			Draw.Fog( FFogSettings::MakeExponential( DistanceColor, 0.08f ) );
+		}
+		if ( Case == "distance-exp2" )
+		{
+			Draw.Fog( FFogSettings::MakeExponentialSquared( DistanceColor, 0.08f ) );
+		}
+		if ( Case == "height-linear" )
+		{
+			Draw.HeightFog( FFogSettings::MakeLinear( HeightColor, -1.0f, 3.0f ) );
+		}
+		if ( Case == "height-exp" || Case == "combined" )
+		{
+			Draw.HeightFog( FFogSettings::MakeExponential( HeightColor, 0.3f, 2.0f ) );
+		}
+		if ( Case == "height-exp2" )
+		{
+			Draw.HeightFog( FFogSettings::MakeExponentialSquared( HeightColor, 0.3f, 2.0f ) );
+		}
 	}
 	Draw.WorldMatrix( FMatrix4x4::RotateY( Time * 0.5f ) );
 	Draw.Cube3D( FVector3( -1, -1, -1 ), FVector3( 1, 1, 1 ), FColor32( 50, 160, 240 ) );

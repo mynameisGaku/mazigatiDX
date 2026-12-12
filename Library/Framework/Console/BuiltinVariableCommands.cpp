@@ -15,14 +15,23 @@ void NConsole::NBuiltin::RegisterVariableCommands( FConsoleRegistry& Registry )
 			 int32 Count = 0;
 			 for ( const FConsoleCommandInfo* Info : Context.GetRegistry().GetCommands() )
 			 {
-				 if ( !Info->bVariable ) continue;
-				 if ( Filter.IsSet() && !Info->Name.Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) ) continue;
+				 if ( !Info->bVariable )
+				 {
+					 continue;
+				 }
+				 if ( Filter.IsSet() && !Info->Name.Contains( Filter.GetValue(), ESearchCase::IgnoreCase ) )
+				 {
+					 continue;
+				 }
 				 FString Value;
 				 Context.GetRegistry().GetVariableText( Info->Name, Value );
 				 Context.Print( "  " + Pad( Info->Name, 22 ) + Pad( Value, 14 ) + Info->Description );
 				 ++Count;
 			 }
-			 if ( Count == 0 ) Context.Print( "(no variables)" );
+			 if ( Count == 0 )
+			 {
+				 Context.Print( "(no variables)" );
+			 }
 		 },
 		 { { "filter", "Only the variables whose name contains this text." } }, CategoryVariables );
 
@@ -43,7 +52,10 @@ void NConsole::NBuiltin::RegisterVariableCommands( FConsoleRegistry& Registry )
 		TArray<FString> Names;
 		for ( const FConsoleCommandInfo* Info : Registry.GetCommands() )
 		{
-			if ( Info->bVariable ) Names.Add( Info->Name );
+			if ( Info->bVariable )
+			{
+				Names.Add( Info->Name );
+			}
 		}
 		return Names;
 	} );
@@ -68,7 +80,10 @@ void NConsole::NBuiltin::RegisterVariableCommands( FConsoleRegistry& Registry )
 		{
 			FString Text;
 			bool bValue = false;
-			if ( Info->bVariable && Registry.GetVariableText( Info->Name, Text ) && NConsole::ParseBool( Text, bValue ) ) Names.Add( Info->Name );
+			if ( Info->bVariable && Registry.GetVariableText( Info->Name, Text ) && NConsole::ParseBool( Text, bValue ) )
+			{
+				Names.Add( Info->Name );
+			}
 		}
 		return Names;
 	} );
@@ -92,23 +107,50 @@ void NConsole::NBuiltin::RegisterVariableCommands( FConsoleRegistry& Registry )
 		TArray<FString> Names;
 		for ( const FConsoleCommandInfo* Info : Registry.GetCommands() )
 		{
-			if ( Info->bVariable ) Names.Add( Info->Name );
+			if ( Info->bVariable )
+			{
+				Names.Add( Info->Name );
+			}
 		}
 		return Names;
 	} );
 
 	// 変数
 	Registry.AddVariable<float32>( "timescale", []() { CEngine* Engine = CEngine::Get(); return Engine != nullptr ? Engine->GetTimeControl().GetScale() : 1.0f; },
-								   []( const float32& Value ) { if ( CEngine* Engine = CEngine::Get() ) Engine->GetTimeControl().SetScale( Value ); },
+								   []( const float32& Value )
+								   {
+									   if ( CEngine* Engine = CEngine::Get() )
+									   {
+										   Engine->GetTimeControl().SetScale( Value );
+									   }
+								   },
 								   "Game speed multiplier (1 = normal, 0.5 = half speed, 0 = frozen)",
 								   [] { TConsoleVariableOptions<float32> Options; Options.Min = 0.0f; Options.Max = FEngineTimeControl::MaxScale; return Options; }(), CategoryEngine ).Keep();
 	Registry.AddVariable<FString>( "window.title", []() { IPlatform* Platform = GetAppSubsystem<IPlatform>(); return Platform != nullptr ? Platform->GetWindowTitle() : FString(); },
-								   []( const FString& Value ) { if ( IPlatform* Platform = GetAppSubsystem<IPlatform>() ) Platform->SetWindowTitle( Value ); },
+								   []( const FString& Value )
+								   {
+									   if ( IPlatform* Platform = GetAppSubsystem<IPlatform>() )
+									   {
+										   Platform->SetWindowTitle( Value );
+									   }
+								   },
 								   "The window title", TConsoleVariableOptions<FString>(), CategoryWindow ).Keep();
 	Registry.AddVariable<bool>( "cursor.visible", []() { IPlatform* Platform = GetAppSubsystem<IPlatform>(); return Platform != nullptr && Platform->IsMouseCursorVisible(); },
-								[]( const bool& Value ) { if ( IPlatform* Platform = GetAppSubsystem<IPlatform>() ) Platform->SetMouseCursorVisible( Value ); },
+								[]( const bool& Value )
+								{
+									if ( IPlatform* Platform = GetAppSubsystem<IPlatform>() )
+									{
+										Platform->SetMouseCursorVisible( Value );
+									}
+								},
 								"Whether the mouse cursor is shown", TConsoleVariableOptions<bool>(), CategoryWindow ).Keep();
 	Registry.AddVariable<float32>( "audio.master", []() { CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>(); return Audio != nullptr ? Audio->GetBusVolume( EAudioBus::Master ) : 1.0f; },
-								   []( const float32& Value ) { if ( CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>() ) Audio->SetBusVolume( EAudioBus::Master, Value ); },
+								   []( const float32& Value )
+								   {
+									   if ( CAudioSubsystem* Audio = GetAppSubsystem<CAudioSubsystem>() )
+									   {
+										   Audio->SetBusVolume( EAudioBus::Master, Value );
+									   }
+								   },
 								   "Master volume (1 = normal)", [] { TConsoleVariableOptions<float32> Options; Options.Min = 0.0f; Options.Max = 2.0f; return Options; }(), CategoryAudio ).Keep();
 }

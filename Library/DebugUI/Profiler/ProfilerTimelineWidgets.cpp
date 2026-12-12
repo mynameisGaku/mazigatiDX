@@ -10,7 +10,10 @@ namespace NProfilerTimelineUI
 		ImDrawList* DL = Area.DrawList;
 		const float64 MsPerPixel = Area.SpanMs / static_cast<float64>( Area.Width );
 		float64 Step = NiceStep( MsPerPixel * 90.0 );
-		if ( Step < 0.001 ) Step = NiceStep( MsPerPixel * 135.0 );   // ごく細かいときは、ラベル（小数の桁数）が長くなるので間隔を広げる
+		if ( Step < 0.001 )
+		{
+			Step = NiceStep( MsPerPixel * 135.0 );   // ごく細かいときは、ラベル（小数の桁数）が長くなるので間隔を広げる
+		}
 		const float64 First = NMath::Floor( Area.StartMs / Step ) * Step;
 
 		DL->AddRectFilled( ImVec2( Area.Origin.x, Y ), ImVec2( Area.Right(), Y + RulerHeight ), IM_COL32( 26, 26, 26, 255 ) );
@@ -19,7 +22,10 @@ namespace NProfilerTimelineUI
 		for ( float64 T = First; T <= Area.StartMs + Area.SpanMs; T += Step / 5.0 )
 		{
 			const float X = Area.ToX( T );
-			if ( X < Area.Origin.x || X > Area.Right() ) continue;
+			if ( X < Area.Origin.x || X > Area.Right() )
+			{
+				continue;
+			}
 			DL->AddLine( ImVec2( X, Y + RulerHeight - 4.0f ), ImVec2( X, Y + RulerHeight ), IM_COL32( 255, 255, 255, 60 ) );
 		}
 
@@ -27,7 +33,10 @@ namespace NProfilerTimelineUI
 		for ( float64 T = First; T <= Area.StartMs + Area.SpanMs + Step; T += Step )
 		{
 			const float X = Area.ToX( T );
-			if ( X < Area.Origin.x - 80.0f || X > Area.Right() ) continue;
+			if ( X < Area.Origin.x - 80.0f || X > Area.Right() )
+			{
+				continue;
+			}
 			DL->AddLine( ImVec2( X, Y + 4.0f ), ImVec2( X, Y + RulerHeight ), IM_COL32( 255, 255, 255, 110 ) );
 
 			char Label[48];
@@ -43,7 +52,10 @@ namespace NProfilerTimelineUI
 				const int32 Decimals = StepSeconds >= 1.0 ? 0 : NMath::Clamp( static_cast<int32>( NMath::Ceil( -NMath::Log10( StepSeconds ) ) ), 0, 10 );
 				NCString::Format( Label, sizeof( Label ), "%.*f s", Decimals, T / 1000.0 );
 			}
-			if ( X >= Area.Origin.x ) DL->AddText( ImVec2( X + 3.0f, Y + 2.0f ), IM_COL32( 220, 220, 220, 255 ), Label );
+			if ( X >= Area.Origin.x )
+			{
+				DL->AddText( ImVec2( X + 3.0f, Y + 2.0f ), IM_COL32( 220, 220, 220, 255 ), Label );
+			}
 		}
 	}
 
@@ -69,8 +81,14 @@ namespace NProfilerTimelineUI
 
 			float X0 = Area.ToX( StartMs );
 			float X1 = Area.ToX( EndMs );
-			if ( X1 < Area.Origin.x || X0 > Area.Right() ) continue;
-			if ( X1 - X0 < 0.6f ) continue;   // 1 ピクセルに満たないものは描かない（フレームの帯や上の段に含まれている）
+			if ( X1 < Area.Origin.x || X0 > Area.Right() )
+			{
+				continue;
+			}
+			if ( X1 - X0 < 0.6f )
+			{
+				continue;   // 1 ピクセルに満たないものは描かない（フレームの帯や上の段に含まれている）
+			}
 			X0 = NMath::Max( X0, Area.Origin.x );
 			X1 = NMath::Min( X1, Area.Right() );
 
@@ -88,8 +106,14 @@ namespace NProfilerTimelineUI
 			}
 
 			DL->AddRectFilled( Min, Max, IdColor( Sample.Category, bHovered ? 1.0f : ( bMatch ? 0.78f : 0.30f ), bMatch ? 1.0f : 0.55f ) );
-			if ( bHighlighting && bMatch ) DL->AddRect( Min, Max, IM_COL32( 255, 255, 255, 200 ) );
-			if ( bFrameSelected && ThreadId == State.SelectedThreadId && i == State.SelectedSampleIndex ) DL->AddRect( ImVec2( Min.x - 1.0f, Min.y - 1.0f ), ImVec2( Max.x + 1.0f, Max.y + 1.0f ), IM_COL32( 255, 255, 80, 255 ), 0.0f, 0, 2.0f );
+			if ( bHighlighting && bMatch )
+			{
+				DL->AddRect( Min, Max, IM_COL32( 255, 255, 255, 200 ) );
+			}
+			if ( bFrameSelected && ThreadId == State.SelectedThreadId && i == State.SelectedSampleIndex )
+			{
+				DL->AddRect( ImVec2( Min.x - 1.0f, Min.y - 1.0f ), ImVec2( Max.x + 1.0f, Max.y + 1.0f ), IM_COL32( 255, 255, 80, 255 ), 0.0f, 0, 2.0f );
+			}
 
 			if ( X1 - X0 > 38.0f )
 			{
@@ -106,17 +130,29 @@ namespace NProfilerTimelineUI
 		const float64 TotalMs = NPlatformTime::TicksToMs( Sample.DurationTick );
 		ImGui::BeginTooltip();
 		ImGui::TextUnformatted( UTF8( Profiler.GetString( Sample.Name ) ) );
-		if ( ThreadId != 0 ) ImGui::TextDisabled( "Thread: %s", UTF8( ThreadLabel( Profiler, Frame, ThreadId ) ) );
+		if ( ThreadId != 0 )
+		{
+			ImGui::TextDisabled( "Thread: %s", UTF8( ThreadLabel( Profiler, Frame, ThreadId ) ) );
+		}
 		ImGui::TextDisabled( "Category: %s", UTF8( Profiler.GetString( Sample.Category ) ) );
-		if ( Sample.Owner != 0 ) ImGui::TextDisabled( "Owner: %s", UTF8( Profiler.GetString( Sample.Owner ) ) );
+		if ( Sample.Owner != 0 )
+		{
+			ImGui::TextDisabled( "Owner: %s", UTF8( Profiler.GetString( Sample.Owner ) ) );
+		}
 		const FString Instance = NProfilerAnalyzer::MakeInstanceLabel( Profiler, Sample.Instance, Sample.Label );
-		if ( !Instance.IsEmpty() ) ImGui::TextDisabled( "Instance: %s", UTF8( Instance ) );
+		if ( !Instance.IsEmpty() )
+		{
+			ImGui::TextDisabled( "Instance: %s", UTF8( Instance ) );
+		}
 		ImGui::Separator();
 		ImGui::Text( "Frame #%llu   +%s ms   depth %u", static_cast<unsigned long long>( Frame.FrameNumber ),
 					 UTF8( FormatMs( NPlatformTime::TicksToMs( Sample.StartTick - Frame.StartTick ) ) ), static_cast<unsigned>( Sample.Depth ) );
 		ImGui::Text( "Total: %s ms   Self: %s ms", UTF8( FormatMs( TotalMs ) ), UTF8( FormatMs( NPlatformTime::TicksToMs( Sample.GetSelfTick() ) ) ) );
 		const int64 FrameTick = Frame.GetDurationTick();
-		if ( FrameTick > 0 && ThreadId == 0 ) ImGui::Text( "%.1f%% of the frame", 100.0 * static_cast<float64>( Sample.DurationTick ) / static_cast<float64>( FrameTick ) );
+		if ( FrameTick > 0 && ThreadId == 0 )
+		{
+			ImGui::Text( "%.1f%% of the frame", 100.0 * static_cast<float64>( Sample.DurationTick ) / static_cast<float64>( FrameTick ) );
+		}
 		ImGui::EndTooltip();
 	}
 
@@ -140,7 +176,10 @@ namespace NProfilerTimelineUI
 			{
 				// 左右にスクロール: 横ホイール、ホイール（bWheelScrolls のとき）、Shift+ホイール。上 / 左へ回すと過去へ
 				float PanNotches = IO.MouseWheelH;
-				if ( !IO.KeyAlt && ( bWheelScrolls || IO.KeyShift ) ) PanNotches += IO.MouseWheel;
+				if ( !IO.KeyAlt && ( bWheelScrolls || IO.KeyShift ) )
+				{
+					PanNotches += IO.MouseWheel;
+				}
 				if ( PanNotches != 0.0f )
 				{
 					PanTo( State, Mode, State.ViewStartMs[Mode] - static_cast<float64>( PanNotches ) * State.ViewSpanMs[Mode] * PanStepFraction, bFollow, bPanControlsFollow );
@@ -168,19 +207,37 @@ namespace NProfilerTimelineUI
 		}
 
 		ImGui::SameLine();
-		if ( ImGui::Button( "Fit all" ) ) OutAction = EPendingAction::FitAll;
+		if ( ImGui::Button( "Fit all" ) )
+		{
+			OutAction = EPendingAction::FitAll;
+		}
 		if ( State.Mode == ModeContinuous )
 		{
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "1 s" ) ) OutAction = EPendingAction::Span1s;
+			if ( ImGui::SmallButton( "1 s" ) )
+			{
+				OutAction = EPendingAction::Span1s;
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "100 ms" ) ) OutAction = EPendingAction::Span100ms;
+			if ( ImGui::SmallButton( "100 ms" ) )
+			{
+				OutAction = EPendingAction::Span100ms;
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "10 ms" ) ) OutAction = EPendingAction::Span10ms;
+			if ( ImGui::SmallButton( "10 ms" ) )
+			{
+				OutAction = EPendingAction::Span10ms;
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "1 ms" ) ) OutAction = EPendingAction::Span1ms;
+			if ( ImGui::SmallButton( "1 ms" ) )
+			{
+				OutAction = EPendingAction::Span1ms;
+			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "100 us" ) ) OutAction = EPendingAction::Span100us;
+			if ( ImGui::SmallButton( "100 us" ) )
+			{
+				OutAction = EPendingAction::Span100us;
+			}
 		}
 
 		ImGui::SameLine();
@@ -199,8 +256,14 @@ namespace NProfilerTimelineUI
 			ImGui::PushStyleColor( ImGuiCol_ButtonHovered, ImVec4( 0.20f, 0.60f, 0.30f, 1.0f ) );
 			ImGui::PushStyleColor( ImGuiCol_ButtonActive, ImVec4( 0.24f, 0.68f, 0.34f, 1.0f ) );
 		}
-		if ( ImGui::Button( bAutoScrolling ? "Auto Scroll: ON" : "Auto Scroll: OFF" ) ) bFollow = true;
-		if ( bAutoScrolling ) ImGui::PopStyleColor( 3 );
+		if ( ImGui::Button( bAutoScrolling ? "Auto Scroll: ON" : "Auto Scroll: OFF" ) )
+		{
+			bFollow = true;
+		}
+		if ( bAutoScrolling )
+		{
+			ImGui::PopStyleColor( 3 );
+		}
 		if ( ImGui::IsItemHovered() )
 		{
 			ImGui::SetTooltip( "Jump to the newest data and keep following it.\nScrolling away turns it off; scrolling back to the right edge turns it on again." );
@@ -209,18 +272,27 @@ namespace NProfilerTimelineUI
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth( 90.0f );
 		ImGui::SliderFloat( "Scroll rate (Hz)", &State.LiveRefreshHz, 1.0f, 60.0f, "%.0f" );
-		if ( ImGui::IsItemHovered() ) ImGui::SetTooltip( "How often the view moves while Auto Scroll follows new frames.\nLower = easier to read." );
+		if ( ImGui::IsItemHovered() )
+		{
+			ImGui::SetTooltip( "How often the view moves while Auto Scroll follows new frames.\nLower = easier to read." );
+		}
 		ImGui::SameLine();
 		ImGui::Checkbox( "Frame separators", &State.bShowFrameSeparators );
 
 		// メインスレッド以外のスレッド（ジョブシステムのワーカーなど）の行
 		ImGui::SameLine();
-		if ( ImGui::Button( "Threads" ) ) ImGui::OpenPopup( "##TimelineThreads" );
+		if ( ImGui::Button( "Threads" ) )
+		{
+			ImGui::OpenPopup( "##TimelineThreads" );
+		}
 		if ( ImGui::BeginPopup( "##TimelineThreads" ) )
 		{
 			ImGui::Checkbox( "Show worker threads", &State.bShowThreads );
 			ImGui::Separator();
-			if ( State.Threads.IsEmpty() ) ImGui::TextDisabled( "No worker thread has recorded anything yet.\nCall NProfiler::SetThreadName() in each worker." );
+			if ( State.Threads.IsEmpty() )
+			{
+				ImGui::TextDisabled( "No worker thread has recorded anything yet.\nCall NProfiler::SetThreadName() in each worker." );
+			}
 			for ( FProfilerTimelineThread& Thread : State.Threads )
 			{
 				const FString Name = Thread.NameId != 0 ? Profiler.GetString( Thread.NameId ) : FString::Printf( "Thread %u", static_cast<unsigned>( Thread.ThreadId ) );
@@ -335,6 +407,9 @@ namespace NProfilerTimelineUI
 			const float64 MouseMs = DataStartMs + static_cast<float64>( ImGui::GetIO().MousePos.x - Origin.x ) / PixelsPerMs;
 			PanTo( State, Mode, MouseMs - State.ViewSpanMs[Mode] * 0.5, bFollow, true );
 		}
-		if ( ImGui::IsItemHovered() ) ImGui::SetTooltip( "Whole recording. Click / drag to move the view." );
+		if ( ImGui::IsItemHovered() )
+		{
+			ImGui::SetTooltip( "Whole recording. Click / drag to move the view." );
+		}
 	}
 }

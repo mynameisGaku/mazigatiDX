@@ -24,7 +24,10 @@ CAudioSubsystem::~CAudioSubsystem() = default;
 //=============================================================================
 void CAudioSubsystem::Initialize( FSubsystemCollection& Collection )
 {
-	for ( FBus& Bus : Buses ) Bus.Volume.Reset( 1.0f );
+	for ( FBus& Bus : Buses )
+	{
+		Bus.Volume.Reset( 1.0f );
+	}
 
 	Backend = Collection.InitializeDependency<IAudioBackend>();
 	PcmStreamBackend = Collection.InitializeDependency<IPcmStreamBackend>();
@@ -41,7 +44,10 @@ void CAudioSubsystem::Deinitialize()
 	// 鳴らしている音を返す（CSound が先に壊れても困らないように）
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
-		if ( Voices[Index].bInUse ) FreeVoice( Index );
+		if ( Voices[Index].bInUse )
+		{
+			FreeVoice( Index );
+		}
 	}
 	Voices.Empty();
 	LastPlayTime.Empty();
@@ -91,7 +97,10 @@ void CAudioSubsystem::SetBackendOverride( IAudioBackend* InBackend )
 	// 差し替える前に、古い方で鳴らしていた音を片付ける
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
-		if ( Voices[Index].bInUse ) FreeVoice( Index );
+		if ( Voices[Index].bInUse )
+		{
+			FreeVoice( Index );
+		}
 	}
 	BackendOverride = InBackend;
 }
@@ -108,9 +117,15 @@ FSoundHandle CAudioSubsystem::MakeHandle( int32 Index ) const
 
 CAudioSubsystem::FVoice* CAudioSubsystem::Resolve( FSoundHandle Handle )
 {
-	if ( !Handle.IsValid() ) return nullptr;
+	if ( !Handle.IsValid() )
+	{
+		return nullptr;
+	}
 	const int32 Index = static_cast<int32>( Handle.Id & 0xFFFFu ) - 1;
-	if ( !Voices.IsValidIndex( Index ) ) return nullptr;
+	if ( !Voices.IsValidIndex( Index ) )
+	{
+		return nullptr;
+	}
 	FVoice& Voice = Voices[Index];
 	return Voice.bInUse && Voice.Generation == ( Handle.Id >> 16 ) ? &Voice : nullptr;
 }
@@ -138,7 +153,10 @@ bool CAudioSubsystem::AdmitNewVoice( const TSharedPtr<CSound>& Sound, const FSou
 	{
 		if ( const float64* Last = LastPlayTime.Find( Sound.Get() ) )
 		{
-			if ( Clock - *Last < static_cast<float64>( Params.MinInterval ) ) return false;
+			if ( Clock - *Last < static_cast<float64>( Params.MinInterval ) )
+			{
+				return false;
+			}
 		}
 	}
 
@@ -149,13 +167,22 @@ bool CAudioSubsystem::AdmitNewVoice( const TSharedPtr<CSound>& Sound, const FSou
 		for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 		{
 			const FVoice& Voice = Voices[Index];
-			if ( !Voice.bInUse || Voice.Sound != Sound || Voice.bStopWhenFaded ) continue;
+			if ( !Voice.bInUse || Voice.Sound != Sound || Voice.bStopWhenFaded )
+			{
+				continue;
+			}
 			++Count;
-			if ( Oldest == INDEX_NONE || Voice.StartTime < Voices[Oldest].StartTime ) Oldest = Index;
+			if ( Oldest == INDEX_NONE || Voice.StartTime < Voices[Oldest].StartTime )
+			{
+				Oldest = Index;
+			}
 		}
 		if ( Count >= Params.MaxInstances )
 		{
-			if ( Params.Overflow == EAudioOverflow::IgnoreNew ) return false;
+			if ( Params.Overflow == EAudioOverflow::IgnoreNew )
+			{
+				return false;
+			}
 			if ( Sound->IsStream() )
 			{
 				FreeVoice( Oldest );   // 複製できない音は、すぐ空けないと次を鳴らせない
@@ -175,23 +202,60 @@ int32 CAudioSubsystem::AllocateSlot( int32 NewPriority )
 {
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
-		if ( !Voices[Index].bInUse ) return Index;
+		if ( !Voices[Index].bInUse )
+		{
+			return Index;
+		}
 	}
-	if ( Voices.Num() < MaxVoices ) return Voices.AddDefaulted();
+	if ( Voices.Num() < MaxVoices )
+	{
+		return Voices.AddDefaulted();
+	}
 
 	// 一杯: 優先度が低い、ループしていない、小さい、古い順に止めてよいものを探す
 	int32 Victim = INDEX_NONE;
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
 		const FVoice& Candidate = Voices[Index];
-		if ( Victim == INDEX_NONE ) { Victim = Index; continue; }
+		if ( Victim == INDEX_NONE )
+		{
+			Victim = Index;
+			continue;
+		}
 		const FVoice& Best = Voices[Victim];
-		if ( Candidate.Priority != Best.Priority ) { if ( Candidate.Priority < Best.Priority ) Victim = Index; continue; }
-		if ( Candidate.bLoop != Best.bLoop ) { if ( !Candidate.bLoop ) Victim = Index; continue; }
-		if ( NMath::Abs( Candidate.FinalVolume - Best.FinalVolume ) > ChangeEpsilon ) { if ( Candidate.FinalVolume < Best.FinalVolume ) Victim = Index; continue; }
-		if ( Candidate.StartTime < Best.StartTime ) Victim = Index;
+		if ( Candidate.Priority != Best.Priority )
+		{
+			if ( Candidate.Priority < Best.Priority )
+			{
+				Victim = Index;
+			}
+			continue;
+		}
+		if ( Candidate.bLoop != Best.bLoop )
+		{
+			if ( !Candidate.bLoop )
+			{
+				Victim = Index;
+			}
+			continue;
+		}
+		if ( NMath::Abs( Candidate.FinalVolume - Best.FinalVolume ) > ChangeEpsilon )
+		{
+			if ( Candidate.FinalVolume < Best.FinalVolume )
+			{
+				Victim = Index;
+			}
+			continue;
+		}
+		if ( Candidate.StartTime < Best.StartTime )
+		{
+			Victim = Index;
+		}
 	}
-	if ( Victim == INDEX_NONE || Voices[Victim].Priority > NewPriority ) return INDEX_NONE;
+	if ( Victim == INDEX_NONE || Voices[Victim].Priority > NewPriority )
+	{
+		return INDEX_NONE;
+	}
 
 	LOG( LogAudio, Verbose, "Voice limit (%d) reached: stopped '%s' to make room.", MaxVoices, Voices[Victim].Sound.IsValid() ? *Voices[Victim].Sound->GetPath() : "?" );
 	FreeVoice( Victim );
@@ -201,10 +265,19 @@ int32 CAudioSubsystem::AllocateSlot( int32 NewPriority )
 void CAudioSubsystem::FreeVoice( int32 Index )
 {
 	FVoice& Voice = Voices[Index];
-	if ( !Voice.bInUse ) return;
+	if ( !Voice.bInUse )
+	{
+		return;
+	}
 
-	if ( IAudioBackend* B = GetBackend() ) B->Stop( Voice.BackendVoice );
-	if ( Voice.Sound.IsValid() ) Voice.Sound->ReleaseVoice( Voice.BackendVoice );
+	if ( IAudioBackend* B = GetBackend() )
+	{
+		B->Stop( Voice.BackendVoice );
+	}
+	if ( Voice.Sound.IsValid() )
+	{
+		Voice.Sound->ReleaseVoice( Voice.BackendVoice );
+	}
 
 	const uint32 NextGeneration = Voice.Generation + 1 > 0xFFFFu ? 1u : Voice.Generation + 1;
 	Voice = FVoice();
@@ -216,7 +289,10 @@ FSoundHandle CAudioSubsystem::Play( const TSharedPtr<CSound>& Sound, const FSoun
 {
 	PROFILE_SCOPE_CAT( NProfileCategory::Audio, "Play" );
 	IAudioBackend* B = GetBackend();
-	if ( B == nullptr ) return FSoundHandle();
+	if ( B == nullptr )
+	{
+		return FSoundHandle();
+	}
 	if ( !Sound.IsValid() )
 	{
 		LOG( LogAudio, Warning, "Play: no sound was given." );
@@ -227,7 +303,10 @@ FSoundHandle CAudioSubsystem::Play( const TSharedPtr<CSound>& Sound, const FSoun
 		LOG( LogAudio, Warning, "Play: the sound '%s' is not loaded yet.", *Sound->GetPath() );
 		return FSoundHandle();
 	}
-	if ( !AdmitNewVoice( Sound, Params ) ) return FSoundHandle();
+	if ( !AdmitNewVoice( Sound, Params ) )
+	{
+		return FSoundHandle();
+	}
 
 	const int32 Slot = AllocateSlot( Params.Priority );
 	if ( Slot == INDEX_NONE )
@@ -258,8 +337,14 @@ FSoundHandle CAudioSubsystem::Play( const TSharedPtr<CSound>& Sound, const FSoun
 
 	float32 Volume = Params.Volume;
 	float32 Pitch = Params.Pitch;
-	if ( Params.VolumeVariation > 0.0f ) Volume *= 1.0f + Params.VolumeVariation * NextRandom();
-	if ( Params.PitchVariation > 0.0f ) Pitch *= 1.0f + Params.PitchVariation * NextRandom();
+	if ( Params.VolumeVariation > 0.0f )
+	{
+		Volume *= 1.0f + Params.VolumeVariation * NextRandom();
+	}
+	if ( Params.PitchVariation > 0.0f )
+	{
+		Pitch *= 1.0f + Params.PitchVariation * NextRandom();
+	}
 	Voice.Volume.Reset( NMath::Max( Volume, 0.0f ) );
 	Voice.Pitch.Reset( NMath::Max( Pitch, 0.01f ) );
 	Voice.Pan.Reset( NMath::Clamp( Params.Pan, -1.0f, 1.0f ) );
@@ -294,7 +379,10 @@ FSoundHandle CAudioSubsystem::Play( const TSharedPtr<CSound>& Sound, const FSoun
 
 	// 音が出る前に、音量・パン・ピッチを決めておく（出だしで音量が一瞬跳ねない）
 	Apply( Voice, true );
-	if ( Params.StartTime > 0.0f ) B->SetPlayPosition( BackendVoice, Params.StartTime );
+	if ( Params.StartTime > 0.0f )
+	{
+		B->SetPlayPosition( BackendVoice, Params.StartTime );
+	}
 
 	if ( ShouldBePaused( Voice ) )
 	{
@@ -323,7 +411,10 @@ FSoundHandle CAudioSubsystem::PlayAt( const TSharedPtr<CSound>& Sound, const FVe
 void CAudioSubsystem::Stop( FSoundHandle Handle, float32 FadeOut, EFadeCurve Curve )
 {
 	FVoice* Voice = Resolve( Handle );
-	if ( Voice == nullptr ) return;
+	if ( Voice == nullptr )
+	{
+		return;
+	}
 
 	if ( FadeOut <= 0.0f || Voice->bPaused )
 	{
@@ -338,7 +429,10 @@ void CAudioSubsystem::StopAll( float32 FadeOut )
 {
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
-		if ( Voices[Index].bInUse ) Stop( MakeHandle( Index ), FadeOut );
+		if ( Voices[Index].bInUse )
+		{
+			Stop( MakeHandle( Index ), FadeOut );
+		}
 	}
 }
 
@@ -346,7 +440,10 @@ void CAudioSubsystem::StopBus( EAudioBus Bus, float32 FadeOut )
 {
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
-		if ( Voices[Index].bInUse && Voices[Index].Bus == Bus ) Stop( MakeHandle( Index ), FadeOut );
+		if ( Voices[Index].bInUse && Voices[Index].Bus == Bus )
+		{
+			Stop( MakeHandle( Index ), FadeOut );
+		}
 	}
 }
 
@@ -354,7 +451,10 @@ void CAudioSubsystem::StopSound( const TSharedPtr<CSound>& Sound, float32 FadeOu
 {
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
-		if ( Voices[Index].bInUse && Voices[Index].Sound == Sound ) Stop( MakeHandle( Index ), FadeOut );
+		if ( Voices[Index].bInUse && Voices[Index].Sound == Sound )
+		{
+			Stop( MakeHandle( Index ), FadeOut );
+		}
 	}
 }
 
@@ -369,17 +469,26 @@ bool CAudioSubsystem::IsPlaying( FSoundHandle Handle ) const
 //=============================================================================
 void CAudioSubsystem::SetVolume( FSoundHandle Handle, float32 Volume, float32 FadeTime, EFadeCurve Curve )
 {
-	if ( FVoice* Voice = Resolve( Handle ) ) Voice->Volume.FadeTo( NMath::Max( Volume, 0.0f ), FadeTime, Curve );
+	if ( FVoice* Voice = Resolve( Handle ) )
+	{
+		Voice->Volume.FadeTo( NMath::Max( Volume, 0.0f ), FadeTime, Curve );
+	}
 }
 
 void CAudioSubsystem::SetPitch( FSoundHandle Handle, float32 Pitch, float32 FadeTime, EFadeCurve Curve )
 {
-	if ( FVoice* Voice = Resolve( Handle ) ) Voice->Pitch.FadeTo( NMath::Max( Pitch, 0.01f ), FadeTime, Curve );
+	if ( FVoice* Voice = Resolve( Handle ) )
+	{
+		Voice->Pitch.FadeTo( NMath::Max( Pitch, 0.01f ), FadeTime, Curve );
+	}
 }
 
 void CAudioSubsystem::SetPan( FSoundHandle Handle, float32 Pan, float32 FadeTime, EFadeCurve Curve )
 {
-	if ( FVoice* Voice = Resolve( Handle ) ) Voice->Pan.FadeTo( NMath::Clamp( Pan, -1.0f, 1.0f ), FadeTime, Curve );
+	if ( FVoice* Voice = Resolve( Handle ) )
+	{
+		Voice->Pan.FadeTo( NMath::Clamp( Pan, -1.0f, 1.0f ), FadeTime, Curve );
+	}
 }
 
 void CAudioSubsystem::SetPosition( FSoundHandle Handle, const FVector3& Position )
@@ -443,18 +552,27 @@ float32 CAudioSubsystem::GetBusGain( EAudioBus Bus ) const
 
 bool CAudioSubsystem::ShouldBePaused( const FVoice& Voice ) const
 {
-	if ( Voice.bUserPaused ) return true;
+	if ( Voice.bUserPaused )
+	{
+		return true;
+	}
 	return Voice.bPausable && ( bGlobalPaused || Buses[static_cast<int32>( Voice.Bus )].bPaused );
 }
 
 void CAudioSubsystem::ApplyPauseState()
 {
 	IAudioBackend* B = GetBackend();
-	if ( B == nullptr ) return;
+	if ( B == nullptr )
+	{
+		return;
+	}
 
 	for ( FVoice& Voice : Voices )
 	{
-		if ( !Voice.bInUse ) continue;
+		if ( !Voice.bInUse )
+		{
+			continue;
+		}
 		const bool bWant = ShouldBePaused( Voice );
 		if ( bWant && !Voice.bPaused )
 		{
@@ -471,7 +589,10 @@ void CAudioSubsystem::ApplyPauseState()
 
 void CAudioSubsystem::SetPaused( bool bPaused )
 {
-	if ( bGlobalPaused == bPaused ) return;
+	if ( bGlobalPaused == bPaused )
+	{
+		return;
+	}
 	bGlobalPaused = bPaused;
 	ApplyPauseState();
 }
@@ -487,7 +608,10 @@ void CAudioSubsystem::SetBusPaused( EAudioBus Bus, bool bPaused )
 //=============================================================================
 FSoundHandle CAudioSubsystem::PlayMusic( const TSharedPtr<CSound>& Music, const FMusicParams& Params )
 {
-	if ( !Music.IsValid() ) return FSoundHandle();
+	if ( !Music.IsValid() )
+	{
+		return FSoundHandle();
+	}
 
 	// すでに同じ音楽が鳴っているなら、音量だけ合わせる
 	if ( Resolve( MusicHandle ) != nullptr && MusicSound.Pin() == Music && !Params.bRestartIfSame )
@@ -500,7 +624,10 @@ FSoundHandle CAudioSubsystem::PlayMusic( const TSharedPtr<CSound>& Music, const 
 	const FVoice* OldVoice = Resolve( Old );
 	// 同じ音を Stream で重ねて鳴らすことはできないので、すぐ止める
 	const bool bSameStream = Music->IsStream() && OldVoice != nullptr && OldVoice->Sound == Music;
-	if ( OldVoice != nullptr ) Stop( Old, bSameStream ? 0.0f : Params.CrossFadeTime, EFadeCurve::EqualPower );
+	if ( OldVoice != nullptr )
+	{
+		Stop( Old, bSameStream ? 0.0f : Params.CrossFadeTime, EFadeCurve::EqualPower );
+	}
 
 	FSoundPlayParams PlayParams;
 	PlayParams.Bus = EAudioBus::Music;
@@ -551,7 +678,10 @@ void CAudioSubsystem::SetListener( const FVector3& Position, const FVector3& For
 void CAudioSubsystem::Apply( FVoice& Voice, bool bForce )
 {
 	IAudioBackend* B = GetBackend();
-	if ( B == nullptr ) return;
+	if ( B == nullptr )
+	{
+		return;
+	}
 
 	float32 SpatialGain = 1.0f;
 	float32 SpatialPan = 0.0f;
@@ -594,15 +724,24 @@ void CAudioSubsystem::Update( float32 DeltaSeconds )
 {
 	PROFILE_SCOPE_CAT( NProfileCategory::Audio, "Update" );
 	Clock += static_cast<float64>( DeltaSeconds );
-	for ( FBus& Bus : Buses ) Bus.Volume.Step( DeltaSeconds );
+	for ( FBus& Bus : Buses )
+	{
+		Bus.Volume.Step( DeltaSeconds );
+	}
 
 	IAudioBackend* B = GetBackend();
-	if ( B == nullptr ) return;
+	if ( B == nullptr )
+	{
+		return;
+	}
 
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
 		FVoice& Voice = Voices[Index];
-		if ( !Voice.bInUse ) continue;
+		if ( !Voice.bInUse )
+		{
+			continue;
+		}
 
 		// 一時停止中の音は、フェードも止まる（再開すると続きから）
 		if ( !Voice.bPaused )
@@ -653,7 +792,10 @@ void CAudioSubsystem::Update( float32 DeltaSeconds )
 	{
 		for ( auto It = LastPlayTime.CreateIterator(); It; ++It )
 		{
-			if ( Clock - It.Value() > 60.0 ) It.RemoveCurrent();
+			if ( Clock - It.Value() > 60.0 )
+			{
+				It.RemoveCurrent();
+			}
 		}
 	}
 }
@@ -664,7 +806,10 @@ TArray<FVoiceInfo> CAudioSubsystem::GetVoiceInfos() const
 	for ( int32 Index = 0; Index < Voices.Num(); ++Index )
 	{
 		const FVoice& Voice = Voices[Index];
-		if ( !Voice.bInUse ) continue;
+		if ( !Voice.bInUse )
+		{
+			continue;
+		}
 
 		FVoiceInfo Info;
 		Info.Handle = MakeHandle( Index );

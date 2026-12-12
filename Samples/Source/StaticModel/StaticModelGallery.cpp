@@ -33,7 +33,10 @@ void CStaticModelGallery::OnSpawn()
 		Solid = Source->CreateInstance();
 		Faded = Source->CreateInstance();
 		const TOptional<FString> ModelOpacity = NCommandLine::GetValue( "static-model-opacity" ); // 効果と個体の不透明度を比較する。
-		if ( Solid.IsValid() && ModelOpacity.IsSet() ) { Solid->GetAppearance().SetOpacity( static_cast<float32>( ModelOpacity.GetValue().ToFloat( 1.0 ) ) ); }
+		if ( Solid.IsValid() && ModelOpacity.IsSet() )
+		{
+			Solid->GetAppearance().SetOpacity( static_cast<float32>( ModelOpacity.GetValue().ToFloat( 1.0 ) ) );
+		}
 		const TOptional<FString> EffectOption = NCommandLine::GetValue( "static-material-opacity" ); // 一材質の選択効果を比べる。
 		bMaterialEffectRequested = EffectOption.IsSet();
 		if ( bMaterialEffectRequested )
@@ -108,12 +111,30 @@ void CStaticModelGallery::Draw( FDrawContext& Draw )
 			Draw.LightingOptions( Options );
 			const FColor32 DistanceColor( 70, 100, 160 ); // 距離フォグの比較色。
 			const FColor32 HeightColor( 130, 90, 50 ); // 高さフォグの比較色。
-			if ( Case == "distance-linear" || Case == "combined" ) { Draw.Fog( FFogSettings::MakeLinear( DistanceColor, 4.0f, 20.0f ) ); }
-			if ( Case == "distance-exp" ) { Draw.Fog( FFogSettings::MakeExponential( DistanceColor, 0.08f ) ); }
-			if ( Case == "distance-exp2" ) { Draw.Fog( FFogSettings::MakeExponentialSquared( DistanceColor, 0.08f ) ); }
-			if ( Case == "height-linear" ) { Draw.HeightFog( FFogSettings::MakeLinear( HeightColor, -1.0f, 3.0f ) ); }
-			if ( Case == "height-exp" || Case == "combined" ) { Draw.HeightFog( FFogSettings::MakeExponential( HeightColor, 0.3f, 2.0f ) ); }
-			if ( Case == "height-exp2" ) { Draw.HeightFog( FFogSettings::MakeExponentialSquared( HeightColor, 0.3f, 2.0f ) ); }
+			if ( Case == "distance-linear" || Case == "combined" )
+			{
+				Draw.Fog( FFogSettings::MakeLinear( DistanceColor, 4.0f, 20.0f ) );
+			}
+			if ( Case == "distance-exp" )
+			{
+				Draw.Fog( FFogSettings::MakeExponential( DistanceColor, 0.08f ) );
+			}
+			if ( Case == "distance-exp2" )
+			{
+				Draw.Fog( FFogSettings::MakeExponentialSquared( DistanceColor, 0.08f ) );
+			}
+			if ( Case == "height-linear" )
+			{
+				Draw.HeightFog( FFogSettings::MakeLinear( HeightColor, -1.0f, 3.0f ) );
+			}
+			if ( Case == "height-exp" || Case == "combined" )
+			{
+				Draw.HeightFog( FFogSettings::MakeExponential( HeightColor, 0.3f, 2.0f ) );
+			}
+			if ( Case == "height-exp2" )
+			{
+				Draw.HeightFog( FFogSettings::MakeExponentialSquared( HeightColor, 0.3f, 2.0f ) );
+			}
 		}
 		if ( Solid.IsValid() )
 		{

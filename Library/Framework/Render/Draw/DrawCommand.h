@@ -1000,9 +1000,15 @@ inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithD
 		Out = { Command.Read<FDrawTargetData>().Handle, -1 };
 		return true;
 	}
-	if ( Command.Flags != FDrawTargetWithDepthData::Flag || Command.NumDataWords != sizeof( FDrawTargetWithDepthData ) / 4 ) { return false; }
+	if ( Command.Flags != FDrawTargetWithDepthData::Flag || Command.NumDataWords != sizeof( FDrawTargetWithDepthData ) / 4 )
+	{
+		return false;
+	}
 	const auto Data = Command.Read<FDrawTargetWithDepthData>(); // 明示指定は有効な別々の描画先を必要とする。
-	if ( Data.Handle < 0 || Data.DepthOwner < 0 || Data.Handle == Data.DepthOwner || ( Data.bClearColor != 0 && Data.bClearColor != 1 ) ) { return false; }
+	if ( Data.Handle < 0 || Data.DepthOwner < 0 || Data.Handle == Data.DepthOwner || ( Data.bClearColor != 0 && Data.bClearColor != 1 ) )
+	{
+		return false;
+	}
 	Out = Data;
 	return true;
 }

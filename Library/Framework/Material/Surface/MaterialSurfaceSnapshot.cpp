@@ -22,7 +22,10 @@ namespace
 		{
 			for ( int32 Column = 0; Column < 4; ++Column )
 			{
-				if ( !NMath::IsFinite( World.m[Row][Column] ) ) { return false; }
+				if ( !NMath::IsFinite( World.m[Row][Column] ) )
+				{
+					return false;
+				}
 			}
 		}
 		FMaterialObjectConstants Object; // 既存Surfaceと同じcbObject。
@@ -44,18 +47,30 @@ bool FMaterialSurfaceSnapshot::TryGetDrawClass( ESceneDrawClass& Out ) const
 bool FMaterialSurfaceSnapshot::AcceptsDrawClass( ESceneDrawClass Class ) const
 {
 	ESceneDrawClass Fixed = ESceneDrawClass::Opaque; // 定義で分類が指定されている場合だけ参照する。
-	if ( TryGetDrawClass( Fixed ) ) { return Fixed == Class; }
+	if ( TryGetDrawClass( Fixed ) )
+	{
+		return Fixed == Class;
+	}
 	return Data && ( Class == ESceneDrawClass::Opaque || Class == ESceneDrawClass::Translucent );
 }
 
 bool FMaterialSurfaceSnapshot::BuildMeshCommands( FDrawBuffer& Out, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint ) const
 {
 	// 32bit環境でも個数からの長さ計算があふれない範囲へ先に制限する。
-	if ( !Data || !Vertices || !Indices || NumVertices < 1 || NumVertices > NDrawCommand::MaxWords / static_cast<int32>( sizeof( FDrawShaderVertex3D ) / 4 ) || NumIndices < 3 || NumIndices > NDrawCommand::MaxWords * 2 || NumIndices % 3 != 0 ) { return false; }
+	if ( !Data || !Vertices || !Indices || NumVertices < 1 || NumVertices > NDrawCommand::MaxWords / static_cast<int32>( sizeof( FDrawShaderVertex3D ) / 4 ) || NumIndices < 3 || NumIndices > NDrawCommand::MaxWords * 2 || NumIndices % 3 != 0 )
+	{
+		return false;
+	}
 	FDrawBuffer Mesh; // 完全な頂点と添字を確認してから出力を置き換える。
 	FDrawContext Draw( Mesh ); // 既存の定数配置と可変長頂点の記録を使う。
-	if ( !RecordObject( Draw, World, Tint ) ) { return false; }
-	if ( !Draw.PrimitiveIndexedShader3D( Vertices, NumVertices, Indices, NumIndices, EDrawPrimitive::Triangles ) ) { return false; }
+	if ( !RecordObject( Draw, World, Tint ) )
+	{
+		return false;
+	}
+	if ( !Draw.PrimitiveIndexedShader3D( Vertices, NumVertices, Indices, NumIndices, EDrawPrimitive::Triangles ) )
+	{
+		return false;
+	}
 	FDrawBuffer Complete; // 固定設定、個体と形状、解除を一括して所有する。
 	Complete.Words = Data->BeginWords;
 	Complete.Words.Append( Mesh.Words );
@@ -67,7 +82,10 @@ bool FMaterialSurfaceSnapshot::BuildMeshCommands( FDrawBuffer& Out, const FShade
 bool FMaterialSurfaceSnapshot::AddMesh( CSceneDrawList& List, ESceneDrawClass Class, const FVector3& WorldCenter, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint ) const
 {
 	FDrawBuffer Commands; // この呼出しだけの個体定数と形状。
-	if ( !AcceptsDrawClass( Class ) || !BuildMeshCommands( Commands, Vertices, NumVertices, Indices, NumIndices, World, Tint ) ) { return false; }
+	if ( !AcceptsDrawClass( Class ) || !BuildMeshCommands( Commands, Vertices, NumVertices, Indices, NumIndices, World, Tint ) )
+	{
+		return false;
+	}
 	FDrawBuffer Item; // 材質の標準的な合成と深度も項目内で固定する。
 	FDrawContext Draw( Item ); // 既存の状態設定を使う。
 	RecordClass( Draw, Class );
@@ -77,12 +95,18 @@ bool FMaterialSurfaceSnapshot::AddMesh( CSceneDrawList& List, ESceneDrawClass Cl
 
 bool FMaterialSurfaceSnapshot::AddMesh( CSceneDrawList& List, ESceneDrawClass Class, const FVector3& WorldCenter, const FShaderMeshSnapshot& Mesh, const FMatrix4x4& World, const FColor32& Tint ) const
 {
-	if ( !Data || !Mesh.IsValid() || !AcceptsDrawClass( Class ) ) { return false; }
+	if ( !Data || !Mesh.IsValid() || !AcceptsDrawClass( Class ) )
+	{
+		return false;
+	}
 	FDrawBuffer Item; // 形状以外の個体と材質の命令を所有する。
 	FDrawContext Draw( Item ); // 既存の状態設定を使う。
 	RecordClass( Draw, Class );
 	Item.Words.Append( Data->BeginWords );
-	if ( !RecordObject( Draw, World, Tint ) ) { return false; }
+	if ( !RecordObject( Draw, World, Tint ) )
+	{
+		return false;
+	}
 	Item.Words.Add( NDrawCommand::MakeHeader( EDrawCommand::SharedShaderMesh3D, 0, 1 ) );
 	Item.Words.Append( Data->EndWords );
 	return List.Add( { Item.Words.GetData(), Item.Words.Num(), &Mesh }, Class, WorldCenter, Data );

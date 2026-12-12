@@ -11,7 +11,10 @@ namespace
 	{
 		for ( float32 Value : Matrix.M )
 		{
-			if ( !NMath::IsFinite( Value ) ) { return false; }
+			if ( !NMath::IsFinite( Value ) )
+			{
+				return false;
+			}
 		}
 		return true;
 	}

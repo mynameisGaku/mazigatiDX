@@ -44,13 +44,19 @@ namespace
 	// 確定時に実際に束縛する画像を選び、その寿命を描画と一緒に保持する。
 	bool BindImage( FDrawContext& Draw, int32 Slot, TSharedPtr<IImage> Image, FMaterialSurfaceSnapshotData* Capture, bool bCaptureCpuImages )
 	{
-		if ( !Image ) { return true; }
+		if ( !Image )
+		{
+			return true;
+		}
 		if ( Capture )
 		{
 			if ( const auto* Dynamic = bCaptureCpuImages ? dynamic_cast<const CDynamicTexture*>( Image.Get() ) : nullptr )
 			{
 				Image = Dynamic->CaptureCpuImageVersion();
-				if ( !Image ) { return false; }
+				if ( !Image )
+				{
+					return false;
+				}
 			}
 			Capture->Images.Add( Image );
 		}
@@ -110,7 +116,10 @@ TSharedPtr<CShader> CMaterial::FindLitPixel( const FMaterialHlslFeatures& Featur
 		if ( Data.Program.bUsesGlassTransmission && !PrecompiledPath.IsEmpty() )
 		{
 			Data.LitPixels[Index] = CShader::LoadSceneLinearPixel( PrecompiledPath, Source );
-			if ( Data.LitPixels[Index] ) { return Data.LitPixels[Index]; }
+			if ( Data.LitPixels[Index] )
+			{
+				return Data.LitPixels[Index];
+			}
 		}
 		FString Message; // 同梱の版を使えないときは、従来どおりこの場でコンパイルする。
 		Data.LitPixels[Index] = CompileMaterialPixel( Data.Program, Source, Message );
@@ -222,7 +231,10 @@ bool CMaterial::Reload( const FMaterialDefinition& Definition )
 	}
 	++Revision;
 	LastError.Empty();
-	if ( bHadMaskedShadow && IsInGameThread() && Program.OpacityCutoff >= 0.0f ) { PrepareMaskedShadowShader(); }
+	if ( bHadMaskedShadow && IsInGameThread() && Program.OpacityCutoff >= 0.0f )
+	{
+		PrepareMaskedShadowShader();
+	}
 	return true;
 }
 
@@ -532,7 +544,10 @@ bool CMaterial::PrepareShaders()
 	{
 		return Data.bShadersOk;
 	}
-	if ( !IsInGameThread() ) { return false; }
+	if ( !IsInGameThread() )
+	{
+		return false;
+	}
 	Data.bShadersTried = true;
 	if ( !Data.Program.bValid )
 	{
@@ -557,7 +572,10 @@ bool CMaterial::PrepareShaders()
 		Report( EMaterialSeverity::Error, FString( "the pixel shader could not be compiled: " ) + Message );
 		return false;
 	}
-	if ( Data.Program.Domain == EMaterialDomain::Surface && !PrepareSurfaceVertexShader() ) { return false; }
+	if ( Data.Program.Domain == EMaterialDomain::Surface && !PrepareSurfaceVertexShader() )
+	{
+		return false;
+	}
 	Data.bShadersOk = true;
 	return true;
 }
@@ -565,8 +583,14 @@ bool CMaterial::PrepareShaders()
 bool CMaterial::PrepareSurfaceVertexShader()
 {
 	FMaterialCompiled& Data = GetCompiled(); // インスタンスが共有する頂点シェーダーと準備状態。
-	if ( Data.bSurfaceVertexTried ) { return Data.Vertex.IsValid(); }
-	if ( !IsInGameThread() ) { return false; }
+	if ( Data.bSurfaceVertexTried )
+	{
+		return Data.Vertex.IsValid();
+	}
+	if ( !IsInGameThread() )
+	{
+		return false;
+	}
 	Data.bSurfaceVertexTried = true;
 	FString Message; // 頂点シェーダーのコンパイルが失敗したときの理由。
 	Data.Vertex = CShader::Compile( EShaderStage::Vertex, NMaterialHlsl::GetSurfaceVertexSource( Data.Program ), "main", &Message );
@@ -579,16 +603,31 @@ bool CMaterial::PrepareSurfaceVertexShader()
 
 bool CMaterial::PrepareMaskedShadowShader()
 {
-	if ( !IsInGameThread() ) { return false; }
+	if ( !IsInGameThread() )
+	{
+		return false;
+	}
 	FMaterialCompiled& Data = GetCompiled(); // インスタンス同士でシェーダーだけを共有する。
-	if ( Data.bMaskedShadowTried ) { return Data.MaskedShadowPixel.IsValid(); }
-	if ( !Data.Capabilities.bPixelShaders ) { return false; }
+	if ( Data.bMaskedShadowTried )
+	{
+		return Data.MaskedShadowPixel.IsValid();
+	}
+	if ( !Data.Capabilities.bPixelShaders )
+	{
+		return false;
+	}
 	const FString Source = NMaterialHlsl::GetMaskedSurfaceDepthPixelSource( Data.Program ); // 切り抜きグラフ以外は空。
-	if ( Source.IsEmpty() ) { return false; }
+	if ( Source.IsEmpty() )
+	{
+		return false;
+	}
 	Data.bMaskedShadowTried = true;
 	FString Message; // コンパイルの失敗理由を既存の診断に残す。
 	Data.MaskedShadowPixel = CShader::Compile( EShaderStage::Pixel, Source, "main", &Message );
-	if ( !Data.MaskedShadowPixel ) { return Fail( FString( "the masked shadow shader could not be compiled: " ) + Message ); }
+	if ( !Data.MaskedShadowPixel )
+	{
+		return Fail( FString( "the masked shadow shader could not be compiled: " ) + Message );
+	}
 	LastError.Empty();
 	return true;
 }
@@ -609,7 +648,10 @@ bool CMaterial::PrepareShaders( const FMaterialHlslFeatures& Features )
 bool CMaterial::PrepareSurfaceShaderVariant( const FMaterialHlslFeatures& Features, const FString& PrecompiledPath )
 {
 	const FMaterialCompiled& Data = GetCompiled(); // 材質の種類と、描画先が許可するシェーダーを調べる。
-	if ( Data.Program.Domain != EMaterialDomain::Surface ) { return false; }
+	if ( Data.Program.Domain != EMaterialDomain::Surface )
+	{
+		return false;
+	}
 	if ( !Data.Capabilities.bPixelShaders || !NMaterialHlsl::UsesSceneLighting( Data.Program ) || ( !Features.bEnvironmentMap && !Features.bShadowMap ) )
 	{
 		return PrepareShaders();
@@ -642,7 +684,10 @@ bool CMaterial::BindTextures( FDrawContext& Draw, const TSharedPtr<IImage>& Scen
 			Image = FindEffectiveTexture( Slot.Name );
 			break;
 		}
-		if ( !BindImage( Draw, Slot.Register, MoveTemp( Image ), Capture, bCaptureCpuImages ) ) { return false; }
+		if ( !BindImage( Draw, Slot.Register, MoveTemp( Image ), Capture, bCaptureCpuImages ) )
+		{
+			return false;
+		}
 	}
 	return true;
 }
@@ -784,12 +829,18 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Features.bEnvironmentMap = Scene.EnvironmentMap && Scene.EnvironmentMap->GetTexture() && Scene.EnvironmentMap->GetEnvironment().IsValid();
 		Features.bShadowMap = Scene.ShadowMap && Scene.ShadowMap->GetTarget();
 	}
-	if ( !Data.Vertex && !PrepareShaders() ) { return Fail( "the material has errors or its shaders are not available" ); }
+	if ( !Data.Vertex && !PrepareShaders() )
+	{
+		return Fail( "the material has errors or its shaders are not available" );
+	}
 	TSharedPtr<CShader> Pixel = PixelOverride ? PixelOverride : FindLitPixel( Features ); // 頂点と組み合わせて使う画素シェーダー。
 	if ( !Pixel )
 	{
 		// 画像を読む版を用意できなければ、画像を読まない版で描く。
-		if ( !PrepareShaders() ) { return Fail( "the material has errors or its shaders are not available" ); }
+		if ( !PrepareShaders() )
+		{
+			return Fail( "the material has errors or its shaders are not available" );
+		}
 		Features = FMaterialHlslFeatures();
 		Pixel = Data.Pixel;
 	}
@@ -847,7 +898,10 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		// 頂点を動かす量も、パラメーターで変わる（頂点シェーダーも、同じ置き場 b6 を読む）
 		Draw.ShaderConstants( EShaderStage::Vertex, 6, Block.GetData(), Block.Num() * static_cast<int32>( sizeof( FVector4 ) ) );
 	}
-	if ( !BindTextures( Draw, TSharedPtr<IImage>(), TSharedPtr<IImage>(), Capture, bCaptureCpuImages ) ) { return Fail( "could not capture a Surface texture version" ); }
+	if ( !BindTextures( Draw, TSharedPtr<IImage>(), TSharedPtr<IImage>(), Capture, bCaptureCpuImages ) )
+	{
+		return Fail( "could not capture a Surface texture version" );
+	}
 	if ( Features.bEnvironmentMap && !BindImage( Draw, NMaterialHlsl::GetEnvironmentRegister( Data.Program ), Scene.EnvironmentMap->GetTexture(), Capture, bCaptureCpuImages ) )
 	{
 		return Fail( "could not capture the environment texture version" );
@@ -874,9 +928,15 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 bool CMaterial::ConfigureModelSceneSurface( FModelSceneSurfaceDraw& Out ) const
 {
 	ESceneDrawClass Class; // 定義で指定された不透明度の扱い。
-	if ( !NMaterialSurfaceBlend::TryGetDrawClass( GetDefinition().SurfaceBlend, Class ) ) { return false; }
+	if ( !NMaterialSurfaceBlend::TryGetDrawClass( GetDefinition().SurfaceBlend, Class ) )
+	{
+		return false;
+	}
 	const FMaterialProgram& Program = GetProgram(); // 生成したシェーダーが必要とする画像を反映する。
-	if ( Class != ESceneDrawClass::Translucent && ( Program.bUsesOpaqueDepth || Program.bUsesGlassTransmission ) ) { return false; }
+	if ( Class != ESceneDrawClass::Translucent && ( Program.bUsesOpaqueDepth || Program.bUsesGlassTransmission ) )
+	{
+		return false;
+	}
 	Out.Class = Class;
 	Out.bNeedsOpaqueDepth = Program.bUsesOpaqueDepth;
 	Out.bNeedsBackgroundColor = Program.bUsesGlassTransmission;
@@ -897,7 +957,10 @@ bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderVertex3D* Vert
 
 bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSurfaceInputs& Inputs, TArrayView<const FShaderMeshSnapshot> Meshes, const FMatrix4x4& World, float32 Opacity )
 {
-	if ( !IsInGameThread() || Meshes.IsEmpty() || !( Opacity > 0.0f && Opacity <= 1.0f ) ) { return false; }
+	if ( !IsInGameThread() || Meshes.IsEmpty() || !( Opacity > 0.0f && Opacity <= 1.0f ) )
+	{
+		return false;
+	}
 	FMaterialCompiled& Data = GetCompiled(); // 同じ定義を使う個体で画素シェーダーを共有する。
 	const bool bStandard = Inputs.bWriteGBuffer || Inputs.ModelLighting; // 標準材質はフェードも同じ Forward 版で処理する。
 	const bool bFade = !bStandard && Opacity < 1.0f; // 通常の Surface のソースと同梱シェーダーはそのまま利用する。
@@ -907,9 +970,15 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 		FString Reason; // 不透明度を掛ける版のコンパイル結果。
 		const FString Source = FString( "#define main MatBoundSurface\n" ) + Data.Hlsl + "\n" + NEngineShaderSources::Material_ModelSurfaceFade; // 切り抜きを評価した後で、残った画素の不透明度に掛ける。
 		Data.ModelFadePixel = CompileMaterialPixel( Data.Program, Source, Reason );
-		if ( !Data.ModelFadePixel ) { return Fail( Reason ); }
+		if ( !Data.ModelFadePixel )
+		{
+			return Fail( Reason );
+		}
 	}
-	if ( bFade && !Data.ModelFadePixel ) { return false; }
+	if ( bFade && !Data.ModelFadePixel )
+	{
+		return false;
+	}
 
 	TSharedPtr<CShader> Pixel = bFade ? Data.ModelFadePixel : nullptr; // 通常の特殊材質は既存の版を選ばせる。
 	const int32 ListSlot = Data.Program.Textures.Num(); // 材質画像の直後。全段を使用中なら全灯を評価する。
@@ -924,10 +993,16 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 			const FString Source = NMaterialHlsl::GenerateModelSurface( Data.Program, Lighting ); // 材質グラフの同じ入力を使用する。
 			FString Reason; // コンパイル失敗の詳細。
 			Data.ModelSurfacePixels[Variant] = CShader::Compile( EShaderStage::Pixel, Source, "main", &Reason );
-			if ( !Data.ModelSurfacePixels[Variant] ) { return Fail( Reason ); }
+			if ( !Data.ModelSurfacePixels[Variant] )
+			{
+				return Fail( Reason );
+			}
 		}
 		Pixel = Data.ModelSurfacePixels[Variant];
-		if ( !Pixel || !PrepareSurfaceVertexShader() ) { return false; }
+		if ( !Pixel || !PrepareSurfaceVertexShader() )
+		{
+			return false;
+		}
 	}
 
 	FMaterialSceneState Scene; // ビューとカメラ、合成先、既存の Surface 照明を共有する。
@@ -937,7 +1012,10 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 	if ( !bStandard )
 	{
 		// 専用の Forward 材質だけが少数灯の定数を必要とする。標準材質はビューの配列を共有する。
-		if ( Inputs.Ambient ) { Scene.AmbientColor = FVector3( Inputs.Ambient->r, Inputs.Ambient->g, Inputs.Ambient->b ); }
+		if ( Inputs.Ambient )
+		{
+			Scene.AmbientColor = FVector3( Inputs.Ambient->r, Inputs.Ambient->g, Inputs.Ambient->b );
+		}
 		Scene.LightColor = FVector3::Zero;
 		bool bHasDirection = false; // Surface の平行光はビューの最初の一灯を使う。
 		for ( const FLight& Light : Inputs.Lights )
@@ -955,19 +1033,34 @@ bool CMaterial::RecordBoundModelSurface( FDrawContext& Draw, const FModelSceneSu
 			}
 		}
 	}
-	if ( !RecordSurface( Draw, Scene, nullptr, false, Pixel ) ) { return false; }
-	if ( bUseList && !Draw.ShaderTexture( ListSlot, Inputs.ModelLighting->GetLightList() ) ) { return false; }
+	if ( !RecordSurface( Draw, Scene, nullptr, false, Pixel ) )
+	{
+		return false;
+	}
+	if ( bUseList && !Draw.ShaderTexture( ListSlot, Inputs.ModelLighting->GetLightList() ) )
+	{
+		return false;
+	}
 
 	FMaterialObjectConstants Object; // 元の頂点色を保ち、モデルの不透明度は画素側で一度だけ使う。
 	Object.World = World;
 	Object.Color = FVector4( 1.0f );
 	Object.Options = FVector4( 0.0f, Opacity, 0.0f, 0.0f );
-	if ( !Draw.ShaderConstants( EShaderStage::Vertex, 5, Object ) || !Draw.ShaderConstants( EShaderStage::Pixel, 5, Object ) ) { return false; }
+	if ( !Draw.ShaderConstants( EShaderStage::Vertex, 5, Object ) || !Draw.ShaderConstants( EShaderStage::Pixel, 5, Object ) )
+	{
+		return false;
+	}
 	for ( const FShaderMeshSnapshot& Mesh : Meshes )
 	{
-		if ( !Draw.PrimitiveShader3D( Mesh ) ) { return false; }
+		if ( !Draw.PrimitiveShader3D( Mesh ) )
+		{
+			return false;
+		}
 	}
-	if ( bUseList ) { Draw.StopUsingShaderTexture( ListSlot ); }
+	if ( bUseList )
+	{
+		Draw.StopUsingShaderTexture( ListSlot );
+	}
 	EndSurface( Draw );
 	return true;
 }
@@ -989,7 +1082,10 @@ void CMaterial::EndSurface( FDrawContext& Draw )
 		// 後ろの不透明な物の深度の画像は、環境マップ・影のマップの次の段（光を計算しなければ、マテリアルの画像のすぐあと）
 		const int32 First = Program.Textures.Num() + ( NMaterialHlsl::UsesSceneLighting( Program ) ? 2 : 0 ); // 環境と影を両方使う版で到達する深度の段。
 		Draw.StopUsingShaderTexture( First );
-		if ( Program.bUsesGlassTransmission ) { Draw.StopUsingShaderTexture( First + 1 ); }
+		if ( Program.bUsesGlassTransmission )
+		{
+			Draw.StopUsingShaderTexture( First + 1 );
+		}
 	}
 }
 
@@ -1018,11 +1114,17 @@ FMaterialSurfaceSnapshot CMaterial::CreateSurfaceSnapshotWithCpuImageVersions( c
 FMaterialSurfaceSnapshot CMaterial::CaptureSurface( const FMaterialSceneState& Scene, bool bCaptureCpuImages )
 {
 	FMaterialSurfaceSnapshot Snapshot; // 失敗時は元の材質へ参照しない未作成の値。
-	if ( !IsInGameThread() ) { return Snapshot; }
+	if ( !IsInGameThread() )
+	{
+		return Snapshot;
+	}
 	FDrawBuffer Begin; // 既存のSurface記録から全定数と画像の番号を固定する。
 	FDrawContext BeginDraw( Begin ); // HLSLや定数の別実装を作らない。
 	TSharedPtr<FMaterialSurfaceSnapshotData> Data = MakeShared<FMaterialSurfaceSnapshotData>(); // 捕捉に成功した所有だけを公開する。
-	if ( !RecordSurface( BeginDraw, Scene, Data.Get(), bCaptureCpuImages ) ) { return Snapshot; }
+	if ( !RecordSurface( BeginDraw, Scene, Data.Get(), bCaptureCpuImages ) )
+	{
+		return Snapshot;
+	}
 	FDrawBuffer End; // 同じ材質の解除命令を固定する。
 	FDrawContext EndDraw( End ); // 確定後に元のProgramを参照しないための解除値。
 	EndSurface( EndDraw );
@@ -1030,9 +1132,21 @@ FMaterialSurfaceSnapshot CMaterial::CaptureSurface( const FMaterialSceneState& S
 	Data->EndWords = MoveTemp( End.Words );
 	Data->Blend = GetDefinition().SurfaceBlend;
 	const FMaterialCompiled& Ready = GetCompiled(); // この時点の完成済みシェーダーを保持する。
-	if ( Ready.Vertex ) { Data->Shaders.Add( Ready.Vertex ); }
-	if ( Ready.Pixel ) { Data->Shaders.Add( Ready.Pixel ); }
-	for ( const TSharedPtr<CShader>& Variant : Ready.LitPixels ) { if ( Variant ) { Data->Shaders.Add( Variant ); } }
+	if ( Ready.Vertex )
+	{
+		Data->Shaders.Add( Ready.Vertex );
+	}
+	if ( Ready.Pixel )
+	{
+		Data->Shaders.Add( Ready.Pixel );
+	}
+	for ( const TSharedPtr<CShader>& Variant : Ready.LitPixels )
+	{
+		if ( Variant )
+		{
+			Data->Shaders.Add( Variant );
+		}
+	}
 	Snapshot.Data = MoveTemp( Data );
 	return Snapshot;
 }

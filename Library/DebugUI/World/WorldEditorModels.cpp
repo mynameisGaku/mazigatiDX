@@ -22,14 +22,26 @@ namespace
 	// bindingの存在と全保存値を比較し、不正値も安定した失敗設定として扱う。
 	bool SameBinding( const TOptional<FWorldModelMaterialEffect>& Left, const TOptional<FWorldModelMaterialEffect>& Right )
 	{
-		if ( Left.IsSet() != Right.IsSet() ) return false;
-		if ( !Left.IsSet() ) return true;
+		if ( Left.IsSet() != Right.IsSet() )
+		{
+			return false;
+		}
+		if ( !Left.IsSet() )
+		{
+			return true;
+		}
 		const FWorldModelMaterialEffect& LeftValue = Left.GetValue(); // 比較する左側binding値
 		const FWorldModelMaterialEffect& RightValue = Right.GetValue(); // 比較する右側binding値
 		const bool bLeftValid = LeftValue.IsValidSettings(); // 左側bindingの設定有効性
 		const bool bRightValid = RightValue.IsValidSettings(); // 右側bindingの設定有効性
-		if ( bLeftValid != bRightValid ) return false;
-		if ( bLeftValid ) return LeftValue.IsSameAs( RightValue );
+		if ( bLeftValid != bRightValid )
+		{
+			return false;
+		}
+		if ( bLeftValid )
+		{
+			return LeftValue.IsSameAs( RightValue );
+		}
 		return LeftValue.ToJson().dump() == RightValue.ToJson().dump();
 	}
 
@@ -42,7 +54,10 @@ namespace
 	// 有効な材質効果がある失敗には対象材質番号を添える。
 	FString MakePreviewFailure( const FWorldModel& Definition, const char* Reason )
 	{
-		if ( Definition.MaterialEffect.IsSet() && Definition.MaterialEffect.GetValue().Effect.Material.bEnabled ) return FString::Printf( "材質%dの効果を使えません: %s", Definition.MaterialEffect.GetValue().MaterialIndex, Reason );
+		if ( Definition.MaterialEffect.IsSet() && Definition.MaterialEffect.GetValue().Effect.Material.bEnabled )
+		{
+			return FString::Printf( "材質%dの効果を使えません: %s", Definition.MaterialEffect.GetValue().MaterialIndex, Reason );
+		}
 		return Reason;
 	}
 
@@ -73,12 +88,18 @@ namespace
 		if ( !Definition.Animations.IsEmpty() && Assets != nullptr )
 		{
 			const TSharedPtr<CModelAnimationAsset> AnimationSet = Assets->LoadModelAnimations( Definition.Animations ); // 保存指定のanimation asset
-			if ( AnimationSet.IsValid() ) Preview.Animator = AnimationSet->CreateAnimatorFor( Source );
+			if ( AnimationSet.IsValid() )
+			{
+				Preview.Animator = AnimationSet->CreateAnimatorFor( Source );
+			}
 		}
 		if ( !Preview.Animator.Instance.IsValid() )
 		{
 			Preview.Animator = FModelAnimator( Source->CreateInstance() );
-			if ( Preview.Animator.Instance.IsValid() ) Preview.Animator.AddClipsFrom( Source );
+			if ( Preview.Animator.Instance.IsValid() )
+			{
+				Preview.Animator.AddClipsFrom( Source );
+			}
 		}
 		if ( !Preview.Animator.Instance.IsValid() )
 		{
@@ -87,17 +108,44 @@ namespace
 		}
 
 		Preview.Animator.Speed = Definition.Speed;
-		if ( !Definition.Clip.IsEmpty() && !Preview.Animator.Play( Definition.Clip, 0.0f ) ) Preview.FailureReason = "指定されたanimation clipがありません: " + Definition.Clip;
+		if ( !Definition.Clip.IsEmpty() && !Preview.Animator.Play( Definition.Clip, 0.0f ) )
+		{
+			Preview.FailureReason = "指定されたanimation clipがありません: " + Definition.Clip;
+		}
 
-		if ( !Definition.MaterialEffect.IsSet() || !Definition.MaterialEffect.GetValue().Effect.Material.bEnabled ) return;
+		if ( !Definition.MaterialEffect.IsSet() || !Definition.MaterialEffect.GetValue().Effect.Material.bEnabled )
+		{
+			return;
+		}
 		const FWorldModelMaterialEffect& Binding = Definition.MaterialEffect.GetValue(); // 有効な材質効果binding
-		if ( !Binding.IsValidSettings() ) Preview.FailureReason = FString::Printf( "材質%dの効果設定が不正です", Binding.MaterialIndex );
-		else if ( !NAssetService::IsMainThread() ) Preview.FailureReason = FString::Printf( "材質%dの効果準備はメインスレッドで行う必要があります", Binding.MaterialIndex );
-		else if ( Executor == nullptr ) Preview.FailureReason = FString::Printf( "材質%dの効果を描く実行先がありません", Binding.MaterialIndex );
-		else if ( !bExecutorSupported ) Preview.FailureReason = FString::Printf( "描画先が材質%dの効果に対応していません", Binding.MaterialIndex );
-		else if ( Preview.Animator.Instance->GetNumAttached() > 0 ) Preview.FailureReason = FString::Printf( "材質%dの効果はanimationが結び付いたmodelに使えません", Binding.MaterialIndex );
-		else if ( Info == nullptr || !Preview.Animator.PrepareMaterialEffect( Binding.MaterialIndex, Binding.Effect, [Info]( const FString& Path ) { return Info->GetTexture( Path ); }, *Executor, Binding.bTwoSided ) ) Preview.FailureReason = FString::Printf( "材質%dの面情報または効果画像を準備できません", Binding.MaterialIndex );
-		else Preview.FailureReason.Empty();
+		if ( !Binding.IsValidSettings() )
+		{
+			Preview.FailureReason = FString::Printf( "材質%dの効果設定が不正です", Binding.MaterialIndex );
+		}
+		else if ( !NAssetService::IsMainThread() )
+		{
+			Preview.FailureReason = FString::Printf( "材質%dの効果準備はメインスレッドで行う必要があります", Binding.MaterialIndex );
+		}
+		else if ( Executor == nullptr )
+		{
+			Preview.FailureReason = FString::Printf( "材質%dの効果を描く実行先がありません", Binding.MaterialIndex );
+		}
+		else if ( !bExecutorSupported )
+		{
+			Preview.FailureReason = FString::Printf( "描画先が材質%dの効果に対応していません", Binding.MaterialIndex );
+		}
+		else if ( Preview.Animator.Instance->GetNumAttached() > 0 )
+		{
+			Preview.FailureReason = FString::Printf( "材質%dの効果はanimationが結び付いたmodelに使えません", Binding.MaterialIndex );
+		}
+		else if ( Info == nullptr || !Preview.Animator.PrepareMaterialEffect( Binding.MaterialIndex, Binding.Effect, [Info]( const FString& Path ) { return Info->GetTexture( Path ); }, *Executor, Binding.bTwoSided ) )
+		{
+			Preview.FailureReason = FString::Printf( "材質%dの面情報または効果画像を準備できません", Binding.MaterialIndex );
+		}
+		else
+		{
+			Preview.FailureReason.Empty();
+		}
 	}
 
 	// 一つのworldを走査し、objectId経路ごとにmodel previewを更新する。
@@ -107,7 +155,10 @@ namespace
 		CAssetSubsystem* Assets = NWorldEditorUI::GetAssets(); // world animation assetを読むmanager
 		for ( const FWorldObject& Object : World.Objects )
 		{
-			if ( !Object.bEnabled ) continue;
+			if ( !Object.bEnabled )
+			{
+				continue;
+			}
 			ObjectIds.Add( Object.Id );
 			if ( Object.Model.IsSet() )
 			{
@@ -119,8 +170,14 @@ namespace
 				const TSharedPtr<CModel> Source = Info != nullptr ? Info->GetModelSource( Definition.Path ) : TSharedPtr<CModel>(); // 共有instanceを触らずmodel sourceを読む
 				const bool bSourceReady = Source.IsValid() && Source->IsReady(); // 非同期load完了状態
 				const bool bRebuild = !Preview.bBuilt || !SameDefinition( Preview.Definition, Definition ) || Preview.Source.Get() != Source.Get() || Preview.Executor != Executor || Preview.bExecutorSupported != bExecutorSupported || Preview.bSourceReady != bSourceReady; // 構成またはowner変更
-				if ( bRebuild ) BuildModelPreview( Preview, Definition, Source, bSourceReady, Executor, bExecutorSupported, Info, Assets );
-				if ( Preview.Animator.Instance.IsValid() ) Preview.Animator.Update( DeltaTime );
+				if ( bRebuild )
+				{
+					BuildModelPreview( Preview, Definition, Source, bSourceReady, Executor, bExecutorSupported, Info, Assets );
+				}
+				if ( Preview.Animator.Instance.IsValid() )
+				{
+					Preview.Animator.Update( DeltaTime );
+				}
 			}
 
 			if ( Object.Prefab.IsSet() && Info != nullptr && PrefabDepth < WorldMaxPrefabDepth )
@@ -130,7 +187,10 @@ namespace
 				{
 					const FString Normalized = NWorld::NormalizeAssetPath( Path ); // cycle検知に使う正規path
 					bool bCycle = false; // active recursion stackとの重複
-					for ( const FString& ActivePath : PrefabStack ) bCycle = bCycle || ActivePath == Normalized;
+					for ( const FString& ActivePath : PrefabStack )
+					{
+						bCycle = bCycle || ActivePath == Normalized;
+					}
 					if ( !bCycle )
 					{
 						if ( const FWorldDefinition* Contents = Info->GetWorld( Path ) )
@@ -149,7 +209,10 @@ namespace
 
 void NWorldEditorUI::UpdateModelMaterialPreviews( FWorldEditorState& S, float32 DeltaTime, const IDrawExecutor* Executor )
 {
-	if ( !NAssetService::IsMainThread() ) return;
+	if ( !NAssetService::IsMainThread() )
+	{
+		return;
+	}
 	TSet<FWorldEditorModelPreviewKey> Seen; // このframeに有効なmodel object経路
 	TArray<int32> ObjectIds; // nested prefabまでのobject経路
 	TArray<FString> PrefabStack; // cycle検知用のactive normalized path
@@ -160,9 +223,15 @@ void NWorldEditorUI::UpdateModelMaterialPreviews( FWorldEditorState& S, float32 
 
 bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw )
 {
-	if ( Key.ObjectIds.IsEmpty() ) return false;
+	if ( Key.ObjectIds.IsEmpty() )
+	{
+		return false;
+	}
 	const FWorldEditorModelPreview* Preview = S.ModelPreviews.Find( Key ); // update段階で準備した個体view
-	if ( Preview == nullptr || !Preview->bBuilt || !Preview->Animator.Instance.IsValid() ) return false;
+	if ( Preview == nullptr || !Preview->bBuilt || !Preview->Animator.Instance.IsValid() )
+	{
+		return false;
+	}
 	Preview->Animator.Record( Draw, Placed.ToMatrix() );
 	return true;
 }
@@ -170,6 +239,15 @@ bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorld
 void NWorldEditorUI::PruneModelPreviews( FWorldEditorState& S, const TSet<FWorldEditorModelPreviewKey>& Seen )
 {
 	TArray<FWorldEditorModelPreviewKey> Gone; // disabled・削除・cycleで見えなくなった個体
-	for ( const auto& Pair : S.ModelPreviews ) if ( !Seen.Contains( Pair.Key ) ) Gone.Add( Pair.Key );
-	for ( const FWorldEditorModelPreviewKey& Key : Gone ) S.ModelPreviews.Remove( Key );
+	for ( const auto& Pair : S.ModelPreviews )
+	{
+		if ( !Seen.Contains( Pair.Key ) )
+		{
+			Gone.Add( Pair.Key );
+		}
+	}
+	for ( const FWorldEditorModelPreviewKey& Key : Gone )
+	{
+		S.ModelPreviews.Remove( Key );
+	}
 }
