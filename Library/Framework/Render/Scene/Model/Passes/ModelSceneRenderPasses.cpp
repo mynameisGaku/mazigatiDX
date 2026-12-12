@@ -1,11 +1,11 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "ModelSceneRenderPasses.h"
-#include "RenderPassSubsystem.h"
+#include "ModelScenePassSubsystem.h"
 
 #include "Library/Framework/Render/Deferred/GBuffer.h"
 
 // この関数の上から下が、モデルビューの描画順。各 Broadcast から Graph.AddPass で直後に追加できる。
-bool BuildModelSceneRenderGraph( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images, FModelSceneRenderPasses& Passes, CRenderPassSubsystem* Extensions, FString* OutMessage )
+bool BuildModelSceneRenderGraph( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images, FModelSceneRenderPasses& Passes, CModelScenePassSubsystem* Extensions, FString* OutMessage )
 {
 	const auto Fail = [&]( const char* Stage )
 	{
@@ -102,6 +102,6 @@ bool BuildModelSceneRenderGraph( CRenderGraphBuilder& Graph, const FModelSceneGr
 		Output.Reads.Add( Images.Color );
 		if ( !Graph.AddPass( Output, MoveTemp( Passes.Composite ) ) ) { return Fail( "Composite" ); }
 	}
-	if ( Extensions && !Extensions->GetPostRenderDelegateEx().Broadcast( Graph, Images ) ) { return Fail( "PostRender" ); }
+	if ( Extensions && !Extensions->GetPostViewDelegate().Broadcast( Graph, Images ) ) { return Fail( "PostView" ); }
 	return true;
 }

@@ -2278,8 +2278,10 @@
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\ModelSceneRenderPasses.cpp" />
-    <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\RenderPassDelegate.cpp" />
-    <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\RenderPassSubsystem.cpp" />
+    <ClInclude Include="Library\Framework\Render\Extensions\RenderPassDelegate.inl" />
+    <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.cpp" />
+    <ClCompile Include="Library\Framework\Render\Extensions\RenderPassSubsystem.cpp" />
+    <ClCompile Include="Library\Framework\Render\Scene\SceneRenderer.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneView.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp" />
@@ -2291,8 +2293,11 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneGraphInputs.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\ModelSceneRenderPasses.h" />
-    <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\RenderPassDelegate.h" />
-    <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\RenderPassSubsystem.h" />
+    <ClInclude Include="Library\Framework\Render\Extensions\RenderPassDelegate.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.h" />
+    <ClInclude Include="Library\Framework\Render\Extensions\RenderPassSubsystem.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\SceneRenderer.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\SceneRenderInputs.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneView.h" />

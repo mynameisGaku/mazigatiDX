@@ -1,5 +1,5 @@
 ﻿// SPDX-License-Identifier: MIT
-#include "Library/Framework/Render/Scene/Model/Passes/RenderPassSubsystem.h"
+#include "Library/Framework/Render/Scene/Model/Passes/ModelScenePassSubsystem.h"
 #include "StaticModelSceneView.h"
 
 #include "Library/Core/Log/Log.h"
@@ -71,11 +71,11 @@ namespace
 bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, const FString& Transparency, TOptional<int32> LightCount, bool bInShowTimings, const FString& ForwardPosition, const FString& RefractionPosition, const FString& SurfaceKind, const FString& GraphMode, FString& OutError )
 {
 	SetupGraph = {};
-	PostRender = {};
+	PostView = {};
 	bDepthPrepass = GraphMode == "depth" || GraphMode == "depth-direct";
 	if ( !GraphMode.IsEmpty() && GraphMode != "depth-direct" )
 	{
-		ModelSceneGraphSetup& Setup = GraphMode == "insert" || GraphMode == "temporary" ? PostRender : SetupGraph; // 追加だけなら描画の最後に登録する。
+		ModelSceneGraphSetup& Setup = GraphMode == "insert" || GraphMode == "temporary" ? PostView : SetupGraph; // 追加だけなら描画の最後に登録する。
 		Setup = [GraphMode]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
 		{
 			if ( GraphMode == "depth" ) { return Graph.SortByDependencies(); }
@@ -474,14 +474,14 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
 	// この記録の間だけ、合成後の入口へ追加する。別ビューには重ねない。
-	auto* Passes = PostRender ? GetAppSubsystem<CRenderPassSubsystem>() : nullptr; // アプリが終了するまで共有される登録先。
-	const uint64 Handle = Passes ? Passes->GetPostRenderDelegateEx().Add( [this]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
+	auto* Passes = PostView ? GetAppSubsystem<CModelScenePassSubsystem>() : nullptr; // アプリが終了するまで共有される登録先。
+	const uint64 Handle = Passes ? Passes->GetPostViewDelegate().Add( [this]( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images )
 	{
-		return Images.Renderer != &View.GetRenderer() || PostRender( Graph, Images );
+		return Images.Renderer != &View.GetRenderer() || PostView( Graph, Images );
 	} ) : 0;
-	if ( PostRender && !Handle ) { OutError = "Could not register the model preview."; return false; }
+	if ( PostView && !Handle ) { OutError = "Could not register the model preview."; return false; }
 	const bool bRecorded = View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass ); // 失敗時も登録を外す。
-	if ( Handle ) { Passes->GetPostRenderDelegateEx().Remove( Handle ); }
+	if ( Handle ) { Passes->GetPostViewDelegate().Remove( Handle ); }
 	if ( !bRecorded ) { return false; }
 	if ( Previous != View.GetGeneration() )
 	{

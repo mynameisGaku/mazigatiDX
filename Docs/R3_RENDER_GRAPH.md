@@ -1,6 +1,6 @@
 # R3 描画パスの登録と依存検査
 
-モデルの描画に自分の処理を挟む場合は、[登録例と呼び出し順](#描画の途中に自分のパスを追加する)と [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) から読む。
+シーン全体の拡張は[シーンの前後に登録する例](#描画の途中に自分のパスを追加する)と [SceneRenderer.cpp](../Library/Framework/Render/Scene/SceneRenderer.cpp) から読む。モデルの描画に自分の処理を挟む場合は、[登録例と呼び出し順](#モデルビューに自分のパスを追加する)と [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) から読む。
 
 `CRenderGraphBuilder` は外部画像や一時画像を使う描画パスを集め、宣言を検査してからフレーム内で実行する。各パスは名前、読み取る画像、書き込む色と深度、実行処理を持つ。パスを組み立てるコードを描画方式から分け、利用側は `AddPass`、`InsertPassBefore`、`InsertPassAfter`、`ReplacePass` で組み合わせる。
 
@@ -86,16 +86,50 @@ return Graph.Execute( RenderSurface, &Error );
 
 ## 描画の途中に自分のパスを追加する
 
+通常の `CScene` ごとに [SceneRenderer.cpp](../Library/Framework/Render/Scene/SceneRenderer.cpp) の順でゲームスレッドから登録・記録する。モデルがゼロでも動く。複数のモデルビューを描いても、シーンの前後に各一度だけ通知する。
+
+1. `CRenderPassSubsystem::GetPreRenderDelegateEx()` へ背景などのパスを追加する。
+2. シーンのオブジェクト、ECS、必要なモデルビューを描画する。既存の描画順と、モデル描画に失敗した場合に元の命令を再生する処理を保つ。
+3. `GetPostRenderDelegateEx()` へシーン全体の合成や画面コピーを追加する。
+4. シーンのデバッグ表示と `OnDraw`、その後にゲーム全体の表示が続く。
+
+[UE5 のキャプチャ例](https://qiita.com/Zi_su/items/50d79c575c19b206976c) と同じく、UI を重ねる前の結果を使える。以下はアプリの開始時に登録して、現在の画面と同じ寸法の `TSharedPtr<CRenderTarget> Capture` に保存する例。リサイズ時は呼び出し側で描画先を作り直す。ヘッダーは `Render/Extensions/RenderPassSubsystem.h` と `Render/Scene/SceneRenderer.h` を使う。
+
+```cpp
+auto* Passes = GetAppSubsystem<CRenderPassSubsystem>();
+if ( !Passes || CaptureHandle )
+{
+    return false;
+}
+CaptureHandle = Passes->GetPostRenderDelegateEx().Add( [this]( CRenderGraphBuilder& Graph, const FSceneRenderInputs& Inputs )
+{
+    if ( Inputs.Scene != this )
+    {
+        return true;
+    }
+    return CSceneRenderer::AddSceneColorCopyPass( Graph, Inputs, Capture, "Game.Capture" );
+} );
+return CaptureHandle != 0;
+```
+
+シーンを抜ける前に同じ登録先の `Remove( CaptureHandle )` を呼び、番号をゼロに戻す。外部の描画先は RGBA8、マルチサンプルなしで、命令の実行まで保持する。一時画像を同じ段階の後続パスで使う場合は `CSceneRenderer::CreateSceneColorCopy( Graph, Inputs, Backend, "Game.Copy" )` の戻り値を `Reads` に追加する。DX12 はここまでの画面を GPU 上で複写する。登録が成功しても実際の転送の成否は実行先が判断する。
+
+- 前後の段階は別のグラフ。失敗した段階の命令を破棄し、シーン本体を二度実行しない。撮影のための再描画では両通知を省く。
+- シーンを積み重ねた場合は下層の表示も含めた現在の画面をコピーする。オブジェクト自身が UI を描けばその UI も含む。`OnDraw` で手動描画した 3D は通知の後になる。
+- モデル限定の旧 `GetPostRenderDelegateEx()` は `CModelScenePassSubsystem::GetPostViewDelegate()` に移した。G-buffer やライト一覧などのビュー固有の画像を使う場合は下記の入口を使う。
+
+## モデルビューに自分のパスを追加する
+
 描画順は [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) の `BuildModelSceneRenderGraph` を上から読む。`Graph.AddPass` が標準パスの登録、`Broadcast` が利用者に登録を任せる場所。そこで `Graph.AddPass` や `Graph.AddComputePass` を呼ぶと、その位置に自分のパスが入る。標準パスの文字列を知らなくても追加できる。
 
 ### 例　描画の最後に縮小画像を重ねる
 
-`Engine.h`、`Render/Graph/RenderGraphBuilder.h`、`Render/Draw/DrawContext.h`、[RenderPassSubsystem.h](../Library/Framework/Render/Scene/Model/Passes/RenderPassSubsystem.h) を使う。登録者が `uint64 PreviewHandle = 0;` を持ち、開始時に一度登録する。
+`Engine.h`、`Render/Graph/RenderGraphBuilder.h`、`Render/Draw/DrawContext.h`、[ModelScenePassSubsystem.h](../Library/Framework/Render/Scene/Model/Passes/ModelScenePassSubsystem.h) を使う。登録者が `uint64 PreviewHandle = 0;` を持ち、開始時に一度登録する。
 
 ```cpp
-auto* Passes = GetAppSubsystem<CRenderPassSubsystem>(); // アプリが共有する各段階の登録先。
+auto* Passes = GetAppSubsystem<CModelScenePassSubsystem>(); // アプリが共有する各段階の登録先。
 if ( !Passes || PreviewHandle ) { return false; }
-PreviewHandle = Passes->GetPostRenderDelegateEx().Add( []( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& View )
+PreviewHandle = Passes->GetPostViewDelegate().Add( []( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& View )
 {
     if ( !View.bCompositeToOutput ) { return true; } // 画面に合成しないビューは対象外。
     FRenderGraphDrawPassDesc Preview; // このパスが読む画像を宣言する。
@@ -113,9 +147,9 @@ return PreviewHandle != 0;
 終了時は同じ段階から外す。シーンやオブジェクトを参照する場合、その破棄より先に解除する。
 
 ```cpp
-if ( auto* Passes = GetAppSubsystem<CRenderPassSubsystem>() )
+if ( auto* Passes = GetAppSubsystem<CModelScenePassSubsystem>() )
 {
-    Passes->GetPostRenderDelegateEx().Remove( PreviewHandle );
+    Passes->GetPostViewDelegate().Remove( PreviewHandle );
 }
 PreviewHandle = 0;
 ```
@@ -130,7 +164,7 @@ PreviewHandle = 0;
 | 4 | `GetPostOpaqueRenderDelegate()` | 通常材質と特殊材質の不透明色と深度。線形深度の変換前。 |
 | 5 | `GetPreTranslucencyDelegate()` | 半透明の合成直前。材質が要求した場合は線形深度も読める。 |
 | 6 | `GetPreCompositeDelegate()` | 半透明を含むシーン色。元の描画先へ貼る前。 |
-| 7 | `GetPostRenderDelegateEx()` | ビューの最後。合成を指定した場合は元の描画先へ貼った直後。 |
+| 7 | `GetPostViewDelegate()` | ビューの最後。合成を指定した場合は元の描画先へ貼った直後。 |
 
 - 登録先はアプリで共有する。ゲームスレッドで組み立てるモデルビューごとに呼ぶ。`View.Renderer` で対象のビューを、`View.Path` で描画方式を選べる。`View.Scene` からカメラと寸法を参照できる。ビューとグラフは組み立て中だけ借り、後で記録する処理には必要な値を複写する。
 - 画像番号が有効でもその段階で書き終わっているとは限らない。表の位置を守り、入力を `Reads`、全面上書きを `Writes`、追記を `Loads` に宣言する。読みながら同じ画像に書く効果には一時画像を使う。

@@ -2,7 +2,7 @@
 #include "ModelSceneRenderer.h"
 #include "ModelSceneCommands.h"
 #include "Passes/ModelSceneRenderPasses.h"
-#include "Passes/RenderPassSubsystem.h"
+#include "Passes/ModelScenePassSubsystem.h"
 #include "Library/Framework/Render/Graph/RenderGraphBuilder.h"
 #include "ModelSceneSurfaceInputs.h"
 #include "Timing/ModelSceneGpuTimings.h"
@@ -203,7 +203,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		int32 Index; // 呼び出し元の登録番号。同じ深度では先に登録した面を先に描く。
 		float32 Depth; // カメラの前方方向に測った距離。
 	};
-	CRenderPassSubsystem* Extensions = IsInGameThread() ? GetAppSubsystem<CRenderPassSubsystem>() : nullptr; // アプリが共有する拡張口はゲームスレッドからだけ参照する。
+	CModelScenePassSubsystem* Extensions = IsInGameThread() ? GetAppSubsystem<CModelScenePassSubsystem>() : nullptr; // アプリが共有する拡張口はゲームスレッドからだけ参照する。
 	const bool bBuildGraph = SetupGraph || ( Extensions && Extensions->HasBindings() ); // 拡張がなければ従来の一括記録を使う。
 	const auto BoundSurfaces = Scene.GetBoundSurfaces(); // 元の材質から置き換えた、選択段の範囲。
 	if ( !BoundSurfaces.IsEmpty() && !IsInGameThread() ) { return Fail( OutMessage, "Bound model surfaces must be recorded on the game thread." ); }

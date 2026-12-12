@@ -1,4 +1,7 @@
 ﻿#include "Scene.h"
+#include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Framework/Render/Extensions/RenderPassSubsystem.h"
+#include "Library/Framework/Render/Scene/SceneRenderer.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 
 #include "Library/Core/Interfaces/Job/IJobSystem.h"
@@ -396,12 +399,29 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 			}
 		}
 	};
-	if ( bUseObjectDrawPass && Executor && ObjectDrawPass && !ObjectDrawPass->IsRecording() )
+	const auto RenderWorld = [&]()
 	{
-		const auto ActivePass = ObjectDrawPass; // 自分の呼び出し中に登録を解除しても、記録と判断が終わるまで保持する。
-		ActivePass->Run( *Executor, DrawObjects );
+		if ( bUseObjectDrawPass && Executor && ObjectDrawPass && !ObjectDrawPass->IsRecording() )
+		{
+			const auto ActivePass = ObjectDrawPass; // 記録中に解除されても、実行と判断が終わるまで保持する。
+			ActivePass->Run( *Executor, DrawObjects );
+		}
+		else { DrawObjects( Executor, ObjectCommandList ); }
+	};
+
+	// 通常のシーン描画だけを拡張する。撮影のために再描画するときは画面用の処理を重ねない。
+	auto* Passes = bUseObjectDrawPass && Executor && IsInGameThread() ? GetAppSubsystem<CRenderPassSubsystem>() : nullptr; // シーンをまたいで共有する登録先。
+	if ( Passes && Passes->HasBindings() )
+	{
+		const auto* Platform = GetAppSubsystem<IPlatform>(); // フレームごとに現在の画面寸法を渡す。
+		const FSceneRenderInputs Inputs{ this, Platform ? Platform->GetScreenWidth() : 0, Platform ? Platform->GetScreenHeight() : 0 }; // モデルがないシーンでも有効。
+		FString Reason; // 失敗した拡張だけを破棄し、オーバーレイは通常どおり描く。
+		if ( !CSceneRenderer::RenderScene( Inputs, *Executor, *Passes, RenderWorld, &Reason ) )
+		{
+			LOG( LogScene, Warning, "Scene pass in '%s' failed: %s", *GetName(), *Reason );
+		}
 	}
-	else { DrawObjects( Executor, ObjectCommandList ); }
+	else { RenderWorld(); }
 
 	if ( bDrawSceneOverlay )
 	{

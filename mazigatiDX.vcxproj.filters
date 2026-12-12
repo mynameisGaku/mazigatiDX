@@ -6913,6 +6913,7 @@
   <ItemGroup>
     <Filter Include="Library\Framework\Render\Scene\Model" />
     <Filter Include="Library\Framework\Render\Scene\Model\Passes" />
+    <Filter Include="Library\Framework\Render\Extensions" />
     <Filter Include="Library\Framework\Render\Scene\Model\Timing" />
     <Filter Include="Library\Framework\Render\Scene\Lighting" />
     <Filter Include="EngineContent\Shaders\ModelScene" />
@@ -6920,8 +6921,10 @@
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneCommands.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\ModelSceneRenderPasses.cpp"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClCompile>
-    <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\RenderPassDelegate.cpp"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClCompile>
-    <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\RenderPassSubsystem.cpp"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClCompile>
+    <ClInclude Include="Library\Framework\Render\Extensions\RenderPassDelegate.inl"><Filter>Library\Framework\Render\Extensions</Filter></ClInclude>
+    <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.cpp"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Extensions\RenderPassSubsystem.cpp"><Filter>Library\Framework\Render\Extensions</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Scene\SceneRenderer.cpp"><Filter>Library\Framework\Render\Scene</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneView.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.cpp"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp"><Filter>Library\Framework\Render\Scene\Lighting</Filter></ClCompile>
@@ -6933,8 +6936,11 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneSurfaceDraw.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneGraphInputs.h"><Filter>Library\Framework\Render\Scene\Model</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\ModelSceneRenderPasses.h"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClInclude>
-    <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\RenderPassDelegate.h"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClInclude>
-    <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\RenderPassSubsystem.h"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Extensions\RenderPassDelegate.h"><Filter>Library\Framework\Render\Extensions</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.h"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Extensions\RenderPassSubsystem.h"><Filter>Library\Framework\Render\Extensions</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\SceneRenderer.h"><Filter>Library\Framework\Render\Scene</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\SceneRenderInputs.h"><Filter>Library\Framework\Render\Scene</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h">
       <Filter>Library\Framework\Render\Scene\Model</Filter>
     </ClInclude>

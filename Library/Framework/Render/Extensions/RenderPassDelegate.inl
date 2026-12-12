@@ -1,17 +1,17 @@
 ﻿// SPDX-License-Identifier: MIT
-#include "RenderPassDelegate.h"
+#pragma once
 
-#include "Library/Core/Thread/GameThread.h"
-
-uint64 CRenderPassDelegate::Add( ModelSceneGraphSetup Handler )
+template<typename TInputs>
+uint64 TRenderPassDelegate<TInputs>::Add( Callback Handler )
 {
 	if ( !IsInGameThread() || !Handler || !NextHandle ) { return 0; }
 	const uint64 Handle = NextHandle++; // 配列中の位置が変わっても同じ番号で解除できる。
-	Entries.Add( { Handle, MakeShared<ModelSceneGraphSetup>( MoveTemp( Handler ) ) } );
+	Entries.Add( { Handle, MakeShared<Callback>( MoveTemp( Handler ) ) } );
 	return Handle;
 }
 
-bool CRenderPassDelegate::Remove( uint64 Handle )
+template<typename TInputs>
+bool TRenderPassDelegate<TInputs>::Remove( uint64 Handle )
 {
 	if ( !IsInGameThread() || !Handle ) { return false; }
 	for ( int32 Index = 0; Index < Entries.Num(); ++Index )
@@ -23,12 +23,14 @@ bool CRenderPassDelegate::Remove( uint64 Handle )
 	return false;
 }
 
-bool CRenderPassDelegate::IsBound() const
+template<typename TInputs>
+bool TRenderPassDelegate<TInputs>::IsBound() const
 {
 	return IsInGameThread() && !Entries.IsEmpty();
 }
 
-bool CRenderPassDelegate::Broadcast( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Inputs ) const
+template<typename TInputs>
+bool TRenderPassDelegate<TInputs>::Broadcast( CRenderGraphBuilder& Graph, const TInputs& Inputs ) const
 {
 	if ( !IsInGameThread() ) { return false; }
 	if ( Entries.IsEmpty() ) { return true; }
@@ -48,7 +50,8 @@ bool CRenderPassDelegate::Broadcast( CRenderGraphBuilder& Graph, const FModelSce
 	return true;
 }
 
-void CRenderPassDelegate::Clear()
+template<typename TInputs>
+void TRenderPassDelegate<TInputs>::Clear()
 {
 	if ( IsInGameThread() ) { Entries.Reset(); }
 }

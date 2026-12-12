@@ -6,9 +6,13 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## R3 シーン全体の描画順と画面のコピー
+
+[SceneRenderer.cpp](../Library/Framework/Render/Scene/SceneRenderer.cpp) で、通常のシーンごとに背景などの拡張、オブジェクトと ECS、画面全体の拡張の順に実行する。登録先は [CRenderPassSubsystem](../Library/Framework/Render/Extensions/RenderPassSubsystem.h)。モデルの描画がない場合も `GetPostRenderDelegateEx()` を呼ぶ。シーンの表示を重ねる前に、GPU で画面を画像へ写せる。[登録例と対象範囲](R3_RENDER_GRAPH.md#描画の途中に自分のパスを追加する) を参照。撮影用の再描画は除く。
+
 ## R3 モデルビューに利用者の描画パスを追加する
 
-描画順と公開した七つの登録先は [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) にまとめた。[登録と解除の例](R3_RENDER_GRAPH.md#描画の途中に自分のパスを追加する) と `StaticModelSceneView.cpp` の `GetPostRenderDelegateEx()` を参照する。アプリ所有の `CRenderPassSubsystem` がゲームスレッドで登録を管理する。ビュー単位の `SetupGraph` は最終調整用に残した。ワーカーでは共有の登録先に触れない。
+描画順と公開した七つの登録先は [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) にまとめた。[登録と解除の例](R3_RENDER_GRAPH.md#モデルビューに自分のパスを追加する) と `StaticModelSceneView.cpp` の `GetPostViewDelegate()` を参照する。アプリ所有の `CModelScenePassSubsystem` がゲームスレッドで登録を管理する。ビュー単位の `SetupGraph` は最終調整用に残した。ワーカーでは共有の登録先に触れない。
 
 `DrawDispatchContractMain.cpp` では標準パスと利用者の実行順、条件付きの段階、通知中の変更、誤ったスレッドからの操作、失敗した場合の中断を確認する。再利用する計算バッファも二つの異なる値を順に転送し、直接実行と命令記録の両方で GPU から読み戻す。
 

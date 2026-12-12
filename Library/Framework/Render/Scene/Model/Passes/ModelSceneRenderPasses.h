@@ -4,7 +4,7 @@
 #include "Library/Framework/Render/Scene/Model/ModelSceneGraphInputs.h"
 #include "Library/Framework/Render/Graph/RenderGraphBuilder.h"
 
-class CRenderPassSubsystem;
+class CModelScenePassSubsystem;
 
 // ビューの標準パスで実行する描画処理。無効な任意パスは空にする。
 struct FModelSceneRenderPasses
@@ -20,4 +20,4 @@ struct FModelSceneRenderPasses
 };
 
 // 標準パスと各段階の利用者パスを実行順に登録する。失敗時は記録に進まず、失敗した段階を返す。
-bool BuildModelSceneRenderGraph( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images, FModelSceneRenderPasses& Passes, CRenderPassSubsystem* Extensions, FString* OutMessage );
+bool BuildModelSceneRenderGraph( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& Images, FModelSceneRenderPasses& Passes, CModelScenePassSubsystem* Extensions, FString* OutMessage );
