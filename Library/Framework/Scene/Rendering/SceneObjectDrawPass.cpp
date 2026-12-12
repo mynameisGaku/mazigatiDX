@@ -1,5 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "SceneObjectDrawPass.h"
+#include "Library/Framework/Render/Scene/SceneRenderer.h"
+#include "Library/Framework/Render/Scene/SceneViewContext.h"
 
 namespace
 {
@@ -9,7 +11,9 @@ namespace
 
 CSceneObjectDrawPass::CSceneObjectDrawPass( CScene::FObjectDrawPass InPass ) : Pass( MoveTemp( InPass ) ) {}
 
-void CSceneObjectDrawPass::Run( IDrawExecutor& Executor, const TCallable<void( IDrawExecutor*, FDrawBuffer& )>& DrawObjects )
+CSceneObjectDrawPass::CSceneObjectDrawPass( CScene::FSceneViewPass InPass ) : ViewPass( MoveTemp( InPass ) ) {}
+
+void CSceneObjectDrawPass::Run( IDrawExecutor& Executor, const TCallable<void( IDrawExecutor*, FDrawBuffer& )>& DrawObjects, FSceneViewContext* View, FString* OutError )
 {
 	Destination = &Executor;
 	struct FFrameScope
@@ -18,22 +22,55 @@ void CSceneObjectDrawPass::Run( IDrawExecutor& Executor, const TCallable<void( I
 		~FFrameScope() { Owner.End(); }
 	} FrameScope { *this };
 	DrawObjects( this, ObjectCommands );
-	if ( bReplayDirectly || Ranges.IsEmpty() )
+	if ( bReplayDirectly )
+	{
+		// 上限を超えた範囲はすでに実行済み。深度を後から描いて画面を壊さない。
+		if ( View )
+		{
+			View->bStarted = true;
+			View->bSucceeded = false;
+			if ( OutError && OutError->IsEmpty() )
+			{
+				*OutError = "Scene commands exceeded the collection limit. Replayed without view passes.";
+			}
+		}
+		return;
+	}
+	// 主ビューは空や地形を自前で描ける。通常の置換処理は命令がある場合だけ呼ぶ。
+	if ( Ranges.IsEmpty() && !ViewPass )
 	{
 		return;
 	}
 	MakeSpans();
 	FDrawContext Draw( Output ); // 失敗時は途中の命令を一つも実行しない。
-	if ( Pass( Spans, Draw ) )
+	const bool bRecorded = ViewPass ? ViewPass( Spans, Draw, View ) : Pass( Spans, Draw ); // 失敗した出力は破棄する。
+	if ( View && View->bStarted && !bRecorded )
 	{
-		if ( Draw.GetNumWords() > 0 )
+		// 登録後の検査や記録にも失敗しうる。元の命令だけを再生し、登録処理は繰り返さない。
+		View->bSucceeded = false;
+		if ( OutError && OutError->IsEmpty() )
+		{
+			*OutError = "Scene view recording failed. Replayed the original commands.";
+		}
+	}
+	const auto Submit = [&]()
+	{
+		if ( !bRecorded )
+		{
+			Replay();
+		}
+		else if ( Draw.GetNumWords() > 0 )
 		{
 			Executor.Execute( Draw.GetCommands() );
 		}
+	};
+	if ( View && !View->bStarted )
+	{
+		CSceneRenderer::RenderDirectView( *View, Executor, Submit, OutError );
 	}
 	else
 	{
-		Replay();
+		Submit();
 	}
 }
 

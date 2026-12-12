@@ -89,11 +89,7 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 			{
 				return true;
 			}
-			// 置換時は不透明までの内容を保持し、半透明の合成を省いた結果を確認する。
-			if ( GraphMode == "replace" && !Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } ) )
-			{
-				return false;
-			}
+			// replace の置換はシーン側が半透明の段階で行う。ここでは合成後に確認用の画像を加える。
 			const bool bTiled = GraphMode == "temporary"; // 左右の縮小画像を同じ一時描画先で順に作る。
 			CAssetSubsystem* Assets = bTiled ? GetAppSubsystem<CAssetSubsystem>() : nullptr; // 描画先の登録窓口を借りる。
 			IAssetBackend* Backend = Assets ? Assets->GetBackend() : nullptr; // 記録した命令が使い終わるまで生存する。
@@ -197,10 +193,15 @@ bool CStaticModelSceneView::Open( CScene& GameScene, ESceneRenderPath InPath, co
 	{
 		return false;
 	}
-	GameScene.SetObjectDrawPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output )
+	GameScene.SetSceneViewPass( [this]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FSceneViewContext* ViewContext )
 	{
+		// モデルがないときは描画先を準備せず、シーン共通の処理だけを通す。
+		if ( Spans.IsEmpty() )
+		{
+			return false;
+		}
 		FString Reason; // 今のフレームで通常の描画へ戻る理由。
-		if ( !RecordView( Spans, Output, Reason ) )
+		if ( !RecordView( Spans, Output, Reason, ViewContext ) )
 		{
 			if ( Reason != DrawError )
 			{
@@ -566,7 +567,7 @@ bool CStaticModelSceneView::RecordForwardMaterial( FDrawContext& Draw, const FCa
 	return RecordMaterialCard( Draw, *ForwardOpaqueMaterial, Scene, ForwardMaterialDepth );
 }
 
-bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError )
+bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError, FSceneViewContext* ViewContext )
 {
 	const uint64 Previous = View.GetGeneration(); // 計測表示とライト一覧の読み戻しを描画先の版に合わせる。
 	// この記録の間だけ、合成後の入口へ追加する。別ビューには重ねない。
@@ -580,7 +581,7 @@ bool CStaticModelSceneView::RecordView( TArrayView<const FDrawSpan> Spans, FDraw
 		OutError = "Could not register the model preview.";
 		return false;
 	}
-	const bool bRecorded = View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass ); // 失敗時も登録を外す。
+	const bool bRecorded = View.Record( Spans, Output, Path, Camera, FColor32( 22, 27, 37 ), OutError, bShowTimings ? &Timings : nullptr, ForwardOpaque, Surfaces, MaterialBindings, SetupGraph, bDepthPrepass, ViewContext ); // 失敗時も登録を外す。
 	if ( Handle )
 	{
 		Passes->GetPostViewDelegate().Remove( Handle );

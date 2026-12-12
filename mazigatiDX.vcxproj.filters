@@ -6931,6 +6931,7 @@
     <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.cpp"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Extensions\RenderPassSubsystem.cpp"><Filter>Library\Framework\Render\Extensions</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\SceneRenderer.cpp"><Filter>Library\Framework\Render\Scene</Filter></ClCompile>
+    <ClCompile Include="Library\Framework\Render\Scene\SceneRenderPasses.cpp"><Filter>Library\Framework\Render\Scene</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneView.cpp"><Filter>Library\Framework\Render\Scene\Model</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.cpp"><Filter>Library\Framework\Render\Scene\Model\Timing</Filter></ClCompile>
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp"><Filter>Library\Framework\Render\Scene\Lighting</Filter></ClCompile>
@@ -6946,6 +6947,8 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.h"><Filter>Library\Framework\Render\Scene\Model\Passes</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Extensions\RenderPassSubsystem.h"><Filter>Library\Framework\Render\Extensions</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\SceneRenderer.h"><Filter>Library\Framework\Render\Scene</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\SceneRenderPasses.h"><Filter>Library\Framework\Render\Scene</Filter></ClInclude>
+    <ClInclude Include="Library\Framework\Render\Scene\SceneViewContext.h"><Filter>Library\Framework\Render\Scene</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\SceneRenderInputs.h"><Filter>Library\Framework\Render\Scene</Filter></ClInclude>
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h">
       <Filter>Library\Framework\Render\Scene\Model</Filter>

@@ -2284,6 +2284,7 @@
     <ClCompile Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.cpp" />
     <ClCompile Include="Library\Framework\Render\Extensions\RenderPassSubsystem.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\SceneRenderer.cpp" />
+    <ClCompile Include="Library\Framework\Render\Scene\SceneRenderPasses.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\ModelSceneView.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Model\Timing\ModelSceneGpuTimings.cpp" />
     <ClCompile Include="Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp" />
@@ -2299,6 +2300,8 @@
     <ClInclude Include="Library\Framework\Render\Scene\Model\Passes\ModelScenePassSubsystem.h" />
     <ClInclude Include="Library\Framework\Render\Extensions\RenderPassSubsystem.h" />
     <ClInclude Include="Library\Framework\Render\Scene\SceneRenderer.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\SceneRenderPasses.h" />
+    <ClInclude Include="Library\Framework\Render\Scene\SceneViewContext.h" />
     <ClInclude Include="Library\Framework\Render\Scene\SceneRenderInputs.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneForwardOpaquePass.h" />
     <ClInclude Include="Library\Framework\Render\Scene\Model\ModelSceneRenderer.h" />

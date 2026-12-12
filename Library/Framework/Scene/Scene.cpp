@@ -275,6 +275,12 @@ void CScene::SetObjectDrawPass( FObjectDrawPass Pass )
 	ObjectDrawPass = Pass ? MakeShared<CSceneObjectDrawPass>( MoveTemp( Pass ) ) : nullptr;
 }
 
+void CScene::SetSceneViewPass( FSceneViewPass Pass )
+{
+	GAME_THREAD_ONLY();
+	ObjectDrawPass = Pass ? MakeShared<CSceneObjectDrawPass>( MoveTemp( Pass ) ) : nullptr;
+}
+
 void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Background, TOptional<ESceneRenderPath> OverridePath, ModelSceneForwardOpaquePass ForwardOpaque, TCallable<TArrayView<const FModelSceneSurfaceDraw>()> GetSurfaces, TCallable<TArrayView<const FModelSceneMaterialBinding>()> GetMaterialBindings, ModelSceneGraphSetup SetupGraph, bool bDepthPrepass )
 {
 	if ( !GetCamera )
@@ -283,8 +289,13 @@ void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Backgro
 		return;
 	}
 	const auto View = MakeShared<CModelSceneView>(); // 登録中のビューが描画先と取り込み結果を保持する。
-	SetObjectDrawPass( [this, View, Camera = MoveTemp( GetCamera ), Background, OverridePath, ForwardOpaque = MoveTemp( ForwardOpaque ), Surfaces = MoveTemp( GetSurfaces ), MaterialBindings = MoveTemp( GetMaterialBindings ), Graph = MoveTemp( SetupGraph ), bDepthPrepass, LastError = FString()]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output ) mutable
+	SetSceneViewPass( [this, View, Camera = MoveTemp( GetCamera ), Background, OverridePath, ForwardOpaque = MoveTemp( ForwardOpaque ), Surfaces = MoveTemp( GetSurfaces ), MaterialBindings = MoveTemp( GetMaterialBindings ), Graph = MoveTemp( SetupGraph ), bDepthPrepass, LastError = FString()]( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FSceneViewContext* ViewContext ) mutable
 	{
+		// モデルがないときは描画先を準備せず、シーン共通の処理だけを通す。
+		if ( Spans.IsEmpty() )
+		{
+			return false;
+		}
 		const CGameInstance* Game = GetGameInstance(); // このシーンを所有するゲームの設定を読む。
 		TOptional<ESceneRenderPath> Path = OverridePath; // ビューの指定を優先する。
 		if ( !Path.IsSet() && Game )
@@ -299,7 +310,7 @@ void CScene::SetModelSceneView( TCallable<FCamera()> GetCamera, FColor32 Backgro
 		FString Error; // 元の描画へ戻る理由。
 		const TArrayView<const FModelSceneSurfaceDraw> SurfaceDraws = Surfaces ? Surfaces() : TArrayView<const FModelSceneSurfaceDraw>(); // このフレームに記録する特殊材質を借りる。
 		const auto Bindings = MaterialBindings ? MaterialBindings() : TArrayView<const FModelSceneMaterialBinding>(); // モデルの選択材質を置き換える指定を借りる。
-		if ( !View->Record( Spans, Output, Path.GetValue(), Camera(), Background, Error, nullptr, ForwardOpaque, SurfaceDraws, Bindings, Graph, bDepthPrepass ) )
+		if ( !View->Record( Spans, Output, Path.GetValue(), Camera(), Background, Error, nullptr, ForwardOpaque, SurfaceDraws, Bindings, Graph, bDepthPrepass, ViewContext ) )
 		{
 			if ( Error != LastError )
 			{
@@ -405,11 +416,11 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 			}
 		}
 	};
+	const auto ActivePass = bUseObjectDrawPass && Executor && ObjectDrawPass && !ObjectDrawPass->IsRecording() ? ObjectDrawPass : nullptr; // 途中で登録を変更しても今回の方式を保持する。
 	const auto RenderWorld = [&]()
 	{
-		if ( bUseObjectDrawPass && Executor && ObjectDrawPass && !ObjectDrawPass->IsRecording() )
+		if ( ActivePass )
 		{
-			const auto ActivePass = ObjectDrawPass; // 記録中に解除されても、実行と判断が終わるまで保持する。
 			ActivePass->Run( *Executor, DrawObjects );
 		}
 		else
@@ -425,7 +436,27 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 		const auto* Platform = GetAppSubsystem<IPlatform>(); // フレームごとに現在の画面寸法を渡す。
 		const FSceneRenderInputs Inputs{ this, Platform ? Platform->GetScreenWidth() : 0, Platform ? Platform->GetScreenHeight() : 0 }; // モデルがないシーンでも有効。
 		FString Reason; // 失敗した拡張だけを破棄し、オーバーレイは通常どおり描く。
-		if ( !CSceneRenderer::RenderScene( Inputs, *Executor, *Passes, RenderWorld, &Reason ) )
+		bool bSuccess = true; // 主ビューを提供する場合だけ、途中の段階を同じグラフへ追加する。
+		if ( ActivePass && ActivePass->HasSceneView() )
+		{
+			bSuccess = CSceneRenderer::RenderSceneWithView( Inputs, *Executor, *Passes, [&]( FSceneViewContext& View )
+			{
+				// PreRender 内で登録が変わる場合も、実際に使う段階だけを有効にする。
+				if ( Passes->HasViewBindings() )
+				{
+					ActivePass->Run( *Executor, DrawObjects, &View, &Reason );
+				}
+				else
+				{
+					RenderWorld();
+				}
+			}, &Reason );
+		}
+		else
+		{
+			bSuccess = CSceneRenderer::RenderScene( Inputs, *Executor, *Passes, RenderWorld, &Reason );
+		}
+		if ( !bSuccess )
 		{
 			LOG( LogScene, Warning, "Scene pass in '%s' failed: %s", *GetName(), *Reason );
 		}

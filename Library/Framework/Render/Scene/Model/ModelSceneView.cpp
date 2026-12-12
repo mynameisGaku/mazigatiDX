@@ -12,7 +12,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 
-bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, TArrayView<const FModelSceneMaterialBinding> MaterialBindings, const ModelSceneGraphSetup& SetupGraph, bool bDepthPrepass )
+bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, TArrayView<const FModelSceneMaterialBinding> MaterialBindings, const ModelSceneGraphSetup& SetupGraph, bool bDepthPrepass, FSceneViewContext* ViewContext )
 {
 	if ( !IsInGameThread() )
 	{
@@ -53,5 +53,5 @@ bool CModelSceneView::Record( TArrayView<const FDrawSpan> Spans, FDrawContext& O
 	{
 		return false;
 	}
-	return Renderer.Record( Output, Commands, Background, &OutError, Timings, true, ForwardOpaque, Surfaces, SetupGraph );
+	return Renderer.Record( Output, Commands, Background, &OutError, Timings, true, ForwardOpaque, Surfaces, SetupGraph, ViewContext );
 }

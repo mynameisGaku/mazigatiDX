@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "ModelSceneRenderer.h"
 #include "ModelSceneCommands.h"
+#include "Library/Framework/Render/Scene/SceneRenderer.h"
+#include "Library/Framework/Render/Scene/SceneRenderPasses.h"
 #include "Passes/ModelSceneRenderPasses.h"
 #include "Passes/ModelScenePassSubsystem.h"
 #include "Library/Framework/Render/Graph/RenderGraphBuilder.h"
@@ -15,6 +17,33 @@
 
 namespace
 {
+	// 拡張がない場合も共通の順序を通す。資源宣言を作らず、一つの描画先を開いたまま直接記録する。
+	class CDirectModelView final : public ISceneRenderPasses
+	{
+	public:
+		// 今回の記録先と各段階の描画処理だけを借りる。
+		CDirectModelView( FDrawContext& InDraw, const FModelSceneRenderPasses& InPasses ) : Draw( InDraw ), Passes( InPasses ) {}
+
+		// 方式ごとの照明入力を準備する。
+		bool PrepareView( CRenderGraphBuilder& ) override { return Passes.Lights( Draw ); }
+		// 有効な場合だけ深度を先に埋める。
+		bool RenderDepthPrepass( CRenderGraphBuilder& ) override { return !Passes.DepthPrepass || Passes.DepthPrepass( Draw ); }
+		// Deferred は面情報、Forward は照明を含めた不透明面を記録する。
+		bool RenderBasePass( CRenderGraphBuilder& ) override { return Passes.Geometry ? Passes.Geometry( Draw ) : Passes.Opaque( Draw ); }
+		// Deferred 照明と、両方式の特殊材質を記録する。
+		bool RenderLighting( CRenderGraphBuilder& ) override { return ( !Passes.Geometry || Passes.Opaque( Draw ) ) && Passes.SpecialOpaque( Draw ); }
+		// 屈折で参照する深度が必要な場合だけ描画先を開き直す。
+		bool PrepareTranslucency( CRenderGraphBuilder& ) override { return !Passes.OpaqueDepth || Passes.OpaqueDepth( Draw ); }
+		// 不透明面と同じ深度に半透明面を重ねる。
+		bool RenderTranslucency( CRenderGraphBuilder& ) override { return Passes.Translucency( Draw ); }
+		// 色の描画先を閉じ、必要なら画面へ貼る。
+		bool RenderFinish( CRenderGraphBuilder& ) override { return Passes.Composite( Draw ); }
+
+	private:
+		FDrawContext& Draw; // このビューの一括記録先。
+		const FModelSceneRenderPasses& Passes; // 記録中だけ有効な処理。
+	};
+
 	// 理由を受け取る呼び出し元へ、失敗した操作を伝える。
 	bool Fail( FString* OutMessage, const char* Reason )
 	{
@@ -270,7 +299,7 @@ bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCom
 	return true;
 }
 
-bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings, bool bCompositeToOutput, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, const ModelSceneGraphSetup& SetupGraph ) const
+bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage, CModelSceneGpuTimings* Timings, bool bCompositeToOutput, const ModelSceneForwardOpaquePass& ForwardOpaque, TArrayView<const FModelSceneSurfaceDraw> Surfaces, const ModelSceneGraphSetup& SetupGraph, FSceneViewContext* ViewContext ) const
 {
 	if ( !Color || Scene.GetNumModels() == 0 )
 	{
@@ -291,7 +320,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		float32 Depth; // カメラの前方方向に測った距離。
 	};
 	CModelScenePassSubsystem* Extensions = IsInGameThread() ? GetAppSubsystem<CModelScenePassSubsystem>() : nullptr; // アプリが共有する拡張口はゲームスレッドからだけ参照する。
-	const bool bBuildGraph = SetupGraph || ( Extensions && Extensions->HasBindings() ); // 拡張がなければ従来の一括記録を使う。
+	const bool bBuildGraph = ViewContext || SetupGraph || ( Extensions && Extensions->HasBindings() ); // 拡張がなければ従来の一括記録を使う。
 	const auto BoundSurfaces = Scene.GetBoundSurfaces(); // 元の材質から置き換えた、選択段の範囲。
 	if ( !BoundSurfaces.IsEmpty() && !IsInGameThread() )
 	{
@@ -583,30 +612,18 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		return Draw.GetNumWords() != BeforeImage || Fail( OutMessage, "Could not record the model scene image." );
 	};
 
-	// 拡張しない場合は色の描画先を開いたまま使い、宣言の配列も作らない。
-	const auto RecordStandard = [&]()
+	FModelSceneRenderPasses Passes; // 方式による処理の違いだけを登録する。
+	Passes.Lights = [&]( FDrawContext& ) { return RecordLights(); };
+	if ( HasDepthPrepass() )
 	{
-		if ( !RecordLights() || ( HasDepthPrepass() && !RecordPrepass() ) || ( GBuffer.IsValid() && !RecordGeometry() ) || !RecordColor() || !RecordSpecial() )
-		{
-			return false;
-		}
-		if ( bNeedsDepth )
-		{
-			Draw.PopTarget();
-			if ( !RecordDepth() || !Reopen() )
-			{
-				return false;
-			}
-		}
-		if ( !RecordTransparent() )
-		{
-			return false;
-		}
-		CloseColor();
-		return !bCompositeToOutput || Composite();
-	};
+		Passes.DepthPrepass = [&]( FDrawContext& ) { return RecordPrepass(); };
+	}
+	if ( GBuffer.IsValid() )
+	{
+		Passes.Geometry = [&]( FDrawContext& ) { return RecordGeometry(); };
+	}
 	FModelSceneGraphInputs Images; // 利用者が記録を終えるまで有効なビューの参照。
-	CRenderGraphBuilder Graph; // パスの順番と拡張箇所は Passes/ModelSceneRenderPasses.cpp にまとめる。
+	CRenderGraphBuilder Graph; // 共通の順序は SceneRenderer.cpp、モデルの入出力は Passes/ModelSceneRenderPasses.cpp で決める。
 	if ( bBuildGraph )
 	{
 		Images.Renderer = this;
@@ -641,16 +658,6 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 				return true;
 			};
 		};
-		FModelSceneRenderPasses Passes; // ビュー固有の記録処理を、順序を決める側へ渡す。
-		Passes.Lights = [&]( FDrawContext& ) { return RecordLights(); };
-		if ( HasDepthPrepass() )
-		{
-			Passes.DepthPrepass = [&]( FDrawContext& ) { return RecordPrepass(); };
-		}
-		if ( Images.GBuffer )
-		{
-			Passes.Geometry = [&]( FDrawContext& ) { return RecordGeometry(); };
-		}
 		Passes.Opaque = ColorPass( RecordColor, false );
 		Passes.SpecialOpaque = ColorPass( RecordSpecial, true );
 		if ( bNeedsDepth )
@@ -662,7 +669,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		{
 			Passes.Composite = [&]( FDrawContext& ) { return Composite(); };
 		}
-		if ( !BuildModelSceneRenderGraph( Graph, Images, Passes, Extensions, OutMessage ) )
+		if ( !BuildModelSceneRenderGraph( Graph, Images, Passes, Extensions, OutMessage, ViewContext ) )
 		{
 			return false;
 		}
@@ -671,6 +678,30 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			return Fail( OutMessage, "Could not configure the model scene graph." );
 		}
 	}
+	else
+	{
+		Passes.Opaque = [&]( FDrawContext& ) { return RecordColor(); };
+		Passes.SpecialOpaque = [&]( FDrawContext& ) { return RecordSpecial(); };
+		if ( bNeedsDepth )
+		{
+			Passes.OpaqueDepth = [&]( FDrawContext& Target )
+			{
+				Target.PopTarget();
+				return RecordDepth() && Reopen();
+			};
+		}
+		Passes.Translucency = [&]( FDrawContext& ) { return RecordTransparent(); };
+		Passes.Composite = [&]( FDrawContext& )
+		{
+			CloseColor();
+			return !bCompositeToOutput || Composite();
+		};
+	}
+	const auto RecordStandard = [&]()
+	{
+		CDirectModelView Direct( Draw, Passes ); // 時間計測の命令が入らず再試行する場合も同じ順番で記録する。
+		return CSceneRenderer::BuildView( Direct, Graph, nullptr, OutMessage );
+	};
 	if ( Timings && IsInGameThread() && !Graph.HasDrawReplacements() )
 	{
 		Queries = Timings->Prepare( RenderPath, Scene, !TranslucentSurfaces.IsEmpty() );

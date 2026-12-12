@@ -12,10 +12,14 @@ class CSceneObjectDrawPass final : public IDrawExecutor
 public:
 	// 関数と、フレーム間で再利用する記録用の領域を所有する。
 	explicit CSceneObjectDrawPass( CScene::FObjectDrawPass InPass );
+	// 主ビューを構築する場合だけ、今回のシーンの登録先も渡す。
+	explicit CSceneObjectDrawPass( CScene::FSceneViewPass InPass );
+	// この処理がシーン共通の描画段階へ参加するかを返す。
+	bool HasSceneView() const { return !!ViewPass; }
 	// 再入した描画にはこの記録領域を使わず、元の実行先を使用する。
 	bool IsRecording() const { return Destination != nullptr; }
 	// オブジェクトの描画を一度記録し、成功した置換出力か元の独立した各範囲を実行する。
-	void Run( IDrawExecutor& Executor, const TCallable<void( IDrawExecutor*, FDrawBuffer& )>& DrawObjects );
+	void Run( IDrawExecutor& Executor, const TCallable<void( IDrawExecutor*, FDrawBuffer& )>& DrawObjects, FSceneViewContext* View = nullptr, FString* OutError = nullptr );
 	// 一時ワードと付属の形状・姿勢を所有する。収集上限に達した場合は元の順序で実行を続ける。
 	void Execute( const FDrawSpan& Span ) override;
 
@@ -36,6 +40,7 @@ private:
 	// 再入を解除し、保持した資源への参照をこの描画の終了時に手放す。
 	void End();
 
+	CScene::FSceneViewPass ViewPass; // 主ビューを組み立てる場合だけ使う。
 	CScene::FObjectDrawPass Pass; // ゲームが登録したビューの処理。
 	IDrawExecutor* Destination = nullptr; // 記録中だけ有効な、実際の描画先。
 	FDrawBuffer ObjectCommands; // オブジェクト一つ分の記録先。撮影用の再入とは分離する。

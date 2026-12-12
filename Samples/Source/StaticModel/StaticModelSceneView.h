@@ -46,7 +46,7 @@ private:
 	// ビューのカメラで、通常のモデルに重なる板へ Substrate の材質を記録する。
 	bool RecordForwardMaterial( FDrawContext& Draw, const FCamera& InCamera, const FCameraViewport& Viewport ) const;
 	// 現在の画面サイズに合わせて必要なときだけ描画先を作り、成功時に完成画像を貼る。
-	bool RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError );
+	bool RecordView( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FString& OutError, FSceneViewContext* ViewContext );
 
 	// 完了した同一ビューの各区間と灯数を画面に反映し、間引いた結果をログに出す。
 	void UpdateTimingDisplay();

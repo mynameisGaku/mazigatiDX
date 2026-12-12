@@ -1,6 +1,6 @@
 # R3 描画パスの登録と依存検査
 
-シーン全体の拡張は[シーンの前後に登録する例](#描画の途中に自分のパスを追加する)と [SceneRenderer.cpp](../Library/Framework/Render/Scene/SceneRenderer.cpp) から読む。モデルの描画に自分の処理を挟む場合は、[登録例と呼び出し順](#モデルビューに自分のパスを追加する)と [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) から読む。
+シーン全体の順序は [CSceneRenderer::BuildView](../Library/Framework/Render/Scene/SceneRenderer.cpp) で決める。[描画の前後に処理を追加する](#描画の途中に自分のパスを追加する)、[標準の描画段階を変更する](#シーン共通の描画段階)、[モデルビュー固有の画像を使う](#モデルビューに自分のパスを追加する) の順に説明する。
 
 `CRenderGraphBuilder` は外部画像や一時画像を使う描画パスを集め、宣言を検査してからフレーム内で実行する。各パスは名前、読み取る画像、書き込む色と深度、実行処理を持つ。パスを組み立てるコードを描画方式から分け、利用側は `AddPass`、`InsertPassBefore`、`InsertPassAfter`、`ReplacePass` で組み合わせる。
 
@@ -52,7 +52,10 @@ Graph.InsertTextureCopyPassAfter( "Geometry", "SaveSceneColor", SceneColor, Save
 
 ```cpp
 CRenderGraphBuilder Graph;
-if ( !Graph.ImportTexture( SceneColor, false ) || !Graph.ImportTexture( SceneDepth, false ) ) { return false; }
+if ( !Graph.ImportTexture( SceneColor, false ) || !Graph.ImportTexture( SceneDepth, false ) )
+{
+    return false;
+}
 
 FRenderGraphPassDesc Walls;
 Walls.Name = "Walls";
@@ -60,7 +63,10 @@ Walls.Colors.Add( { SceneColor, FColor32( 0, 0, 0, 255 ), true } );
 Walls.Depth = SceneDepth;
 Walls.ClearDepth = 1.0f;
 Walls.bClearDepth = true;
-if ( !Graph.AddPass( Walls, [&]( const FRenderCommandContext& Context ) { return Context.Geometry && Context.Geometry->DrawGraphicsPipeline( Wall ); } ) ) { return false; }
+if ( !Graph.AddPass( Walls, [&]( const FRenderCommandContext& Context ) ) ) { return false; }
+{
+    return Context.Geometry && Context.Geometry->DrawGraphicsPipeline( Wall );
+}
 
 FRenderGraphPassDesc BehindWalls = Walls;
 BehindWalls.Name = "BehindWalls";
@@ -70,7 +76,10 @@ BehindWalls.bUseHierarchicalDepth = true;
 Objects.Meshlets = Meshlets;
 Objects.MeshletClipMatrix = LocalToClip; // 頂点シェーダーと同じローカル→クリップ変換。行順の float32[16]。
 Objects.bCullMeshletsWithDepth = true;
-if ( !Graph.AddPass( BehindWalls, [&]( const FRenderCommandContext& Context ) { return Context.Geometry && Context.Geometry->DrawGraphicsPipeline( Objects ); } ) ) { return false; }
+if ( !Graph.AddPass( BehindWalls, [&]( const FRenderCommandContext& Context ) ) ) { return false; }
+{
+    return Context.Geometry && Context.Geometry->DrawGraphicsPipeline( Objects );
+}
 return Graph.Execute( RenderSurface, &Error );
 ```
 
@@ -116,11 +125,76 @@ return CaptureHandle != 0;
 
 - 前後の段階は別のグラフ。失敗した段階の命令を破棄し、シーン本体を二度実行しない。撮影のための再描画では両通知を省く。
 - シーンを積み重ねた場合は下層の表示も含めた現在の画面をコピーする。オブジェクト自身が UI を描けばその UI も含む。`OnDraw` で手動描画した 3D は通知の後になる。
-- モデル限定の旧 `GetPostRenderDelegateEx()` は `CModelScenePassSubsystem::GetPostViewDelegate()` に移した。G-buffer やライト一覧などのビュー固有の画像を使う場合は下記の入口を使う。
+- モデル限定の旧 `GetPostRenderDelegateEx()` は `CModelScenePassSubsystem::GetPostViewDelegate()` に移した。補助ビューにも適用する場合や、モデル固有の段階が必要ならこの登録先を使う。
+
+## シーン共通の描画段階
+
+**描画方式を作る場合**は [ISceneRenderPasses](../Library/Framework/Render/Scene/SceneRenderPasses.h) の必要な関数を実装する。**今の描画に処理を追加する場合**は [CRenderPassSubsystem](../Library/Framework/Render/Extensions/RenderPassSubsystem.h) のデリゲートに登録する。どちらも順序は `CSceneRenderer::BuildView` に従う。各段階では標準実装の直後に追加処理を登録する。標準実装が空でも登録先を呼ぶ。
+
+| 標準実装の関数 | 同じ段階の登録先 | モデルビューの例 |
+|---|---|---|
+| `RenderDepthPrepass` | `GetDepthPrepassDelegate()` | 指定時だけ深度を先に描く。 |
+| `RenderBasePass` | `GetBasePassDelegate()` | Forward は照明済みの不透明色、Deferred は G-buffer を出力する。 |
+| `RenderShadows` | `GetShadowsDelegate()` | 影を追加する場所。 |
+| `RenderLighting` | `GetLightingDelegate()` | Deferred の照明と各方式の特殊な不透明材質。 |
+| `RenderSky` | `GetSkyDelegate()` | 空を追加する場所。 |
+| `RenderTranslucency` | `GetTranslucencyDelegate()` | 必要なら直前に線形深度を用意し、半透明を合成する。 |
+| `RenderPostProcess` | `GetPostProcessDelegate()` | 画面に貼る前の効果。 |
+
+- `PrepareView` が画像と光を準備し、`PrepareTranslucency` は半透明の直前、`RenderFinish` は画面効果の後に実行する。最後にシーン全体へ `GetPostRenderDelegateEx()` を通知する。影や空の新しい描画方式は自動では追加されない。
+- ゲームスレッドで `Add` の番号を保持し、参照先の破棄前に同じ登録先から `Remove` する。複数のシーンを重ねる場合は `Inputs.Scene` で対象を選ぶ。通知中の追加はその登録先の次回から有効。実行前に解除した処理は飛ばす。
+- 主ビューのモデルと各段階は同じグラフを使う。[FSceneRenderInputs](../Library/Framework/Render/Scene/SceneRenderInputs.h) の `Camera` と `GBuffer` は構築中だけ借りる。`Color` は合成前の HDR 色で、Deferred では照明後に読む。`DepthOwner` は深度を共有する描画先で、線形深度が必要なら半透明段階の `OpaqueDepth` の有効性を確かめる。`LightList` は区画別の光を使う場合だけ有効。
+- 通常の直接描画では元のオブジェクトと ECS の命令列を基本パスとして一度実行する。前後のグラフはここで区切る。モデル固有の画像とカメラは渡さない。シーン前後の `PreRender` と `PostRender` もそれぞれ独立したグラフなので、一時画像をこれらの境界を越えて使わない。
+- [StaticModelSample.cpp](../Samples/Source/StaticModel/StaticModelSample.cpp) は `--model-scene-graph=replace` のとき、シーン開始時に `GetTranslucencyDelegate()` へ登録し、`Model.Translucency` を何も描かない処理に置き換える。終了時に解除する。
+
+### 独自の描画方式を使う
+
+`CScene::SetSceneViewPass` は、オブジェクトがゼロでも呼ばれる。次は、オブジェクトがないときだけ背景を青で塗る最小例。シーン開始時に `InstallSky( *this )` を呼ぶ。背景で描画先全体を消すので、一番下に置くシーンを想定する。オブジェクト命令があれば元の描画へ戻す。
+
+```cpp
+#include "Library/Framework/Render/Scene/SceneRenderPasses.h"
+#include "Library/Framework/Render/Scene/SceneRenderer.h"
+#include "Library/Framework/Render/Draw/DrawContext.h"
+#include "Library/Framework/Scene/Scene.h"
+
+// 空を描く段階だけを実装する。
+class CSkyPasses final : public ISceneRenderPasses
+{
+public:
+    // グラフに背景を追加できなければ false を返す。
+    bool RenderSky( CRenderGraphBuilder& Graph ) override
+    {
+        FRenderGraphDrawPassDesc Pass; // 名前で背景だけを置き換えることもできる。
+        Pass.Name = "Game.Sky";
+        return Graph.AddPass( Pass, []( FDrawContext& Draw )
+        {
+            Draw.Clear( FColor32( 94, 162, 226 ) );
+            return true;
+        } );
+    }
+};
+
+// このシーンの通常表示に背景を設定する。
+void InstallSky( CScene& Scene )
+{
+    Scene.SetSceneViewPass( []( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, FSceneViewContext* View )
+    {
+        if ( !Spans.IsEmpty() )
+        {
+            return false;
+        }
+        CSkyPasses Sky; // ゲーム側で用意した空の描画方式。
+        CRenderGraphBuilder Graph; // このビューの標準処理と追加効果をまとめる。
+        return CSceneRenderer::BuildView( Sky, Graph, View ) && Graph.Record( Output );
+    } );
+}
+```
+
+`View` は途中の段階に登録がなければ `nullptr` になるので、そのまま渡す。主ビューを組み立てられるのは一度だけ。`BuildView` が失敗したら後続を登録せず、途中のグラフは記録しない。処理が `false` を返すと置換出力を破棄し、元の範囲を一度だけ再生する。収集上限（16 MiB または 65,536 範囲）を超えた場合も直接再生し、途中の段階を後から重ねない。シーン全体の前後の登録先は引き続き使える。登録中の関数は `SetSceneViewPass( {} )` で解除する。従来の `SetObjectDrawPass` は空の命令列では呼ばない。
 
 ## モデルビューに自分のパスを追加する
 
-描画順は [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) の `BuildModelSceneRenderGraph` を上から読む。`Graph.AddPass` が標準パスの登録、`Broadcast` が利用者に登録を任せる場所。そこで `Graph.AddPass` や `Graph.AddComputePass` を呼ぶと、その位置に自分のパスが入る。標準パスの文字列を知らなくても追加できる。
+共通の順序に対してモデルが供給するパスは [ModelSceneRenderPasses.cpp](../Library/Framework/Render/Scene/Model/Passes/ModelSceneRenderPasses.cpp) の `CModelViewPasses` を読む。`Graph.AddPass` が標準パスの登録、`Broadcast` がモデル固有の拡張の呼び出し。そこで `Graph.AddPass` や `Graph.AddComputePass` を呼ぶと、その位置に自分のパスが入る。標準パスの文字列を知らなくても追加できる。
 
 ### 例　描画の最後に縮小画像を重ねる
 
@@ -128,10 +202,16 @@ return CaptureHandle != 0;
 
 ```cpp
 auto* Passes = GetAppSubsystem<CModelScenePassSubsystem>(); // アプリが共有する各段階の登録先。
-if ( !Passes || PreviewHandle ) { return false; }
+if ( !Passes || PreviewHandle )
+{
+    return false;
+}
 PreviewHandle = Passes->GetPostViewDelegate().Add( []( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& View )
 {
-    if ( !View.bCompositeToOutput ) { return true; } // 画面に合成しないビューは対象外。
+    if ( !View.bCompositeToOutput ) // 画面に合成しないビューは対象外。
+    {
+        return true;
+    }
     FRenderGraphDrawPassDesc Preview; // このパスが読む画像を宣言する。
     Preview.Name = "MyGame.Preview";
     Preview.Reads.Add( View.Color );
@@ -170,7 +250,7 @@ PreviewHandle = 0;
 - 画像番号が有効でもその段階で書き終わっているとは限らない。表の位置を守り、入力を `Reads`、全面上書きを `Writes`、追記を `Loads` に宣言する。読みながら同じ画像に書く効果には一時画像を使う。
 - 登録・解除・通知はゲームスレッド専用。同じ段階では登録順に処理する。通知中に外した未実行の処理は飛ばし、その段階へ新しく追加した処理は次回の通知から呼ぶ。処理が false を返すとその段階で組み立てを止め、ビューの描画命令を記録しない。アプリの終了時にも登録を外す。
 - ビューごとの `SetupGraph` は最後に呼ぶ。全標準パスを見て差し替えたい場合や、ワーカーで直接記録する場合はこちらを使う。どちらの拡張も使わないときは従来の一括記録を保つ。一般の 2D 描画や互換の `Draw.Model` 単体、ImGui の表示後には通知しない。
-- [StaticModelSceneView.cpp](../Samples/Source/StaticModel/StaticModelSceneView.cpp) の `insert` と `temporary` は、対象のビューを記録する間だけ最後の段階へ登録する。`replace` はビュー単位の差し替え例。
+- [StaticModelSceneView.cpp](../Samples/Source/StaticModel/StaticModelSceneView.cpp) の `insert` と `temporary` は、対象のビューを記録する間だけ最後の段階へ登録する。`replace` は上記のシーン共通の登録先を使う。
 
 設計の参考は Epic の [UEngine](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UEngine?application_version=5.8) と [IRendererModule](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/RenderCore/IRendererModule?application_version=5.8)。このフレームワークでは `CEngine` が所有するアプリ用サブシステムに登録先を置き、共通の描画グラフを渡す。
 
@@ -243,7 +323,10 @@ bool AddDisplayPass( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& I
 {
     FTextureResourceHandle InputTexture; // ビューが取り込んだ HDR の色。
     FTextureResourceHandle OutputTexture; // 利用者が用意した計算用画像。
-    if ( !Graph.ImportImage( Output, false ) || !Graph.BindComputeImage( Images.Color, Source, InputTexture ) || !Graph.BindComputeImage( Output, Source, OutputTexture ) ) { return false; }
+    if ( !Graph.ImportImage( Output, false ) || !Graph.BindComputeImage( Images.Color, Source, InputTexture ) || !Graph.BindComputeImage( Output, Source, OutputTexture ) )
+    {
+        return false;
+    }
     FRenderGraphComputePassDesc Pass; // バッファと画像はプログラムの登録順に指定する。
     Pass.Name = "Game.Display";
     Pass.Pipeline = Pipeline;
@@ -277,13 +360,19 @@ bool AddDisplayPass( CRenderGraphBuilder& Graph, const FModelSceneGraphInputs& I
 CRenderGraphBuilder Graph; // 作成元の Textures より先に破棄する。
 const auto Color = Graph.CreateRenderTarget( Textures, Width, Height ); // 一時的な RGBA8。
 const auto Depth = Graph.CreateDepthTexture( Textures, Width, Height ); // 一時的な D32。
-if ( !Color.IsValid() || !Depth.IsValid() || !Graph.ImportTexture( Output, false ) ) { return false; }
+if ( !Color.IsValid() || !Depth.IsValid() || !Graph.ImportTexture( Output, false ) )
+{
+    return false;
+}
 
 FRenderGraphPassDesc Scene; // 初回は色と深度を消去する。
 Scene.Name = "Game.Scene";
 Scene.Colors.Add( { Color, FColor32::Black, true } );
 Scene.Depth = Depth;
-if ( !Graph.AddPass( Scene, RecordGeometry ) || !Graph.AddTextureCopyPass( "Game.Publish", Color, Output ) ) { return false; }
+if ( !Graph.AddPass( Scene, RecordGeometry ) || !Graph.AddTextureCopyPass( "Game.Publish", Color, Output ) )
+{
+    return false;
+}
 return Graph.Execute( RenderSurface, &Error );
 ```
 
@@ -318,7 +407,10 @@ Desc.Width = 256;
 Desc.Height = 144;
 Desc.bDepth = false;
 const auto Preview = Graph.CreateDrawTarget( *Backend, Desc ); // 自動でグラフに登録される。
-if ( !Preview.IsValid() ) { return false; }
+if ( !Preview.IsValid() )
+{
+    return false;
+}
 
 FRenderGraphDrawPassDesc Resize; // 元の画面を読み、一時画像の全体を書く。
 Resize.Name = "Game.Downsample";
@@ -326,7 +418,10 @@ Resize.Reads.Add( Images.Color );
 Resize.Writes.Add( Preview );
 if ( !Graph.InsertPassAfter( "Model.Composite", Resize, [Preview, Color = Images.Color]( FDrawContext& Draw )
 {
-    if ( !Draw.PushTarget( Preview ) ) { return false; }
+    if ( !Draw.PushTarget( Preview ) )
+    {
+        return false;
+    }
     Draw.Blend( EDrawBlend::Opaque );
     Draw.ImageStretch( 0, 0, 256, 144, Color );
     Draw.PopTarget();
@@ -356,15 +451,24 @@ return Graph.InsertPassAfter( Resize.Name, Show, [Preview]( FDrawContext& Draw )
 
 ```cpp
 // A の描画と、A を読み取って画面に表示するパスを登録済みとする。
-if ( !Graph.EndLifetime( A ) ) { return false; }
+if ( !Graph.EndLifetime( A ) )
+{
+    return false;
+}
 const auto B = Graph.CreateDrawTarget( Backend, Desc ); // 同じ作成元、同じ仕様なら A の領域も候補。
-if ( !B.IsValid() ) { return false; }
+if ( !B.IsValid() )
+{
+    return false;
+}
 FRenderGraphDrawPassDesc Next; // 以前の画素を使わずに初期化する。
 Next.Name = "Preview.Second";
 Next.Writes.Add( B );
 return Graph.AddPass( Next, [B]( FDrawContext& Draw )
 {
-    if ( !Draw.PushTarget( B ) ) { return false; }
+    if ( !Draw.PushTarget( B ) )
+    {
+        return false;
+    }
     Draw.Clear( FColor32::White );
     Draw.PopTarget();
     return true;

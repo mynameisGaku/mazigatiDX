@@ -12,6 +12,7 @@
 class CModelSceneCommands;
 class CModelSceneGpuTimings;
 struct FModelSceneDrawRange;
+struct FSceneViewContext;
 
 // 一つのビューの固定モデルと光を、ゲームが選んだ方式でオフスクリーン画像へ描く。
 class CModelSceneRenderer
@@ -35,7 +36,7 @@ public:
 	// ForwardOpaque は既存の不透明パス。Surfaces は色と深度を共有し、半透明は通常モデルと一緒に奥から合成する。
 	// SetupGraph で標準パスの前後に記録処理を登録できる。記録処理は再試行しても同じ結果を返すこと。
 	// 場面の画像を要求する場合は PrepareSurfaceInputs を先に呼ぶ。記録できなければビュー全体の出力を取り消す。
-	bool Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage = nullptr, CModelSceneGpuTimings* Timings = nullptr, bool bCompositeToOutput = false, const ModelSceneForwardOpaquePass& ForwardOpaque = {}, TArrayView<const FModelSceneSurfaceDraw> Surfaces = {}, const ModelSceneGraphSetup& SetupGraph = {} ) const;
+	bool Record( FDrawContext& Draw, const CModelSceneCommands& Scene, FColor32 Background, FString* OutMessage = nullptr, CModelSceneGpuTimings* Timings = nullptr, bool bCompositeToOutput = false, const ModelSceneForwardOpaquePass& ForwardOpaque = {}, TArrayView<const FModelSceneSurfaceDraw> Surfaces = {}, const ModelSceneGraphSetup& SetupGraph = {}, FSceneViewContext* ViewContext = nullptr ) const;
 	// ゲームスレッドから GPU 上の直近のライト一覧を同期して読む。全局所光を評価する区画数を返す。
 	// Record した命令を実行してから呼ぶ。未生成・一覧を使わない方式・読み戻し失敗時は Out を保持して false。
 	bool ReadLightListStats( FTileLightListStats& Out ) const { return Lighting.ReadLightListStats( Out ); }

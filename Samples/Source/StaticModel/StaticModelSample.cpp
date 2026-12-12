@@ -2,7 +2,10 @@
 #include "StaticModelSample.h"
 
 #include "Library/Core/Log/Log.h"
+#include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/GameInstance/GameInstance.h"
+#include "Library/Framework/Render/Extensions/RenderPassSubsystem.h"
+#include "Library/Framework/Render/Graph/RenderGraphBuilder.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Library/Framework/Render/LightCulling/TileLightGrid.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -168,6 +171,26 @@ void CStaticModelSample::OnEnter()
 		{
 			LOG( LogTemp, Error, "StaticModel: model scene path '%s' failed: %s", NSceneRenderPath::GetName( Path ), *PathError );
 		}
+		else if ( GraphMode.IsSet() && GraphMode.GetValue() == "replace" )
+		{
+			// 半透明の登録直後にこのシーンの標準パスだけを空にする。他のビューや UI には影響しない。
+			if ( auto* Passes = GetAppSubsystem<CRenderPassSubsystem>() )
+			{
+				TranslucencyHandle = Passes->GetTranslucencyDelegate().Add( [this]( CRenderGraphBuilder& Graph, const FSceneRenderInputs& Inputs )
+				{
+					if ( Inputs.Scene != this || !Inputs.Color.IsValid() )
+					{
+						return true;
+					}
+					return Graph.ReplaceDrawPass( "Model.Translucency", []( FDrawContext& ) { return true; } );
+				} );
+			}
+			if ( !TranslucencyHandle )
+			{
+				PathError = "Could not register the scene translucency override.";
+				LOG( LogTemp, Error, "StaticModel: %s", *PathError );
+			}
+		}
 		return;
 	}
 	if ( PathError.IsEmpty() )
@@ -175,6 +198,18 @@ void CStaticModelSample::OnEnter()
 		PathError = FString::Printf( "Unknown model scene path '%s'. Use --model-scene-path=forward, forward+, deferred or deferred+.", *Request.GetValue() );
 	}
 	LOG( LogTemp, Error, "StaticModel: %s", *PathError );
+}
+
+void CStaticModelSample::OnExit()
+{
+	if ( TranslucencyHandle )
+	{
+		if ( auto* Passes = GetAppSubsystem<CRenderPassSubsystem>() )
+		{
+			Passes->GetTranslucencyDelegate().Remove( TranslucencyHandle );
+		}
+		TranslucencyHandle = 0;
+	}
 }
 
 void CStaticModelSample::OnSampleDraw( FImmediateDraw& Screen )

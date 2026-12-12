@@ -26,6 +26,7 @@ class CGameInstance;
 struct FCamera;
 enum class ESceneRenderPath : uint8;
 class CSceneObjectDrawPass;
+struct FSceneViewContext;
 class IDrawExecutor;
 
 //=============================================================================
@@ -255,6 +256,12 @@ public:
 	// false なら途中の出力を捨て、元の範囲を境界・順序を保って実行する。空の関数で解除。撮影用の再描画は元の命令を使う。
 	// ゲームスレッドから登録する。実行中の入れ替えは次の描画から有効。対象オブジェクトの Draw は命令の記録だけを行う。
 	void SetObjectDrawPass( FObjectDrawPass Pass );
+
+	// 主ビューを組み立てる関数。拡張の登録がないときは最後の引数に nullptr を渡す。
+	using FSceneViewPass = TCallable<bool( TArrayView<const FDrawSpan>, FDrawContext&, FSceneViewContext* )>;
+	// 主ビューは命令が空の場合も一度呼ぶ。false なら元の命令に戻り、空の関数で解除する。
+	// 必要な段階を ISceneRenderPasses で実装し、BuildView に今回のビューを渡す。通常の置換だけなら SetObjectDrawPass を使う。
+	void SetSceneViewPass( FSceneViewPass Pass );
 
 	// 固定モデル向けのビューを通常描画に登録し、ゲームの方式を引き継ぐ。方式はビュー側で上書きできる。
 	// カメラはゲームスレッドで毎フレーム取得する。対応外の範囲がある場合は元の描画を実行する。空の関数で解除する。

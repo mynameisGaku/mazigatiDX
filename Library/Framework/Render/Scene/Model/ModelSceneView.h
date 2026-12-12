@@ -12,7 +12,7 @@ class CModelSceneView
 public:
 	// ゲームスレッドでオブジェクト描画を取り込み、現在の画面に貼る。変換できない範囲や準備の失敗はfalseで返す。
 	// bDepthPrepass を切り替えると、先行パスの有無に合わせてビューを作り直す。
-	bool Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings = nullptr, const ModelSceneForwardOpaquePass& ForwardOpaque = {}, TArrayView<const FModelSceneSurfaceDraw> Surfaces = {}, TArrayView<const FModelSceneMaterialBinding> MaterialBindings = {}, const ModelSceneGraphSetup& SetupGraph = {}, bool bDepthPrepass = false );
+	bool Record( TArrayView<const FDrawSpan> Spans, FDrawContext& Output, ESceneRenderPath Path, const FCamera& Camera, FColor32 Background, FString& OutError, CModelSceneGpuTimings* Timings = nullptr, const ModelSceneForwardOpaquePass& ForwardOpaque = {}, TArrayView<const FModelSceneSurfaceDraw> Surfaces = {}, TArrayView<const FModelSceneMaterialBinding> MaterialBindings = {}, const ModelSceneGraphSetup& SetupGraph = {}, bool bDepthPrepass = false, FSceneViewContext* ViewContext = nullptr );
 
 	// 最後に取り込んだ個体数を返す。
 	int32 GetNumModels() const { return Commands.GetNumModels(); }
