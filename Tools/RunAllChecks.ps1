@@ -134,6 +134,7 @@ if (-not $SkipBuild)
 # 公開機能の追加・削除を、互換台帳へ反映し忘れていないか。
 Invoke-Step 'backend compatibility inventory' (Join-Path $frameworkRoot 'Tools\UpdateBackendCompatibility.ps1') @('-Check')
 
+Invoke-Step 'interface dependencies' (Join-Path $frameworkRoot 'Tools\CheckInterfaceDependencies.ps1')
 Invoke-Step 'DX12 architecture' (Join-Path $frameworkRoot 'Tools\CheckDX12Architecture.ps1')
 Invoke-Step 'DX12 architecture check (self)' (Join-Path $selfTest 'RunDX12ArchitectureCheckTest.ps1') @('-FrameworkRoot', $frameworkRoot)
 Invoke-Step 'engine shader source files' (Join-Path $selfTest 'RunEngineShaderSourceTests.ps1') @('-FrameworkRoot', $frameworkRoot)
