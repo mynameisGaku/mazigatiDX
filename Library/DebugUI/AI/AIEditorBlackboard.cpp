@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "AIEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 #include "Library/Core/Types/CString.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
@@ -181,7 +182,7 @@ void NAIEditor::DrawBlackboardTab( FAIEditorState& S )
 		S.SelectedKey = NBlackboardEdit::AddKey( S.Blackboard, S.NewKeyName, KeyTypeAt( S.NewKeyType ) );
 	}
 	ImGui::SameLine();
-	ImGui::TextDisabled( "%d keys.  Names apply when you press Enter or leave the field.", S.Blackboard.Get().Keys.Num() );
+	ImGui::TextDisabled( "%d %s", S.Blackboard.Get().Keys.Num(), NEditorCulture::Text( "キー", "keys" ) );
 
 	int32 RemoveIndex = INDEX_NONE;
 	int32 MoveFrom = INDEX_NONE;

@@ -35,7 +35,7 @@ void CWorldEditorSession::Reset( const FWorldDefinition& World, const FString& I
 	MeshDragStart.Reset();
 	Document.Reset( World );
 	FilePath = InFilePath;
-	Selected.Reset();
+	ClearSelection();
 }
 
 //-----------------------------------------------------------------------------
@@ -58,6 +58,7 @@ void CWorldEditorSession::Select( int32 ObjectId, ESelectMode Mode )
 
 void CWorldEditorSession::SetSelection( const TArray<int32>& Ids, ESelectMode Mode )
 {
+	LastPickId = WorldNoId;
 	if ( Mode == ESelectMode::Replace )
 	{
 		Selected.Reset();
@@ -102,11 +103,13 @@ void CWorldEditorSession::SetSelection( const TArray<int32>& Ids, ESelectMode Mo
 
 void CWorldEditorSession::ClearSelection()
 {
+	LastPickId = WorldNoId;
 	Selected.Reset();
 }
 
 void CWorldEditorSession::SelectAll()
 {
+	LastPickId = WorldNoId;
 	Selected.Reset();
 	for ( const FWorldObject& Object : Document.Get().Objects )
 	{
@@ -131,19 +134,32 @@ void CWorldEditorSession::SelectNew( const TArray<int32>& Ids )
 	SetSelection( Ids, ESelectMode::Replace );
 }
 
+int32 CWorldEditorSession::GetClickCandidate( const FEditorRay& Ray, const FEditorShapeContext& Context, bool bCycle ) const
+{
+	const TArray<FEditorHit> Hits = NWorldEditor::PickObjects( Document.Get(), Ray, Context ); // 画面の強調と決定で同じ深度順を使う。
+	const bool bRepeat = bCycle && LastPickId != WorldNoId && LastPickId == GetPrimary() && LastPickRevision == Document.GetRevision() && Ray.Origin.Equals( LastPickRay.Origin, 1.0e-5f ) && Ray.Direction.Equals( LastPickRay.Direction, 1.0e-5f ); // 同じ位置を続けて押したか。
+	return NWorldEditor::PickNext( Hits, bRepeat ? LastPickId : WorldNoId );
+}
+
 int32 CWorldEditorSession::ClickSelect( const FEditorRay& Ray, const FEditorShapeContext& Context, ESelectMode Mode, bool bCycle )
 {
-	const TArray<FEditorHit> Hits = NWorldEditor::PickObjects( Document.Get(), Ray, Context );
-	if ( Hits.IsEmpty() )
+	const int32 Chosen = GetClickCandidate( Ray, Context, bCycle ); // 操作直前の候補。
+	if ( Chosen == WorldNoId )
 	{
+		LastPickId = WorldNoId;
 		if ( Mode == ESelectMode::Replace )
 		{
 			ClearSelection();
 		}
 		return WorldNoId;
 	}
-	const int32 Chosen = bCycle ? NWorldEditor::PickNext( Hits, GetPrimary() ) : Hits[0].ObjectId;
 	Select( Chosen, Mode );
+	if ( bCycle )
+	{
+		LastPickId = Chosen;
+		LastPickRay = Ray;
+		LastPickRevision = Document.GetRevision();
+	}
 	return Chosen;
 }
 
@@ -362,6 +378,11 @@ int32 CWorldEditorSession::CreateEmpty( const FVector3& WorldPosition, const FSt
 
 int32 CWorldEditorSession::CreateAsset( const FString& AssetPath, const FVector3& WorldPosition, const IEditorAssetInfo* Info, int32 ParentId )
 {
+	// 編集中のワールドを自分自身の子として保存すると、読み込み時に循環する。
+	if ( !FilePath.IsEmpty() && NWorld::NormalizeAssetPath( FilePath ) == NWorld::NormalizeAssetPath( AssetPath ) )
+	{
+		return WorldNoId;
+	}
 	const int32 Id = NWorldEditor::AddAssetObject( Document, AssetPath, ParentId, WorldPosition, Info );
 	if ( Id != WorldNoId )
 	{

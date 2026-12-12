@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "AIEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 #include "Library/Core/Types/CString.h"
 #include "Library/DebugUI/AI/AIGraphLayout.h"
@@ -301,7 +302,7 @@ namespace
 		const FBehaviorTreeDefinition& Definition = S.BehaviorTree.Get();
 		if ( Definition.Nodes.IsEmpty() )
 		{
-			ImGui::TextDisabled( "The tree is empty." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "ノードなし", "No nodes" ) );
 			if ( ImGui::Button( "Add the root node..." ) )
 			{
 				ImGui::OpenPopup( "##btaddroot" );
@@ -703,8 +704,7 @@ namespace
 		const int32 Node = S.SelectedNode;
 		if ( !IsValidNode( Definition, Node ) )
 		{
-			ImGui::TextWrapped( "Click a node to edit it. Right-click for the menu." );
-			ImGui::TextWrapped( "Drag a node onto another one to move it: left quarter = before it, right quarter = after it, middle = its last child. The order of the children is the priority." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "ノード未選択", "No node selected" ) );
 			return;
 		}
 		const FBTNodeDef& Def = Definition.Nodes[Node];

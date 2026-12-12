@@ -1,4 +1,5 @@
 ﻿#include "SpriteSheetEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NSpriteSheetEditorUI
 {
@@ -61,9 +62,6 @@ namespace NSpriteSheetEditorUI
 			S.SelectedGrid = NMath::Min( S.SelectedGrid, S.Document.Get().Grids.Num() - 1 );
 		}
 		ImGui::EndDisabled();
-		ImGui::PushTextWrapPos( 0.0f );
-		ImGui::TextDisabled( "A grid cuts the image into equal cells. Frame numbers follow the grid order." );
-		ImGui::PopTextWrapPos();
 
 		int32 Start = 0;
 		for ( int32 i = 0; i < Definition.Grids.Num(); ++i )
@@ -151,9 +149,6 @@ namespace NSpriteSheetEditorUI
 			S.SelectedFrame = INDEX_NONE;
 		}
 		ImGui::EndDisabled();
-		ImGui::PushTextWrapPos( 0.0f );
-		ImGui::TextDisabled( "Shift+drag on the image to draw a free frame. Grid cells are edited in the Grid tab." );
-		ImGui::PopTextWrapPos();
 
 		ImGui::BeginChild( "##FrameList", ImVec2( 0.0f, ImGui::GetContentRegionAvail().y * 0.55f ), ImGuiChildFlags_Borders );
 		ImGuiListClipper Clipper;
@@ -203,8 +198,6 @@ namespace NSpriteSheetEditorUI
 			{
 				S.SelectedFrame = NSpriteSheetEdit::AddFrame( S.Document, Item.Frame );
 			}
-			ImGui::SameLine();
-			ImGui::TextDisabled( "(to give just this frame its own pivot)" );
 		}
 	}
 
@@ -251,7 +244,7 @@ namespace NSpriteSheetEditorUI
 		}
 		if ( Definition.Clips.IsEmpty() )
 		{
-			ImGui::TextDisabled( "No clips yet. Click 'Add clip'." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "クリップなし", "No clips" ) );
 		}
 		ImGui::EndChild();
 
@@ -416,9 +409,6 @@ namespace NSpriteSheetEditorUI
 		{
 			S.SelectedEvent = NSpriteSheetEdit::AddEvent( S.Document, ClipIndex, S.SelectedStep == INDEX_NONE ? 0 : S.SelectedStep, S.NewEventName );
 		}
-		ImGui::PushTextWrapPos( 0.0f );
-		ImGui::TextDisabled( "An event fires when the animation enters its step. Read it with ConsumeEvent( \"Name\" )." );
-		ImGui::PopTextWrapPos();
 		int32 RemoveEvent = INDEX_NONE;
 		for ( int32 i = 0; i < Current.Events.Num(); ++i )
 		{

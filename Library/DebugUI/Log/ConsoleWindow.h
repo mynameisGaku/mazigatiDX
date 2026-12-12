@@ -5,22 +5,7 @@
 #include "Library/Framework/Console/ConsoleRegistry.h"
 #include "Library/Framework/Console/ConsoleTypes.h"
 
-//=============================================================================
-// コンソールのウィンドウ（ImGui）。実行中にコマンドを入力する。デバッグ限定（Debug ビルド。COG_DEBUG_CONSOLE が 1 のときだけ呼ぶ）。
-//
-//   入力すると、すぐ下に「予測変換」（コマンド名・引数の候補・同じ書き出しの履歴）が説明つきで出る。
-//   コマンド名を打ち終えると、その使い方（いま入力している引数を強調）と、説明のある引数の説明が出る。
-//
-//   Up / Down   候補が出ているときは、候補を選ぶ。出ていなければ、履歴をたどる
-//   Tab         選んだ候補を入れる。選んでいなければ、候補に共通の部分を入れる（無ければ、最初の候補を選ぶ）。入力が空なら、コマンドの一覧
-//   Enter       候補を選んでいるときは、その候補を入れる。そうでなければ実行する
-//   Esc         候補を閉じる。閉じていれば、入力を消す
-//
-//   FConsoleWindowState Console;                       // 持っておく
-//   NDebugUI::DrawConsoleWindow( Console, &bShow );    // 毎フレーム（ImGui の NewFrame の後）
-//
-//   Registry / Output / History は、指定しなければアプリ全体のもの（FConsoleRegistry::Global() / NConsole::GetGlobalOutput() / GetGlobalHistory()）。
-//=============================================================================
+// 候補の文字列と、元の入力のうち置き換える範囲。
 struct FConsoleSuggestion
 {
 	FString Text;               // 入れる文字列（引用符つきのことがある）
@@ -30,6 +15,7 @@ struct FConsoleSuggestion
 	bool bFromHistory = false;
 };
 
+// エディターの入力欄とコンソールで共有する入力、候補、履歴。フォーカスは欄ごとに扱う。
 struct FConsoleWindowState
 {
 	FConsoleRegistry* Registry = nullptr;
@@ -42,6 +28,10 @@ struct FConsoleWindowState
 	bool bInputWasActive = false;   // 前のフレームで、入力欄が使われていたか（Esc を、こちらで処理するため）
 	int32 InputGeneration = 0;      // 入力欄の中身を外から入れ替えるたびに増やす（入力欄の ID を変えて、バッファから読み直させる）
 	bool bHistoryLoaded = false;
+	bool bFocusCommandLine = false; // ステータスバーの入力欄にフォーカスを戻す。
+	bool bChoosingCommand = false; // 候補をクリックし、ボタンを離すまで表示を保つ。
+	bool bCommandLineWasActive = false; // 直前にステータスバーへ入力していたか。
+	FString SuggestionInput; // 候補の移動中も文字を置き換える前の行を保持する。
 
 	// 予測変換
 	FString LastInput;                          // 前のフレームの入力（変わったら、候補を作り直す）
@@ -60,6 +50,9 @@ struct FConsoleWindowState
 
 namespace NDebugUI
 {
+	// ステータスバーに履歴と補完を備えた一行の入力欄を描く。表示幅は呼び出し側が決める。
+	void DrawConsoleCommandLine( FConsoleWindowState& State );
+
 	// ウィンドウを描く（pOpen が false になったら閉じられた）
 	void DrawConsoleWindow( FConsoleWindowState& State, bool* pOpen );
 

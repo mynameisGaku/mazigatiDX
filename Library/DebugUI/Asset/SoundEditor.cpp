@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "SoundEditor.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "SoundEditorInternal.h"
 
 #include "Library/Core/Types/Numeric.h"
@@ -81,7 +82,6 @@ void NDebugUI::DrawSoundEditor( FSoundEditorState& S, bool* pOpen )
 		{
 			OpenSoundFile( S, S.OpenPath );
 		}
-		ImGui::TextDisabled( "Open a sound file (.wav, .mp3, .ogg, ... whatever the audio backend can read) from the asset root." );
 		if ( !S.StatusMessage.IsEmpty() )
 		{
 			ImGui::TextColored( S.bStatusIsError ? ImVec4( 1.0f, 0.5f, 0.45f, 1.0f ) : ImVec4( 0.7f, 0.7f, 0.75f, 1.0f ), "%s", UI_TEXT( S.StatusMessage ) );
@@ -116,7 +116,7 @@ void NDebugUI::DrawSoundEditor( FSoundEditorState& S, bool* pOpen )
 	}
 	else
 	{
-		ImGui::TextDisabled( "No selection: edits apply to the whole sound. Drag on the waveform to select. Wheel = scroll, Ctrl + wheel = zoom." );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "編集範囲は全体", "Editing entire sound" ) );
 	}
 
 	DrawWaveform( S );
@@ -353,8 +353,6 @@ void NDebugUI::DrawSoundEditor( FSoundEditorState& S, bool* pOpen )
 		PreviewLoop( S );
 	}
 	ImGui::EndDisabled();
-	ImGui::SameLine();
-	ImGui::TextDisabled( "(saved in the WAV's smpl chunk; the game applies it when the WAV is loaded)" );
 
 	// 試し聞き
 	ImGui::SeparatorText( "Preview" );

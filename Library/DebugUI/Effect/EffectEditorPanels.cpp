@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "EffectEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 
 
@@ -203,14 +204,12 @@ namespace
 		}
 		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon )
 		{
-			ImGui::TextWrapped( "Connects particles in birth order. Move the emitter to leave a trail." );
 			bChanged |= TrackInputEnd( ImGui::DragFloat( "Break distance (m)", &Emitter.Path.BreakDistance, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
 		}
 		// Treeの共通形状値が不正なら、同じ関数末尾のUV repeat入力も隠す状態。
 		bool bTreeCommonPathValid = true;
 		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning || Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning )
 		{
-			ImGui::TextWrapped( "The end position is relative to the emitter. Jitter and branch length are ratios of the main bolt length. With Use target, the end follows the target the game gives (the end position is then only the fallback)." );
 			if ( Emitter.Path.HasInvalidUseTarget() )
 			{
 				ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Path.UseTarget must be a boolean; reset it before editing." );
@@ -256,11 +255,9 @@ namespace
 			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning )
 			{
 				bChanged |= TrackInputEnd( ImGui::DragFloat( "Refresh (Hz)", &Emitter.Path.RefreshHz, 0.1f, 0.0f, 120.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), Document );
-				ImGui::TextDisabled( "0 Hz: keep the same bolt shape" );
 			}
 			else
 			{
-				ImGui::TextWrapped( "The jagged tree shape is fixed for each burst; branches grow from the trunk and can split again." );
 				// 編集欄へ渡す前に8項目の範囲と組合せを検査する。
 				const TArray<FString> TreeIssues = Emitter.Path.Tree.Validate();
 				// 不正値を入力欄へ渡さず、Tree専用Resetで修復できるようにする。
@@ -371,7 +368,7 @@ namespace
 		}
 		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None )
 		{
-			ImGui::TextDisabled( "Mesh orientation is fixed; Orientation is ignored." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "メッシュの向きは固定", "Fixed mesh orientation" ) );
 		}
 		else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
 		{
@@ -886,7 +883,7 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	// 動的終点つきの雷があるのに、試し再生の終点が無効なときの案内。
 	if ( !S.bPreviewTargetEnabled && NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
 	{
-		ImGui::TextDisabled( "This effect uses a target: enable the preview target to see the bolt follow it." );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビュー対象が無効", "Preview target off" ) );
 	}
 	if ( !NMath::IsFinite( S.PreviewTargetPosition.x ) || !NMath::IsFinite( S.PreviewTargetPosition.y ) || !NMath::IsFinite( S.PreviewTargetPosition.z ) )
 	{
@@ -922,7 +919,6 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 		// reset後に実viewportで一度だけTree・meshの全体を合わせる。
 		NEffectEditorUI::SetPendingEffectCameraFocus( S, S.Document.Get() );
 	}
-	ImGui::TextDisabled( "Left drag: orbit | middle/right drag: pan | wheel: zoom" );
 	if ( !S.Issues.IsEmpty() )
 	{
 		ImGui::BeginChild( "EffectValidation", ImVec2( 0.0f, 90.0f ), ImGuiChildFlags_Borders );

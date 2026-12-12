@@ -1,4 +1,5 @@
 ﻿#include "ModelAnimationEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NModelAnimationEditorUI
 {
@@ -10,7 +11,7 @@ namespace NModelAnimationEditorUI
 		const FModelClipDef* Clip = SelectedClip( S );
 		if ( Clip == nullptr )
 		{
-			ImGui::TextDisabled( "Select a clip to see its timeline." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "クリップ未選択", "No clip selected" ) );
 			return;
 		}
 		const int32 ClipIndex = S.SelectedClip;
@@ -208,7 +209,7 @@ namespace NModelAnimationEditorUI
 		}
 		if ( Clip->Events.IsEmpty() )
 		{
-			ImGui::TextDisabled( "No events. 'Add event at playhead' puts one where the playhead is (0..1 of the clip)." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "イベントなし", "No events" ) );
 		}
 	}
 }

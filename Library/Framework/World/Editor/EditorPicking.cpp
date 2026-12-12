@@ -3,6 +3,7 @@
 
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
+#include "Library/Framework/World/Runtime/WorldCollision.h"
 
 bool NWorldEditor::RayVsShape( const FEditorRay& Ray, const FEditorShape& Shape, float32& OutT )
 {
@@ -27,6 +28,81 @@ namespace
 	{
 		return Options.bPickColliders || Shape.Role != EEditorShapeRole::Collider;
 	}
+	// カメラが部屋の箱の内側にいても、前にある実際の壁は調べる。箱だけで選ぶ場合は従来どおり除く。
+	bool IsInsideBox( const FEditorRay& Ray, const FEditorShape& Shape )
+	{
+		const FVector3 Local = Shape.Rotation.UnrotateVector( Ray.Origin - Shape.Center ); // 回転を戻した箱の中心からの差。
+		return NMath::Abs( Local.x ) <= Shape.Half.x && NMath::Abs( Local.y ) <= Shape.Half.y && NMath::Abs( Local.z ) <= Shape.Half.z;
+	}
+
+	// 三角形を取れれば最も近い交点を計算する。面が無い場合だけ元の箱を代わりに使う。
+	bool HitSurface( const FEditorRay& Ray, const FEditorShape& Shape, const FWorldObject& Object, const FTransform& Transform, const FEditorShapeContext& Context, bool bHitBox, float32& InOutDistance, bool& bOutProxy )
+	{
+		if ( !bHitBox && !Shape.bApproximate && !IsInsideBox( Ray, Shape ) )
+		{
+			return false;
+		}
+		// 拡縮の逆変換後に方向を正規化しなければ、交点までの係数はワールドと共通になる。
+		const FVector3 Origin = Transform.InverseTransformPoint( Ray.Origin ); // メッシュの座標系に直した始点。
+		const FVector3 Direction = Transform.InverseTransformVector( Ray.Direction ); // 同じ座標系での進み方。
+		float32 Best = NMath::MaxFloat; // 光線の前方で一番近い交点。
+		bool bHasTriangles = false; // 面を通らない場合と、そもそも面を取得できない場合を区別する。
+		const auto TestTriangle = [&]( const FVector3& A, const FVector3& B, const FVector3& C )
+		{
+			bHasTriangles = true;
+			float32 T = 0.0f; // この面との交点の係数。
+			if ( NWorldEditor::RayVsTriangle( Origin, Direction, A, B, C, T ) && T > 0.0f && T < Best )
+			{
+				Best = T;
+			}
+		};
+		if ( Shape.Surface == FEditorShape::ESurface::EditMesh )
+		{
+			const FEditMesh& Mesh = Object.Mesh.GetValue(); // 描画時と同じ扇形で走査し、全頂点を複製しない。
+			for ( int32 Face = 0; Face < Mesh.Faces.Num(); ++Face )
+			{
+				if ( !Mesh.IsFaceValid( Face ) )
+				{
+					continue;
+				}
+				const TArray<int32>& Indices = Mesh.Faces[Face].Indices; // 面を構成する頂点の並び。
+				for ( int32 i = 1; i + 1 < Indices.Num(); ++i )
+				{
+					TestTriangle( Mesh.Vertices[Indices[0]], Mesh.Vertices[Indices[i]], Mesh.Vertices[Indices[i + 1]] );
+				}
+			}
+		}
+		else if ( Context.Assets != nullptr )
+		{
+			const FString Path = Shape.Role == EEditorShapeRole::Collider ? NWorld::GetColliderMeshPath( Object ) : Object.Model.GetValue().Path; // 表示モデルまたは判定専用の形状。
+			if ( const FEditorCollisionMesh* Mesh = Context.Assets->GetCollisionMesh( Path ) )
+			{
+				const uint32 Count = static_cast<uint32>( Mesh->Vertices.Num() ); // 外部データの添字上限。
+				for ( int32 i = 0; i + 2 < Mesh->Indices.Num(); i += 3 )
+				{
+					const uint32* Face = Mesh->Indices.GetData() + i; // 一つの三角形。
+					if ( Face[0] < Count && Face[1] < Count && Face[2] < Count )
+					{
+						TestTriangle( Mesh->Vertices[static_cast<int32>( Face[0] )], Mesh->Vertices[static_cast<int32>( Face[1] )], Mesh->Vertices[static_cast<int32>( Face[2] )] );
+					}
+				}
+			}
+		}
+		if ( !bHasTriangles )
+		{
+			bOutProxy = true;
+			return bHitBox;
+		}
+		InOutDistance = Best;
+		return Best < NMath::MaxFloat;
+	}
+
+	// 目に見える形を優先し、同じ種類の候補は手前から並べる。
+	bool IsCloser( const FEditorHit& A, const FEditorHit& B )
+	{
+		return A.bProxy != B.bProxy ? !A.bProxy : A.Distance < B.Distance;
+	}
+
 }
 
 TArray<FEditorHit> NWorldEditor::PickObjects( const FWorldDefinition& World, const FEditorRay& Ray, const FEditorShapeContext& Context, const FEditorPickOptions& Options )
@@ -45,16 +121,26 @@ TArray<FEditorHit> NWorldEditor::PickObjects( const FWorldDefinition& World, con
 		bool bHit = false;
 		for ( const FEditorShape& Shape : GatherShapes( Object, WorldTransforms[Index], Context ) )
 		{
-			float32 T = 0.0f;
-			if ( !IsPickable( Shape, Options ) || !RayVsShape( Ray, Shape, T ) )
+			if ( !IsPickable( Shape, Options ) )
 			{
 				continue;
 			}
-			if ( !bHit || T < Best.Distance )
+			if ( Shape.Role == EEditorShapeRole::Collider && Shape.Surface != FEditorShape::ESurface::None && ( NWorld::UsesEditMeshCollider( Object ) || ( Object.Model.IsSet() && NWorld::GetColliderMeshPath( Object ) == Object.Model.GetValue().Path ) ) )
 			{
-				Best.ObjectId = Object.Id;
-				Best.Distance = T;
-				Best.Role = Shape.Role;
+				continue; // 表示用と同じメッシュを二度走査しない。
+			}
+			FEditorHit Hit; // この図形での候補。
+			Hit.ObjectId = Object.Id;
+			Hit.Role = Shape.Role;
+			Hit.bProxy = Shape.Role == EEditorShapeRole::Collider || ( Shape.Role == EEditorShapeRole::Model && Shape.Surface == FEditorShape::ESurface::None );
+			const bool bHitShape = RayVsShape( Ray, Shape, Hit.Distance ); // まず簡易な形状で調べる。
+			if ( Shape.Surface == FEditorShape::ESurface::None ? !bHitShape : !HitSurface( Ray, Shape, Object, WorldTransforms[Index], Context, bHitShape, Hit.Distance, Hit.bProxy ) )
+			{
+				continue;
+			}
+			if ( !bHit || IsCloser( Hit, Best ) )
+			{
+				Best = Hit;
 				bHit = true;
 			}
 		}
@@ -64,7 +150,7 @@ TArray<FEditorHit> NWorldEditor::PickObjects( const FWorldDefinition& World, con
 		}
 	}
 	// 同じ距離なら、配列の順のまま
-	Hits.StableSort( []( const FEditorHit& A, const FEditorHit& B ) { return A.Distance < B.Distance; } );
+	Hits.StableSort( IsCloser );
 	return Hits;
 }
 

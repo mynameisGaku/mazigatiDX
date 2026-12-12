@@ -1,4 +1,5 @@
 ﻿#include "SpriteSheetEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NSpriteSheetEditorUI
 {
@@ -10,7 +11,7 @@ namespace NSpriteSheetEditorUI
 		const FSpriteSheetDefinition& Definition = S.Document.Get();
 		if ( !Definition.Clips.IsValidIndex( S.SelectedClip ) )
 		{
-			ImGui::TextDisabled( "Select a clip to see its timeline." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "クリップ未選択", "No clip selected" ) );
 			return;
 		}
 		const int32 ClipIndex = S.SelectedClip;
@@ -190,8 +191,5 @@ namespace NSpriteSheetEditorUI
 		}
 		(void)bAreaHovered;
 		ImGui::SetCursorScreenPos( ImVec2( Origin.x, Origin.y + TotalHeight + 4.0f ) );
-		ImGui::PushTextWrapPos( 0.0f );
-		ImGui::TextDisabled( "Drag a block's right edge: change its time.  Drag a flag: move the event.  Right-click a flag: delete.  Drag the ruler: scrub." );
-		ImGui::PopTextWrapPos();
 	}
 }

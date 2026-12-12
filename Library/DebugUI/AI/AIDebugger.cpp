@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "AIDebugger.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 #include "Library/Core/Types/CString.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
@@ -577,7 +578,7 @@ void NDebugUI::DrawAIDebugger( FAIDebuggerState& State, bool* pOpen )
 	const TArray<TSharedPtr<CGameObject>> Objects = FindAIObjects( *Scene );
 	if ( Objects.IsEmpty() )
 	{
-		ImGui::TextWrapped( "No object in this scene has a state machine or a behavior tree. Add CStateMachineComponent / CBehaviorTreeComponent to an object." );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "AI を持つオブジェクトなし", "No AI objects in scene" ) );
 		ImGui::End();
 		return;
 	}

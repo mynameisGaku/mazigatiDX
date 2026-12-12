@@ -1,4 +1,5 @@
-﻿#include "ConsoleWindow.h"
+﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "ConsoleWindow.h"
 
 #include <cfloat>
 
@@ -38,11 +39,18 @@ namespace
 	}
 
 	// 入力欄の中身を、外から入れ替える（次のフレームに反映される。入力欄にはフォーカスを戻す）
-	void SetInputText( FConsoleWindowState& S, const FString& Line )
+	void SetInputText( FConsoleWindowState& S, const FString& Line, bool bCompact )
 	{
 		NCString::Format( S.Input, sizeof( S.Input ), "%s", *Line );
 		S.ProgrammaticText = Line;
-		S.bFocusInput = true;
+		S.bFocusCommandLine = bCompact;
+		S.bFocusInput = !bCompact;
+		S.Selected = INDEX_NONE;
+		S.bListAll = false;
+		S.bDismissed = false;
+		S.LastInput.Empty();
+		S.Suggestions.Empty();
+		GetHistory( S ).ResetNavigation();
 		++S.InputGeneration;
 	}
 
@@ -60,12 +68,17 @@ namespace
 	void UpdateSuggestions( FConsoleWindowState& S )
 	{
 		const FString Line = S.Input;
-		const FString Key = S.bListAll ? Line + "\x01" : Line;
+		if ( S.Selected != INDEX_NONE && !GetHistory( S ).IsNavigating() && Line == S.ProgrammaticText && !S.bDismissed )
+		{
+			return;
+		}
+		const FString Key = ( GetHistory( S ).IsNavigating() ? "\x02" : S.bListAll ? "\x01" : "\x03" ) + Line; // 同じ文字列でも履歴と補完では候補が異なる。
 		if ( Key == S.LastInput )
 		{
 			return;
 		}
 		S.LastInput = Key;
+		S.SuggestionInput = Line;
 
 		S.Suggestions.Empty();
 		S.CommandName.Empty();
@@ -73,7 +86,20 @@ namespace
 		S.Selected = INDEX_NONE;
 		if ( GetHistory( S ).IsNavigating() )
 		{
-			return;   // 履歴をたどっている間は、候補を出さない（矢印で履歴を続けてたどれるように）
+			// 最新の行を下に並べる。履歴を移動しても元の下書きは履歴側で保持する。
+			for ( const FString& Entry : GetHistory( S ).GetAll() )
+			{
+				FConsoleSuggestion Item; // 履歴は引数を含めて一行全体を戻す。
+				Item.Text = Entry;
+				Item.bAppendSpace = false;
+				Item.bFromHistory = true;
+				if ( Entry == Line )
+				{
+					S.Selected = S.Suggestions.Num();
+				}
+				S.Suggestions.Add( Item );
+			}
+			return;
 		}
 		if ( Line.TrimStartAndEnd().IsEmpty() && !S.bListAll )
 		{
@@ -106,7 +132,7 @@ namespace
 		{
 			FConsoleSuggestion Suggestion;
 			Suggestion.Text = Match;
-			Suggestion.Description = "history";
+			Suggestion.Description = NEditorCulture::Text( "履歴", "history" );
 			Suggestion.ReplaceFrom = 0;
 			Suggestion.bAppendSpace = false;
 			Suggestion.bFromHistory = true;
@@ -123,9 +149,18 @@ namespace
 		Data->InsertChars( 0, *Line );
 		Data->CursorPos = Data->BufTextLen;
 		Data->SelectionStart = Data->SelectionEnd = Data->CursorPos;
-		S.ProgrammaticText = Line;
+		S.ProgrammaticText = Data->Buf;
 	}
 
+	// 候補一覧を維持しながら、選択した内容をその場で入力欄に反映する。
+	void StepSuggestion( ImGuiInputTextCallbackData* Data, FConsoleWindowState& S, bool bReverse )
+	{
+		const int32 Count = S.Suggestions.Num(); // 呼び出し元で一つ以上あることを確認済み。
+		S.Selected = S.Selected == INDEX_NONE ? ( bReverse ? Count - 1 : 0 ) : ( S.Selected + ( bReverse ? Count - 1 : 1 ) ) % Count;
+		SetCallbackText( Data, S, ApplySuggestion( S.SuggestionInput, S.Suggestions[S.Selected] ) );
+	}
+
+	// ImGui が受け取った編集、上下キー、Tab を両方の入力欄で処理する。
 	int InputCallback( ImGuiInputTextCallbackData* Data )
 	{
 		FConsoleWindowState& S = *static_cast<FConsoleWindowState*>( Data->UserData );
@@ -134,7 +169,7 @@ namespace
 		if ( Data->EventFlag == ImGuiInputTextFlags_CallbackEdit )
 		{
 			// 打ち込んで変わったとき（こちらで入れ替えた直後は除く）
-			if ( S.ProgrammaticText != Data->Buf )
+			if ( S.ProgrammaticText != Data->Buf || History.IsNavigating() || S.Selected != INDEX_NONE )
 			{
 				History.ResetNavigation();
 				S.Selected = INDEX_NONE;
@@ -145,22 +180,15 @@ namespace
 		else if ( Data->EventFlag == ImGuiInputTextFlags_CallbackHistory )
 		{
 			const bool bUp = Data->EventKey == ImGuiKey_UpArrow;
-			if ( HasVisibleSuggestions( S ) && !History.IsNavigating() )
+			if ( HasVisibleSuggestions( S ) && !History.IsNavigating() && !ImGui::GetIO().KeyCtrl && ( Data->BufTextLen != 0 || S.bListAll ) )
 			{
-				// 候補を選ぶ（端で折り返す）
-				const int32 Num = S.Suggestions.Num();
-				if ( S.Selected == INDEX_NONE )
-				{
-					S.Selected = bUp ? Num - 1 : 0;
-				}
-				else
-				{
-					S.Selected = ( S.Selected + ( bUp ? Num - 1 : 1 ) ) % Num;
-				}
+				StepSuggestion( Data, S, bUp );
 			}
 			else
 			{
 				const FString Current = Data->Buf;
+				S.bDismissed = false;
+				S.bListAll = false;
 				const FString NewLine = bUp ? History.Previous( Current ) : History.Next( Current );
 				SetCallbackText( Data, S, NewLine );
 				S.Selected = INDEX_NONE;
@@ -168,35 +196,16 @@ namespace
 		}
 		else if ( Data->EventFlag == ImGuiInputTextFlags_CallbackCompletion )
 		{
-			const FString Line = Data->Buf;
-			if ( Line.TrimStartAndEnd().IsEmpty() )
+			if ( HasVisibleSuggestions( S ) )
 			{
-				S.bListAll = true;   // 入力が空なら、コマンドの一覧を出す
-				return 0;
+				History.ResetNavigation();
+				StepSuggestion( Data, S, ImGui::GetIO().KeyShift );
 			}
-			if ( HasVisibleSuggestions( S ) && S.Suggestions.IsValidIndex( S.Selected ) )
+			else
 			{
-				SetCallbackText( Data, S, ApplySuggestion( Line, S.Suggestions[S.Selected] ) );
-				S.Selected = INDEX_NONE;
-				return 0;
-			}
-			const FConsoleCompletion Completion = GetRegistry( S ).Complete( Line );
-			if ( Completion.Candidates.IsEmpty() )
-			{
-				return 0;
-			}
-			if ( Completion.Candidates.Num() == 1 )
-			{
-				SetCallbackText( Data, S, Line.Left( Completion.ReplaceFrom ) + Completion.Candidates[0] + " " );
-				return 0;
-			}
-			if ( Completion.CommonPrefix.Len() > Line.Len() - Completion.ReplaceFrom )
-			{
-				SetCallbackText( Data, S, Line.Left( Completion.ReplaceFrom ) + Completion.CommonPrefix );
-			}
-			else if ( HasVisibleSuggestions( S ) )
-			{
-				S.Selected = 0;
+				S.bDismissed = false;
+				S.bListAll = true;
+				S.LastInput.Empty();
 			}
 		}
 		return 0;
@@ -254,6 +263,86 @@ namespace
 			ImGui::TextColored( i == ActiveArg ? Highlight : Dim, "  %s%s", UI_TEXT( Head ), UI_TEXT( Arg.Description ) );
 		}
 	}
+	// 履歴と補完の候補を選択行が見える範囲だけ並べる。短い欄では説明を省く。
+	void DrawSuggestionRows( FConsoleWindowState& S, bool bCompact )
+	{
+		const int32 NumSuggestions = S.Suggestions.Num(); // 一覧に出す前の総数。
+		float NameWidth = 0.0f;
+		for ( const FConsoleSuggestion& Suggestion : S.Suggestions )
+		{
+			NameWidth = NMath::Max( NameWidth, ImGui::CalcTextSize( UI_TEXT( Suggestion.Text ) ).x );
+		}
+		const float DescriptionColumn = NMath::Min( NameWidth + 28.0f, 360.0f );
+
+		// 選んでいる候補が見える範囲を表示する
+		int32 First = 0;
+		if ( NumSuggestions > MaxSuggestionRows && S.Selected != INDEX_NONE )
+		{
+			First = NMath::Clamp( S.Selected - MaxSuggestionRows + 1, 0, NumSuggestions - MaxSuggestionRows );
+		}
+		const int32 Last = NMath::Min( First + MaxSuggestionRows, NumSuggestions );
+		int32 Clicked = INDEX_NONE;
+		for ( int32 i = First; i < Last; ++i )
+		{
+			const FConsoleSuggestion& Suggestion = S.Suggestions[i];
+			ImGui::PushID( i );
+			if ( ImGui::Selectable( UI_TEXT( Suggestion.Text ), S.Selected == i, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2( bCompact ? 0.0f : DescriptionColumn - 8.0f, 0.0f ) ) )
+			{
+				Clicked = i;
+			}
+			if ( !bCompact && !Suggestion.Description.IsEmpty() )
+			{
+				ImGui::SameLine( DescriptionColumn );
+				ImGui::TextDisabled( "%s", UI_TEXT( Suggestion.Description ) );
+			}
+			ImGui::PopID();
+		}
+		if ( NumSuggestions > MaxSuggestionRows )
+		{
+			ImGui::TextDisabled( "  %d - %d / %d", First + 1, Last, NumSuggestions );
+		}
+		if ( Clicked != INDEX_NONE )
+		{
+			SetInputText( S, ApplySuggestion( S.SuggestionInput, S.Suggestions[Clicked] ), bCompact );
+			S.bDismissed = true;
+		}
+	}
+
+	// 二つの入力欄に同じキー操作を適用する。使用中の欄だけが Esc やフォーカスを受け取る。
+	bool DrawCommandInput( FConsoleWindowState& S, bool bCompact )
+	{
+		bool& bFocus = bCompact ? S.bFocusCommandLine : S.bFocusInput; // 次に入力を受け取る欄。
+		bool& bWasActive = bCompact ? S.bCommandLineWasActive : S.bInputWasActive; // Esc でフォーカスが外れる前の状態。
+		if ( bFocus )
+		{
+			ImGui::SetKeyboardFocusHere();
+			bFocus = false;
+		}
+		const ImGuiInputTextFlags Flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit; // 入力と確定を同じ経路に通す。
+		const FString Before = S.Input; // Esc で候補だけを閉じるために入力を退避する。
+		ImGui::PushID( S.InputGeneration );
+		const bool bEnter = ImGui::InputTextWithHint( "##ConsoleInput", NEditorCulture::Text( "コマンドを入力", "Enter command" ), S.Input, sizeof( S.Input ), Flags, InputCallback, &S ); // 選択した候補も Enter で実行する。
+		const bool bActive = ImGui::IsItemActive(); // フォーカスが他へ移ったら候補を閉じる。
+		ImGui::PopID();
+		if ( bWasActive && ImGui::IsKeyPressed( ImGuiKey_Escape, false ) )
+		{
+			const bool bDismiss = HasVisibleSuggestions( S ); // 初回は候補、次は入力を消す。
+			SetInputText( S, bDismiss ? Before : FString(), bCompact );
+			S.bDismissed = bDismiss;
+		}
+		bWasActive = bActive;
+		if ( bEnter )
+		{
+			const FString Line = S.Input; // 実行時に入力欄や言語が変わるため複製する。
+			SetInputText( S, FString(), bCompact );
+			if ( !Line.TrimStartAndEnd().IsEmpty() )
+			{
+				NDebugUI::ExecuteInConsole( S, Line );
+			}
+		}
+		return bActive && !bEnter;
+	}
+
 }
 
 //=============================================================================
@@ -322,6 +411,45 @@ EConsoleResult NDebugUI::ExecuteInConsole( FConsoleWindowState& State, const FSt
 	return Result;
 }
 
+void NDebugUI::DrawConsoleCommandLine( FConsoleWindowState& S )
+{
+	if ( !S.bHistoryLoaded )
+	{
+		LoadConsoleHistory( S );
+	}
+	const bool bWasActive = S.bCommandLineWasActive; // 他のパネルへのクリックでは候補を開かない。
+	const bool bActive = DrawCommandInput( S, true ); // クリック中は候補のボタンを離すフレームまで残す。
+	if ( !bActive && !bWasActive && !S.bChoosingCommand )
+	{
+		return;
+	}
+	UpdateSuggestions( S );
+	S.bChoosingCommand = false;
+	if ( !HasVisibleSuggestions( S ) )
+	{
+		return;
+	}
+	const ImVec2 Origin = ImGui::GetItemRectMin(); // ステータスバー上端。
+	const float Width = ImGui::GetItemRectSize().x; // 入力欄と候補欄の幅を揃える。
+	const int32 Count = S.Suggestions.Num(); // 表示し切れないときは行数の表示を足す。
+	const int32 Rows = NMath::Min( Count, MaxSuggestionRows ) + ( Count > MaxSuggestionRows ? 1 : 0 ); // 表示する行の数。
+	const float Height = Rows * ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y * 2.0f; // 候補の全高。
+	const ImVec2 Top( Origin.x, Origin.y - Height - 2.0f ); // 入力欄を覆わないよう上に開く。
+	if ( !bActive && !ImGui::IsMouseHoveringRect( Top, ImVec2( Origin.x + Width, Origin.y ), false ) )
+	{
+		return;
+	}
+	S.bChoosingCommand = ImGui::IsMouseDown( ImGuiMouseButton_Left ) && ImGui::IsMouseHoveringRect( Top, ImVec2( Origin.x + Width, Origin.y ), false );
+	ImGui::SetNextWindowViewport( ImGui::GetWindowViewport()->ID );
+	ImGui::SetNextWindowPos( Top );
+	ImGui::SetNextWindowSize( ImVec2( Width, Height ) );
+	if ( ImGui::Begin( "##CommandSuggestions", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavFocus ) )
+	{
+		DrawSuggestionRows( S, true );
+	}
+	ImGui::End();
+}
+
 void NDebugUI::DrawConsoleWindow( FConsoleWindowState& S, bool* pOpen )
 {
 	if ( !S.bHistoryLoaded )
@@ -334,7 +462,7 @@ void NDebugUI::DrawConsoleWindow( FConsoleWindowState& S, bool* pOpen )
 	const float Height = NMath::Min( 460.0f, MainViewport->Size.y - 60.0f );
 	ImGui::SetNextWindowPos( ImVec2( MainViewport->Pos.x + 20.0f, MainViewport->Pos.y + MainViewport->Size.y - Height - 20.0f ), ImGuiCond_FirstUseEver );
 	ImGui::SetNextWindowSize( ImVec2( Width, Height ), ImGuiCond_FirstUseEver );
-	if ( !ImGui::Begin( "Console###Console", pOpen ) )
+	if ( !ImGui::Begin( NEditorCulture::Text( "コンソール###Console", "Console###Console" ), pOpen ) )
 	{
 		ImGui::End();
 		return;
@@ -344,21 +472,19 @@ void NDebugUI::DrawConsoleWindow( FConsoleWindowState& S, bool* pOpen )
 	FConsoleBuffer& Output = GetOutput( S );
 
 	// ツールバー
-	if ( ImGui::Button( "Clear" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "消去", "Clear" ) ) )
 	{
 		Output.Clear();
 		S.bScrollToBottom = true;
 	}
 	ImGui::SameLine();
-	if ( ImGui::Button( "Copy" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "コピー", "Copy" ) ) )
 	{
 		ImGui::SetClipboardText( *Output.ToText() );
 	}
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth( 200.0f );
-	ImGui::InputTextWithHint( "##Filter", "filter output", S.Filter, sizeof( S.Filter ) );
-	ImGui::SameLine();
-	ImGui::TextDisabled( "Tab: complete   Up/Down: pick a suggestion or browse history   Enter: run" );
+	ImGui::InputTextWithHint( "##Filter", NEditorCulture::Text( "検索", "filter output" ), S.Filter, sizeof( S.Filter ) );
 
 	UpdateSuggestions( S );
 
@@ -421,7 +547,7 @@ void NDebugUI::DrawConsoleWindow( FConsoleWindowState& S, bool* pOpen )
 			{
 				ImGui::SetClipboardText( *Output.ToText() );
 			}
-			if ( ImGui::MenuItem( "Clear" ) )
+			if ( ImGui::MenuItem( NEditorCulture::Text( "消去", "Clear" ) ) )
 			{
 				Output.Clear();
 				S.bScrollToBottom = true;
@@ -456,45 +582,7 @@ void NDebugUI::DrawConsoleWindow( FConsoleWindowState& S, bool* pOpen )
 	if ( bShowSuggestions )
 	{
 		ImGui::Separator();
-		float NameWidth = 0.0f;
-		for ( const FConsoleSuggestion& Suggestion : S.Suggestions )
-		{
-			NameWidth = NMath::Max( NameWidth, ImGui::CalcTextSize( UI_TEXT( Suggestion.Text ) ).x );
-		}
-		const float DescriptionColumn = NMath::Min( NameWidth + 28.0f, 360.0f );
-
-		// 選んでいる候補が見える範囲を表示する
-		int32 First = 0;
-		if ( NumSuggestions > MaxSuggestionRows && S.Selected != INDEX_NONE )
-		{
-			First = NMath::Clamp( S.Selected - MaxSuggestionRows + 1, 0, NumSuggestions - MaxSuggestionRows );
-		}
-		const int32 Last = NMath::Min( First + MaxSuggestionRows, NumSuggestions );
-		int32 Clicked = INDEX_NONE;
-		for ( int32 i = First; i < Last; ++i )
-		{
-			const FConsoleSuggestion& Suggestion = S.Suggestions[i];
-			ImGui::PushID( i );
-			if ( ImGui::Selectable( UI_TEXT( Suggestion.Text ), S.Selected == i, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2( DescriptionColumn - 8.0f, 0.0f ) ) )
-			{
-				Clicked = i;
-			}
-			if ( !Suggestion.Description.IsEmpty() )
-			{
-				ImGui::SameLine( DescriptionColumn );
-				ImGui::TextDisabled( "%s", UI_TEXT( Suggestion.Description ) );
-			}
-			ImGui::PopID();
-		}
-		if ( NumSuggestions > MaxSuggestionRows )
-		{
-			ImGui::TextDisabled( "  %d - %d of %d (Up / Down to see more)", First + 1, Last, NumSuggestions );
-		}
-		if ( Clicked != INDEX_NONE )
-		{
-			SetInputText( S, ApplySuggestion( FString( S.Input ), S.Suggestions[Clicked] ) );
-			S.Selected = INDEX_NONE;
-		}
+		DrawSuggestionRows( S, false );
 	}
 
 	//-------------------------------------------------------------------------
@@ -504,57 +592,6 @@ void NDebugUI::DrawConsoleWindow( FConsoleWindowState& S, bool* pOpen )
 	ImGui::TextColored( ImVec4( 0.55f, 0.85f, 1.0f, 1.0f ), ">" );
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth( -FLT_MIN );
-	if ( S.bFocusInput )
-	{
-		ImGui::SetKeyboardFocusHere();
-		S.bFocusInput = false;
-	}
-	const ImGuiInputTextFlags Flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit;
-	const FString TextBeforeFrame = S.Input;
-	ImGui::PushID( S.InputGeneration );
-	const bool bEnter = ImGui::InputText( "##ConsoleInput", S.Input, sizeof( S.Input ), Flags, InputCallback, &S );
-	const bool bInputActive = ImGui::IsItemActive();
-	ImGui::PopID();
-
-	// Esc: ImGui の入力欄は「編集をやめる（元に戻して、フォーカスを外す）」に使うので、こちらで受け直す。
-	//   候補が出ているときは、候補を閉じるだけ（入力は、そのまま）。出ていなければ、入力を消す。どちらも、フォーカスは入力欄に戻す
-	if ( S.bInputWasActive && ImGui::IsKeyPressed( ImGuiKey_Escape, false ) )
-	{
-		if ( HasVisibleSuggestions( S ) )
-		{
-			SetInputText( S, TextBeforeFrame );
-			S.bDismissed = true;
-		}
-		else
-		{
-			SetInputText( S, FString() );
-			GetHistory( S ).ResetNavigation();
-			S.bDismissed = false;
-		}
-	}
-	S.bInputWasActive = bInputActive;
-
-	if ( bEnter )
-	{
-		const FString Line = S.Input;
-		if ( HasVisibleSuggestions( S ) && S.Suggestions.IsValidIndex( S.Selected ) )
-		{
-			// 選んでいる候補を入れる（実行はしない）
-			SetInputText( S, ApplySuggestion( Line, S.Suggestions[S.Selected] ) );
-			S.Selected = INDEX_NONE;
-		}
-		else
-		{
-			S.Input[0] = '\0';
-			S.bFocusInput = true;
-			GetHistory( S ).ResetNavigation();
-			S.bListAll = false;
-			if ( !Line.TrimStartAndEnd().IsEmpty() )
-			{
-				ExecuteInConsole( S, Line );
-			}
-		}
-	}
-
+	DrawCommandInput( S, false );
 	ImGui::End();
 }

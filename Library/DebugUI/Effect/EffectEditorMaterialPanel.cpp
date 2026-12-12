@@ -38,7 +38,6 @@ namespace
 		bool bChanged = false; // 現在の欄で材質が変更されたか。
 		ImGui::SeparatorText( "Effect material" );
 		bChanged |= TrackInputEnd( ImGui::Checkbox( "Enable material", &Material.bEnabled ), State.Document );
-		ImGui::TextDisabled( "Material effects apply to quads, mesh particles, ribbons and branch lightning." );
 		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>(); // 描画実装の材質対応状態。
 		const bool bRibbonMaterial = Emitter.Path.Kind != FEffectPathDefinition::EKind::None; // 経路材質の描画能力を選ぶ。
 		const bool bMeshMaterial = Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None; // 固定mesh材質を選ぶ経路。
@@ -47,11 +46,6 @@ namespace
 		{
 			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), bMeshMaterial ? "This renderer does not support material mesh particles." : ( bRibbonMaterial ? "This renderer does not support effect-material ribbons." : "Requires the D3D11 effect-material renderer." ) );
 		}
-		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon )
-		{
-			ImGui::TextDisabled( "Ribbon UV: U follows path distance, V follows width; scroll follows particle age." );
-		}
-		ImGui::TextDisabled( "Emission is LDR; bloom is not included." );
 		if ( ImGui::SmallButton( "Reset material" ) )
 		{
 			Material = FEffectMaterialDefinition();
@@ -75,7 +69,6 @@ namespace
 		bChanged |= TrackInputEnd( ImGui::DragFloat( "Mask scale", &Material.MaskScale, 0.01f, 0.001f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document );
 		if ( Material.bDissolve )
 		{
-			ImGui::TextDisabled( "Dissolve: 0 keeps the mask; 1 removes it." );
 			bChanged |= NEffectEditorUI::DrawScalarCurve( "Dissolve curve", Material.Dissolve, State.Document, 0.0f, 0.0f, 1.0f );
 			bChanged |= TrackInputEnd( ImGui::DragFloat( "Edge width", &Material.EdgeWidth, 0.005f, 0.0f, 1.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document );
 			float32 EdgeColor[4] = { Material.EdgeColor.r / 255.0f, Material.EdgeColor.g / 255.0f, Material.EdgeColor.b / 255.0f, Material.EdgeColor.a / 255.0f }; // 境界色の4成分。
@@ -107,7 +100,6 @@ namespace
 		// 今回のpanel入力で保存定義が変わったか。
 		bool bChanged = false;
 		ImGui::SeparatorText( "UV distortion" );
-		ImGui::TextWrapped( "Distorts the source image only; the dissolve mask stays in place." );
 		if ( ImGui::SmallButton( "Reset distortion" ) )
 		{
 			Distortion = FEffectUVDistortionDefinition();
@@ -121,7 +113,6 @@ namespace
 		bChanged |= TrackInputEnd( ImGui::Checkbox( "Enable UV distortion", &Distortion.bEnabled ), State.Document );
 		bChanged |= TrackInputEnd( NDebugUI::FileCombo( "Noise texture", Distortion.Texture, State.TextureFiles, "(choose texture)" ), State.Document );
 		bChanged |= TrackInputEnd( NDebugUI::InputString( "Noise path", Distortion.Texture ), State.Document );
-		ImGui::TextWrapped( "Red and green channels encode horizontal and vertical flow." );
 		// 二成分とも有限値なら保存範囲へ収めて表示する。
 		const bool bFiniteScale = NMath::IsFinite( Distortion.UVScale.x ) && NMath::IsFinite( Distortion.UVScale.y );
 		// 不正値をImGuiへ渡さない一時的な横・縦倍率。
@@ -167,10 +158,6 @@ namespace
 		if ( Distortion.bEnabled && !bSupportedPath )
 		{
 			TextWarningWrapped( "This path does not support UV distortion; the setting is kept for editing." );
-		}
-		if ( bRibbonPath )
-		{
-			ImGui::TextWrapped( "Ribbon and lightning use each source particle's age. Noise phase stays continuous along split strips." );
 		}
 		// 現在登録されている描画実装の歪み対応状態。
 		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>();
@@ -218,7 +205,6 @@ namespace
 				State.bUVDistortionTextureLoadAttempted = false;
 				NDebugUI::RestartEffectPreview( State );
 			}
-			ImGui::TextWrapped( "Restart rechecks this editor's texture reference. Other owners may keep a previously loaded image." );
 		}
 		else
 		{

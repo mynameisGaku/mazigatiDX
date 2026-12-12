@@ -1,4 +1,5 @@
-﻿#include "Library/Core/Collection/Map.h"
+﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/Core/Collection/Map.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Asset/AssetBrowser.h"
@@ -21,9 +22,6 @@ namespace
 
 	const char* const BusNames[] = { "Master", "Music", "Sfx", "Ambient", "Voice", "Ui" };
 	const char* const PropTypeNames[] = { "Bool", "Int", "Float", "String", "Vector3", "Asset", "Object" };
-	const char* const BillboardModeNames[] = { "Camera (always faces the screen)", "CameraY (turns around the Y axis only)", "World (fixed to the object)" };
-	const char* const ShapeNames[] = { "Box", "Sphere", "Capsule", "Mesh" };
-	const char* const CollisionModeNames[] = { "Auto (world tag rules)", "On", "Off" };
 
 	// 項目を 1 つ、「リセット」の小さなボタンつきで出す
 	bool ResetButton( const char* Id )
@@ -32,7 +30,7 @@ namespace
 		const bool bPressed = ImGui::SmallButton( Id );
 		if ( ImGui::IsItemHovered() )
 		{
-			ImGui::SetTooltip( "Reset" );
+			ImGui::SetTooltip( NEditorCulture::Text( "リセット", "Reset" ) );
 		}
 		return bPressed;
 	}
@@ -47,7 +45,7 @@ namespace
 		bOutRemove = ImGui::SmallButton( "x" );
 		if ( ImGui::IsItemHovered() )
 		{
-			ImGui::SetTooltip( "Remove this component" );
+			ImGui::SetTooltip( NEditorCulture::Text( "削除", "Remove" ) );
 		}
 		ImGui::PopID();
 		return bOpen;
@@ -61,73 +59,190 @@ namespace
 		const bool bCanOpen = !Path.IsEmpty() && NDebugUI::TryGetAssetBrowserKind( Path, Kind ) && NDebugUI::HasEditor( Kind ) && S.AssetInfo.IsValid() && S.AssetInfo->Exists( Path );
 		ImGui::SetNextItemWidth( bCanOpen ? -56.0f : -FLT_MIN );
 		ImGui::PushID( Label );
-		bOutChanged = NDebugUI::FileCombo( "##Path", Path, Files, "(none)" );
+		bOutChanged = NDebugUI::FileCombo( "##Path", Path, Files, NEditorCulture::Text( "なし", "None" ) );
 		if ( bCanOpen )
 		{
 			ImGui::SameLine();
-			if ( ImGui::Button( "Open" ) )
+			if ( ImGui::Button( NEditorCulture::Text( "開く", "Open" ) ) )
 			{
 				NDebugUI::RequestOpenAssetInEditor( Path );
 			}
 			if ( ImGui::IsItemHovered() )
 			{
-				ImGui::SetTooltip( "Open this file in its editor (%s)", NDebugUI::ToString( Kind ) );
+				ImGui::SetTooltip( NEditorCulture::Text( "%s を開く", "Open %s" ), NDebugUI::ToString( Kind ) );
 			}
 		}
 		ImGui::PopID();
 		if ( !Path.IsEmpty() && S.AssetInfo.IsValid() && !S.AssetInfo->Exists( Path ) )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "'%s' was not found", UI_TEXT( Path ) );
+			ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), NEditorCulture::Text( "未検出：%s", "Missing: %s" ), UI_TEXT( Path ) );
 		}
 	}
 
+	// スケール行の鍵は比率の維持、各行の矢印はその項目だけの初期化に使う。
+	bool TransformButton( bool bLock, bool bClosed )
+	{
+		using NEditorCulture::Text;
+		const float32 Size = ImGui::GetFrameHeight(); // 数値欄と同じ高さの押下領域。
+		const bool bClicked = ImGui::InvisibleButton( bLock ? "##scaleLock" : "##reset", ImVec2( Size, Size ), ImGuiButtonFlags_EnableNav ); // 行内で用途を分ける。
+		const bool bHover = ImGui::IsItemHovered(); // ポインターを重ねた操作を強調する。
+		const ImVec2 Min = ImGui::GetItemRectMin(); // 記号を描く範囲の左上。
+		const float32 Unit = Size / 20.0f; // 画面倍率に合わせる基準。
+		const auto Point = [&]( float32 X, float32 Y ) { return ImVec2( Min.x + X * Unit, Min.y + Y * Unit ); }; // ボタン内の描画位置。
+		auto& Draw = *ImGui::GetWindowDrawList(); // パネルと同じクリップ範囲を使う。
+		const ImU32 Ink = ImGui::GetColorU32( bHover || bClosed ? ImGuiCol_Text : ImGuiCol_TextDisabled ); // 鍵を閉じた状態を明るくする。
+		if ( bHover || bClosed )
+		{
+			Draw.AddRectFilled( Min, ImGui::GetItemRectMax(), ImGui::GetColorU32( bClosed ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered ), 3 );
+		}
+		if ( bLock )
+		{
+			Draw.PathArcTo( Point( 10, 7 ), 3 * Unit, -NMath::PI, 0.0f, 12 );
+			Draw.PathStroke( Ink, 0, 1.5f * Unit );
+			Draw.AddLine( Point( 7, 7 ), Point( 7, 11 ), Ink, 1.5f * Unit );
+			if ( bClosed )
+			{
+				Draw.AddLine( Point( 13, 7 ), Point( 13, 11 ), Ink, 1.5f * Unit );
+			}
+			Draw.AddRectFilled( Point( 5, 10 ), Point( 15, 17 ), Ink, 1.5f * Unit );
+			ImGui::SetItemTooltip( "%s", bClosed ? Text( "スケールの固定を解除", "Unlock scale" ) : Text( "スケールの比率を固定", "Lock scale ratio" ) );
+		}
+		else
+		{
+			Draw.PathArcTo( Point( 10, 10 ), 5 * Unit, -2.65f, 2.48f, 18 );
+			Draw.PathStroke( Ink, 0, 1.5f * Unit );
+			Draw.AddTriangleFilled( Point( 4, 10 ), Point( 4, 4 ), Point( 10, 9 ), Ink );
+			ImGui::SetItemTooltip( "%s", Text( "既定値に戻す", "Reset to default" ) );
+		}
+		return bClicked;
+	}
+
+	// 操作開始時の比率から毎回計算する。途中でゼロを通ってもドラッグ開始時の比率を失わない。
+	FVector3 LinkedScale( const FVector3& Before, int32 Axis, float32 Value )
+	{
+		auto* Storage = ImGui::GetStateStorage(); // 編集欄を所有するウィンドウに開始時の三軸を預ける。
+		FVector3 Start = Before; // 入力開始時点のスケール。
+		for ( int32 Index = 0; Index < 3; ++Index )
+		{
+			const ImGuiID Key = ImGui::GetID( Index ); // 編集対象と操作中の軸ごとに分離する。
+			if ( ImGui::IsItemActivated() )
+			{
+				Storage->SetFloat( Key, Before[Index] );
+			}
+			Start[Index] = Storage->GetFloat( Key, Before[Index] );
+		}
+		FVector3 Result = Start; // 基準の軸だけがゼロなら、残りの軸を維持する。
+		if ( Start[Axis] != 0.0f )
+		{
+			Result *= Value / Start[Axis];
+		}
+		else if ( Start.IsNearlyZero( 0.0f ) )
+		{
+			Result = FVector3::One * Value;
+		}
+		Result[Axis] = Value;
+		return Result;
+	}
+
+	// 位置・回転・スケールは左端と各入力欄をそろえ、幅が足りないときだけ見出しを一段上げる。
 	void DrawTransformSection( FState& S, const FWorldObject& Object )
 	{
-		CWorldEditorSession& Session = S.Session;
-		const int32 Id = Object.Id;
-		SectionTitle( "Transform  (relative to the parent)" );
-
-		FVector3 Position = Object.Transform.Position;
-		if ( ImGui::DragFloat3( "Position", &Position.x, 0.05f, 0.0f, 0.0f, "%.3f" ) )
+		using NEditorCulture::Text;
+		if ( !ImGui::CollapsingHeader( Text( "トランスフォーム###Transform", "Transform###Transform" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 		{
-			NWorldEdit::EditObject( Session.Document, Id, "Inspector.Position" )->Transform.Position = Position;
+			return;
 		}
-		if ( ResetButton( "R##Position" ) )
+		const int32 Id = Object.Id; // 編集による文書の更新後も同じ対象を指定する。
+		const bool bHasParent = Object.Parent != WorldNoId; // 子の場合だけワールド位置を併記する。
+		const FWorldTransform Local = Object.Transform; // 編集を確定する前の相対座標。
+		const float32 Width = ImGui::GetContentRegionAvail().x; // スクロールバーを除くパネルの幅。
+		const float32 Button = ImGui::GetFrameHeight(); // 鍵とリセットの幅。
+		const float32 Gap = 2.0f; // 三軸間の間隔。
+		const float32 LabelWidth = NMath::Max( ImGui::CalcTextSize( Text( "スケール", "Scale" ) ).x + Button + 6, ImGui::CalcTextSize( Text( "回転", "Rotation" ) ).x + 8 ); // 最も長い見出しと鍵を収める。
+		const bool bStack = Width < LabelWidth + Button + 3 * 34 + 3 * Gap; // 狭いときも三軸は横に並べる。
+		const float32 Indent = bStack ? 0.0f : NMath::Max( LabelWidth, NMath::Floor( Width * 0.29f ) ); // 数値欄の開始位置。
+		const float32 FieldWidth = NMath::Max( 8.0f, NMath::Floor( ( Width - Indent - Button - 3 * Gap ) / 3 ) ); // 右端にはリセットの余白を常に残す。
+		constexpr ImU32 Colors[] = { IM_COL32( 218, 66, 71, 255 ), IM_COL32( 92, 176, 58, 255 ), IM_COL32( 46, 135, 234, 255 ) }; // X、Y、Z の目印。
+		ImGui::PushID( Id );
+		ImGui::PushStyleColor( ImGuiCol_FrameBg, IM_COL32( 15, 15, 15, 255 ) );
+		ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, 3.0f );
+		// 一つの軸の入力を行単位で記録し、リセットだけは独立して元に戻せるようにする。
+		const auto DrawRow = [&]( const char* Key, const char* Label, FVector3 FWorldTransform::* Field, float32 Step, const FVector3& DefaultValue )
 		{
-			NWorldEdit::EditObject( Session.Document, Id )->Transform.Position = FVector3::Zero;
-		}
-
-		FVector3 Rotation = Object.Transform.RotationDegrees;
-		if ( ImGui::DragFloat3( "Rotation", &Rotation.x, 0.5f, 0.0f, 0.0f, "%.1f" ) )
+			ImGui::PushID( Key );
+			const float32 Left = ImGui::GetCursorPosX(); // この行の左端。
+			const bool bScale = Field == &FWorldTransform::Scale; // スケールにだけ鍵を置く。
+			FVector3 Current = Local.*Field; // 確定前の三軸の値。
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted( Label );
+			if ( bScale )
+			{
+				ImGui::SameLine( 0, Gap );
+				ImGui::SetCursorPosX( Left + ( bStack ? Width : Indent ) - Button - Gap );
+				if ( TransformButton( true, S.bUniformScale ) )
+				{
+					S.bUniformScale = !S.bUniformScale;
+				}
+			}
+			if ( !bStack )
+			{
+				ImGui::SameLine( 0, Gap );
+				ImGui::SetCursorPosX( Left + Indent );
+			}
+			for ( int32 Axis = 0; Axis < 3; ++Axis )
+			{
+				if ( Axis > 0 )
+				{
+					ImGui::SameLine( 0, Gap );
+				}
+				ImGui::PushID( Axis );
+				ImGui::SetNextItemWidth( FieldWidth );
+				const char* Format = FieldWidth < 40 ? "%.3g" : ( Field == &FWorldTransform::RotationDegrees ? "%.1f" : "%.3f" ); // 狭い欄でも表示だけを丸める。
+				float32 Input = Current[Axis]; // 他軸に反映する前の値。
+				const bool bChanged = ImGui::DragFloat( "##axis", &Input, Step, 0, 0, Format, ImGuiSliderFlags_NoRoundToFormat ); // ドラッグと直接入力を共用する。
+				if ( bScale && S.bUniformScale && ( ImGui::IsItemActivated() || bChanged ) )
+				{
+					Current = LinkedScale( Current, Axis, Input );
+				}
+				else if ( bChanged )
+				{
+					Current[Axis] = Input;
+				}
+				const ImVec2 Min = ImGui::GetItemRectMin(); // 入力欄の左に軸色を重ねる。
+				ImGui::GetWindowDrawList()->AddRectFilled( ImVec2( Min.x, Min.y + 1 ), ImVec2( Min.x + 3, ImGui::GetItemRectMax().y - 1 ), Colors[Axis], 1.5f );
+				ImGui::SetItemTooltip( "%s %c  %.7g", Label, 'X' + Axis, Input );
+				ImGui::PopID();
+			}
+			const bool bChanged = !Current.Equals( Local.*Field, 0.0f ); // 変更のない行を履歴に積まない。
+			bool bReset = false; // 既定値との差があるときだけ矢印を表示する。
+			if ( !Current.Equals( DefaultValue, 0.0f ) )
+			{
+				ImGui::SameLine( 0, Gap );
+				bReset = TransformButton( false, false );
+			}
+			if ( bReset || ( bChanged && NMath::IsFinite( Current.x ) && NMath::IsFinite( Current.y ) && NMath::IsFinite( Current.z ) ) )
+			{
+				NWorldEdit::EditObject( S.Session.Document, Id, bReset ? nullptr : Key )->Transform.*Field = bReset ? DefaultValue : Current;
+			}
+			ImGui::PopID();
+		};
+		DrawRow( "Inspector.Position", Text( "位置", "Location" ), &FWorldTransform::Position, 0.05f, FVector3::Zero );
+		DrawRow( "Inspector.Rotation", Text( "回転", "Rotation" ), &FWorldTransform::RotationDegrees, 0.5f, FVector3::Zero );
+		DrawRow( "Inspector.Scale", Text( "スケール", "Scale" ), &FWorldTransform::Scale, 0.01f, FVector3::One );
+		ImGui::PopStyleVar();
+		ImGui::PopStyleColor();
+		ImGui::PopID();
+		if ( bHasParent )
 		{
-			NWorldEdit::EditObject( Session.Document, Id, "Inspector.Rotation" )->Transform.RotationDegrees = Rotation;
-		}
-		if ( ResetButton( "R##Rotation" ) )
-		{
-			NWorldEdit::EditObject( Session.Document, Id )->Transform.RotationDegrees = FVector3::Zero;
-		}
-
-		FVector3 Scale = Object.Transform.Scale;
-		if ( ImGui::DragFloat3( "Scale", &Scale.x, 0.01f, 0.0f, 0.0f, "%.3f" ) )
-		{
-			NWorldEdit::EditObject( Session.Document, Id, "Inspector.Scale" )->Transform.Scale = Scale;
-		}
-		if ( ResetButton( "R##Scale" ) )
-		{
-			NWorldEdit::EditObject( Session.Document, Id )->Transform.Scale = FVector3::One;
-		}
-
-		const FTransform WorldTransform = NWorld::ComputeWorldTransform( Session.Document.Get(), Id );
-		if ( Object.Parent != WorldNoId )
-		{
-			ImGui::TextDisabled( "World position  %.3f  %.3f  %.3f", WorldTransform.Position.x, WorldTransform.Position.y, WorldTransform.Position.z );
+			const FTransform World = NWorld::ComputeWorldTransform( S.Session.Document.Get(), Id ); // 子の編集中にも現在のワールド位置を参照できるようにする。
+			ImGui::TextDisabled( Text( "ワールド  %.3f  %.3f  %.3f", "World position  %.3f  %.3f  %.3f" ), World.Position.x, World.Position.y, World.Position.z );
 		}
 	}
 
 	void DrawTagsSection( FState& S, const FWorldObject& Object )
 	{
 		CWorldEditorSession& Session = S.Session;
-		SectionTitle( "Tags  (the code finds and binds objects by tag)" );
+		SectionTitle( NEditorCulture::Text( "タグ", "Tags" ) );
 
 		const TArray<FString> Tags = Object.Tags;
 		for ( int32 i = 0; i < Tags.Num(); ++i )
@@ -148,13 +263,13 @@ namespace
 		}
 		if ( Tags.IsEmpty() )
 		{
-			ImGui::TextDisabled( "(no tags)" );
+			ImGui::TextDisabled( NEditorCulture::Text( "なし", "None" ) );
 		}
 
 		ImGui::SetNextItemWidth( 140.0f );
-		const bool bEnter = NDebugUI::InputStringWithHint( "##NewTag", "new tag", S.NewTag, ImGuiInputTextFlags_EnterReturnsTrue );
+		const bool bEnter = NDebugUI::InputStringWithHint( "##NewTag", NEditorCulture::Text( "新規タグ", "New tag" ), S.NewTag, ImGuiInputTextFlags_EnterReturnsTrue );
 		ImGui::SameLine();
-		if ( ( ImGui::Button( "Add tag" ) || bEnter ) && !S.NewTag.TrimStartAndEnd().IsEmpty() )
+		if ( ( ImGui::Button( NEditorCulture::Text( "タグを追加", "Add tag" ) ) || bEnter ) && !S.NewTag.TrimStartAndEnd().IsEmpty() )
 		{
 			NWorldEdit::AddTag( Session.Document, Object.Id, S.NewTag );
 			S.NewTag = FString();
@@ -177,7 +292,7 @@ namespace
 			Known.Sort();
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth( 120.0f );
-			if ( ImGui::BeginCombo( "##KnownTags", "existing...", ImGuiComboFlags_HeightLarge ) )
+			if ( ImGui::BeginCombo( "##KnownTags", NEditorCulture::Text( "既存...", "Existing..." ), ImGuiComboFlags_HeightLarge ) )
 			{
 				for ( const FString& Tag : Known )
 				{
@@ -211,13 +326,13 @@ namespace
 			TArray<FString> All = S.ModelFiles;
 			All.Append( S.TextureFiles );
 			All.Append( S.SoundFiles );
-			bChanged = NDebugUI::FileCombo( "##V", Edited.StringValue, All, "(none)" );
+			bChanged = NDebugUI::FileCombo( "##V", Edited.StringValue, All, NEditorCulture::Text( "なし", "None" ) );
 			break;
 		}
 		case EWorldPropType::Object:
 		{
 			const FWorldObject* Target = Session.Document.Get().FindObject( Edited.ObjectId );
-			const FString Preview = Edited.ObjectId == WorldNoId ? FString( "(none)" ) : Target != nullptr ? ObjectLabel( *Target ) : FString::Printf( "(missing #%d)", Edited.ObjectId );
+			const FString Preview = Edited.ObjectId == WorldNoId ? FString( NEditorCulture::Text( "なし", "None" ) ) : Target != nullptr ? ObjectLabel( *Target ) : FString::Printf( NEditorCulture::Text( "不明 #%d", "Missing #%d" ), Edited.ObjectId );
 			if ( Edited.ObjectId != WorldNoId && Target == nullptr )
 			{
 				ImGui::PushStyleColor( ImGuiCol_Text, ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ) );
@@ -229,7 +344,7 @@ namespace
 			}
 			if ( bOpen )
 			{
-				if ( ImGui::Selectable( "(none)", Edited.ObjectId == WorldNoId ) )
+				if ( ImGui::Selectable( NEditorCulture::Text( "なし", "None" ), Edited.ObjectId == WorldNoId ) )
 				{
 					Edited.ObjectId = WorldNoId;
 					bChanged = true;
@@ -260,7 +375,7 @@ namespace
 	void DrawPropsSection( FState& S, const FWorldObject& Object )
 	{
 		CWorldEditorSession& Session = S.Session;
-		SectionTitle( "Properties  (values the code reads from this object)" );
+		SectionTitle( NEditorCulture::Text( "プロパティ", "Properties" ) );
 		const TArray<FWorldProp> Props = Object.Props;
 		for ( int32 i = 0; i < Props.Num(); ++i )
 		{
@@ -280,18 +395,18 @@ namespace
 		}
 		if ( Props.IsEmpty() )
 		{
-			ImGui::TextDisabled( "(no properties)" );
+			ImGui::TextDisabled( NEditorCulture::Text( "なし", "None" ) );
 		}
 
 		ImGui::SetNextItemWidth( 110.0f );
-		NDebugUI::InputStringWithHint( "##NewPropName", "name", S.NewPropName );
+		NDebugUI::InputStringWithHint( "##NewPropName", NEditorCulture::Text( "名前", "Name" ), S.NewPropName );
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth( 90.0f );
 		ImGui::Combo( "##NewPropType", &S.NewPropType, "Bool\0Int\0Float\0String\0Vector3\0Asset\0Object\0" );
 		ImGui::SameLine();
 		const FString Name = S.NewPropName.TrimStartAndEnd();
 		ImGui::BeginDisabled( Name.IsEmpty() || Object.FindProp( Name ) != nullptr );
-		if ( ImGui::Button( "Add" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "追加", "Add" ) ) )
 		{
 			FWorldProp Prop;
 			switch ( static_cast<EWorldPropType>( S.NewPropType ) )
@@ -310,7 +425,137 @@ namespace
 		ImGui::EndDisabled();
 		if ( Object.FindProp( Name ) != nullptr )
 		{
-			ImGui::TextDisabled( "A property with that name already exists." );
+			ImGui::TextDisabled( NEditorCulture::Text( "名前が重複しています", "Duplicate name" ) );
+		}
+	}
+
+	// 入力した語で、日英どちらの見出しも探せるようにする。
+	bool MatchesSection( const FState& S, const char* Keywords )
+	{
+		return S.InspectorFilter.IsEmpty() || FString( Keywords ).Contains( S.InspectorFilter, ESearchCase::IgnoreCase );
+	}
+
+	// アクター行なら全コンポーネント、子の行ならそのコンポーネントに絞る。
+	bool MatchesComponent( const FState& S, const char* Key, const char* Keywords )
+	{
+		return ( S.InspectorComponent.IsEmpty() || S.InspectorComponent == Key ) && MatchesSection( S, Keywords );
+	}
+
+	// 名前と追加操作は、下部のプロパティをスクロールしても表示する。
+	void DrawActorHeader( FState& S, const FWorldObject& Object )
+	{
+		using NEditorCulture::Text;
+		auto& Session = S.Session; // ロック中は選択の変更先に書き込まない。
+		const int32 Id = Object.Id; // 項目の名前や順序に依存しない識別子。
+		FString Name = Object.Name; // フォーカス中の名前。
+		const float32 Height = ImGui::GetFrameHeight(); // 錠のボタンと名前を同じ高さに揃える。
+		const char* Add = Text( "+ 追加", "+ Add" ); // コンポーネントの追加。
+		ImGui::SetNextItemWidth( NMath::Max( 38.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize( Add ).x - Height - ImGui::GetStyle().FramePadding.x * 2 - ImGui::GetStyle().ItemSpacing.x * 2 ) );
+		if ( NDebugUI::InputStringWithHint( "##Name", Text( "名前", "Name" ), Name ) )
+		{
+			NWorldEdit::EditObject( Session.Document, Id, "Inspector.Name" )->Name = Name;
+		}
+		ImGui::SameLine();
+		ImGui::PushStyleColor( ImGuiCol_Text, IM_COL32( 162, 216, 109, 255 ) );
+		if ( ImGui::Button( Add ) )
+		{
+			ImGui::OpenPopup( "##AddComponent" );
+		}
+		ImGui::PopStyleColor();
+		ImGui::SetItemTooltip( "%s", Text( "コンポーネントを追加", "Add component" ) );
+		ImGui::SameLine();
+		if ( ImGui::InvisibleButton( "##Pin", ImVec2( Height, Height ) ) )
+		{
+			S.PinnedObject = S.PinnedObject == Id ? WorldNoId : Id;
+		}
+		const bool bPinned = S.PinnedObject == Id; // 固定状態が分かるように錠の色と開き方を変える。
+		const ImVec2 Start = ImGui::GetItemRectMin(); // 錠の描画領域。
+		const ImVec2 Center( Start.x + Height * 0.5f, Start.y + Height * 0.5f ); // 錠の中心。
+		const ImU32 Color = bPinned ? IM_COL32( 76, 164, 255, 255 ) : ImGui::GetColorU32( ImGuiCol_Text ); // 固定中は青。
+		ImDrawList* List = ImGui::GetWindowDrawList(); // フォントにない記号も同じ形で描く。
+		List->AddRectFilled( ImVec2( Center.x - 5, Center.y - 1 ), ImVec2( Center.x + 5, Center.y + 6 ), Color, 1.2f );
+		List->PathArcTo( ImVec2( Center.x + ( bPinned ? 0 : 3 ), Center.y - 1 ), 3.5f, NMath::PI, bPinned ? NMath::PI * 2 : NMath::PI * 1.85f, 10 );
+		List->PathStroke( Color, 0, 1.5f );
+		ImGui::SetItemTooltip( "%s", bPinned ? Text( "固定を解除", "Unlock details" ) : Text( "詳細を固定", "Lock details" ) );
+		if ( ImGui::BeginPopup( "##AddComponent" ) )
+		{
+			if ( ImGui::MenuItem( NEditorCulture::Text( "モデル", "Model" ), nullptr, false, !Object.Model.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Model = FWorldModel();
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュ", "Mesh" ), nullptr, false, !Object.Mesh.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Mesh = NEditMesh::MakePrimitive( EEditMeshPrimitive::Box );
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "プレハブ", "Prefab" ), nullptr, false, !Object.Prefab.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Prefab = FWorldPrefab();
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "ビルボード", "Billboard" ), nullptr, false, !Object.Billboard.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Billboard = FWorldBillboard();
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "サウンド", "Sound" ), nullptr, false, !Object.Sound.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Sound = FWorldSound();
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "エフェクト", "Effect" ), nullptr, false, !Object.Effect.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Effect = FWorldEffect();
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "コライダー", "Collider" ), nullptr, false, !Object.Collider.IsSet() ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Collider = FWorldCollider();
+			}
+			ImGui::EndPopup();
+		}
+	}
+
+	// 名前欄の下に選択中のアクターと実際に持っている部品を並べる。
+	void DrawComponentTree( FState& S, const FWorldObject& Object )
+	{
+		using NEditorCulture::Text;
+		const float32 Height = NMath::Clamp( ImGui::GetContentRegionAvail().y * 0.23f, 58.0f, 130.0f ); // 下の値編集にも領域を残す。
+		ImGui::SetNextWindowSizeConstraints( ImVec2( 0, 42 ), ImVec2( FLT_MAX, NMath::Max( 60.0f, ImGui::GetContentRegionAvail().y - 90.0f ) ) );
+		ImGui::PushStyleColor( ImGuiCol_ChildBg, IM_COL32( 28, 28, 28, 255 ) );
+		if ( ImGui::BeginChild( "##ComponentTree", ImVec2( 0, Height ), ImGuiChildFlags_ResizeY | ImGuiChildFlags_Borders ) )
+		{
+			ImGui::SetNextItemOpen( true, ImGuiCond_Once );
+			const bool bExpanded = ImGui::TreeNodeEx( "##Actor", ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ( S.InspectorComponent.IsEmpty() ? ImGuiTreeNodeFlags_Selected : 0 ), "%s", UI_TEXT( ObjectLabel( Object ) ) ); // 折り畳んでも選択は保持する。
+			if ( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
+			{
+				S.InspectorComponent.Empty();
+			}
+			if ( bExpanded )
+			{
+				const auto Row = [&]( bool bExists, const char* Key, const char* Label )
+				{
+					if ( bExists && ImGui::Selectable( Label, S.InspectorComponent == Key ) )
+					{
+						S.InspectorComponent = Key;
+					}
+				};
+				Row( Object.Model.IsSet(), "Model", Text( "モデル", "Model" ) );
+				Row( Object.Mesh.IsSet(), "Mesh", Text( "メッシュ", "Mesh" ) );
+				Row( Object.Prefab.IsSet(), "Prefab", Text( "プレハブ", "Prefab" ) );
+				Row( Object.Billboard.IsSet(), "Billboard", Text( "ビルボード", "Billboard" ) );
+				Row( Object.Sound.IsSet(), "Sound", Text( "サウンド", "Sound" ) );
+				Row( Object.Effect.IsSet(), "Effect", Text( "エフェクト", "Effect" ) );
+				Row( Object.Collider.IsSet(), "Collider", Text( "コライダー", "Collider" ) );
+				ImGui::TreePop();
+			}
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleColor();
+		ImGui::SetNextItemWidth( S.InspectorFilter.IsEmpty() ? -FLT_MIN : -28.0f );
+		NDebugUI::InputStringWithHint( "##DetailFilter", Text( "詳細を検索", "Search details" ), S.InspectorFilter );
+		if ( !S.InspectorFilter.IsEmpty() )
+		{
+			ImGui::SameLine();
+			if ( ImGui::Button( "x##ClearDetailFilter" ) )
+			{
+				S.InspectorFilter.Empty();
+			}
 		}
 	}
 
@@ -318,47 +563,46 @@ namespace
 	{
 		CWorldEditorSession& Session = S.Session;
 		const int32 Id = Object.Id;
-		SectionTitle( "Components" );
 		bool bRemove = false;
 
-		if ( Object.Model.IsSet() )
+		if ( Object.Model.IsSet() && MatchesComponent( S, "Model", "モデル model animation materials マテリアル アニメーション" ) )
 		{
 			ImGui::PushID( "Model" );
-			if ( ComponentHeader( "Model", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "モデル", "Model" ), bRemove ) && !bRemove )
 			{
 				FWorldModel Model = Object.Model.GetValue();
 				bool bChanged = false;
-				DrawAssetPathField( S, "File", Model.Path, S.ModelFiles, bChanged );
+				DrawAssetPathField( S, NEditorCulture::Text( "ファイル", "File" ), Model.Path, S.ModelFiles, bChanged );
 				if ( bChanged )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Model.GetValue().Path = Model.Path;
 				}
-				DrawAssetPathField( S, "Animation set (optional)", Model.Animations, S.AnimationFiles, bChanged );
+				DrawAssetPathField( S, NEditorCulture::Text( "アニメーション", "Animation" ), Model.Animations, S.AnimationFiles, bChanged );
 				if ( bChanged )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Model.GetValue().Animations = Model.Animations;
 				}
-				if ( NDebugUI::InputStringWithHint( "##Clip", "clip to play (optional)", Model.Clip ) )
+				if ( NDebugUI::InputStringWithHint( "##Clip", NEditorCulture::Text( "クリップ", "Clip" ), Model.Clip ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Model.Clip" )->Model.GetValue().Clip = Model.Clip;
 				}
-				if ( ImGui::DragFloat( "Speed", &Model.Speed, 0.01f, 0.0f, 10.0f ) )
+				if ( ImGui::DragFloat( NEditorCulture::Text( "速度", "Speed" ), &Model.Speed, 0.01f, 0.0f, 10.0f ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Model.Speed" )->Model.GetValue().Speed = Model.Speed;
 				}
 				ImGui::BeginDisabled( !S.AssetInfo.IsValid() || Object.Mesh.IsSet() );
-				if ( ImGui::Button( "Convert to editable mesh" ) && S.AssetInfo.IsValid() )
+				if ( ImGui::Button( NEditorCulture::Text( "メッシュに変換", "Convert to mesh" ) ) && S.AssetInfo.IsValid() )
 				{
 					TWorldDocument::FBatch Batch( Session.Document );
 					if ( !NWorldEditor::ConvertModelToMesh( Session.Document, Id, *S.AssetInfo ) )
 					{
-						NWorldEditorUI::SetStatus( S, "The model's triangles cannot be read (not a mesh model, or not loaded)", true );
+						NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "メッシュ読込失敗", "Mesh unavailable" ), true );
 					}
 				}
 				ImGui::EndDisabled();
 				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
 				{
-					ImGui::SetTooltip( "Replace the model by a Mesh component with the same triangles, so that it can be edited (images and colours are not carried over)" );
+					ImGui::SetTooltip( NEditorCulture::Text( "画像と色は対象外", "Excludes images and colors" ) );
 				}
 				NWorldEditorUI::DrawModelMaterialEffectPanel( S, Id );
 			}
@@ -369,10 +613,10 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Mesh.IsSet() )
+		if ( Object.Mesh.IsSet() && MatchesComponent( S, "Mesh", "メッシュ mesh materials マテリアル 形状 geometry" ) )
 		{
 			ImGui::PushID( "Mesh" );
-			if ( ComponentHeader( "Mesh", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "メッシュ", "Mesh" ), bRemove ) && !bRemove )
 			{
 				NWorldEditorUI::DrawMeshComponentBody( S, Object );
 			}
@@ -387,14 +631,14 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Prefab.IsSet() )
+		if ( Object.Prefab.IsSet() && MatchesComponent( S, "Prefab", "プレハブ prefab world ワールド" ) )
 		{
 			ImGui::PushID( "Prefab" );
-			if ( ComponentHeader( "Prefab  (a nested world)", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "プレハブ", "Prefab" ), bRemove ) && !bRemove )
 			{
 				FString Path = Object.Prefab.GetValue().Path;
 				bool bChanged = false;
-				DrawAssetPathField( S, "World file", Path, S.WorldFiles, bChanged );
+				DrawAssetPathField( S, NEditorCulture::Text( "ワールド", "World" ), Path, S.WorldFiles, bChanged );
 				if ( bChanged )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Prefab.GetValue().Path = Path;
@@ -402,36 +646,36 @@ namespace
 				const FWorldDefinition* Contents = S.AssetInfo.IsValid() && !Path.IsEmpty() ? S.AssetInfo->GetWorld( Path ) : nullptr;
 				if ( Contents != nullptr )
 				{
-					ImGui::TextDisabled( "%d object(s) inside", Contents->Objects.Num() );
+					ImGui::TextDisabled( NEditorCulture::Text( "%d 個", "%d objects" ), Contents->Objects.Num() );
 				}
 				else if ( !Path.IsEmpty() )
 				{
-					ImGui::TextDisabled( "(the contents cannot be read)" );
+					ImGui::TextDisabled( NEditorCulture::Text( "読込失敗", "Unavailable" ) );
 				}
 				if ( !Path.IsEmpty() && NWorld::NormalizeAssetPath( Path ) == NWorld::NormalizeAssetPath( Session.FilePath ) )
 				{
-					ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "This world places itself" );
+					ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), NEditorCulture::Text( "ワールドの自己参照", "Self-reference" ) );
 				}
 				ImGui::BeginDisabled( Path.IsEmpty() );
-				if ( ImGui::Button( "Open" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "開く", "Open" ) ) )
 				{
 					NWorldEditorUI::RequestOpenWorld( S, Path );
 				}
 				ImGui::EndDisabled();
 				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
 				{
-					ImGui::SetTooltip( "Edit the nested world itself (asks to save this one first)" );
+					ImGui::SetTooltip( NEditorCulture::Text( "プレハブを編集", "Edit prefab" ) );
 				}
 				ImGui::SameLine();
 				ImGui::BeginDisabled( Contents == nullptr || !S.AssetInfo.IsValid() );
-				if ( ImGui::Button( "Unpack" ) && S.AssetInfo.IsValid() )
+				if ( ImGui::Button( NEditorCulture::Text( "展開", "Unpack" ) ) && S.AssetInfo.IsValid() )
 				{
 					Session.UnpackPrefabs( TArray<int32>{ Id }, *S.AssetInfo );
 				}
 				ImGui::EndDisabled();
 				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
 				{
-					ImGui::SetTooltip( "Copy the contents into this world as children of this object (the Prefab component is removed)" );
+					ImGui::SetTooltip( NEditorCulture::Text( "プレハブを子に展開", "Unpack as children" ) );
 				}
 			}
 			if ( bRemove )
@@ -441,52 +685,53 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Billboard.IsSet() )
+		if ( Object.Billboard.IsSet() && MatchesComponent( S, "Billboard", "ビルボード billboard texture image テクスチャ 画像" ) )
 		{
 			ImGui::PushID( "Billboard" );
-			if ( ComponentHeader( "Billboard", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "ビルボード", "Billboard" ), bRemove ) && !bRemove )
 			{
 				FWorldBillboard Board = Object.Billboard.GetValue();
 				bool bChanged = false;
-				DrawAssetPathField( S, "Image", Board.Texture, S.TextureFiles, bChanged );
+				DrawAssetPathField( S, NEditorCulture::Text( "画像", "Image" ), Board.Texture, S.TextureFiles, bChanged );
 				if ( bChanged )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Billboard.GetValue().Texture = Board.Texture;
 				}
 				int32 Mode = static_cast<int32>( Board.Mode );
 				ImGui::SetNextItemWidth( -FLT_MIN );
+				const char* const BillboardModeNames[] = { NEditorCulture::Text( "カメラ", "Camera" ), NEditorCulture::Text( "カメラ Y 軸", "Camera Y" ), NEditorCulture::Text( "ワールド", "World" ) }; // 板の向き。
 				if ( ImGui::Combo( "##Mode", &Mode, BillboardModeNames, 3 ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Billboard.GetValue().Mode = static_cast<EWorldBillboardMode>( Mode );
 				}
-				if ( ImGui::DragFloat2( "Size", &Board.Size.x, 0.01f, 0.0f, 0.0f, "%.3f" ) )
+				if ( ImGui::DragFloat2( NEditorCulture::Text( "サイズ", "Size" ), &Board.Size.x, 0.01f, 0.0f, 0.0f, "%.3f" ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Billboard.Size" )->Billboard.GetValue().Size = Board.Size;
 				}
-				if ( ImGui::DragFloat2( "Pivot", &Board.Pivot.x, 0.005f, 0.0f, 1.0f, "%.3f" ) )
+				if ( ImGui::DragFloat2( NEditorCulture::Text( "ピボット", "Pivot" ), &Board.Pivot.x, 0.005f, 0.0f, 1.0f, "%.3f" ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Billboard.Pivot" )->Billboard.GetValue().Pivot = Board.Pivot;
 				}
 				if ( ImGui::IsItemHovered() )
 				{
-					ImGui::SetTooltip( "The point of the image that sits at the object's position (0,0 = top-left, 0.5,1 = bottom-centre)" );
+					ImGui::SetTooltip( NEditorCulture::Text( "画像の基準点", "Image pivot" ) );
 				}
 				float32 Tint[4] = { Board.Tint.r / 255.0f, Board.Tint.g / 255.0f, Board.Tint.b / 255.0f, Board.Tint.a / 255.0f };
-				if ( ImGui::ColorEdit4( "Tint", Tint ) )
+				if ( ImGui::ColorEdit4( NEditorCulture::Text( "色", "Tint" ), Tint ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Billboard.Tint" )->Billboard.GetValue().Tint = FColor32( static_cast<uint8>( Tint[0] * 255.0f + 0.5f ), static_cast<uint8>( Tint[1] * 255.0f + 0.5f ), static_cast<uint8>( Tint[2] * 255.0f + 0.5f ), static_cast<uint8>( Tint[3] * 255.0f + 0.5f ) );
 				}
-				if ( ImGui::Checkbox( "Flip X", &Board.bFlipX ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "左右反転", "Flip X" ), &Board.bFlipX ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Billboard.GetValue().bFlipX = Board.bFlipX;
 				}
 				ImGui::SameLine();
-				if ( ImGui::Checkbox( "Flip Y", &Board.bFlipY ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "上下反転", "Flip Y" ), &Board.bFlipY ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Billboard.GetValue().bFlipY = Board.bFlipY;
 				}
 				ImGui::SameLine();
-				if ( ImGui::Checkbox( "Use part of the image", &Board.bUseRect ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "切り抜き", "Crop" ), &Board.bUseRect ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Billboard.GetValue().bUseRect = Board.bUseRect;
 				}
@@ -510,14 +755,14 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Sound.IsSet() )
+		if ( Object.Sound.IsSet() && MatchesComponent( S, "Sound", "サウンド sound audio 音量 volume" ) )
 		{
 			ImGui::PushID( "Sound" );
-			if ( ComponentHeader( "Sound", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "サウンド", "Sound" ), bRemove ) && !bRemove )
 			{
 				FWorldSound Sound = Object.Sound.GetValue();
 				bool bChanged = false;
-				DrawAssetPathField( S, "File", Sound.Path, S.SoundFiles, bChanged );
+				DrawAssetPathField( S, NEditorCulture::Text( "ファイル", "File" ), Sound.Path, S.SoundFiles, bChanged );
 				if ( bChanged )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Sound.GetValue().Path = Sound.Path;
@@ -531,29 +776,29 @@ namespace
 					}
 				}
 				ImGui::SetNextItemWidth( 140.0f );
-				if ( ImGui::Combo( "Bus", &Bus, BusNames, 6 ) )
+				if ( ImGui::Combo( NEditorCulture::Text( "バス", "Bus" ), &Bus, BusNames, 6 ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Sound.GetValue().Bus = BusNames[Bus];
 				}
-				if ( ImGui::SliderFloat( "Volume", &Sound.Volume, 0.0f, 2.0f ) )
+				if ( ImGui::SliderFloat( NEditorCulture::Text( "音量", "Volume" ), &Sound.Volume, 0.0f, 2.0f ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Sound.Volume" )->Sound.GetValue().Volume = Sound.Volume;
 				}
-				if ( ImGui::SliderFloat( "Pitch", &Sound.Pitch, 0.25f, 4.0f ) )
+				if ( ImGui::SliderFloat( NEditorCulture::Text( "ピッチ", "Pitch" ), &Sound.Pitch, 0.25f, 4.0f ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Sound.Pitch" )->Sound.GetValue().Pitch = Sound.Pitch;
 				}
-				if ( ImGui::Checkbox( "Loop", &Sound.bLoop ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "ループ", "Loop" ), &Sound.bLoop ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Sound.GetValue().bLoop = Sound.bLoop;
 				}
 				ImGui::SameLine();
-				if ( ImGui::Checkbox( "Play when the scene starts", &Sound.bAutoPlay ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "自動再生", "Auto play" ), &Sound.bAutoPlay ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Sound.GetValue().bAutoPlay = Sound.bAutoPlay;
 				}
 				float32 Range[2] = { Sound.MinDistance, Sound.MaxDistance };
-				if ( ImGui::DragFloat2( "Near / far distance", Range, 0.1f, 0.0f, 10000.0f ) )
+				if ( ImGui::DragFloat2( NEditorCulture::Text( "近距離 / 遠距離", "Near / far" ), Range, 0.1f, 0.0f, 10000.0f ) )
 				{
 					FWorldSound& Target = NWorldEdit::EditObject( Session.Document, Id, "Inspector.Sound.Range" )->Sound.GetValue();
 					Target.MinDistance = Range[0];
@@ -567,46 +812,46 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Effect.IsSet() )
+		if ( Object.Effect.IsSet() && MatchesComponent( S, "Effect", "エフェクト effect particle パーティクル" ) )
 		{
 			ImGui::PushID( "Effect" );
-			if ( ComponentHeader( "Effect", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "エフェクト", "Effect" ), bRemove ) && !bRemove )
 			{
 				FWorldEffect Effect = Object.Effect.GetValue();
 				bool bChanged = false;
-				DrawAssetPathField( S, "File", Effect.Path, S.EffectFiles, bChanged );
+				DrawAssetPathField( S, NEditorCulture::Text( "ファイル", "File" ), Effect.Path, S.EffectFiles, bChanged );
 				if ( bChanged )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Effect.GetValue().Path = Effect.Path;
 				}
 				if ( !Effect.Path.IsEmpty() && FEffectBackendRegistry::Global().Find( Effect.Path ) == nullptr )
 				{
-					ImGui::TextColored( ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ), "No effect backend handles this kind of file" );
+					ImGui::TextColored( ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ), NEditorCulture::Text( "未対応の形式", "Unsupported format" ) );
 				}
-				if ( ImGui::Checkbox( "Play when the scene starts", &Effect.bAutoPlay ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "自動再生", "Auto play" ), &Effect.bAutoPlay ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Effect.GetValue().bAutoPlay = Effect.bAutoPlay;
 				}
-				if ( ImGui::DragFloat( "Scale", &Effect.Scale, 0.01f, 0.01f, 100.0f, "%.2f" ) )
+				if ( ImGui::DragFloat( NEditorCulture::Text( "スケール", "Scale" ), &Effect.Scale, 0.01f, 0.01f, 100.0f, "%.2f" ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Effect.Scale" )->Effect.GetValue().Scale = Effect.Scale;
 				}
-				if ( ImGui::DragFloat( "Speed", &Effect.Speed, 0.01f, 0.0f, 10.0f, "%.2f" ) )
+				if ( ImGui::DragFloat( NEditorCulture::Text( "速度", "Speed" ), &Effect.Speed, 0.01f, 0.0f, 10.0f, "%.2f" ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Effect.Speed" )->Effect.GetValue().Speed = Effect.Speed;
 				}
-				if ( ImGui::InputInt( "Seed (0 = the effect's)", &Effect.Seed ) )
+				if ( ImGui::InputInt( NEditorCulture::Text( "シード", "Seed" ), &Effect.Seed ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Effect.Seed" )->Effect.GetValue().Seed = NMath::Max( Effect.Seed, 0 );
 				}
-				const char* TargetPreview = Effect.Target == WorldNoId ? "(none)" : "(missing object)";
+				const char* TargetPreview = Effect.Target == WorldNoId ? NEditorCulture::Text( "なし", "None" ) : "(missing object)";
 				if ( const FWorldObject* TargetObject = Session.Document.Get().FindObject( Effect.Target ); TargetObject != nullptr )
 				{
 					TargetPreview = UI_TEXT( TargetObject->Name );
 				}
-				if ( ImGui::BeginCombo( "Target object", TargetPreview ) )
+				if ( ImGui::BeginCombo( NEditorCulture::Text( "対象", "Target" ), TargetPreview ) )
 				{
-					if ( ImGui::Selectable( "(none)", Effect.Target == WorldNoId ) )
+					if ( ImGui::Selectable( NEditorCulture::Text( "なし", "None" ), Effect.Target == WorldNoId ) )
 					{
 						NWorldEdit::EditObject( Session.Document, Id )->Effect.GetValue().Target = WorldNoId;
 					}
@@ -626,7 +871,7 @@ namespace
 					ImGui::EndCombo();
 				}
 				FVector3 TargetOffset = NMath::IsFinite( Effect.TargetOffset.x ) && NMath::IsFinite( Effect.TargetOffset.y ) && NMath::IsFinite( Effect.TargetOffset.z ) ? Effect.TargetOffset : FVector3::Zero;
-				if ( ImGui::DragFloat3( "Target offset", &TargetOffset.x, 0.05f, 0.0f, 0.0f, "%.3f" ) )
+				if ( ImGui::DragFloat3( NEditorCulture::Text( "対象位置の補正", "Target offset" ), &TargetOffset.x, 0.05f, 0.0f, 0.0f, "%.3f" ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Effect.TargetOffset" )->Effect.GetValue().TargetOffset = TargetOffset;
 				}
@@ -636,7 +881,7 @@ namespace
 				}
 				int32 Loop = Effect.Loop + 1;   // 0: エフェクトの指定のまま / 1: 繰り返さない / 2: 繰り返す
 				ImGui::SetNextItemWidth( 180.0f );
-				if ( ImGui::Combo( "Loop", &Loop, "As the effect says\0Once\0Loop\0" ) )
+				if ( ImGui::Combo( NEditorCulture::Text( "ループ", "Loop" ), &Loop, NEditorCulture::Text( "既定\0一度\0ループ\0", "Default\0Once\0Loop\0" ) ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Effect.GetValue().Loop = Loop - 1;
 				}
@@ -648,7 +893,7 @@ namespace
 						ImGui::TextDisabled( "%s", UI_TEXT( Summary ) );
 					}
 				}
-				if ( ImGui::Button( "Restart preview" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "再生し直す", "Restart" ) ) )
 				{
 					++S.EffectRestartSerial;
 				}
@@ -660,26 +905,27 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Collider.IsSet() )
+		if ( Object.Collider.IsSet() && MatchesComponent( S, "Collider", "コライダー collider collision trigger 当たり判定 トリガー" ) )
 		{
 			ImGui::PushID( "Collider" );
-			if ( ComponentHeader( "Collider", bRemove ) && !bRemove )
+			if ( ComponentHeader( NEditorCulture::Text( "コライダー", "Collider" ), bRemove ) && !bRemove )
 			{
 				FWorldCollider Collider = Object.Collider.GetValue();
 				int32 Shape = static_cast<int32>( Collider.Shape );
 				ImGui::SetNextItemWidth( 140.0f );
-				if ( ImGui::Combo( "Shape", &Shape, ShapeNames, 4 ) )
+				const char* const ShapeNames[] = { NEditorCulture::Text( "箱", "Box" ), NEditorCulture::Text( "球", "Sphere" ), NEditorCulture::Text( "カプセル", "Capsule" ), NEditorCulture::Text( "メッシュ", "Mesh" ) }; // 形状名。
+				if ( ImGui::Combo( NEditorCulture::Text( "形状", "Shape" ), &Shape, ShapeNames, 4 ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Collider.GetValue().Shape = static_cast<EWorldColliderShape>( Shape );
 				}
 
 				// モデルの大きさに合わせる（選んでいるすべてのオブジェクトに。Model を持つものだけ）
 				ImGui::BeginDisabled( !S.AssetInfo.IsValid() );
-				ImGui::TextDisabled( "Fit to the model" );
+				ImGui::TextDisabled( NEditorCulture::Text( "モデルに合わせる", "Fit to model" ) );
 				for ( const EWorldColliderShape Fit : { EWorldColliderShape::Box, EWorldColliderShape::Sphere, EWorldColliderShape::Capsule } )
 				{
 					ImGui::SameLine();
-					if ( ImGui::SmallButton( ToString( Fit ) ) && S.AssetInfo.IsValid() )
+					if ( ImGui::SmallButton( ShapeNames[static_cast<int32>( Fit )] ) && S.AssetInfo.IsValid() )
 					{
 						Session.FitSelectionColliders( Fit, *S.AssetInfo );
 					}
@@ -687,14 +933,14 @@ namespace
 				ImGui::EndDisabled();
 				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
 				{
-					ImGui::SetTooltip( "Sets the shape and size from the Model's bounds, for every selected object that has a Model" );
+					ImGui::SetTooltip( NEditorCulture::Text( "選択中のモデルに適用", "Apply to selection" ) );
 				}
 
 				if ( Collider.Shape == EWorldColliderShape::Mesh )
 				{
 					bool bChanged = false;
 					FString MeshFile = Collider.Mesh;
-					DrawAssetPathField( S, "Triangles from (empty = this object's Mesh or Model)", MeshFile, S.ModelFiles, bChanged );
+					DrawAssetPathField( S, NEditorCulture::Text( "参照メッシュ", "Source mesh" ), MeshFile, S.ModelFiles, bChanged );
 					if ( bChanged )
 					{
 						NWorldEdit::EditObject( Session.Document, Id )->Collider.GetValue().Mesh = MeshFile;
@@ -702,50 +948,50 @@ namespace
 					const FString Source = NWorld::GetColliderMeshPath( Object );
 					if ( NWorld::UsesEditMeshCollider( Object ) )
 					{
-						ImGui::TextDisabled( "Using this object's Mesh component (%d triangles)", Object.Mesh.GetValue().GetNumTriangles() );
+						ImGui::TextDisabled( NEditorCulture::Text( "メッシュ：%d 三角形", "Mesh: %d triangles" ), Object.Mesh.GetValue().GetNumTriangles() );
 					}
 					else if ( Source.IsEmpty() )
 					{
-						ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "No triangles: add a Mesh or Model component, or choose a file above" );
+						ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), NEditorCulture::Text( "三角形なし", "No triangles" ) );
 					}
 					else if ( const FEditorCollisionMesh* Mesh = S.AssetInfo.IsValid() ? S.AssetInfo->GetCollisionMesh( Source ) : nullptr )
 					{
 						constexpr int32 HeavyTriangles = 30000;
-						ImGui::TextDisabled( "%d triangles from '%s'", Mesh->GetNumTriangles(), UI_TEXT( Source ) );
+						ImGui::TextDisabled( NEditorCulture::Text( "%d 三角形（%s）", "%d triangles (%s)" ), Mesh->GetNumTriangles(), UI_TEXT( Source ) );
 						if ( Mesh->GetNumTriangles() > HeavyTriangles )
 						{
-							ImGui::TextColored( ImVec4( 1.0f, 0.75f, 0.4f, 1.0f ), "Many triangles: slow to build and to simulate. A simpler model for the collision is better." );
+							ImGui::TextColored( ImVec4( 1.0f, 0.75f, 0.4f, 1.0f ), NEditorCulture::Text( "三角形が多すぎます", "High triangle count" ) );
 						}
 					}
 					else
 					{
-						ImGui::TextDisabled( "Triangles of '%s' are not available (not a mesh model, or not loaded)", UI_TEXT( Source ) );
+						ImGui::TextDisabled( NEditorCulture::Text( "メッシュ読込失敗：%s", "Mesh unavailable: %s" ), UI_TEXT( Source ) );
 					}
-					ImGui::TextWrapped( "Static only (does not move with the object). Uses the model's own coordinates; the object's scale is applied, Offset is not used. One-sided: bodies pass through from behind." );
+					ImGui::TextDisabled( NEditorCulture::Text( "静的・片面のみ", "Static, one-sided" ) );
 				}
 				else if ( Collider.Shape == EWorldColliderShape::Box )
 				{
-					if ( ImGui::DragFloat3( "Size", &Collider.Size.x, 0.02f, 0.001f, 10000.0f ) )
+					if ( ImGui::DragFloat3( NEditorCulture::Text( "サイズ", "Size" ), &Collider.Size.x, 0.02f, 0.001f, 10000.0f ) )
 					{
 						NWorldEdit::EditObject( Session.Document, Id, "Inspector.Collider.Size" )->Collider.GetValue().Size = Collider.Size;
 					}
 				}
 				else
 				{
-					if ( ImGui::DragFloat( "Radius", &Collider.Radius, 0.01f, 0.001f, 10000.0f ) )
+					if ( ImGui::DragFloat( NEditorCulture::Text( "半径", "Radius" ), &Collider.Radius, 0.01f, 0.001f, 10000.0f ) )
 					{
 						NWorldEdit::EditObject( Session.Document, Id, "Inspector.Collider.Radius" )->Collider.GetValue().Radius = Collider.Radius;
 					}
-					if ( Collider.Shape == EWorldColliderShape::Capsule && ImGui::DragFloat( "Height", &Collider.Height, 0.02f, 0.001f, 10000.0f ) )
+					if ( Collider.Shape == EWorldColliderShape::Capsule && ImGui::DragFloat( NEditorCulture::Text( "高さ", "Height" ), &Collider.Height, 0.02f, 0.001f, 10000.0f ) )
 					{
 						NWorldEdit::EditObject( Session.Document, Id, "Inspector.Collider.Height" )->Collider.GetValue().Height = Collider.Height;
 					}
 				}
-				if ( Collider.Shape != EWorldColliderShape::Mesh && ImGui::DragFloat3( "Offset", &Collider.Offset.x, 0.02f ) )
+				if ( Collider.Shape != EWorldColliderShape::Mesh && ImGui::DragFloat3( NEditorCulture::Text( "オフセット", "Offset" ), &Collider.Offset.x, 0.02f ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id, "Inspector.Collider.Offset" )->Collider.GetValue().Offset = Collider.Offset;
 				}
-				if ( ImGui::Checkbox( "Trigger (reports overlaps, does not block)", &Collider.bTrigger ) )
+				if ( ImGui::Checkbox( NEditorCulture::Text( "トリガー", "Trigger" ), &Collider.bTrigger ) )
 				{
 					NWorldEdit::EditObject( Session.Document, Id )->Collider.GetValue().bTrigger = Collider.bTrigger;
 				}
@@ -757,124 +1003,129 @@ namespace
 			ImGui::PopID();
 		}
 
+		if ( !S.InspectorComponent.IsEmpty() )
+		{
+			return;
+		}
 		for ( const FWorldRawComponent& Raw : Object.RawComponents )
 		{
-			ImGui::TextDisabled( "%s  (not supported by this editor yet; kept as it is)", UI_TEXT( Raw.Type ) );
+			ImGui::TextDisabled( NEditorCulture::Text( "%s（編集不可）", "%s (read only)" ), UI_TEXT( Raw.Type ) );
 		}
 
-		// 足す
-		if ( ImGui::Button( "Add component..." ) )
-		{
-			ImGui::OpenPopup( "##AddComponent" );
-		}
-		if ( ImGui::BeginPopup( "##AddComponent" ) )
-		{
-			if ( ImGui::MenuItem( "Model", nullptr, false, !Object.Model.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Model = FWorldModel();
-			}
-			if ( ImGui::MenuItem( "Mesh (editable)", nullptr, false, !Object.Mesh.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Mesh = NEditMesh::MakePrimitive( EEditMeshPrimitive::Box );
-			}
-			if ( ImGui::MenuItem( "Prefab (nested world)", nullptr, false, !Object.Prefab.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Prefab = FWorldPrefab();
-			}
-			if ( ImGui::MenuItem( "Billboard", nullptr, false, !Object.Billboard.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Billboard = FWorldBillboard();
-			}
-			if ( ImGui::MenuItem( "Sound", nullptr, false, !Object.Sound.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Sound = FWorldSound();
-			}
-			if ( ImGui::MenuItem( "Effect (particles)", nullptr, false, !Object.Effect.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Effect = FWorldEffect();
-			}
-			if ( ImGui::MenuItem( "Collider", nullptr, false, !Object.Collider.IsSet() ) )
-			{
-				NWorldEdit::EditObject( Session.Document, Id )->Collider = FWorldCollider();
-			}
-			ImGui::EndPopup();
-		}
+
 	}
 
 	void DrawCollisionSection( FState& S, const FWorldObject& Object )
 	{
 		CWorldEditorSession& Session = S.Session;
-		SectionTitle( "Collision" );
+		SectionTitle( NEditorCulture::Text( "当たり判定", "Collision" ) );
 		int32 Mode = static_cast<int32>( Object.Collision );
 		ImGui::SetNextItemWidth( -FLT_MIN );
+		const char* const CollisionModeNames[] = { NEditorCulture::Text( "自動", "Auto" ), NEditorCulture::Text( "有効", "On" ), NEditorCulture::Text( "無効", "Off" ) }; // 判定方法。
 		if ( ImGui::Combo( "##CollisionMode", &Mode, CollisionModeNames, 3 ) )
 		{
 			NWorldEdit::EditObject( Session.Document, Object.Id )->Collision = static_cast<EWorldCollisionMode>( Mode );
 		}
 
 		const FWorldCollisionDecision Decision = NWorld::ResolveCollision( Session.Document.Get().Settings, Object );
-		const FString Text = Decision.ToDisplayString();
-		ImGui::TextColored( Decision.bEnabled ? ImVec4( 0.5f, 0.9f, 0.55f, 1.0f ) : ImVec4( 0.85f, 0.6f, 0.5f, 1.0f ), "%s", UI_TEXT( Text ) );
-		if ( !Object.Collider.IsSet() )
+		if ( Decision.Reason == EWorldCollisionReason::NoCollider )
 		{
-			ImGui::TextDisabled( "Add a Collider component to give this object a collision shape." );
+			ImGui::TextDisabled( NEditorCulture::Text( "形状なし", "No collider" ) );
+			return;
+		}
+		const char* Status = Decision.bEnabled ? NEditorCulture::Text( "有効", "Enabled" ) : NEditorCulture::Text( "無効", "Disabled" ); // タグによる切り替えも反映した最終結果。
+		ImGui::TextColored( Decision.bEnabled ? ImVec4( 0.5f, 0.9f, 0.55f, 1.0f ) : ImVec4( 0.85f, 0.6f, 0.5f, 1.0f ), "%s", Status );
+		if ( Decision.Reason == EWorldCollisionReason::TagRule )
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled( NEditorCulture::Text( "タグ：%s", "Tag: %s" ), UI_TEXT( Decision.Detail ) );
 		}
 	}
 }
 
 void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 {
-	if ( !BeginPanel( S, "World Inspector", &S.bShowInspector, 0.60f, 0.38f, 0.39f, 0.60f ) )
+	if ( !BeginPanel( S, NEditorCulture::Text( "詳細###World Inspector", "Details###World Inspector" ), &S.bShowInspector, 0.60f, 0.38f, 0.39f, 0.60f ) )
 	{
 		return;
 	}
 	CWorldEditorSession& Session = S.Session;
-	const FWorldObject* Object = Session.Document.Get().FindObject( Session.GetPrimary() );
+	if ( S.PinnedObject != WorldNoId && !Session.Document.Get().FindObject( S.PinnedObject ) )
+	{
+		S.PinnedObject = WorldNoId;
+	}
+	const FWorldObject* Object = Session.Document.Get().FindObject( S.PinnedObject != WorldNoId ? S.PinnedObject : Session.GetPrimary() ); // ロック中は選択が変わっても対象を保つ。
 	if ( Object == nullptr )
 	{
-		ImGui::TextDisabled( "Nothing selected." );
-		ImGui::TextWrapped( "Click an object in the view or the outliner. Drag a model, image or sound from World Assets into the view to place it." );
+		const char* Hint = NEditorCulture::Text( "詳細を表示するオブジェクトを選択", "Select an object to see details" ); // 未選択時は一行だけ表示する。
+		const float Width = ImGui::GetContentRegionAvail().x; // 狭いパネルでは短い表記にする。
+		if ( ImGui::CalcTextSize( Hint ).x > Width )
+		{
+			Hint = NEditorCulture::Text( "未選択", "No selection" );
+		}
+		ImGui::SetCursorPos( ImVec2( ImGui::GetCursorPosX() + NMath::Max( 0.0f, ( Width - ImGui::CalcTextSize( Hint ).x ) * 0.5f ), ImGui::GetCursorPosY() + 14.0f ) );
+		ImGui::TextDisabled( "%s", Hint );
 		ImGui::End();
 		return;
 	}
 	const int32 Id = Object->Id;
-	if ( Session.GetSelection().Num() > 1 )
+	if ( S.InspectorObject != Id )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.8f, 0.4f, 1.0f ), "%d objects selected (editing the last one)", Session.GetSelection().Num() );
+		S.InspectorObject = Id;
+		S.InspectorComponent.Empty();
 	}
-
-	// 名前・有効
-	ImGui::TextDisabled( "Id %d", Id );
-	ImGui::SameLine();
-	bool bEnabled = Object->bEnabled;
-	if ( ImGui::Checkbox( "Enabled", &bEnabled ) )
-	{
-		NWorldEdit::EditObject( Session.Document, Id )->bEnabled = bEnabled;
-	}
-	FString Name = Object->Name;
-	ImGui::SetNextItemWidth( -FLT_MIN );
-	if ( NDebugUI::InputStringWithHint( "##Name", "name", Name ) )
-	{
-		NWorldEdit::EditObject( Session.Document, Id, "Inspector.Name" )->Name = Name;
-	}
-
-	// 親
-	if ( Object->Parent != WorldNoId )
-	{
-		const FWorldObject* Parent = Session.Document.Get().FindObject( Object->Parent );
-		ImGui::TextDisabled( "Parent  %s", Parent != nullptr ? UI_TEXT( ObjectLabel( *Parent ) ) : "(missing)" );
-	}
-
-	DrawTransformSection( S, *Object );
+	ImGui::PushID( Id );
+	DrawActorHeader( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
-	DrawTagsSection( S, *Object );
-	Object = Session.Document.Get().FindObject( Id );
-	DrawPropsSection( S, *Object );
+	DrawComponentTree( S, *Object );
+	if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
+	{
+		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（最後の 1 個を編集）", "%d selected (editing last)" ), Session.GetSelection().Num() );
+	}
+	if ( !ImGui::BeginChild( "##Properties" ) )
+	{
+		ImGui::EndChild();
+		ImGui::PopID();
+		ImGui::End();
+		return;
+	}
+	if ( MatchesSection( S, "トランスフォーム 位置 移動 回転 スケール 拡縮 transform location position rotation scale" ) )
+	{
+		DrawTransformSection( S, *Object );
+	}
 	Object = Session.Document.Get().FindObject( Id );
 	DrawComponents( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
-	DrawCollisionSection( S, *Object );
-
+	if ( MatchesComponent( S, "Collider", "当たり判定 コライダー collision collider" ) )
+	{
+		DrawCollisionSection( S, *Object );
+	}
+	if ( S.InspectorComponent.IsEmpty() )
+	{
+		if ( MatchesSection( S, "アクター 有効 親 actor enabled parent" ) && ImGui::CollapsingHeader( NEditorCulture::Text( "アクター", "Actor" ), S.InspectorFilter.IsEmpty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			bool bEnabled = Object->bEnabled; // ゲーム側で有効にするか。
+			if ( ImGui::Checkbox( NEditorCulture::Text( "有効", "Enabled" ), &bEnabled ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->bEnabled = bEnabled;
+			}
+			ImGui::SameLine();
+			ImGui::TextDisabled( "ID %d", Id );
+			if ( const FWorldObject* Parent = Session.Document.Get().FindObject( Object->Parent ) )
+			{
+				ImGui::TextDisabled( NEditorCulture::Text( "親  %s", "Parent  %s" ), UI_TEXT( ObjectLabel( *Parent ) ) );
+			}
+		}
+		if ( MatchesSection( S, "タグ tags" ) )
+		{
+			DrawTagsSection( S, *Session.Document.Get().FindObject( Id ) );
+		}
+		if ( MatchesSection( S, "プロパティ properties" ) )
+		{
+			DrawPropsSection( S, *Session.Document.Get().FindObject( Id ) );
+		}
+	}
+	Object = Session.Document.Get().FindObject( Id );
 	// この物の検証の問題
 	bool bShownHeader = false;
 	for ( const FWorldIssue& Issue : S.Issues )
@@ -885,14 +1136,16 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 		}
 		if ( !bShownHeader )
 		{
-			SectionTitle( "Problems" );
+			SectionTitle( NEditorCulture::Text( "問題", "Problems" ) );
 			bShownHeader = true;
 		}
 		ImGui::TextColored( Issue.Severity == EWorldIssueSeverity::Error ? ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ) : ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ), "%s", UI_TEXT( Issue.Message ) );
 	}
 	if ( Object != nullptr && !Object->Extra.is_null() && !Object->Extra.empty() )
 	{
-		ImGui::TextDisabled( "Also holds %d unknown field(s) from another editor / version (kept as they are).", static_cast<int32>( Object->Extra.size() ) );
+		ImGui::TextDisabled( NEditorCulture::Text( "未対応の項目 %d 件（保持）", "%d unknown fields preserved" ), static_cast<int32>( Object->Extra.size() ) );
 	}
+	ImGui::EndChild();
+	ImGui::PopID();
 	ImGui::End();
 }

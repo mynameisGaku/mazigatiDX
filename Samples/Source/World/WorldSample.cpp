@@ -63,6 +63,26 @@ void CWorldSample::SpawnStage()
 		return TSharedPtr<CGameObject>( Context.Scene.SpawnObject<CWorldCrystal>( Speed != nullptr ? static_cast<float32>( Speed->FloatValue != 0.0 ? Speed->FloatValue : static_cast<float64>( Speed->IntValue ) ) : 45.0f ) );
 	} );
 
+	// 絵を加工するワールドだけに描画先を用意する。確保できなければ画面に直接描く。
+	State->Environment = Level->GetDefinition().Settings.Environment;
+	if ( State->Environment.bEnabled && State->Environment.bPostProcess )
+	{
+		if ( !State->SceneTarget.IsValid() )
+		{
+			FRenderTargetDesc Desc; // 主人公・置き物・粒子が同じ深度を使う。
+			Desc.Width = FWorldSampleState::ScreenWidth;
+			Desc.Height = FWorldSampleState::ScreenHeight;
+			Desc.bAlpha = false;
+			Desc.bDepth = true;
+			State->SceneTarget = Assets->CreateRenderTarget( "World/Scene", Desc );
+		}
+	}
+	else
+	{
+		State->PostMaterial.Reset();
+		State->SceneTarget.Reset();
+	}
+
 	State->Stage = NWorld::Spawn( *this, Level->GetDefinitionShared(), Bindings );
 	++State->NumLoads;
 

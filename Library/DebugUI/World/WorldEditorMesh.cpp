@@ -1,4 +1,5 @@
 ﻿
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
@@ -20,7 +21,17 @@ namespace
 	using FState = FWorldEditorState;
 	using NEditMesh::EEditMeshElement;
 
-	const char* const ElementNames[] = { "Vertex", "Edge", "Face" };
+	// 選択中の要素を、ツールバーとビューポートに同じ名前で表示する。
+	const char* ElementName( EEditMeshElement Element )
+	{
+		switch ( Element )
+		{
+		case EEditMeshElement::Vertex: return NEditorCulture::Text( "頂点", "Vertex" );
+		case EEditMeshElement::Edge: return NEditorCulture::Text( "辺", "Edge" );
+		case EEditMeshElement::Face: return NEditorCulture::Text( "面", "Face" );
+		default: return "";
+		}
+	}
 
 	ImU32 WithAlpha( ImU32 Color, int32 Alpha )
 	{
@@ -124,11 +135,7 @@ void NWorldEditorUI::ToggleMeshEdit( FWorldEditorState& S )
 	const int32 Id = Session.GetPrimary();
 	if ( Id == WorldNoId || !Session.BeginMeshEdit( Id ) )
 	{
-		SetStatus( S, "Select an object with a Mesh component to edit it (Create > Mesh adds one)", true );
-	}
-	else
-	{
-		SetStatus( S, "Editing the mesh: 1 / 2 / 3 vertex / edge / face, Tab to finish" );
+		SetStatus( S, NEditorCulture::Text( "メッシュを選択してください", "Select a mesh" ), true );
 	}
 }
 
@@ -273,9 +280,9 @@ void NWorldEditorUI::DrawMeshOverlay( FWorldEditorState& S, ImDrawList* DrawList
 		DrawList->AddCircle( Pixels[Hover.Index], 8.0f, NWorldEditorUI::ColorHighlight, 16, 2.0f );
 	}
 
-	// 左上の案内
+	// 選択中の要素と数
 	const int32 NumChosen = Element == EEditMeshElement::Vertex ? Selection.Vertices.Num() : Element == EEditMeshElement::Edge ? Selection.Edges.Num() : Selection.Faces.Num();
-	const FString Text = FString::Printf( "Mesh edit: %s mode, %d chosen   (1 2 3: vertex edge face   Tab: finish   Del: delete   L: linked   Ctrl+A: all)", ElementNames[static_cast<int32>( Element )], NumChosen );
+	const FString Text = FString::Printf( NEditorCulture::Text( "%s   選択 %d", "%s   %d selected" ), ElementName( Element ), NumChosen );
 	// 左下（軸の目印の右）
 	DrawList->AddText( ImVec2( Origin.x + 96.0f, Origin.y + S.ViewSize.y - 20.0f ), IM_COL32( 0, 0, 0, 220 ), UI_TEXT( Text ) );
 	DrawList->AddText( ImVec2( Origin.x + 95.0f, Origin.y + S.ViewSize.y - 21.0f ), IM_COL32( 255, 205, 90, 245 ), UI_TEXT( Text ) );
@@ -315,7 +322,7 @@ void NWorldEditorUI::DrawMeshToolbar( FWorldEditorState& S )
 		{
 			ImGui::PushStyleColor( ImGuiCol_Button, ImGui::GetStyleColorVec4( ImGuiCol_ButtonActive ) );
 		}
-		if ( ImGui::Button( ElementNames[i] ) )
+		if ( ImGui::Button( ElementName( static_cast<EEditMeshElement>( i ) ) ) )
 		{
 			Session.SetMeshElement( static_cast<EEditMeshElement>( i ) );
 		}
@@ -325,143 +332,148 @@ void NWorldEditorUI::DrawMeshToolbar( FWorldEditorState& S )
 		}
 		if ( ImGui::IsItemHovered() )
 		{
-			ImGui::SetTooltip( "Choose %ss  [%d]", ElementNames[i], i + 1 );
+			ImGui::SetTooltip( NEditorCulture::Text( "%s  [%d]", "%s  [%d]" ), ElementName( static_cast<EEditMeshElement>( i ) ), i + 1 );
 		}
-		Continue( ButtonWidth( ElementNames[( i + 1 ) % 3] ) );
+		Continue( ButtonWidth( ElementName( static_cast<EEditMeshElement>( ( i + 1 ) % 3 ) ) ) );
 	}
 
 	ImGui::BeginDisabled( bBusy );
-	if ( ImGui::Button( "All" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "すべて", "All" ) ) )
 	{
 		Session.MeshSelectAll();
 	}
-	Continue( ButtonWidth( "None" ) );
-	if ( ImGui::Button( "None" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "解除", "None" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "解除", "None" ) ) )
 	{
 		Session.MeshSelectNone();
 	}
-	Continue( ButtonWidth( "Invert" ) );
-	if ( ImGui::Button( "Invert" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "反転", "Invert" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "反転", "Invert" ) ) )
 	{
 		Session.MeshInvertSelection();
 	}
-	Continue( ButtonWidth( "Linked" ) );
+	Continue( ButtonWidth( NEditorCulture::Text( "連結", "Linked" ) ) );
 	ImGui::BeginDisabled( !bHasChosen );
-	if ( ImGui::Button( "Linked" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "連結", "Linked" ) ) )
 	{
 		Session.MeshSelectLinked();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Add the whole connected piece  [L]" );
+		ImGui::SetTooltip( NEditorCulture::Text( "連結部を選択  [L]", "Select linked  [L]" ) );
 	}
 	ImGui::EndDisabled();
-	Continue( ButtonWidth( "Done" ) );
-	if ( ImGui::Button( "Done" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "完了", "Done" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "完了", "Done" ) ) )
 	{
 		Session.EndMeshEdit();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Finish editing the mesh  [Tab]" );
+		ImGui::SetTooltip( NEditorCulture::Text( "編集完了  [Tab]", "Finish  [Tab]" ) );
 	}
 
 	// 形を変える操作（選んだものが無いと、押せない）
 	ImGui::BeginDisabled( !bHasChosen );
 	ImGui::SetNextItemWidth( 56.0f );
 	ImGui::DragFloat( "##ExtrudeDistance", &S.MeshExtrudeDistance, 0.02f, -100.0f, 100.0f, "%.2f" );
-	Continue( ButtonWidth( "Extrude" ) );
-	if ( ImGui::Button( "Extrude" ) && !Session.MeshExtrude( S.MeshExtrudeDistance ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "押し出し", "Extrude" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "押し出し", "Extrude" ) ) && !Session.MeshExtrude( S.MeshExtrudeDistance ) )
 	{
-		SetStatus( S, "Choose faces (or all 4 corners of a face) to extrude", true );
+		SetStatus( S, NEditorCulture::Text( "面を選択してください", "Select faces" ), true );
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Push the chosen faces out by this distance (negative digs in). Then drag the gizmo to shape it" );
+		ImGui::SetTooltip( NEditorCulture::Text( "押し出し距離", "Extrusion distance" ) );
 	}
 	Continue( 48.0f );
 	ImGui::SetNextItemWidth( 48.0f );
 	ImGui::DragFloat( "##InsetAmount", &S.MeshInsetAmount, 0.01f, 0.0f, 0.95f, "%.2f" );
-	Continue( ButtonWidth( "Inset" ) );
-	if ( ImGui::Button( "Inset" ) && !Session.MeshInset( S.MeshInsetAmount ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "差し込み", "Inset" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "差し込み", "Inset" ) ) && !Session.MeshInset( S.MeshInsetAmount ) )
 	{
-		SetStatus( S, "Choose faces to inset", true );
+		SetStatus( S, NEditorCulture::Text( "面を選択してください", "Select faces" ), true );
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Shrink each chosen face towards its middle, leaving a frame (0..0.95)" );
+		ImGui::SetTooltip( NEditorCulture::Text( "差し込み幅", "Inset amount" ) );
 	}
-	Continue( ButtonWidth( "Delete" ) );
-	if ( ImGui::Button( "Delete" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "削除", "Delete" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "削除", "Delete" ) ) )
 	{
 		Session.MeshDeleteSelection();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Delete the chosen faces / the faces round the chosen vertices or edges  [Del]" );
+		ImGui::SetTooltip( NEditorCulture::Text( "面を削除  [Del]", "Delete faces  [Del]" ) );
 	}
-	Continue( ButtonWidth( "Flip" ) );
-	if ( ImGui::Button( "Flip" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "裏返す", "Flip" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "裏返す", "Flip" ) ) )
 	{
 		Session.MeshFlip();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Turn the chosen faces round (front <-> back)" );
+		ImGui::SetTooltip( NEditorCulture::Text( "表裏を反転", "Flip faces" ) );
 	}
-	Continue( ButtonWidth( "Merge" ) );
-	if ( ImGui::Button( "Merge" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "統合", "Merge" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "統合", "Merge" ) ) )
 	{
 		Session.MeshMerge();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Join the chosen vertices into one, in the middle" );
+		ImGui::SetTooltip( NEditorCulture::Text( "頂点を中心に統合", "Merge at center" ) );
 	}
-	Continue( ButtonWidth( "Split" ) );
-	if ( ImGui::Button( "Split" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "分割", "Split" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "分割", "Split" ) ) )
 	{
 		Session.MeshSubdivide();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Cut each chosen face into quads (a vertex in the middle of the face and of each edge)" );
+		ImGui::SetTooltip( NEditorCulture::Text( "四角形に分割", "Split into quads" ) );
 	}
-	Continue( ButtonWidth( "Triangulate" ) );
-	if ( ImGui::Button( "Triangulate" ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "三角形化", "Triangulate" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "三角形化", "Triangulate" ) ) )
 	{
 		Session.MeshTriangulate();
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Cut the chosen faces into triangles (fixes faces that are not convex)" );
+		ImGui::SetTooltip( NEditorCulture::Text( "三角形に分割", "Split into triangles" ) );
 	}
 	ImGui::EndDisabled();
 	Continue( 60.0f );
 	ImGui::SetNextItemWidth( 60.0f );
 	ImGui::DragFloat( "##WeldDistance", &S.MeshWeldDistance, 0.001f, 0.0001f, 10.0f, "%.4f" );
-	Continue( ButtonWidth( "Weld" ) );
-	if ( ImGui::Button( "Weld" ) && !Session.MeshWeld( S.MeshWeldDistance ) )
+	Continue( ButtonWidth( NEditorCulture::Text( "溶接", "Weld" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "溶接", "Weld" ) ) && !Session.MeshWeld( S.MeshWeldDistance ) )
 	{
-		SetStatus( S, "Nothing is that close together" );
+		SetStatus( S, NEditorCulture::Text( "範囲内に頂点なし", "No nearby vertices" ) );
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Join vertices closer than this (the chosen ones, or all of them when nothing is chosen)" );
+		ImGui::SetTooltip( NEditorCulture::Text( "近い頂点を統合", "Merge nearby vertices" ) );
 	}
 
 	// 基本の形を足す
 	Continue( 86.0f + FieldHeight );
 	ImGui::SetNextItemWidth( 86.0f );
-	ImGui::Combo( "##AppendKind", &S.MeshAppendKind, "Box\0Plane\0Cylinder\0Sphere\0Ramp\0Stairs\0" );
-	Continue( ButtonWidth( "Add shape" ) );
-	if ( ImGui::Button( "Add shape" ) )
+	const char* Shapes[NEditMesh::NumPrimitives]; // 追加メニューと同じ順序で形状名を並べる。
+	for ( int32 Index = 0; Index < NEditMesh::NumPrimitives; ++Index )
+	{
+		Shapes[Index] = GetShapeLabel( static_cast<EEditMeshPrimitive>( Index ) );
+	}
+	ImGui::Combo( "##AppendKind", &S.MeshAppendKind, Shapes, NEditMesh::NumPrimitives );
+	Continue( ButtonWidth( NEditorCulture::Text( "形状を追加", "Add shape" ) ) );
+	if ( ImGui::Button( NEditorCulture::Text( "形状を追加", "Add shape" ) ) )
 	{
 		Session.MeshAppendPrimitive( static_cast<EEditMeshPrimitive>( S.MeshAppendKind ), GetViewCenterPlacement( S ) );
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Add this shape to the mesh, where the view is looking" );
+		ImGui::SetTooltip( NEditorCulture::Text( "視点の中央に追加", "Add at view center" ) );
 	}
 	ImGui::EndDisabled();
 }
@@ -478,18 +490,18 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 
 	FVector3 Min = FVector3::Zero, Max = FVector3::Zero;
 	const bool bHasBounds = Mesh.GetBounds( Min, Max );
-	ImGui::TextDisabled( "%d vertices, %d faces (%d triangles)", Mesh.GetNumVertices(), Mesh.GetNumFaces(), Mesh.GetNumTriangles() );
+	ImGui::TextDisabled( NEditorCulture::Text( "頂点 %d   面 %d（三角形 %d）", "%d vertices, %d faces (%d triangles)" ), Mesh.GetNumVertices(), Mesh.GetNumFaces(), Mesh.GetNumTriangles() );
 	if ( bHasBounds )
 	{
-		ImGui::TextDisabled( "size %.2f x %.2f x %.2f", Max.x - Min.x, Max.y - Min.y, Max.z - Min.z );
+		ImGui::TextDisabled( NEditorCulture::Text( "サイズ %.2f × %.2f × %.2f", "size %.2f x %.2f x %.2f" ), Max.x - Min.x, Max.y - Min.y, Max.z - Min.z );
 	}
 	const int32 NumOpen = NEditMesh::CountOpenEdges( Mesh );
 	if ( NumOpen > 0 )
 	{
-		ImGui::TextDisabled( "%d open edge(s) (holes, or T-junctions)", NumOpen );
+		ImGui::TextDisabled( NEditorCulture::Text( "開いた辺 %d", "%d open edges" ), NumOpen );
 	}
 
-	if ( ImGui::Button( bEditing ? "Finish editing  [Tab]" : "Edit mesh  [Tab]" ) )
+	if ( ImGui::Button( bEditing ? NEditorCulture::Text( "編集完了  [Tab]", "Finish editing  [Tab]" ) : NEditorCulture::Text( "メッシュを編集  [Tab]", "Edit mesh  [Tab]" ) ) )
 	{
 		if ( bEditing )
 		{
@@ -502,25 +514,25 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Move vertices, edges and faces with the gizmo; extrude, inset, delete, merge and split them" );
+		ImGui::SetTooltip( NEditorCulture::Text( "頂点・辺・面の編集", "Edit geometry" ) );
 	}
 
 	float32 Smooth = Mesh.SmoothAngle;
 	ImGui::SetNextItemWidth( 120.0f );
-	if ( ImGui::SliderFloat( "Smooth angle", &Smooth, 0.0f, 90.0f, "%.0f deg" ) )
+	if ( ImGui::SliderFloat( NEditorCulture::Text( "平滑化角度", "Smooth angle" ), &Smooth, 0.0f, 90.0f, "%.0f deg" ) )
 	{
 		NWorldEdit::EditObject( Session.Document, Id, "Inspector.Mesh.Smooth" )->Mesh.GetValue().SmoothAngle = Smooth;
 	}
 	if ( ImGui::IsItemHovered() )
 	{
-		ImGui::SetTooltip( "Faces whose angle is within this are shaded as one smooth surface (0 = every face flat)" );
+		ImGui::SetTooltip( NEditorCulture::Text( "平滑化する最大角度", "Maximum smooth angle" ) );
 	}
 
 	// 材質
-	SectionLabel( "Materials" );
+	SectionLabel( NEditorCulture::Text( "マテリアル", "Materials" ) );
 	if ( Mesh.Materials.IsEmpty() )
 	{
-		ImGui::TextDisabled( "(none: every face uses the default grey)" );
+		ImGui::TextDisabled( NEditorCulture::Text( "既定", "Default" ) );
 	}
 	int32 RemoveIndex = -1;
 	for ( int32 i = 0; i < Mesh.Materials.Num(); ++i )
@@ -528,7 +540,7 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 		ImGui::PushID( i );
 		// UI変更でmaterial配列参照を保持しないslot設定値。
 		const FEditMeshMaterial Material = Mesh.Materials[i];
-		FString Title = FString::Printf( "%d  %s", i, Material.Name.IsEmpty() ? "(unnamed)" : *Material.Name );
+		FString Title = FString::Printf( "%d  %s", i, Material.Name.IsEmpty() ? NEditorCulture::Text( "無名", "Unnamed" ) : *Material.Name );
 		const bool bOpen = ImGui::TreeNodeEx( "##Material", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_DefaultOpen, "%s", UI_TEXT( Title ) );
 		ImGui::SameLine( ImGui::GetWindowWidth() - 36.0f );
 		if ( ImGui::SmallButton( "x" ) )
@@ -537,18 +549,18 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 		}
 		if ( ImGui::IsItemHovered() )
 		{
-			ImGui::SetTooltip( "Remove this material (its faces use material 0)" );
+			ImGui::SetTooltip( NEditorCulture::Text( "削除して 0 に戻す", "Remove and reset to 0" ) );
 		}
 		if ( bOpen )
 		{
 			FString Name = Material.Name;
 			ImGui::SetNextItemWidth( -FLT_MIN );
-			if ( NDebugUI::InputStringWithHint( "##Name", "name", Name ) )
+			if ( NDebugUI::InputStringWithHint( "##Name", NEditorCulture::Text( "名前", "Name" ), Name ) )
 			{
 				NWorldEdit::EditObject( Session.Document, Id, *FString::Printf( "Inspector.Mesh.Name.%d", i ) )->Mesh.GetValue().Materials[i].Name = Name;
 			}
 			float Color[3] = { Material.Color.r / 255.0f, Material.Color.g / 255.0f, Material.Color.b / 255.0f };
-			if ( ImGui::ColorEdit3( "Colour", Color, ImGuiColorEditFlags_NoInputs ) )
+			if ( ImGui::ColorEdit3( NEditorCulture::Text( "色", "Color" ), Color, ImGuiColorEditFlags_NoInputs ) )
 			{
 				const FColor32 Picked = ToColor32( Color );
 				FEditMeshMaterial& Target = NWorldEdit::EditObject( Session.Document, Id, *FString::Printf( "Inspector.Mesh.Color.%d", i ) )->Mesh.GetValue().Materials[i];
@@ -556,36 +568,36 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 			}
 			FString Texture = Material.Texture;
 			bool bChanged = false;
-			ImGui::TextUnformatted( "Image" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "画像", "Image" ) );
 			ImGui::SetNextItemWidth( -FLT_MIN );
-			bChanged = NDebugUI::FileCombo( "##Texture", Texture, S.TextureFiles, "(none)" );
+			bChanged = NDebugUI::FileCombo( "##Texture", Texture, S.TextureFiles, NEditorCulture::Text( "なし", "None" ) );
 			if ( bChanged )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Mesh.GetValue().Materials[i].Texture = Texture;
 			}
 			if ( !Texture.IsEmpty() && S.AssetInfo.IsValid() && !S.AssetInfo->Exists( Texture ) )
 			{
-				ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "'%s' was not found", UI_TEXT( Texture ) );
+				ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), NEditorCulture::Text( "未検出：%s", "Missing: %s" ), UI_TEXT( Texture ) );
 			}
 			float32 Tile = Material.Tile;
-			if ( ImGui::DragFloat( "Tile (m per picture)", &Tile, 0.02f, 0.01f, 1000.0f, "%.2f" ) )
+			if ( ImGui::DragFloat( NEditorCulture::Text( "タイル幅 (m)", "Tile (m)" ), &Tile, 0.02f, 0.01f, 1000.0f, "%.2f" ) )
 			{
 				NWorldEdit::EditObject( Session.Document, Id, *FString::Printf( "Inspector.Mesh.Tile.%d", i ) )->Mesh.GetValue().Materials[i].Tile = NMath::Max( Tile, 0.001f );
 			}
 			float32 Offset[2] = { Material.Offset.x, Material.Offset.y };
-			if ( ImGui::DragFloat2( "Offset", Offset, 0.01f ) )
+			if ( ImGui::DragFloat2( NEditorCulture::Text( "オフセット", "Offset" ), Offset, 0.01f ) )
 			{
 				NWorldEdit::EditObject( Session.Document, Id, *FString::Printf( "Inspector.Mesh.Offset.%d", i ) )->Mesh.GetValue().Materials[i].Offset = FVector2( Offset[0], Offset[1] );
 			}
 			bool bTwoSided = Material.bTwoSided;
-			if ( ImGui::Checkbox( "Two-sided", &bTwoSided ) )
+			if ( ImGui::Checkbox( NEditorCulture::Text( "両面", "Two-sided" ), &bTwoSided ) )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Mesh.GetValue().Materials[i].bTwoSided = bTwoSided;
 			}
 			if ( bEditing )
 			{
 				ImGui::BeginDisabled( Session.GetMeshSelection().IsEmpty() );
-				if ( ImGui::Button( "Assign to chosen faces" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "選択面に割り当て", "Assign to selection" ) ) )
 				{
 					Session.MeshSetMaterial( i );
 				}
@@ -629,7 +641,7 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 		NEditMesh::RemoveMaterial( Edited, RemoveIndex );
 		NWorldEdit::EditObject( Session.Document, Id )->Mesh = Edited;
 	}
-	if ( ImGui::Button( "Add material" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "マテリアルを追加", "Add material" ) ) )
 	{
 		// 同frameの入力で保存された変更を保つ最新documentから追加する。
 		const FWorldObject* CurrentObject = Session.Document.Get().FindObject( Id );

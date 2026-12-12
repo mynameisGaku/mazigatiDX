@@ -1,4 +1,5 @@
 ﻿#include "SpriteSheetEditor.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "SpriteSheetEditorInternal.h"
 #include "Library/DebugUI/Common/EditorLog.h"
 
@@ -222,7 +223,7 @@ bool NDebugUI::NewSpriteSheetFromTexture( FSpriteSheetEditorState& State, const 
 	State.FilePath.Empty();
 	State.SaveAsPath.Empty();
 	ResetSelection( State );
-	SetStatus( State, "New sprite sheet for " + Definition.TexturePath + ". Set up the grid, add clips, then File > Save as." );
+	SetStatus( State, NEditorCulture::Text( "新規シート ", "New sprite sheet " ) + Definition.TexturePath );
 	return true;
 }
 

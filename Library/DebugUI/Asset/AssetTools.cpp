@@ -1,4 +1,5 @@
-﻿#include "AssetTools.h"
+﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "AssetTools.h"
 
 
 #include "Library/Core/Collection/Sort.h"
@@ -452,6 +453,11 @@ bool NDebugUI::OpenAssetInEditor( FAssetToolsState& State, const FString& AssetP
 		return State.SpriteSheet.FilePath == Path && State.SpriteSheet.Document.IsDirty() ? true : OpenSpriteSheetFile( State.SpriteSheet, Path );
 	case EAssetBrowserKind::Sound:
 		State.bShowSoundEditor = true;
+		// ブラウザで同じ音を選び直しても、未保存の波形と履歴を残す。読み直しは音声画面で明示する。
+		if ( State.SoundEditor.bDirty && NWorld::NormalizeAssetPath( State.SoundEditor.FilePath ) == NWorld::NormalizeAssetPath( Path ) )
+		{
+			return true;
+		}
 		return OpenSoundFile( State.SoundEditor, Path );
 	case EAssetBrowserKind::ModelAnimation:
 		if ( State.ModelAnimation.Document.IsDirty() && State.ModelAnimation.FilePath != Path )
@@ -490,19 +496,19 @@ bool NDebugUI::OpenAssetInEditor( FAssetToolsState& State, const FString& AssetP
 
 void NDebugUI::DrawAssetToolsMenuItems( FAssetToolsState& State )
 {
-	ImGui::MenuItem( "Project (asset browser)", nullptr, &State.bShowBrowser );
-	ImGui::MenuItem( "Assets (loaded)", nullptr, &State.bShowAssets );
-	ImGui::MenuItem( "Audio", nullptr, &State.bShowAudio );
-	ImGui::MenuItem( "Sound editor", nullptr, &State.bShowSoundEditor );
-	ImGui::MenuItem( "Sprite sheet editor", nullptr, &State.bShowSpriteSheetEditor );
-	ImGui::MenuItem( "Model animation editor", nullptr, &State.bShowModelAnimationEditor );
-	ImGui::MenuItem( "World editor", nullptr, &State.bShowWorldEditor );
-	ImGui::MenuItem( "Material editor", nullptr, &State.bShowMaterialEditor );
-	ImGui::MenuItem( "AI editor", nullptr, &State.bShowAIEditor );
-	ImGui::MenuItem( "AI debugger", nullptr, &State.bShowAIDebugger );
+	ImGui::MenuItem( NEditorCulture::Text( "コンテンツ", "Project (asset browser)" ), nullptr, &State.bShowBrowser );
+	ImGui::MenuItem( NEditorCulture::Text( "読み込み済み", "Assets (loaded)" ), nullptr, &State.bShowAssets );
+	ImGui::MenuItem( NEditorCulture::Text( "オーディオ", "Audio" ), nullptr, &State.bShowAudio );
+	ImGui::MenuItem( NEditorCulture::Text( "サウンド", "Sound editor" ), nullptr, &State.bShowSoundEditor );
+	ImGui::MenuItem( NEditorCulture::Text( "スプライトシート", "Sprite sheet editor" ), nullptr, &State.bShowSpriteSheetEditor );
+	ImGui::MenuItem( NEditorCulture::Text( "モデルアニメーション", "Model animation editor" ), nullptr, &State.bShowModelAnimationEditor );
+	ImGui::MenuItem( NEditorCulture::Text( "ワールド", "World editor" ), nullptr, &State.bShowWorldEditor );
+	ImGui::MenuItem( NEditorCulture::Text( "マテリアル", "Material editor" ), nullptr, &State.bShowMaterialEditor );
+	ImGui::MenuItem( NEditorCulture::Text( "AI", "AI editor" ), nullptr, &State.bShowAIEditor );
+	ImGui::MenuItem( NEditorCulture::Text( "AI デバッガー", "AI debugger" ), nullptr, &State.bShowAIDebugger );
 	// 外側の表示切替から閉じるときも、未保存の確認を省略しない。
 	bool bShowEffect = State.bShowEffectEditor;
-	if ( ImGui::MenuItem( "Effect editor", nullptr, &bShowEffect ) )
+	if ( ImGui::MenuItem( NEditorCulture::Text( "エフェクト", "Effect editor" ), nullptr, &bShowEffect ) )
 	{
 		if ( bShowEffect )
 		{
@@ -571,6 +577,12 @@ void NDebugUI::DrawAssetTools( FAssetToolsState& State )
 	if ( State.bShowBrowser )
 	{
 		DrawAssetBrowser( State.Browser, [&State]( const FString& Path ) { return OpenAssetInEditor( State, Path ); }, [&State]( const FString& Path ) { return IsAssetOpenInEditor( State, Path ); }, &State.bShowBrowser );
+		// コンテンツだけで起動した場合にも、ドラッグ中は既存のワールドを配置先として開く。
+		const ImGuiPayload* Drag = ImGui::GetDragDropPayload();
+		if ( Drag && Drag->IsDataType( NDebugUI::WorldAssetPayloadType ) )
+		{
+			State.bShowWorldEditor = true;
+		}
 	}
 	if ( State.bShowAIEditor )
 	{
@@ -596,7 +608,8 @@ void NDebugUI::ApplyAssetToolsCommandLine( FAssetToolsState& State )
 		State.bShowSpriteSheetEditor = ContainsToken( *Tools, "sprite" );
 		State.bShowSoundEditor = ContainsToken( *Tools, "sound" );
 		State.bShowModelAnimationEditor = ContainsToken( *Tools, "model" );
-		State.bShowWorldEditor = ContainsToken( *Tools, "world" );
+		State.WorldEditor.bShowPlacement = ContainsToken( *Tools, "placement" );
+		State.bShowWorldEditor = State.WorldEditor.bShowPlacement || ContainsToken( *Tools, "world" );
 		State.bShowEffectEditor = ContainsToken( *Tools, "effect" );
 		State.bShowMaterialEditor = ContainsToken( *Tools, "material" );
 		State.bShowAIDebugger = ContainsToken( *Tools, "ai" );

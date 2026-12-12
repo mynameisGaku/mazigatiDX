@@ -34,6 +34,32 @@ namespace
 	}
 }
 
+bool NWorldEditor::RayVsTriangle( const FVector3& Origin, const FVector3& Direction, const FVector3& A, const FVector3& B, const FVector3& C, float32& OutT )
+{
+	const FVector3 Edge1 = B - A, Edge2 = C - A;
+	const FVector3 P = FVector3::Cross( Direction, Edge2 );
+	const float32 Determinant = FVector3::Dot( Edge1, P );
+	if ( NMath::Abs( Determinant ) < 1.0e-12f )
+	{
+		return false;
+	}
+	const float32 InvDeterminant = 1.0f / Determinant;
+	const FVector3 ToOrigin = Origin - A;
+	const float32 U = FVector3::Dot( ToOrigin, P ) * InvDeterminant;
+	if ( U < 0.0f || U > 1.0f )
+	{
+		return false;
+	}
+	const FVector3 Q = FVector3::Cross( ToOrigin, Edge1 );
+	const float32 V = FVector3::Dot( Direction, Q ) * InvDeterminant;
+	if ( V < 0.0f || U + V > 1.0f )
+	{
+		return false;
+	}
+	OutT = FVector3::Dot( Edge2, Q ) * InvDeterminant;
+	return OutT >= 0.0f;
+}
+
 bool NWorldEditor::RayVsBox( const FEditorRay& Ray, const FVector3& Min, const FVector3& Max, float32& OutT, FVector3* OutNormal )
 {
 	const float32 Origin[3] = { Ray.Origin.x, Ray.Origin.y, Ray.Origin.z };

@@ -1,4 +1,5 @@
 ﻿#include "ModelAnimationEditor.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "ModelAnimationEditorInternal.h"
 #include "Library/DebugUI/Common/EditorLog.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
@@ -196,7 +197,7 @@ bool NDebugUI::NewModelAnimationFromModel( FModelAnimationEditorState& State, co
 		State.FilePath.Empty();
 		State.SaveAsPath.Empty();
 		ResetSelection( State );
-		SetStatus( State, "New motion pack from animation-only file " + Normalized + ". Pick a Preview model in the Model tab to view in 3D." );
+		SetStatus( State, NEditorCulture::Text( "新規モーション ", "New motion pack " ) + Normalized );
 		return true;
 	}
 
@@ -205,7 +206,7 @@ bool NDebugUI::NewModelAnimationFromModel( FModelAnimationEditorState& State, co
 	State.FilePath.Empty();
 	State.SaveAsPath.Empty();
 	ResetSelection( State );
-	SetStatus( State, "New animation set for " + Definition.ModelPath + ". Add clips from the model, then File > Save as." );
+	SetStatus( State, NEditorCulture::Text( "新規アニメーション ", "New animation set " ) + Definition.ModelPath );
 	return true;
 }
 
@@ -217,7 +218,7 @@ bool NDebugUI::NewMotionPack( FModelAnimationEditorState& State, const FString& 
 	State.FilePath.Empty();
 	State.SaveAsPath.Empty();
 	ResetSelection( State );
-	SetStatus( State, "New motion pack (no bound model). Add clips from animation files, and optionally pick a Preview model." );
+	SetStatus( State, NEditorCulture::Text( "新規モーション", "New motion pack" ) );
 	return true;
 }
 

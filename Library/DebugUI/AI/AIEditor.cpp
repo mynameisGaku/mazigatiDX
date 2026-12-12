@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "AIEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/Common/EditorLog.h"
 
 #include "Library/Core/Log/Log.h"
@@ -258,7 +259,7 @@ namespace
 		}
 		S.SaveAsPath.Empty();
 		ResetSelection( S );
-		NAIEditor::SetStatus( S, FString::Printf( "New %s. Edit it, then File > Save as.", NameOf( Tab ) ) );
+		NAIEditor::SetStatus( S, FString::Printf( "%s %s", NEditorCulture::Text( "新規", "New" ), NameOf( Tab ) ) );
 	}
 
 	bool SaveTab( FState& S, EAIEditorTab Tab, const FString& AssetPath )
@@ -356,7 +357,7 @@ namespace
 		if ( Count < 0 )
 		{
 			// カタログが無い（ゲームの部品は「未登録」と出る）。ゲームの実行ファイルでは、本物の部品が登録されているので、気にしない
-			NAIEditor::SetStatus( S, FString::Printf( "No parts catalog (%s). Game-specific parts show as not registered; write it from the game with the console command 'ai.parts'.", NAI::DefaultPartsCatalogPath ) );
+			NAIEditor::SetStatus( S, FString::Printf( "%s (%s)", NEditorCulture::Text( "部品カタログなし", "No parts catalog" ), NAI::DefaultPartsCatalogPath ) );
 		}
 		else
 		{
@@ -457,7 +458,7 @@ namespace
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "Open file", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( UI_TEXT( FString::Printf( "Choose a %s (*%s under the asset folder):", NameOf( Tab ), ExtensionOf( Tab ) ) ) );
+			ImGui::Text( "%s (*%s)", NameOf( Tab ), ExtensionOf( Tab ) );
 			NDebugUI::FileCombo( "##OpenFile", S.OpenSelection, FilesOf( S, Tab ), "(choose a file)" );
 			ImGui::BeginDisabled( S.OpenSelection.IsEmpty() );
 			if ( ImGui::Button( "Open" ) )
@@ -476,7 +477,7 @@ namespace
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "Save file as", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( UI_TEXT( FString::Printf( "Path under the asset folder (the %s extension is added):", ExtensionOf( Tab ) ) ) );
+			ImGui::Text( "%s (*%s)", NEditorCulture::Text( "保存先", "Save path" ), ExtensionOf( Tab ) );
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
 			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )
 			{

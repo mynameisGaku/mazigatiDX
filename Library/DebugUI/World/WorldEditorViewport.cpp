@@ -1,10 +1,12 @@
 ﻿
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/World/Editor/EditorPicking.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
@@ -15,6 +17,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/State/Lighting.h"
 #include "Library/Framework/Render/State/RenderState3D.h"
+#include "Library/Framework/Render/Types/Vertex3D.h"
 
 //=============================================================================
 // ワールドエディタの 3D の視界（ビューポート）
@@ -51,6 +54,7 @@ namespace
 		}
 		// 前の描画先を手放してから、新しい大きさで作る（同じ名前を使い回す）
 		S.ViewTarget.Reset();
+		S.PostTarget.Reset();
 		CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
 		if ( Assets == nullptr )
 		{
@@ -69,37 +73,87 @@ namespace
 	//=========================================================================
 	// 3D の描画
 	//=========================================================================
-	void RecordGrid( FDrawContext& Draw, const FEditorCamera& Camera )
+	// 視点の高さに応じた格子を地面に描く。遠方で線の間隔が狭くなるほど薄くし、十倍刻みの粗い線を残す。
+	void RecordGrid( FDrawContext& Draw, const FEditorCamera& Camera, const FEditorViewport& View )
 	{
-		// 注視点までの距離に合わせた 1, 10, 100 ... の間隔。10 本ごとに濃い線
-		const float32 Cell = NMath::Pow( 10.0f, NMath::Floor( NMath::Log10( NMath::Max( Camera.Distance * 0.25f, 0.01f ) ) ) );
-		constexpr int32 Half = 24;
-		const int32 CenterX = static_cast<int32>( NMath::Round( Camera.Target.x / Cell ) );
-		const int32 CenterZ = static_cast<int32>( NMath::Round( Camera.Target.z / Cell ) );
-		const float32 MinX = static_cast<float32>( CenterX - Half ) * Cell, MaxX = static_cast<float32>( CenterX + Half ) * Cell;
-		const float32 MinZ = static_cast<float32>( CenterZ - Half ) * Cell, MaxZ = static_cast<float32>( CenterZ + Half ) * Cell;
-		const FColor32 Minor( 58, 61, 70, 255 ), Major( 82, 86, 98, 255 );
-		for ( int32 i = -Half; i <= Half; ++i )
+		const FVector3 Eye = Camera.GetEye(); // 格子は注視点でなく視点直下を中心に広げる。
+		const float32 Height = NMath::Abs( Eye.y ); // 地面からの高さ。
+		if ( !View.IsValid() || Height < 0.0001f )
 		{
-			const int32 IndexX = CenterX + i, IndexZ = CenterZ + i;
-			const float32 X = static_cast<float32>( IndexX ) * Cell, Z = static_cast<float32>( IndexZ ) * Cell;
-			if ( IndexX == 0 )
+			return;
+		}
+		constexpr int32 Half = 72; // 一段の線を左右に出す数。
+		constexpr int32 Levels = 4; // 手前から遠方まで十倍ずつ間隔を変える。
+		constexpr float32 Steps[] = { -1.0f, -0.5f, -0.2f, -0.06f, 0.0f, 0.06f, 0.2f, 0.5f, 1.0f }; // 線に沿って濃さを変える位置。
+		constexpr int32 MaxVertices = 2 * ( 2 * Half + 1 ) * ( static_cast<int32>( sizeof( Steps ) / sizeof( Steps[0] ) ) - 1 ) * 2; // 縦横の各線を最大八区間に分ける。
+		static_assert( FDrawPrimitive3DData::GetCommandWords( MaxVertices, 0 ) <= 65535, "grid must fit in one primitive command per level" );
+		const float32 Pixels = static_cast<float32>( View.Height ) / ( 2.0f * NMath::Tan( View.FovY * 0.5f ) ); // 視点から一単位先での投影倍率。
+		const float32 Range = NMath::Max( Height, Camera.Distance * 0.25f ); // 水平に近い視線でも粗い段を残す。
+		float32 Cell = NMath::Pow( 10.0f, NMath::Floor( NMath::Log10( Range * 10.0f / Half ) ) ); // 最も細かい段の一目盛り。
+		TArray<FVertex3D> Vertices; // 同じ段を一つの命令で描く。
+		Vertices.Reserve( MaxVertices );
+
+		// 背景の直後に描き、地面より下の物体も格子の深度で隠さない。
+		const FBlendState PreviousBlend = Draw.GetBlendState(); // 続くアクターの描画に戻す。
+		FDepthState Depth; // ワールド本体と同じ深度比較を使う。
+		Depth.bWriteDepth = false;
+		Draw.Depth( Depth );
+		Draw.UseLighting( false );
+		Draw.Blend( EDrawBlend::Alpha );
+		for ( int32 Level = 0; Level < Levels; ++Level, Cell *= 10.0f )
+		{
+			Vertices.Reset();
+			const float32 Radius = NMath::Min( Cell * Half, View.Far * 0.95f ); // 遠いクリップ面の手前で消す。
+			for ( int32 Axis = 0; Axis < 2; ++Axis )
 			{
-				Draw.Line3D( FVector3( X, 0, MinZ ), FVector3( X, 0, MaxZ ), FColor32( 70, 100, 190, 255 ) );   // Z 軸
+				const bool bAlongX = Axis == 0; // X に沿う線は Z が一定。
+				const float32 Along = bAlongX ? Eye.x : Eye.z; // 線の方向での視点の位置。
+				const float32 Across = bAlongX ? Eye.z : Eye.x; // 線と直交する方向での視点の位置。
+				const float32 Center = NMath::Round( Across / Cell ); // 原点を基準にした番号で目盛りを固定する。
+				for ( int32 Offset = -Half; Offset <= Half; ++Offset )
+				{
+					const float32 Index = Center + static_cast<float32>( Offset ); // 十本目は次の段に任せて重ね描きを避ける。
+					if ( Level + 1 < Levels && NMath::Fmod( Index, 10.0f ) == 0.0f )
+					{
+						continue;
+					}
+					const float32 Fixed = Index * Cell; // 線に沿って変化しない座標。
+					const float32 Delta = Fixed - Across; // 視点からの横ずれ。
+					const float32 Side = NMath::Sqrt( Height * Height + Delta * Delta ); // 視点から直線までの最短距離。
+					if ( Side >= Radius )
+					{
+						continue;
+					}
+					FVertex3D Previous; // 直前の分割点。
+					for ( const float32 Step : Steps )
+					{
+						const float32 Span = Radius * Step; // 線に沿った視点からの距離。
+						const float32 Distance = NMath::Sqrt( Side * Side + Span * Span ); // 視点から分割点までの距離。
+						const float32 Spacing = Pixels * Cell * Height / ( Distance * Side ); // 視線の傾きを含む画面上の線間隔の目安。
+						const float32 Strength = 36.0f * NMath::SmoothStep( 2.0f, 18.0f, Spacing ) + 46.0f * NMath::SmoothStep( 28.0f, 160.0f, Spacing ); // 接近した線だけを強調する。
+						const float32 Fade = 1.0f - NMath::SmoothStep( 0.45f, 1.0f, Distance / Radius ); // 表示範囲の端で消す。
+						const uint8 Alpha = static_cast<uint8>( ( Index == 0.0f ? 195.0f : Strength ) * Fade + 0.5f ); // 座標軸の色を残す。
+						const FColor32 Color = Index != 0.0f ? FColor32( 169, 198, 228, Alpha ) : ( bAlongX ? FColor32( 238, 98, 102, Alpha ) : FColor32( 81, 147, 255, Alpha ) ); // X は赤、Z は青。
+						const FVector3 Position = bAlongX ? FVector3( Along + Span, 0, Fixed ) : FVector3( Fixed, 0, Along + Span ); // 地面上の分割点。
+						const FVertex3D Current = FVertex3D::Make( Position, FVector3::Up, Color ); // 区間の終端。
+						if ( Step != Steps[0] && ( Previous.Diffuse.a != 0 || Alpha != 0 ) )
+						{
+							Vertices.Add( Previous );
+							Vertices.Add( Current );
+						}
+						Previous = Current;
+					}
+				}
 			}
-			else
+			if ( !Vertices.IsEmpty() )
 			{
-				Draw.Line3D( FVector3( X, 0, MinZ ), FVector3( X, 0, MaxZ ), IndexX % 10 == 0 ? Major : Minor );
-			}
-			if ( IndexZ == 0 )
-			{
-				Draw.Line3D( FVector3( MinX, 0, Z ), FVector3( MaxX, 0, Z ), FColor32( 190, 75, 75, 255 ) );    // X 軸
-			}
-			else
-			{
-				Draw.Line3D( FVector3( MinX, 0, Z ), FVector3( MaxX, 0, Z ), IndexZ % 10 == 0 ? Major : Minor );
+				Draw.Primitive3D( Vertices.GetData(), Vertices.Num(), EDrawPrimitive::Lines );
 			}
 		}
+		Draw.SetBlendState( PreviousBlend );
+		Draw.UseLighting( true );
+		Depth.bWriteDepth = true;
+		Draw.Depth( Depth );
 	}
 
 	// 当たり判定の色（凡例と同じ）
@@ -219,7 +273,7 @@ namespace
 
 		if ( S.bShowGrid )
 		{
-			RecordGrid( Draw, S.Session.Camera );
+			RecordGrid( Draw, S.Session.Camera, S.View );
 		}
 		TSet<int32> SeenMeshes;
 
@@ -228,6 +282,10 @@ namespace
 			const FWorldObject& Object = World.Objects[Index];
 			const FTransform& Placed = S.FrameTransforms[Index];
 			S.FrameShapes.Add( NWorldEditor::GatherShapes( Object, Placed, Context ) );
+			if ( S.HiddenInEditor.Contains( Object.Id ) )
+			{
+				continue;
+			}
 			const TArray<FEditorShape>& Shapes = S.FrameShapes[Index];
 			const bool bSelected = S.Session.IsSelected( Object.Id );
 			bool bShownModel = false;
@@ -369,6 +427,7 @@ namespace
 
 	void RenderScene( FState& S )
 	{
+		S.bShowPostTarget = false;
 		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>();
 		if ( Executor == nullptr || !S.ViewTarget.IsValid() )
 		{
@@ -382,9 +441,9 @@ namespace
 		ViewCamera.Near = S.View.Near;
 		ViewCamera.Far = S.View.Far;
 
-		// 光は、カメラの向きから当てる（どの面も見える）。DxLib に最初からあるライトは切り、同じ白い光を、カメラの向きで足す
-		FLight Light = FLight::MakeDirectionalLux( Camera.GetForward(), 123500.0f );
-		Light.Ambient = FColor( 0.4f, 0.4f, 0.45f, 1.0f );
+		const FWorldEnvironment& Environment = S.Session.Document.Get().Settings.Environment; // 親ワールドが持つ太陽と画面効果。
+		const FLight Light = NWorld::MakeSunLight( Environment ); // カメラを動かしても光の向きを変えない。
+		const FLight Sky = NWorld::MakeSkyLight( Environment ); // 陰側を照らす拡散光。
 
 		// 描画先・深度・カメラ・光を決めて、Record を記録する（1 回の実行。終わると、描画先・カメラ・光は元に戻る）
 		const auto RecordInView = [&]( FDrawBuffer& Buffer, bool bClear, bool bWriteDepth, const auto& Record )
@@ -396,8 +455,9 @@ namespace
 			}
 			if ( bClear )
 			{
-				Draw.Clear( FColor32( 38, 40, 48, 255 ) );
+				Draw.Clear( FColor32( 30, 36, 47, 255 ) );
 				Draw.ClearDepth();
+				NWorld::DrawSky( Draw, Environment, S.ViewWidth, S.ViewHeight, Camera.GetForward().y, S.View.FovY );
 			}
 			FDepthState DepthState;
 			DepthState.bTestDepth = true;
@@ -406,7 +466,13 @@ namespace
 			const bool bCamera = Draw.PushCamera( ViewCamera );
 			Draw.DefaultLight( false );
 			const bool bLight = Draw.PushLight( Light );
+			const bool bSky = Draw.PushLight( Sky ); // 光を追加できた場合だけ、記録後に外す。
+			Draw.UseLighting( bWriteDepth );
 			Record( Draw );
+			if ( bSky )
+			{
+				Draw.PopLight();
+			}
 			if ( bLight )
 			{
 				Draw.PopLight();
@@ -437,6 +503,38 @@ namespace
 			NWorldEditorUI::RecordEffectPreviews( S, Draw );
 		} );
 		Executor->Execute( FDrawSpan { EffectBuffer.Words.GetData(), EffectBuffer.Words.Num() } );
+
+		// 光と粒子の合成が終わった時点で、選択枠や操作軸を含めずに色を補正する。
+		if ( !Environment.bEnabled || !Environment.bPostProcess )
+		{
+			S.PostTarget.Reset();
+			return;
+		}
+		if ( !S.PostTarget )
+		{
+			CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // サイズごとに一度だけ確保する。
+			if ( !Assets )
+			{
+				return;
+			}
+			FRenderTargetDesc Desc; // 深度を参照しない全画面処理の出力先。
+			Desc.Width = S.ViewWidth;
+			Desc.Height = S.ViewHeight;
+			Desc.bAlpha = false;
+			Desc.bDepth = false;
+			S.PostTarget = Assets->CreateRenderTarget( "Editor/World/Color", Desc );
+		}
+		FDrawBuffer PostBuffer; // 処理できなければ記録分を捨てて元の画像を使う。
+		FDrawContext Post( PostBuffer ); // ワールド以外の描画先に影響させない。
+		if ( S.PostTarget && Post.PushTarget( S.PostTarget ) )
+		{
+			S.bShowPostTarget = NWorld::DrawWorldPostProcess( Post, Environment, S.ViewTarget, S.PostMaterial, S.ViewWidth, S.ViewHeight );
+			Post.PopTarget();
+			if ( S.bShowPostTarget )
+			{
+				Executor->Execute( FDrawSpan { PostBuffer.Words.GetData(), PostBuffer.Words.Num() } );
+			}
+		}
 	}
 
 	//=========================================================================
@@ -511,12 +609,29 @@ namespace
 		O.DrawList->AddTriangleFilled( Tip, ImVec2( To.x + Perpendicular.x * 5.5f, To.y + Perpendicular.y * 5.5f ), ImVec2( To.x - Perpendicular.x * 5.5f, To.y - Perpendicular.y * 5.5f ), Color );
 	}
 
+	// 複数選択に非表示の項目が混じると全体を誤って動かせるため、描画と当たり判定を一緒に止める。
+	bool CanUseGizmo( const FState& S )
+	{
+		if ( !S.bShowGizmo || S.HiddenInEditor.IsEmpty() )
+		{
+			return S.bShowGizmo;
+		}
+		for ( const int32 Id : S.Session.GetSelection() )
+		{
+			if ( S.HiddenInEditor.Contains( Id ) )
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	void DrawGizmo( const FOverlay& O )
 	{
 		FState& S = O.S;
 		CWorldEditorSession& Session = S.Session;
 		FEditorGizmoFrame Frame;
-		if ( !S.bShowGizmo || !Session.GetGizmoFrame( S.View, Frame ) )
+		if ( !CanUseGizmo( S ) || !Session.GetGizmoFrame( S.View, Frame ) )
 		{
 			return;
 		}
@@ -620,9 +735,9 @@ namespace
 		FString Text;
 		switch ( Session.GizmoMode )
 		{
-		case EEditorGizmoMode::Translate: Text = FString::Printf( "move  %+.2f  %+.2f  %+.2f", Delta.Translation.x, Delta.Translation.y, Delta.Translation.z ); break;
-		case EEditorGizmoMode::Rotate: Text = FString::Printf( "rotate  %+.1f deg", Delta.AngleRadians * NMath::RAD2DEG ); break;
-		case EEditorGizmoMode::Scale: Text = Delta.Scale.x == Delta.Scale.y && Delta.Scale.y == Delta.Scale.z ? FString::Printf( "scale  x%.2f", Delta.Scale.x ) : FString::Printf( "scale  x%.2f  x%.2f  x%.2f", Delta.Scale.x, Delta.Scale.y, Delta.Scale.z ); break;
+		case EEditorGizmoMode::Translate: Text = FString::Printf( NEditorCulture::Text( "移動  %+.2f  %+.2f  %+.2f", "move  %+.2f  %+.2f  %+.2f" ), Delta.Translation.x, Delta.Translation.y, Delta.Translation.z ); break;
+		case EEditorGizmoMode::Rotate: Text = FString::Printf( NEditorCulture::Text( "回転  %+.1f°", "rotate  %+.1f deg" ), Delta.AngleRadians * NMath::RAD2DEG ); break;
+		case EEditorGizmoMode::Scale: Text = Delta.Scale.x == Delta.Scale.y && Delta.Scale.y == Delta.Scale.z ? FString::Printf( NEditorCulture::Text( "拡縮  x%.2f", "scale  x%.2f" ), Delta.Scale.x ) : FString::Printf( NEditorCulture::Text( "拡縮  x%.2f  x%.2f  x%.2f", "scale  x%.2f  x%.2f  x%.2f" ), Delta.Scale.x, Delta.Scale.y, Delta.Scale.z ); break;
 		}
 		const ImVec2 Mouse = ImGui::GetIO().MousePos;
 		const ImVec2 Position( Mouse.x + 16.0f, Mouse.y + 18.0f );
@@ -631,17 +746,27 @@ namespace
 		O.DrawList->AddText( Position, NWorldEditorUI::ColorHighlight, UI_TEXT( Text ) );
 	}
 
+	// 左下にカメラと同じ向きの三軸を表示する。ゲーム内の Y 上向き座標をそのまま伝える。
 	void DrawAxesWidget( const FOverlay& O, const ImVec2& Size )
 	{
-		const FEditorCamera& Camera = O.S.Session.Camera;
-		const ImVec2 Base( O.Origin.x + 46.0f, O.Origin.y + Size.y - 46.0f );
-		const char* Names[3] = { "X", "Y", "Z" };
-		const FVector3 Axes[3] = { FVector3::Right, FVector3::Up, FVector3::Forward };
+		const FEditorCamera& Camera = O.S.Session.Camera; // 操作中の向きを投影に使う。
+		const float32 Unit = ImGui::GetFontSize() / 14.0f; // 画面倍率に合わせた目盛り。
+		const float32 Inset = NMath::Min( 37 * Unit, NMath::Min( Size.x, Size.y ) * 0.42f ); // 小さな画面でも文字を切らない。
+		const ImVec2 Base( O.Origin.x + Inset, O.Origin.y + Size.y - Inset ); // 三軸が交差する点。
+		const char* Names[3] = { "X", "Y", "Z" }; // 各軸の正方向。
+		const FVector3 Axes[3] = { FVector3::Right, FVector3::Up, FVector3::Forward }; // ワールド上の基底。
+		const ImU32 Shadow = IM_COL32( 8, 10, 13, 175 ); // 明るい背景でも読めるように縁を暗くする。
 		for ( int32 Axis = 0; Axis < 3; ++Axis )
 		{
-			const ImVec2 Tip( Base.x + FVector3::Dot( Axes[Axis], Camera.GetRight() ) * 30.0f, Base.y - FVector3::Dot( Axes[Axis], Camera.GetUp() ) * 30.0f );
-			O.DrawList->AddLine( Base, Tip, AxisColor( Axis ), 2.0f );
-			O.DrawList->AddText( ImVec2( Tip.x + 3.0f, Tip.y - 7.0f ), AxisColor( Axis ), Names[Axis] );
+			const float32 X = FVector3::Dot( Axes[Axis], Camera.GetRight() ) * Inset; // 正方向を画面の横軸に投影した長さ。
+			const float32 Y = -FVector3::Dot( Axes[Axis], Camera.GetUp() ) * Inset; // 画面の下が正なので符号を反転する。
+			const ImVec2 Tip( Base.x + X * 0.61f, Base.y + Y * 0.61f ); // 文字を覆わない線の終点。
+			O.DrawList->AddLine( Base, Tip, Shadow, 3.2f * Unit );
+			O.DrawList->AddLine( Base, Tip, AxisColor( Axis ), 1.8f * Unit );
+			const float32 LabelSize = 11 * Unit; // 軸名はほかの画面表示よりも小さくする。
+			const ImVec2 Pos( Base.x + X * 0.79f - LabelSize * 0.34f, Base.y + Y * 0.79f - LabelSize * 0.5f ); // 終点の少し先に文字を置く。
+			O.DrawList->AddText( ImGui::GetFont(), LabelSize, ImVec2( Pos.x + 1, Pos.y + 1 ), Shadow, Names[Axis] );
+			O.DrawList->AddText( ImGui::GetFont(), LabelSize, Pos, AxisColor( Axis ), Names[Axis] );
 		}
 	}
 
@@ -655,6 +780,10 @@ namespace
 		for ( int32 Index = 0; Index < World.Objects.Num() && Index < S.FrameShapes.Num(); ++Index )
 		{
 			const FWorldObject& Object = World.Objects[Index];
+			if ( S.HiddenInEditor.Contains( Object.Id ) )
+			{
+				continue;
+			}
 			const bool bSelected = S.Session.IsSelected( Object.Id );
 			const bool bHover = Object.Id == S.HoverObjectId && !bSelected && S.MouseMode == EMouseMode::None;
 			const TArray<FEditorShape>& Shapes = S.FrameShapes[Index];
@@ -721,24 +850,30 @@ namespace
 		DrawAxesWidget( O, Size );
 		DrawList->PopClipRect();
 
-		// 左上の情報
-		const FString Info = FString::Printf( "Distance %.1f   Grid %.3g", S.Session.Camera.Distance, NMath::Pow( 10.0f, NMath::Floor( NMath::Log10( NMath::Max( S.Session.Camera.Distance * 0.25f, 0.01f ) ) ) ) );
-		DrawList->AddText( ImVec2( Origin.x + 8.0f, Origin.y + 6.0f ), IM_COL32( 200, 205, 220, 200 ), UI_TEXT( Info ) );
-
 		// 当たり判定の凡例（色の意味）
 		if ( S.ColliderView != FState::EColliderView::Off )
 		{
-			float32 Y = Origin.y + 24.0f;
+			float32 Y = Origin.y + ImGui::GetFontSize() * 1.5f + 12.0f; // 上に重なる操作ボタンの下に並べる。
 			for ( const EEditorColliderDisplay Display : { EEditorColliderDisplay::Solid, EEditorColliderDisplay::SolidForced, EEditorColliderDisplay::Trigger, EEditorColliderDisplay::Off, EEditorColliderDisplay::OffForced } )
 			{
 				const FColor32 Color = GetColliderColor( Display );
 				DrawList->AddRectFilled( ImVec2( Origin.x + 8.0f, Y + 3.0f ), ImVec2( Origin.x + 18.0f, Y + 11.0f ), IM_COL32( Color.r, Color.g, Color.b, 255 ) );
-				DrawList->AddText( ImVec2( Origin.x + 24.0f, Y ), IM_COL32( 200, 205, 220, 190 ), NWorldEditor::GetColliderDisplayLabel( Display ) );
-				Y += 14.0f;
+				const char* Caption = nullptr; // 判定の種類と、個別の指定によるものかを示す。
+				switch ( Display )
+				{
+				case EEditorColliderDisplay::Solid: Caption = NEditorCulture::Text( "有効", "On" ); break;
+				case EEditorColliderDisplay::SolidForced: Caption = NEditorCulture::Text( "有効（個別）", "On (override)" ); break;
+				case EEditorColliderDisplay::Trigger: Caption = NEditorCulture::Text( "トリガー", "Trigger" ); break;
+				case EEditorColliderDisplay::Off: Caption = NEditorCulture::Text( "無効", "Off" ); break;
+				case EEditorColliderDisplay::OffForced: Caption = NEditorCulture::Text( "無効（個別）", "Off (override)" ); break;
+				default: Caption = NWorldEditor::GetColliderDisplayLabel( Display ); break;
+				}
+				DrawList->AddText( ImVec2( Origin.x + 24.0f, Y ), IM_COL32( 200, 205, 220, 190 ), Caption );
+				Y += ImGui::GetTextLineHeightWithSpacing();
 			}
 			if ( S.bMeshWireTruncated )
 			{
-				DrawList->AddText( ImVec2( Origin.x + 8.0f, Y ), IM_COL32( 255, 190, 90, 230 ), "mesh outlines: too many triangles, only part is drawn" );
+				DrawList->AddText( ImVec2( Origin.x + 8.0f, Y ), IM_COL32( 255, 190, 90, 230 ), NEditorCulture::Text( "三角形が多いため一部だけ表示", "Mesh outlines truncated" ) );
 			}
 		}
 	}
@@ -746,14 +881,14 @@ namespace
 	//=========================================================================
 	// 入力
 	//=========================================================================
-	void UpdateHover( FState& S, const FEditorRay& Ray, float32 MouseX, float32 MouseY )
+	void UpdateHover( FState& S, const FEditorRay& Ray, const FWorldEditorInput& Input )
 	{
 		CWorldEditorSession& Session = S.Session;
 		S.HoverHandle = EEditorGizmoHandle::None;
 		S.HoverObjectId = WorldNoId;
 		S.HoverMeshHit = FEditMeshHit();
 		FEditorGizmoFrame Frame;
-		if ( S.bShowGizmo && Session.GetGizmoFrame( S.View, Frame ) )
+		if ( CanUseGizmo( S ) && Session.GetGizmoFrame( S.View, Frame ) )
 		{
 			S.HoverHandle = NWorldEditor::HitTestGizmo( Frame, Session.GizmoMode, Ray );
 		}
@@ -766,15 +901,11 @@ namespace
 		{
 			if ( const FEditMesh* Mesh = Session.GetEditedMesh() )
 			{
-				S.HoverMeshHit = NWorldEditor::PickMeshElement( *Mesh, Session.GetEditedWorldTransform(), Session.Camera, S.View, MouseX, MouseY, Session.GetMeshElement() );
+				S.HoverMeshHit = NWorldEditor::PickMeshElement( *Mesh, Session.GetEditedWorldTransform(), Session.Camera, S.View, Input.MouseX, Input.MouseY, Session.GetMeshElement() );
 			}
 			return;
 		}
-		const TArray<FEditorHit> Hits = NWorldEditor::PickObjects( Session.Document.Get(), Ray, NWorldEditorUI::MakeShapeContext( S ) );
-		if ( !Hits.IsEmpty() )
-		{
-			S.HoverObjectId = Hits[0].ObjectId;
-		}
+		S.HoverObjectId = Session.GetClickCandidate( Ray, NWorldEditorUI::MakeShapeContext( S ), !Input.bCtrl && !Input.bShift );
 	}
 
 	CWorldEditorSession::ESelectMode GetSelectMode( const FWorldEditorInput& Input )
@@ -828,7 +959,9 @@ namespace
 		{
 			return;
 		}
-		const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload( NWorldEditorUI::AssetPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect );
+		const ImGuiPayload* Source = ImGui::GetDragDropPayload(); // ファイルと配置パネルで同じ位置計算を使う。
+		const bool bActor = Source && Source->IsDataType( NWorldEditorUI::PlacementPayloadType ); // 種類を表す英語名はパスとして解釈しない。
+		const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload( bActor ? NWorldEditorUI::PlacementPayloadType : NWorldEditorUI::AssetPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect );
 		if ( Payload != nullptr && Payload->Data != nullptr )
 		{
 			const FString Path = FString( static_cast<const char*>( Payload->Data ) );
@@ -842,12 +975,13 @@ namespace
 			const FEditorPlacement Placement = NWorldEditor::ComputePlacement( Ray, &S.Session.Document.Get(), NWorldEditorUI::MakeShapeContext( S ), Options );
 			S.bHasDropPreview = true;
 			S.DropPreviewPosition = Placement.Position;
-			S.DropPreviewName = NWorldEditor::GetAssetDisplayName( Path );
+			S.DropPreviewName = bActor ? FString( NWorldEditorUI::GetPlacementLabel( Path ) ) : NWorldEditor::GetAssetDisplayName( Path );
 			if ( Payload->IsDelivery() )
 			{
-				if ( S.Session.CreateAsset( Path, Placement.Position, S.AssetInfo.Get() ) == WorldNoId )
+				const bool bPlaced = bActor ? NWorldEditorUI::PlaceActor( S, Path, Placement.Position ) : S.Session.CreateAsset( Path, Placement.Position, S.AssetInfo.Get() ) != WorldNoId; // 一度のドロップで一回だけ履歴を進める。
+				if ( !bPlaced )
 				{
-					NWorldEditorUI::SetStatus( S, "Cannot place '" + Path + "': not a model, image or sound file", true );
+					NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "配置できません：", "Cannot place " ) + Path, true );
 				}
 				S.bHasDropPreview = false;
 			}
@@ -885,10 +1019,14 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	if ( S.ViewTarget.IsValid() )
 	{
-		DrawList->AddImage( NDebugUI::GetImGuiTexture( S.ViewTarget->GetImageHandle().Value ), Origin, ImVec2( Origin.x + static_cast<float32>( S.ViewWidth ), Origin.y + static_cast<float32>( S.ViewHeight ) ) );
+		const auto& Display = S.bShowPostTarget ? S.PostTarget : S.ViewTarget; // 後処理が無効なときも同じ背景と格子を使う。
+		DrawList->AddImage( NDebugUI::GetImGuiTexture( Display->GetImageHandle().Value ), Origin, ImVec2( Origin.x + static_cast<float32>( S.ViewWidth ), Origin.y + static_cast<float32>( S.ViewHeight ) ) );
 	}
 
-	ImGui::InvisibleButton( "##WorldView", Size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight );
+	// 画像の上に重ねた操作欄へ押下やドロップを行っても、背後のワールドへ入力を渡さない。
+	const float32 ToolbarHeight = NMath::Min( Size.y - 1.0f, ImGui::GetFontSize() * 1.5f + 6.0f ); // 射影とマウス座標は元の画像全体を基準にする。
+	ImGui::SetCursorScreenPos( ImVec2( Origin.x, Origin.y + ToolbarHeight ) );
+	ImGui::InvisibleButton( "##WorldView", ImVec2( Size.x, Size.y - ToolbarHeight ), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight );
 	const bool bHovered = ImGui::IsItemHovered();
 	HandleDrop( S, Origin );
 	if ( bHovered && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) )
@@ -902,6 +1040,9 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 void NWorldEditorUI::ReleaseViewport( FWorldEditorState& S )
 {
 	S.ViewTarget.Reset();
+	S.PostTarget.Reset();
+	S.PostMaterial.Reset();
+	S.bShowPostTarget = false;
 	S.ViewWidth = 0;
 	S.ViewHeight = 0;
 }
@@ -929,7 +1070,7 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			S.HoverObjectId = WorldNoId;
 			break;
 		}
-		UpdateHover( S, Ray, Input.MouseX, Input.MouseY );
+		UpdateHover( S, Ray, Input );
 		if ( Input.bRightClicked )
 		{
 			S.MouseMode = EMouseMode::Look;
@@ -993,7 +1134,7 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 		{
 			S.MouseMode = EMouseMode::None;   // 外から取り消された（Esc のショートカットなど）
 		}
-		else if ( Input.bEscapePressed || Input.bRightClicked )
+		else if ( Input.bEscapePressed || Input.bRightClicked || !CanUseGizmo( S ) )
 		{
 			Session.CancelGizmoDrag();
 			S.MouseMode = EMouseMode::None;

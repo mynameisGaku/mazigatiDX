@@ -50,10 +50,6 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 	{
 		State.bShowForceFieldGuides = bShowGuides;
 	}
-	ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-	ImGui::TextWrapped( "Fields are evaluated in World space, so Local particles are affected in World space too." );
-	ImGui::TextWrapped( "A field stays fixed in the World unless Follow emitter is on; then its center and directions move and turn with the emitter. The emitter scale never changes a radius or an acceleration." );
-	ImGui::PopStyleColor();
 
 	// コピーに含まれる力場の個数。
 	const int32 FieldCount = Emitter.ForceFields.Num();
@@ -248,9 +244,6 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Strength (m/s2)##ForceFieldStrength", &Field.Strength, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
 			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Frequency (rad/m)##ForceFieldFrequency", &Field.Frequency, 0.01f, 0.001f, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
 			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Scroll speed (rad/s)##ForceFieldScrollSpeed", &Field.ScrollSpeed, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
-			ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-			ImGui::TextWrapped( "Radial: negative Strength attracts, positive repels. Vortex: swirls around Axis (the sign reverses the turning direction). Turbulence: Strength is the amplitude, Frequency the wave density, Scroll speed how fast it changes. Inactive values are editable and retained." );
-			ImGui::PopStyleColor();
 		}
 	}
 

@@ -1,4 +1,5 @@
 ﻿#include "SpriteSheetEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NSpriteSheetEditorUI
 {
@@ -105,7 +106,7 @@ namespace NSpriteSheetEditorUI
 		}
 		else
 		{
-			DrawList->AddText( ImVec2( Origin.x + 8.0f, Origin.y + 8.0f ), IM_COL32( 230, 230, 230, 255 ), "Select a clip, or a frame, to preview it." );
+			DrawList->AddText( ImVec2( Origin.x + 8.0f, Origin.y + 8.0f ), IM_COL32( 230, 230, 230, 255 ), NEditorCulture::Text( "プレビュー未選択", "No preview selected" ) );
 		}
 
 		// 出来事の表示

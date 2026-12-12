@@ -2,6 +2,7 @@
 #ifndef FRAMEWORK_DEBUGUI_WORLDEDITOR_H
 #define FRAMEWORK_DEBUGUI_WORLDEDITOR_H
 #include "Library/Core/Collection/Array.h"
+#include "Library/DebugUI/World/WorldPlacementHistory.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Collection/Set.h"
 #include "Library/Core/Collection/String.h"
@@ -66,6 +67,8 @@ struct FWorldEditorInput
 	bool bHovered = true;            // マウスがビューポートの上にある（ほかのウィンドウに隠れていない）
 };
 
+class CMaterial;
+
 struct FWorldEditorState
 {
 	//-------------------------------------------------------------------------
@@ -79,6 +82,10 @@ struct FWorldEditorState
 	//-------------------------------------------------------------------------
 	bool bShowOutliner = true;
 	bool bShowInspector = true;
+	bool bExternalMenu = false; // 専用アプリでは編集メニューを画面上部にまとめる。
+	bool bShowPlacement = false; // ビューポートとは独立して開く配置パネル。
+	FString PlacementSearch; // 空欄なら選択中のカテゴリーだけを表示する。
+	CWorldPlacementHistory PlacementHistory; // 現在のプロジェクトで使った種類とお気に入り。
 	bool bShowAssets = true;
 	bool bShowIssues = true;
 
@@ -97,6 +104,9 @@ struct FWorldEditorState
 	//-------------------------------------------------------------------------
 	// ビューポートを描く描画先（パネルの大きさが変わったら作り直す）
 	TSharedPtr<CRenderTarget> ViewTarget;
+	TSharedPtr<CRenderTarget> PostTarget; // ワールドの色を読みながら別の画像へ書き出す。
+	TSharedPtr<CMaterial> PostMaterial; // この画面専用の露出と色の調整。
+	bool bShowPostTarget = false; // 最後まで記録できたフレームのみ処理後の画像を使う。
 	int32 ViewWidth = 0;
 	int32 ViewHeight = 0;
 	ImVec2 ViewOrigin = ImVec2( 0.0f, 0.0f );   // 最後に描いたビューポートの位置と大きさ（ImGui の画面座標。確認用の自動操作が使う）
@@ -150,13 +160,20 @@ struct FWorldEditorState
 	};
 	TMap<int32, FEffectPreview> EffectPreviews;
 	bool bPlayEffects = true;
+	bool bPauseEffects = false; // プレビューを破棄せず経過時間だけを止める。
 	uint32 EffectRestartSerial = 0;             // 増やすと、すべてやり直す
 
 	//-------------------------------------------------------------------------
 	// アウトライナー
 	//-------------------------------------------------------------------------
+	TSet<int32> HiddenInEditor; // この編集画面で一時的に非表示にした項目。ワールドには保存しない。
 	TSet<int32> Collapsed;
 	FString OutlinerFilter;
+	bool bUniformScale = false; // X、Y、Z の比率を保って拡縮する。
+	int32 PinnedObject = WorldNoId; // 固定中の詳細パネルが参照する項目。
+	int32 InspectorObject = WorldNoId; // コンポーネントの選択が属する項目。
+	FString InspectorFilter; // 詳細に表示するカテゴリやプロパティの検索語。
+	FString InspectorComponent; // 空ならアクター全体を表示する。
 	int32 LastClickedId = WorldNoId;
 
 	//-------------------------------------------------------------------------
@@ -204,6 +221,12 @@ struct FWorldEditorState
 	FString PendingPath;
 	bool bCloseRequested = false;
 };
+
+namespace NWorldEditorUI
+{
+	// ウィンドウ外に共通のメニューを置く場合も、同じ編集と未保存確認を使う。
+	void DrawWorldMenus( FWorldEditorState& S );
+}
 
 namespace NDebugUI
 {

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/DebugUI/World/WorldEditor.h"
+#include "Library/DebugUI/Common/EditorCommon.h"
 
 class CAssetSubsystem;
 class IDrawExecutor;
@@ -11,7 +12,7 @@ class IDrawExecutor;
 namespace NWorldEditorUI
 {
 	// アセットを視界・アウトライナーへドラッグするときの、ImGui の Payload の種類
-	constexpr const char* AssetPayloadType = "WORLD_ASSET";      // 中身: アセットのパス（'\0' で終わる文字列）
+	constexpr const char* AssetPayloadType = NDebugUI::WorldAssetPayloadType;      // 中身: アセットのパス（'\0' で終わる文字列）
 	constexpr const char* ObjectPayloadType = "WORLD_OBJECTS";   // 中身は使わない（選択中のオブジェクトを動かす）
 
 	CAssetSubsystem* GetAssets();
@@ -54,7 +55,17 @@ namespace NWorldEditorUI
 	void ReleaseViewport( FWorldEditorState& S );
 	void DrawOutliner( FWorldEditorState& S );
 	void DrawInspector( FWorldEditorState& S );
+	// クラス名を渡しても、実際にドロップされるまでは文書を変更しない。
+	constexpr const char* PlacementPayloadType = "WORLD_PLACEMENT";
+	// 検索と分類を含むアクター配置用の独立したウィンドウを描く。
+	void DrawPlacement( FWorldEditorState& S );
+	// 登録済みの種類なら表示名を返す。未対応は空文字列。
+	const char* GetPlacementLabel( const FString& Key );
+	// 指定した地点に一つ置く。未登録や作成失敗なら偽を返す。
+	bool PlaceActor( FWorldEditorState& S, const FString& Key, const FVector3& Position );
 	void DrawAssetBrowser( FWorldEditorState& S );
+	// 太陽・空・全域の画面効果を編集する。変更はワールドの操作履歴に記録する。
+	void DrawEnvironmentSettings( FWorldEditorState& S );
 	void DrawIssuesPanel( FWorldEditorState& S );
 
 	// メニューから作る・編集するときの、共通の操作
@@ -75,6 +86,8 @@ namespace NWorldEditorUI
 	void RecordEffectPreviews( FWorldEditorState& S, FDrawContext& Draw );
 
 	// 編集メッシュ（WorldEditorMesh.cpp）
+	// 形状の表示名を選択中の言語で返す。オブジェクト自体の名前には使わない。
+	const char* GetShapeLabel( EEditMeshPrimitive Kind );
 	void CreateMeshAtView( FWorldEditorState& S, EEditMeshPrimitive Kind );
 	// Mesh 部品を持つ、主な選択のオブジェクトの、編集を始める・終わる
 	void ToggleMeshEdit( FWorldEditorState& S );

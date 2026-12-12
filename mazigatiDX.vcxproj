@@ -165,6 +165,8 @@
     <ClCompile Include="Library\DebugUI\AI\AIParamInspector.cpp" />
     <ClCompile Include="Library\DebugUI\AI\NodeGraph.cpp" />
     <ClCompile Include="Library\DebugUI\Asset\AssetBrowser.cpp" />
+    <ClCompile Include="Library\DebugUI\Asset\AssetCreation.cpp" />
+    <ClCompile Include="Library\DebugUI\Asset\AssetTemplates.cpp" />
     <ClCompile Include="Library\DebugUI\Asset\AssetTools.cpp" />
     <ClCompile Include="Library\DebugUI\Asset\AssetUsesPanel.cpp" />
     <ClCompile Include="Library\DebugUI\Asset\ModelAnimationEditor.cpp" />
@@ -183,6 +185,7 @@
     <ClCompile Include="Library\DebugUI\Asset\SpriteSheetEditorTimeline.cpp" />
     <ClCompile Include="Library\DebugUI\Common\DebugViewPanel.cpp" />
     <ClCompile Include="Library\DebugUI\Common\EditorCommon.cpp" />
+    <ClCompile Include="Library\DebugUI\Common\EditorCulture.cpp" />
     <ClCompile Include="Library\DebugUI\Common\ImGuiPropertyInspector.cpp" />
     <ClCompile Include="Library\DebugUI\Common\ImGuiTexture.cpp" />
     <ClCompile Include="Library\DebugUI\Effect\EffectEditor.cpp" />
@@ -206,6 +209,8 @@
     <ClCompile Include="Library\DebugUI\Profiler\ProfilerTimelineWidgets.cpp" />
     <ClCompile Include="Library\DebugUI\Profiler\ProfilerWindow.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditor.cpp" />
+    <ClCompile Include="Library\DebugUI\World\WorldPlacementHistory.cpp" />
+    <ClCompile Include="Library\DebugUI\World\WorldEditorPlacement.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditorEffects.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditorInspector.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditorMesh.cpp" />
@@ -1064,6 +1069,7 @@
     <ClInclude Include="Library\Core\Types\TypeDefinition.h" />
     <ClInclude Include="Library\Core\Types\TypeTraits.h" />
     <ClInclude Include="Library\Core\Types\Utility.h" />
+    <ClInclude Include="Library\Core\Types\FormatAnnotations.h" />
     <ClInclude Include="Library\DebugUI\DebugOverlay.h" />
     <ClInclude Include="Library\DebugUI\AI\AIDebugger.h" />
     <ClInclude Include="Library\DebugUI\AI\AIEditor.h" />
@@ -1074,6 +1080,8 @@
     <ClInclude Include="Library\DebugUI\AI\AIParamInspector.h" />
     <ClInclude Include="Library\DebugUI\AI\NodeGraph.h" />
     <ClInclude Include="Library\DebugUI\Asset\AssetBrowser.h" />
+    <ClInclude Include="Library\DebugUI\Asset\AssetCreation.h" />
+    <ClInclude Include="Library\DebugUI\Asset\AssetTemplates.h" />
     <ClInclude Include="Library\DebugUI\Asset\AssetTools.h" />
     <ClInclude Include="Library\DebugUI\Asset\AssetUsesPanel.h" />
     <ClInclude Include="Library\DebugUI\Asset\ModelAnimationEditor.h" />
@@ -1084,6 +1092,7 @@
     <ClInclude Include="Library\DebugUI\Asset\SpriteSheetEditorInternal.h" />
     <ClInclude Include="Library\DebugUI\Common\DebugViewPanel.h" />
     <ClInclude Include="Library\DebugUI\Common\EditorCommon.h" />
+    <ClInclude Include="Library\DebugUI\Common\EditorCulture.h" />
     <ClInclude Include="Library\DebugUI\Common\EditorLog.h" />
     <ClInclude Include="Library\DebugUI\Common\ImGuiPropertyInspector.h" />
     <ClInclude Include="Library\DebugUI\Common\ImGuiTexture.h" />
@@ -1099,6 +1108,7 @@
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerTimelineInternal.h" />
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerWindow.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditor.h" />
+    <ClInclude Include="Library\DebugUI\World\WorldPlacementHistory.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditorInternal.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditorMeshMaterialPanel.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditorModelMaterialPanel.h" />
@@ -1457,6 +1467,9 @@
     <ClInclude Include="Library\Framework\UI\Widgets\UITextBox.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldAssetUse.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h" />
+    <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h" />
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleAPI.h" />
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleFrame.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinitionJson.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEdit.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldHierarchy.h" />

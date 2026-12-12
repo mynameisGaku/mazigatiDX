@@ -8,33 +8,6 @@ using NEditMesh::EEditMeshElement;
 
 namespace
 {
-	// 光線（Origin + T * Direction）と三角形（両面）。T は、Direction の長さを単位にした位置
-	bool RayTriangle( const FVector3& Origin, const FVector3& Direction, const FVector3& A, const FVector3& B, const FVector3& C, float32& OutT )
-	{
-		const FVector3 Edge1 = B - A, Edge2 = C - A;
-		const FVector3 P = FVector3::Cross( Direction, Edge2 );
-		const float32 Determinant = FVector3::Dot( Edge1, P );
-		if ( NMath::Abs( Determinant ) < 1.0e-12f )
-		{
-			return false;
-		}
-		const float32 InvDeterminant = 1.0f / Determinant;
-		const FVector3 ToOrigin = Origin - A;
-		const float32 U = FVector3::Dot( ToOrigin, P ) * InvDeterminant;
-		if ( U < 0.0f || U > 1.0f )
-		{
-			return false;
-		}
-		const FVector3 Q = FVector3::Cross( ToOrigin, Edge1 );
-		const float32 V = FVector3::Dot( Direction, Q ) * InvDeterminant;
-		if ( V < 0.0f || U + V > 1.0f )
-		{
-			return false;
-		}
-		OutT = FVector3::Dot( Edge2, Q ) * InvDeterminant;
-		return true;
-	}
-
 	// 画面の点 (X, Y) と、線分 (A, B)（画面の点）の距離
 	float32 PointSegmentDistance( const FVector2& Point, const FVector2& A, const FVector2& B )
 	{
@@ -71,7 +44,7 @@ namespace
 		for ( int32 i = 0; i + 2 < Triangles.Indices.Num(); i += 3 )
 		{
 			float32 T = 0.0f;
-			if ( RayTriangle( LocalEye, Direction, Mesh.Vertices[static_cast<int32>( Triangles.Indices[i] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 1] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 2] )], T ) )
+			if ( NWorldEditor::RayVsTriangle( LocalEye, Direction, Mesh.Vertices[static_cast<int32>( Triangles.Indices[i] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 1] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 2] )], T ) )
 			{
 				// 点に届く前（99.5% まで）に面があれば、隠れている。点を使う面は、点のところ（T = 1）で当たるので隠さない
 				if ( T > 1.0e-4f && T < 0.995f )
@@ -186,7 +159,7 @@ FEditMeshHit NWorldEditor::PickMeshElement( const FEditMesh& Mesh, const FTransf
 		for ( int32 i = 0; i + 2 < Triangles.Indices.Num(); i += 3 )
 		{
 			float32 T = 0.0f;
-			if ( !RayTriangle( LocalOrigin, LocalDirection, Mesh.Vertices[static_cast<int32>( Triangles.Indices[i] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 1] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 2] )], T ) )
+			if ( !NWorldEditor::RayVsTriangle( LocalOrigin, LocalDirection, Mesh.Vertices[static_cast<int32>( Triangles.Indices[i] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 1] )], Mesh.Vertices[static_cast<int32>( Triangles.Indices[i + 2] )], T ) )
 			{
 				continue;
 			}

@@ -1,5 +1,11 @@
 ﻿#include "WorldRender.h"
 
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Material/MaterialSubsystem.h"
+#include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Render/Draw/DrawContext.h"
+#include "Library/Math/MathUtils.h"
+
 #include "Library/Core/Types/Callable.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Framework/World/Mesh/EditMeshBuild.h"
@@ -186,4 +192,74 @@ FMeshRenderer NWorld::MakeMeshRenderer( const FEditMesh& Mesh, const TCallable<T
 		Renderer.Batches.Add( Draw );
 	}
 	return Renderer;
+}
+
+FLight NWorld::MakeSunLight( const FWorldEnvironment& Environment )
+{
+	const float32 Yaw = NMath::ToRadians( Environment.SunYaw ); // 水平面での光の進行方向。正の Z から X へ測る。
+	const float32 Elevation = NMath::ToRadians( Environment.SunElevation ); // 水平面から上に測った太陽の角度。
+	const float32 Horizontal = NMath::Cos( Elevation ); // 水平面に投影した長さ。
+	const FVector3 Direction( Horizontal * NMath::Sin( Yaw ), -NMath::Sin( Elevation ), Horizontal * NMath::Cos( Yaw ) ); // 光源から地面へ向かう単位ベクトル。
+	return FLight::MakeDirectionalLux( Direction, Environment.SunLux, FColor( 1.0f, 0.96f, 0.88f ) );
+}
+
+FLight NWorld::MakeSkyLight( const FWorldEnvironment& Environment )
+{
+	const float32 Strength = Environment.SkyLight; // 太陽とは別に決める空の明るさ。
+	FLight Sky = FLight::MakeDirectionalLux( FVector3( 0.65f, 0.3f, -0.7f ).Normalized(), Strength * 100000.0f, FColor( 0.76f, 0.86f, 1.0f ) ); // 暗い側に空の色を足す。
+	Sky.Ambient = FColor( Strength * 0.72f, Strength * 0.84f, Strength, 1.0f );
+	Sky.Specular = FColor::Black;
+	Sky.ShadowMapSlots = 0;
+	return Sky;
+}
+
+void NWorld::DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, float32 ForwardY, float32 FovY )
+{
+	if ( Width <= 0 || Height <= 0 )
+	{
+		return;
+	}
+	const float32 Horizon = NMath::Sqrt( NMath::Max( 1.0f - ForwardY * ForwardY, 0.0f ) ) * NMath::Tan( FovY * 0.5f ); // 投影面の縦方向がワールドの高さに寄与する量。
+	const float32 Gain = NMath::Clamp( 0.65f + Environment.SkyLight * 1.25f, 0.0f, 1.45f ); // 空の明るさを背景にも反映する。
+	const int32 Bands = NMath::Min( Height, 128 ); // 隣り合う帯の色差を小さく保つ。
+	for ( int32 Band = 0; Band < Bands; ++Band )
+	{
+		const float32 Y = 1.0f - ( 2.0f * Band + 1.0f ) / Bands; // 投影面での帯の中央。
+		const float32 Altitude = ForwardY + Y * Horizon; // 見ている方向の地平線からの高さ。
+		const float32 T = NMath::Clamp( NMath::Abs( Altitude ) * 0.94f, 0.0f, 1.0f ); // 地平線から離れるほど空または地面の色に近づける。
+		const auto Channel = [&]( float32 Haze, float32 Sky, float32 Ground )
+		{
+			return static_cast<uint8>( NMath::Clamp( Gain * NMath::Lerp( Haze, Altitude > 0.0f ? Sky : Ground, T ), 0.0f, 255.0f ) );
+		};
+		const FColor32 Color( Channel( 87, 35, 21 ), Channel( 108, 67, 29 ), Channel( 135, 110, 41 ) ); // 遠景の青灰色から上下へ連続して変化させる。
+		Draw.Box( 0, Height * Band / Bands, Width, Height * ( Band + 1 ) / Bands, Color );
+	}
+}
+
+bool NWorld::DrawWorldPostProcess( FDrawContext& Draw, const FWorldEnvironment& Environment, const TSharedPtr<IImage>& Scene, TSharedPtr<CMaterial>& InOutMaterial, int32 Width, int32 Height )
+{
+	if ( !Environment.bEnabled || !Environment.bPostProcess || !Scene || Width <= 0 || Height <= 0 || ( Environment.ExposureEV == 0.0f && Environment.Desaturation == 0.0f && Environment.Vignette == 0.0f ) )
+	{
+		return false;
+	}
+	if ( !InOutMaterial )
+	{
+		CMaterialSubsystem* Materials = GetAppSubsystem<CMaterialSubsystem>(); // グラフは共有し、各画面のパラメーターは分離する。
+		if ( !Materials )
+		{
+			return false;
+		}
+		const auto Parent = Materials->LoadMaterial( "Engine:/Materials/PostProcess/WorldColor.gxmaterial" ); // 色補正を一度の描画にまとめた材質。
+		if ( !Parent || !Parent->IsValid() )
+		{
+			return false;
+		}
+		InOutMaterial = CMaterial::CreateInstance( Parent );
+	}
+	if ( !InOutMaterial || !InOutMaterial->SetScalar( "Exposure", NMath::Pow( 2.0f, Environment.ExposureEV ) ) || !InOutMaterial->SetScalar( "Vignette", Environment.Vignette ) || !InOutMaterial->SetScalar( "Desaturation", Environment.Desaturation ) )
+	{
+		return false;
+	}
+	const FMaterialFrameState Frame{}; // 画面の色だけを読むため、時刻と深度には依存しない。
+	return InOutMaterial->DrawPostProcess( Draw, 0.0f, 0.0f, static_cast<float32>( Width ), static_cast<float32>( Height ), Scene, TSharedPtr<IImage>(), Frame );
 }

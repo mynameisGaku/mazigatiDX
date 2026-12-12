@@ -95,7 +95,9 @@ namespace
 		FVector3 Min( -0.5f, 0.0f, -0.5f );
 		FVector3 Max( 0.5f, 1.0f, 0.5f );
 		const bool bKnown = Mesh.GetBounds( Min, Max );
-		return MakeLocalBox( Role, Min, Max, bKnown, WorldTransform );
+		FEditorShape Shape = MakeLocalBox( Role, Min, Max, bKnown, WorldTransform ); // 編集面の候補を絞る箱。
+		Shape.Surface = FEditorShape::ESurface::EditMesh;
+		return Shape;
 	}
 
 	// モデルの大きさ（箱）の図形。大きさが分からなければ、1 m の箱（bApproximate）
@@ -115,6 +117,7 @@ namespace
 			}
 		}
 		FEditorShape Shape;
+		Shape.Surface = FEditorShape::ESurface::Model;
 		Shape.Kind = EEditorShapeKind::Box;
 		Shape.Role = Role;
 		Shape.Center = WorldTransform.TransformPoint( ( Min + Max ) * 0.5f );
@@ -216,6 +219,10 @@ FEditorShape NWorldEditor::MakeColliderShape( const FWorldCollider& Collider, co
 TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, const FTransform& WorldTransform, const FEditorShapeContext& Context )
 {
 	TArray<FEditorShape> Shapes;
+	if ( Context.HiddenObjects != nullptr && Context.HiddenObjects->Contains( Object.Id ) )
+	{
+		return Shapes;
+	}
 
 	if ( Object.Model.IsSet() )
 	{
@@ -269,7 +276,7 @@ TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, con
 
 	if ( Object.Collider.IsSet() )
 	{
-		// メッシュの当たり判定は、三角形を取るモデルの箱で、選ぶ・囲む（三角形の枠線は、AppendMeshWireLines で別に出す）
+		// メッシュの当たり判定も箱で候補を絞り、選ぶときだけ面を調べる。
 		if ( NWorld::UsesEditMeshCollider( Object ) )
 		{
 			Shapes.Add( MakeEditMeshBox( EEditorShapeRole::Collider, Object.Mesh.GetValue(), WorldTransform ) );

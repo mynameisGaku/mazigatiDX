@@ -64,7 +64,7 @@ void NWorldEditorUI::UpdateEffectPreviews( FWorldEditorState& S, float32 DeltaTi
 		return;
 	}
 	const FWorldDefinition& World = S.Session.Document.Get();
-	const float32 Step = NMath::Clamp( DeltaTime, 0.0f, MaxStep );
+	const float32 Step = S.bPauseEffects ? 0.0f : NMath::Clamp( DeltaTime, 0.0f, MaxStep );
 	TSet<int32> Seen;
 	TArray<FTransform> Transforms;
 	for ( int32 Index = 0; Index < World.Objects.Num(); ++Index )
@@ -146,7 +146,7 @@ void NWorldEditorUI::RecordEffectPreviews( FWorldEditorState& S, FDrawContext& D
 {
 	for ( const auto& Pair : S.EffectPreviews )
 	{
-		if ( Pair.Value.Playback.IsValid() )
+		if ( Pair.Value.Playback.IsValid() && !S.HiddenInEditor.Contains( Pair.Key ) )
 		{
 			Pair.Value.Playback->Record( Draw );
 		}

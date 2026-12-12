@@ -42,14 +42,31 @@ struct FAssetBrowserEntry
 struct FAssetBrowserState
 {
 	FString Filter;
+	FString Folder; // Assets からの相対パス。ルートは空、それ以外は末尾に / を含む。
+	TArray<FString> Folders; // 空のフォルダーを含め、実際の階層を親から順に保持する。
+	TArray<FString> Back; // 戻る操作の移動先。
+	TArray<FString> Forward; // 進む操作の移動先。
+	bool bRevealFolder = false; // フォルダーの変更直後だけ一覧の先頭を表示する。
 	// 分類（0 全部 / 1 エディタがあるもの / 2 スプライトシート / 3 アニメーション / 4 ワールド / 5 エフェクト / 6 AI / 7 画像 / 8 モデル / 9 音）
-	int32 Category = 1;
+	int32 Category = 0;
 	TArray<FAssetBrowserEntry> Entries;
 	double LastScanTime = -100.0;
 	FString ScannedRoot;
 	FString SelectedPath;
 	FString StatusMessage;
 	bool bStatusIsError = false;
+
+	bool bRequestNewFolder = false; // 子の右クリックメニューを閉じてから作成画面を開く。
+	FString NewFolderParent; // 選んだ親の相対パス。入力中に一覧が更新されても保持する。
+	FString NewFolderName; // 新しく作る一階層の名前。
+	FString NewFolderError; // 作成失敗時の理由。
+
+	// 新規作成の入力はブラウザーごとに保持し、ほかの文書と共有しない。
+	EAssetBrowserKind NewKind = EAssetBrowserKind::World; // 初期データの種類。
+	FString NewPath; // 拡張子を省略できるプロジェクト内の相対パス。
+	FString NewError; // 入力を直して再試行できるよう失敗理由を残す。
+	bool bOpenCreated = true; // 作成したアセットをすぐに開くか。
+	bool bRevealCreated = false; // 作成後に一覧の選択位置までスクロールする。
 
 	// 改名・削除の確認ウィンドウ（右クリックの Rename / Delete。ファイルを指しているアセットの一覧つき）
 	enum class EDialog : uint8 { None, Rename, Delete } Dialog = EDialog::None;
@@ -61,8 +78,13 @@ struct FAssetBrowserState
 
 namespace NDebugUI
 {
+	// 指定された Assets の一覧を作り直す。リンク先はたどらず、空フォルダーも残す。存在しない場合は空の一覧になる。
+	void ScanAssetBrowser( FAssetBrowserState& State, const FString& Root );
+
 	// 拡張子（パスの末尾）から、種類を決める。知らない拡張子なら false
 	bool TryGetAssetBrowserKind( const FString& Path, EAssetBrowserKind& OutKind );
+	// 一覧の先頭に登録された拡張子を返す。未登録の種類は空文字列。
+	const char* GetAssetExtension( EAssetBrowserKind Kind );
 	// その種類に、エディタがあるか
 	bool HasEditor( EAssetBrowserKind Kind );
 	const char* ToString( EAssetBrowserKind Kind );

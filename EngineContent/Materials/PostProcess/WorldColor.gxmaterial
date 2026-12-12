@@ -1,0 +1,279 @@
+﻿{
+    "Format": "gxmaterial",
+    "Version": 1,
+    "Name": "WorldColor",
+    "Domain": "PostProcess",
+    "Nodes": [
+        {
+            "Id": 1,
+            "Kind": "SceneColor",
+            "Position": [
+                0,
+                0
+            ],
+            "Inputs": []
+        },
+        {
+            "Id": 2,
+            "Kind": "Mask",
+            "Position": [
+                0,
+                185
+            ],
+            "Inputs": [
+                1
+            ],
+            "Name": "rgb"
+        },
+        {
+            "Id": 3,
+            "Kind": "Constant",
+            "Position": [
+                0,
+                370
+            ],
+            "Inputs": [],
+            "Value": [
+                2.2
+            ],
+            "Components": 1
+        },
+        {
+            "Id": 4,
+            "Kind": "Power",
+            "Position": [
+                225,
+                0
+            ],
+            "Inputs": [
+                2,
+                3
+            ]
+        },
+        {
+            "Id": 5,
+            "Kind": "Constant",
+            "Position": [
+                225,
+                185
+            ],
+            "Inputs": [],
+            "Value": [
+                0.2126,
+                0.7152,
+                0.0722
+            ],
+            "Components": 3
+        },
+        {
+            "Id": 6,
+            "Kind": "Dot",
+            "Position": [
+                225,
+                370
+            ],
+            "Inputs": [
+                4,
+                5
+            ]
+        },
+        {
+            "Id": 7,
+            "Kind": "ScalarParameter",
+            "Position": [
+                450,
+                0
+            ],
+            "Inputs": [],
+            "Name": "Desaturation",
+            "Value": [
+                0
+            ]
+        },
+        {
+            "Id": 8,
+            "Kind": "Lerp",
+            "Position": [
+                450,
+                185
+            ],
+            "Inputs": [
+                4,
+                6,
+                7
+            ]
+        },
+        {
+            "Id": 9,
+            "Kind": "ScalarParameter",
+            "Position": [
+                450,
+                370
+            ],
+            "Inputs": [],
+            "Name": "Exposure",
+            "Value": [
+                1
+            ]
+        },
+        {
+            "Id": 10,
+            "Kind": "Multiply",
+            "Position": [
+                675,
+                0
+            ],
+            "Inputs": [
+                8,
+                9
+            ]
+        },
+        {
+            "Id": 11,
+            "Kind": "TexCoord",
+            "Position": [
+                675,
+                185
+            ],
+            "Inputs": []
+        },
+        {
+            "Id": 12,
+            "Kind": "Constant",
+            "Position": [
+                675,
+                370
+            ],
+            "Inputs": [],
+            "Value": [
+                0.5
+            ],
+            "Components": 1
+        },
+        {
+            "Id": 13,
+            "Kind": "Subtract",
+            "Position": [
+                900,
+                0
+            ],
+            "Inputs": [
+                11,
+                12
+            ]
+        },
+        {
+            "Id": 14,
+            "Kind": "Dot",
+            "Position": [
+                900,
+                185
+            ],
+            "Inputs": [
+                13,
+                13
+            ]
+        },
+        {
+            "Id": 15,
+            "Kind": "Constant",
+            "Position": [
+                900,
+                370
+            ],
+            "Inputs": [],
+            "Value": [
+                2
+            ],
+            "Components": 1
+        },
+        {
+            "Id": 16,
+            "Kind": "Multiply",
+            "Position": [
+                1125,
+                0
+            ],
+            "Inputs": [
+                14,
+                15
+            ]
+        },
+        {
+            "Id": 17,
+            "Kind": "ScalarParameter",
+            "Position": [
+                1125,
+                185
+            ],
+            "Inputs": [],
+            "Name": "Vignette",
+            "Value": [
+                0.18
+            ]
+        },
+        {
+            "Id": 18,
+            "Kind": "Multiply",
+            "Position": [
+                1125,
+                370
+            ],
+            "Inputs": [
+                16,
+                17
+            ]
+        },
+        {
+            "Id": 19,
+            "Kind": "OneMinus",
+            "Position": [
+                1350,
+                0
+            ],
+            "Inputs": [
+                18
+            ]
+        },
+        {
+            "Id": 20,
+            "Kind": "Multiply",
+            "Position": [
+                1350,
+                185
+            ],
+            "Inputs": [
+                10,
+                19
+            ]
+        },
+        {
+            "Id": 21,
+            "Kind": "Constant",
+            "Position": [
+                1350,
+                370
+            ],
+            "Inputs": [],
+            "Value": [
+                0.45454545454545453
+            ],
+            "Components": 1
+        },
+        {
+            "Id": 22,
+            "Kind": "Power",
+            "Position": [
+                1575,
+                0
+            ],
+            "Inputs": [
+                20,
+                21
+            ]
+        }
+    ],
+    "Outputs": {
+        "Color": 22
+    }
+}

@@ -138,7 +138,8 @@ if ($nextFunction.Success)
 {
     $editorBody = $editorBody.Substring(0, $nextFunction.Index)
 }
-foreach ($menu in [regex]::Matches($editorBody, 'ImGui::MenuItem\(\s*"([^"\r\n]+)"'))
+# 表示言語を変えても同じ機能として追跡する。翻訳付きの項目は第2引数の英語名を使う。
+foreach ($menu in [regex]::Matches($editorBody, 'ImGui::MenuItem\(\s*(?:NEditorCulture::Text\(\s*"[^"\r\n]*"\s*,\s*)?"([^"\r\n]+)"'))
 {
     $name = [regex]::Replace($menu.Groups[1].Value, '[^A-Za-z0-9]+', '_').Trim('_') # 表示名から作る安定した項目名。
     $line = 1 + ([regex]::Matches($editorText.Substring(0, $editorStart + $menu.Index), '\n')).Count # 元の行番号。

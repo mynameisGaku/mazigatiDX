@@ -1,14 +1,35 @@
-﻿#include "EditorApplication.h"
+﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/World/WorldEditorInternal.h"
+#include "EditorApplication.h"
+#include "EditorWorkspace.h"
 
 #include "Library/Core/Log/Log.h"
+#include "Library/Framework/Console/BuiltinCommands.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Engine/GraphicsSettings.h"
+#include "Library/Platform/System/FileSystem.h"
 #include "Library/Framework/Scene/SceneManager.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Source/Scene/EditorScene.h"
 #include "VendorModules/ImGui/imgui.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogEditor, Log )
+
+namespace
+{
+	// 起動と標準配置の復元で、既存のワールドや選択を変えずに表示するパネルだけをそろえる。
+	void SetDefaultPanels( FAssetToolsState& Tools )
+	{
+		Tools.bShowWorldEditor = true;
+		Tools.bShowBrowser = true;
+		Tools.WorldEditor.bShowOutliner = true;
+		Tools.WorldEditor.bShowInspector = true;
+		Tools.WorldEditor.bShowPlacement = true;
+		Tools.WorldEditor.bShowAssets = false;
+		Tools.WorldEditor.bShowIssues = false;
+	}
+}
 
 void CEditorApplication::OnInit()
 {
@@ -25,21 +46,89 @@ void CEditorApplication::OnInit()
 		LOG( LogEditor, Log, "Editor: asset folder '%s'", *Assets->GetRootDirectory() );
 	}
 
+	// エディターだけの初期言語。ゲーム側の言語やプロジェクトの設定は変えない。
+	NEditorCulture::Set( "ja" );
+	if ( const auto Culture = NCommandLine::GetValue( "culture" ) )
+	{
+		if ( !NEditorCulture::Set( Culture.GetValue() ) )
+		{
+			LOG( LogEditor, Warning, "Unknown culture: %s", *Culture.GetValue() );
+		}
+	}
+	CultureCommands = NEditorCulture::RegisterCommands( FConsoleRegistry::Global() );
+#if !COG_DEBUG_CONSOLE
+	NConsole::RegisterBuiltinCommands( FConsoleRegistry::Global() );
+	bShowConsole = NCommandLine::HasFlag( "console" );
+	EditorConsole.bFocusInput = bShowConsole;
+#endif
+	NEditorWorkspace::ApplyStyle();
 	Overlay.OnDrawWindows = [this]()
 	{
+		Tools.WorldEditor.bCloseRequested = false;
 		DrawMenuBar();
+#if COG_DEBUG_CONSOLE
+		auto& Console = Overlay.GetConsoleWindow(); // F3 とコマンド欄は同じ履歴を使用する。
+#else
+		auto& Console = EditorConsole; // Release のゲームには影響しない。
+#endif
+		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog ); // Debug の F3 入力は既存の表示処理が受け取る。
+#if !COG_DEBUG_CONSOLE
+		bToggle |= ImGui::IsKeyPressed( ImGuiKey_F3, false );
+#endif
+		if ( bToggle )
+		{
+			ToggleConsole();
+		}
+		bResetLayout = false;
 		NDebugUI::DrawAssetTools( Tools );
+		if ( bShowOutputLog )
+		{
+			Overlay.DrawOutputLog( NEditorCulture::Text( "出力ログ###EditorLog", "Output Log###EditorLog" ), &bShowOutputLog );
+		}
+#if !COG_DEBUG_CONSOLE
+		if ( bShowConsole )
+		{
+			NDebugUI::DrawConsoleWindow( EditorConsole, &bShowConsole );
+		}
+#endif
 	};
 	Overlay.Init();
 	Overlay.SetDebugWindowVisible( false );
 	Overlay.SetStatusLineVisible( false );
 
-	// 起動引数で何も開かないときは、プロジェクトのブラウザー（アセットの一覧）を開く
+	// ツールや対象ファイルを明示した場合は、後続の引数処理で選んだ画面だけを開く。
+	NDebugUI::NewWorld( Tools.WorldEditor );
+	SetDefaultPanels( Tools );
 	const bool bToolRequested = NCommandLine::GetValue( "tool" ).IsSet() || NCommandLine::GetValue( "ai-file" ).IsSet() || NCommandLine::GetValue( "world" ).IsSet() || NCommandLine::GetValue( "open" ).IsSet();
+	Tools.WorldEditor.bExternalMenu = true;
+	Tools.bShowWorldEditor = !bToolRequested;
+	Tools.WorldEditor.bShowPlacement = !bToolRequested;
 	Tools.bShowBrowser = !bToolRequested;
+	Tools.WorldEditor.bShowNames = false;
+	Tools.WorldEditor.ColliderView = FWorldEditorState::EColliderView::Off;
 
 	GetSceneManager().RegisterScene<CEditorScene>( "Editor" );
 	GetSceneManager().ChangeScene( "Editor" );
+}
+
+void CEditorApplication::ToggleConsole()
+{
+#if COG_DEBUG_CONSOLE
+	Overlay.SetConsoleVisible( !Overlay.IsConsoleVisible() );
+#else
+	bShowConsole = !bShowConsole;
+	EditorConsole.bFocusInput = bShowConsole;
+#endif
+}
+
+void CEditorApplication::CompileLiveModule()
+{
+	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 選択中のゲーム以外から DLL を探さない。
+	if ( Assets && !LiveCoding.IsBuilding() )
+	{
+		const bool bStarted = LiveCoding.Compile( Assets->GetRootDirectory() / ".." ); // ゲームの Assets と同じ階層にある LiveCoding を使う。
+		NWorldEditorUI::SetStatus( Tools.WorldEditor, LiveCoding.GetStatus(), !bStarted );
+	}
 }
 
 void CEditorApplication::DrawMenuBar()
@@ -48,20 +137,178 @@ void CEditorApplication::DrawMenuBar()
 	{
 		return;
 	}
-	if ( ImGui::BeginMenu( "Tools" ) )
+	const ImVec2 Start = ImGui::GetCursorScreenPos(); // 上部バーの原点。マルチビューポートでの移動に追従する。
+	const auto P = [Start]( float X, float Y ) { return ImVec2( Start.x + X, Start.y + ImGui::GetFrameHeight() * 0.5f + Y ); };
+	auto* List = ImGui::GetWindowDrawList(); // エディターを識別する三面の印。
+	List->AddQuadFilled( P( 4, -4 ), P( 13, -9 ), P( 22, -4 ), P( 13, 1 ), IM_COL32( 134, 206, 255, 255 ) );
+	List->AddQuadFilled( P( 4, -3 ), P( 12, 2 ), P( 12, 10 ), P( 4, 5 ), IM_COL32( 38, 132, 235, 255 ) );
+	List->AddQuadFilled( P( 14, 2 ), P( 22, -3 ), P( 22, 5 ), P( 14, 10 ), IM_COL32( 80, 95, 223, 255 ) );
+	ImGui::Dummy( ImVec2( 21.0f, 1.0f ) );
+	if ( Tools.bShowWorldEditor )
 	{
+		NWorldEditorUI::DrawWorldMenus( Tools.WorldEditor );
+	}
+	if ( ImGui::BeginMenu( NEditorCulture::Text( "ツール", "Tools" ) ) )
+	{
+		using NEditorCulture::Text;
+		if ( ImGui::MenuItem( Text( "C++ をコンパイルして反映", "Compile and reload C++" ), "Ctrl+Alt+F11", false, !LiveCoding.IsBuilding() ) )
+		{
+			CompileLiveModule();
+		}
+		ImGui::SetItemTooltip( "%s", Text( "このプロジェクトの LiveCoding フォルダーをビルドして実行", "Build and run this project's LiveCoding module" ) );
+		const int32 Id = Tools.WorldEditor.Session.GetPrimary(); // 非表示、編集中、未選択の物には実行しない。
+		const bool bCanRun = LiveCoding.IsLoaded() && !LiveCoding.IsBuilding() && Id != WorldNoId && !Tools.WorldEditor.HiddenInEditor.Contains( Id ) && !Tools.WorldEditor.Session.IsMeshEditing(); // 選択を有効な状態で渡す。
+		if ( ImGui::MenuItem( Text( "選択に C++ を実行", "Run C++ on selection" ), nullptr, false, bCanRun ) )
+		{
+			LiveCoding.RequestRun();
+		}
+		if ( ImGui::MenuItem( Text( "C++ をアンロード", "Unload C++" ), nullptr, false, LiveCoding.IsLoaded() && !LiveCoding.IsBuilding() ) )
+		{
+			LiveCoding.Shutdown();
+		}
+		ImGui::Separator();
 		NDebugUI::DrawAssetToolsMenuItems( Tools );
 		ImGui::EndMenu();
 	}
+	if ( ImGui::BeginMenu( NEditorCulture::Text( "ウィンドウ", "Window" ) ) )
+	{
+		const bool bPlacementVisible = Tools.bShowWorldEditor && Tools.WorldEditor.bShowPlacement; // ワールドを閉じた場合もメニューから開き直せる。
+		if ( ImGui::MenuItem( NEditorCulture::Text( "アクターを配置", "Place Actors" ), nullptr, bPlacementVisible ) )
+		{
+			Tools.bShowWorldEditor = true;
+			Tools.WorldEditor.bShowPlacement = !bPlacementVisible;
+		}
+		if ( ImGui::MenuItem( NEditorCulture::Text( "コンソール", "Console" ), "F3" ) )
+		{
+			ToggleConsole();
+		}
+		if ( ImGui::BeginMenu( NEditorCulture::Text( "言語", "Language" ) ) )
+		{
+			const bool bJapanese = FString( NEditorCulture::Get() ) == "ja"; // 両言語で同じ言語名を表示する。
+			if ( ImGui::MenuItem( "日本語", nullptr, bJapanese ) )
+			{
+				NEditorCulture::Set( "ja" );
+			}
+			if ( ImGui::MenuItem( "English", nullptr, !bJapanese ) )
+			{
+				NEditorCulture::Set( "en" );
+			}
+			ImGui::EndMenu();
+		}
+		ImGui::Separator();
+		if ( ImGui::BeginMenu( NEditorCulture::Text( "文字サイズ", "Text size" ) ) )
+		{
+			for ( int32 Percent : { 75, 85, 90, 100, 110, 125 } )
+			{
+				const float32 Scale = static_cast<float32>( Percent ) / 100.0f; // OS 側の倍率に対する比率。
+				if ( ImGui::MenuItem( *FString::Printf( "%d%%", Percent ), nullptr, ImGui::GetStyle().FontScaleMain == Scale ) )
+				{
+					ImGui::GetStyle().FontScaleMain = Scale;
+				}
+			}
+			ImGui::EndMenu();
+		}
+		if ( ImGui::MenuItem( NEditorCulture::Text( "標準配置に戻す", "Restore default layout" ) ) )
+		{
+			bResetLayout = true;
+			SetDefaultPanels( Tools );
+		}
+		ImGui::EndMenu();
+	}
+	DrawGraphicsMenu();
+	if ( ImGui::GetIO().KeyCtrl && ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed( ImGuiKey_F11, false ) && !ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel ) )
+	{
+		CompileLiveModule();
+	}
+	const FString LiveStatus = LiveCoding.GetStatus(); // 常時表示する説明は置かず、ビルド開始後だけ結果を出す。
+	if ( !LiveStatus.IsEmpty() )
+	{
+		ImGui::TextDisabled( "%s", *LiveStatus );
+		if ( !LiveCoding.GetLogPath().IsEmpty() )
+		{
+			ImGui::SetItemTooltip( "%s", *LiveCoding.GetLogPath() );
+		}
+	}
 	if ( CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
 	{
-		ImGui::TextDisabled( "  assets: %s", *Assets->GetRootDirectory() );
+		const FString Path = Assets->GetRootDirectory(); // 上部にはプロジェクト名だけを表示し、詳細はホバーで示す。
+		const FString Normalized = Path.Replace( "\\", "/" ); // フォルダー名の区切りをそろえる。
+		const FString Parent = Normalized.Left( Normalized.FindLast( "/" ) ); // Assets を含むフォルダー。
+		const FString Project = Parent.Mid( Parent.FindLast( "/" ) + 1 ); // 末尾のプロジェクト名。
+		const char* Name = Project.IsEmpty() ? "mazigatiDX" : *Project; // 右端に現在のプロジェクトを表示する。
+		const float X = ImGui::GetWindowWidth() - ImGui::CalcTextSize( Name ).x - 16.0f; // メニューを隠さない。
+		if ( X > ImGui::GetCursorPosX() )
+		{
+			ImGui::SetCursorPosX( X );
+		}
+		ImGui::TextDisabled( "%s", Name );
+		if ( ImGui::IsItemHovered() )
+		{
+			ImGui::SetTooltip( "%s", *Path );
+		}
 	}
 	ImGui::EndMainMenuBar();
 }
 
+void CEditorApplication::DrawGraphicsMenu()
+{
+	if ( !ImGui::BeginMenu( NEditorCulture::Text( "プロジェクト", "Project" ) ) )
+	{
+		GraphicsConfigPath = FString();
+		return;
+	}
+
+	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // --assets で選んだゲームのフォルダーを基準にする。
+	if ( Assets && GraphicsConfigPath.IsEmpty() )
+	{
+		const FString Root = Assets->GetRootDirectory(); // 設定を見つけられない場合でも他のプロジェクトへ遡らない。
+		GraphicsConfigPath = NFileSystem::GetFullPath( Root / "../Config/ScreenConfig.json" );
+		if ( !NFileSystem::DirectoryExists( Root ) || !NFileSystem::FileExists( GraphicsConfigPath ) || !NGraphicsSettings::Load( GraphicsConfigPath, ProjectGraphicsAPI ) )
+		{
+			ProjectGraphicsAPI = FString();
+		}
+	}
+	ImGui::TextDisabled( NEditorCulture::Text( "描画 API   /   次回起動時", "Graphics API   /   Next game launch" ) );
+	ImGui::SetItemTooltip( "%s", *GraphicsConfigPath );
+	ImGui::Separator();
+	if ( ProjectGraphicsAPI.IsEmpty() )
+	{
+		ImGui::TextDisabled( NEditorCulture::Text( "設定を開けません", "Settings unavailable" ) );
+	}
+	else
+	{
+		const auto DrawChoice = [this]( const FString& Name )
+		{
+			const bool bSelected = ProjectGraphicsAPI.Equals( Name, ESearchCase::IgnoreCase ); // 起動中のエディターとは別に表示する。
+			if ( ImGui::MenuItem( *Name, nullptr, bSelected ) && !bSelected )
+			{
+				bSaveFailed = !NGraphicsSettings::Save( GraphicsConfigPath, Name );
+				if ( !bSaveFailed )
+				{
+					ProjectGraphicsAPI = Name;
+				}
+			}
+		};
+		DrawChoice( "Auto" );
+		for ( const auto Backend : NBackendInfo::GetAvailable() )
+		{
+			// 画面を開かない検査用の Null は起動引数やファイルで明示する。
+			if ( Backend != EPlatformBackend::Null )
+			{
+				DrawChoice( NBackendInfo::GetName( Backend ) );
+			}
+		}
+		if ( bSaveFailed )
+		{
+			ImGui::TextUnformatted( NEditorCulture::Text( "保存できません", "Save failed" ) );
+		}
+	}
+	ImGui::EndMenu();
+}
+
 void CEditorApplication::OnTick( float32 DeltaTime )
 {
+	LiveCoding.Tick( Tools.WorldEditor, DeltaTime );
 	Overlay.Tick();
 }
 
@@ -72,6 +319,9 @@ void CEditorApplication::OnDraw()
 
 void CEditorApplication::OnTerm()
 {
+	LiveCoding.Shutdown();
 	NDebugUI::ShutdownAssetTools( Tools );
 	Overlay.Term();
+	CultureCommands.Reset();
+	NEditorCulture::Set( "en" );
 }

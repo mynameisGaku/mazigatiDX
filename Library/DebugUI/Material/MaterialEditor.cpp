@@ -5,6 +5,7 @@
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/Common/ImGuiTexture.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -192,6 +193,7 @@ void NMaterialEditorUI::NewMaterial( FMaterialEditorState& State, EMaterialDomai
 	State.Definition.Shading = Shading;
 	State.Material.Reset();
 	State.FilePath.Empty();
+	State.SaveAsPath.Empty(); // 新規作成後に直前のファイルを上書きしない。
 	State.SelectedNode = -1;
 	State.MovingNode = -1;
 	State.DragFromNode = -1;
@@ -997,6 +999,54 @@ namespace
 	}
 }
 
+namespace
+{
+	// 新規作成・読込の直前に変更を確認する。保存失敗やキャンセルでは編集内容を保つ。
+	bool ConfirmMaterialReplacement( FMaterialEditorState& State, bool bRequested, const char* Popup )
+	{
+		using NEditorCulture::Text;
+		if ( bRequested )
+		{
+			if ( !State.bDirty )
+			{
+				return true;
+			}
+			ImGui::OpenPopup( Popup );
+		}
+		if ( !ImGui::BeginPopupModal( Popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		{
+			return false;
+		}
+		ImGui::TextUnformatted( State.FilePath.IsEmpty() ? Text( "名称未設定", "Untitled" ) : *State.FilePath );
+		const bool bCancel = ImGui::Button( Text( "キャンセル", "Cancel" ) ) || ImGui::IsKeyPressed( ImGuiKey_Escape, false ); // 誤操作で変更を捨てないよう最初に選択する。
+		ImGui::SetItemDefaultFocus();
+		bool bProceed = false; // 明示的な破棄または保存成功時だけ次の操作を行う。
+		if ( !State.FilePath.IsEmpty() && !IsReadOnlyPath( State.FilePath ) )
+		{
+			ImGui::SameLine();
+			if ( ImGui::Button( Text( "保存", "Save" ) ) )
+			{
+				bProceed = NMaterialEditorUI::SaveMaterial( State, FString() );
+			}
+		}
+		ImGui::SameLine();
+		if ( ImGui::Button( Text( "変更を破棄", "Discard changes" ) ) )
+		{
+			bProceed = true;
+		}
+		if ( bCancel || bProceed )
+		{
+			ImGui::CloseCurrentPopup();
+		}
+		else if ( State.bStatusIsError )
+		{
+			ImGui::TextUnformatted( *State.StatusMessage );
+		}
+		ImGui::EndPopup();
+		return bProceed && !bCancel;
+	}
+}
+
 void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 {
 	if ( !State.bInitialized )
@@ -1046,12 +1096,13 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 		}
 		ImGui::SameLine();
 	}
-	if ( ImGui::Button( "New" ) )
+	using NEditorCulture::Text;
+	if ( ConfirmMaterialReplacement( State, ImGui::Button( Text( "新規", "New" ) ), Text( "未保存の変更###NewMaterialConfirm", "Unsaved changes###NewMaterialConfirm" ) ) )
 	{
 		NMaterialEditorUI::NewMaterial( State, State.Definition.Domain, State.Definition.Shading );
 	}
 	ImGui::SameLine();
-	if ( ImGui::Button( "Save" ) )
+	if ( ImGui::Button( Text( "保存", "Save" ) ) )
 	{
 		NMaterialEditorUI::SaveMaterial( State, FString() );
 	}
@@ -1059,7 +1110,7 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	ImGui::SetNextItemWidth( 220.0f );
 	NDebugUI::InputStringWithHint( "##saveas", "Folder/Name.gxmaterial", State.SaveAsPath );
 	ImGui::SameLine();
-	if ( ImGui::Button( "Save as" ) )
+	if ( ImGui::Button( Text( "名前を付けて保存", "Save as" ) ) )
 	{
 		NMaterialEditorUI::SaveMaterial( State, State.SaveAsPath );
 	}
@@ -1067,12 +1118,13 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	ImGui::SetNextItemWidth( 260.0f );
 	NDebugUI::FileCombo( "##open", State.OpenSelection, State.Files, "(open a material)" );
 	ImGui::SameLine();
-	if ( ImGui::Button( "Open" ) && !State.OpenSelection.IsEmpty() )
+	const bool bOpenRequested = ImGui::Button( Text( "開く", "Open" ) ) && !State.OpenSelection.IsEmpty(); // 未選択時は現在のマテリアルを維持する。
+	if ( ConfirmMaterialReplacement( State, bOpenRequested, Text( "未保存の変更###OpenMaterialConfirm", "Unsaved changes###OpenMaterialConfirm" ) ) )
 	{
 		NMaterialEditorUI::OpenMaterial( State, State.OpenSelection );
 	}
 	ImGui::SameLine();
-	if ( ImGui::Button( "Arrange" ) )
+	if ( ImGui::Button( Text( "整列", "Arrange" ) ) )
 	{
 		NMaterialEditorUI::ArrangeNodes( State );
 	}

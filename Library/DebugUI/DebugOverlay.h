@@ -72,6 +72,24 @@ public:
 
 	// コンソールのウィンドウが出ているか（コンソールを使えない構成では、いつも false）
 	bool IsConsoleVisible() const;
+	// 同じログを二重に記録せず、独立した出力タブで表示する。
+	void DrawOutputLog( const char* Title, bool* pOpen )
+	{
+		if ( LogWindow )
+		{
+			LogWindow->Draw( Title, pOpen );
+		}
+	}
+#if COG_DEBUG_CONSOLE
+	// 下部のコマンド入力と F3 で表示するウィンドウで履歴を共有する。
+	FConsoleWindowState& GetConsoleWindow() { return ConsoleWindow; }
+	// エディターからも F3 と同じウィンドウを操作する。
+	void SetConsoleVisible( bool bVisible )
+	{
+		bShowConsole = bVisible;
+		ConsoleWindow.bFocusInput = bVisible;
+	}
+#endif
 
 	//-------------------------------------------------------------------------
 	// 項目・ウィンドウを足す（ゲームの側で、自分の道具を同じ画面に並べるため）

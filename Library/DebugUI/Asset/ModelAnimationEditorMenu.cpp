@@ -1,4 +1,5 @@
 ﻿#include "ModelAnimationEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NModelAnimationEditorUI
 {
@@ -122,7 +123,7 @@ namespace NModelAnimationEditorUI
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "New model animation set", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( "Choose the model (or an animation-only file for a motion pack):" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "モデルまたはモーション", "Model or animation" ) );
 			NDebugUI::FileCombo( "##NewModel", S.NewModelSelection, S.ModelFiles, "(choose a model)" );
 			ImGui::BeginDisabled( S.NewModelSelection.IsEmpty() );
 			if ( ImGui::Button( "Create" ) )
@@ -141,7 +142,7 @@ namespace NModelAnimationEditorUI
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "Open model animation set", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( "Choose a definition (*.gxmodelanim under the asset folder):" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "アニメーション (*.gxmodelanim)", "Animation (*.gxmodelanim)" ) );
 			NDebugUI::FileCombo( "##OpenDefinition", S.OpenSelection, S.DefinitionFiles, "(choose a file)" );
 			ImGui::BeginDisabled( S.OpenSelection.IsEmpty() );
 			if ( ImGui::Button( "Open" ) )
@@ -160,7 +161,7 @@ namespace NModelAnimationEditorUI
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "Save model animation set as", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( "Path under the asset folder (the .gxmodelanim extension is added):" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "保存先 (*.gxmodelanim)", "Save path (*.gxmodelanim)" ) );
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
 			ImGui::Checkbox( "Also output referenced models as .mv1", &S.bExportMV1OnSave );
 			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )

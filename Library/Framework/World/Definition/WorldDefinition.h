@@ -2,6 +2,7 @@
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/Optional.h"
 #include "Library/Core/Collection/String.h"
+#include "Library/Framework/World/Definition/WorldEnvironment.h"
 #include "Library/Framework/World/Mesh/EditMesh.h"
 #include "Library/Framework/World/Runtime/WorldModelMaterialEffect.h"
 #include "Library/Json/JsonObject.h"
@@ -260,10 +261,12 @@ struct FWorldCollisionRule
 	bool bCollide = false;
 };
 
+// ワールド全体の当たり判定と表示設定。
 struct FWorldSettings
 {
 	// 上から順に見て、最初に一致した規則だけが使われる（オブジェクトごとの指定が先）
 	TArray<FWorldCollisionRule> CollisionRules;
+	FWorldEnvironment Environment; // ワールドの照明と描画後の色調整。
 };
 
 struct FWorldDefinition

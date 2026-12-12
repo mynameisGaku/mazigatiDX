@@ -77,7 +77,6 @@ bool NEffectEditorUI::DrawAppearancePanel( FEffectEditorState& State, FParticleE
 	// このframeで保存定義へ反映する変更の有無。
 	bool bChanged = false;
 	ImGui::SeparatorText( "Appearance curves" );
-	ImGui::TextDisabled( "Curves multiply the existing Start/End size and color." );
 	if ( ImGui::SmallButton( "Reset appearance" ) )
 	{
 		Appearance = FEffectAppearanceDefinition();
@@ -85,10 +84,7 @@ bool NEffectEditorUI::DrawAppearancePanel( FEffectEditorState& State, FParticleE
 		State.Document.EndEditSession();
 	}
 	bChanged |= NEffectEditorUI::DrawScalarCurve( "Size multiplier", Appearance.Size, State.Document, 1.0f, 0.0f, 32.0f );
-	ImGui::TextDisabled( "No size keys: the existing Start/End size is unchanged." );
 	bChanged |= NEffectEditorUI::DrawColorCurve( "Color multiplier", Appearance.Color, State.Document );
-	ImGui::TextDisabled( "No color keys: the existing Start/End color is unchanged." );
-	ImGui::TextWrapped( "Color curve multiplies Start/End color. Set Start/End to white to specify the full color with the curve." );
 	DrawAppearancePreview( Emitter );
 	return bChanged;
 }

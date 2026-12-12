@@ -388,8 +388,6 @@ namespace NAIEditorStateMachineUI
 			DrawTransitionInspector( S );
 			return;
 		}
-		ImGui::TextWrapped( "Click a state or an arrow to edit it. Drag a state to move it (its position is saved in the file). Right-click for the menu." );
-		ImGui::Separator();
 		Field( "Entry" );
 		TArray<FString> TopNames;
 		for ( const int32 Child : Definition.GetChildren( -1 ) )

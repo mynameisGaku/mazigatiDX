@@ -665,7 +665,6 @@ void NDebugUI::DrawEffectEditor( FEffectEditorState& State, bool* pOpen )
 		if ( pOpen == nullptr || *pOpen )
 		{
 			ImGui::Text( "%s%s", State.FilePath.IsEmpty() ? "(new effect)" : UI_TEXT( State.FilePath ), State.Document.IsDirty() ? " *" : "" );
-			ImGui::TextDisabled( "Supported: sprites, ribbon trails, branch lightning, tree lightning and mesh particles" );
 			// 設定を十分な幅で読みつつ、小さい画面ではプレビュー領域も残す。
 			const float LeftWidth = NMath::Min( 460.0f, ImGui::GetContentRegionAvail().x * 0.46f );
 			ImGui::BeginChild( "EffectDefinition", ImVec2( LeftWidth, -28.0f ), ImGuiChildFlags_Borders );

@@ -3,8 +3,11 @@
 
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Memory/SharedPtr.h"
+#include "Library/Framework/Asset/Texture/RenderTarget.h"
+#include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Object/GameObject.h"
 #include "Library/Framework/Render/Camera/Camera.h"
+#include "Library/Framework/World/Definition/WorldEnvironment.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Math/Math.h"
 
@@ -20,6 +23,9 @@ struct FWorldSampleState
 
 	// 置いた結果（タグで探す窓口）。読み直すとき、Despawn する
 	FWorldInstance Stage;
+	FWorldEnvironment Environment; // 親ワールドの空と照明。子のワールドでは上書きしない。
+	TSharedPtr<CRenderTarget> SceneTarget; // 後処理に渡す、操作表示を含まない場面の絵。
+	TSharedPtr<CMaterial> PostMaterial; // 後処理のマテリアルをフレーム間で共有する。
 
 	// 見た目を持つ置き物（タグ "Scenery"）。メッシュとエフェクトは、CWorldSampleView が、カメラの中で描く
 	TArray<TSharedPtr<CGameObject>> Scenery;

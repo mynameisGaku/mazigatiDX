@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/Set.h"
 #include "Library/Framework/World/Editor/EditorCamera.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
 #include "Library/Framework/World/Definition/WorldValidate.h"
@@ -10,7 +11,7 @@
 //   ピッキング（クリックで選ぶ）、選んだものの枠線、「選んだものに寄る」が、同じ図形を使う。
 //   純粋な計算（DxLib・ImGui を使わない）。アセットの大きさは IEditorAssetInfo 越しに問い合わせる（偽物で確かめられる）。
 //
-//   モデルは、メッシュ全体を囲む箱（読み込んだ大きさ）で選ぶ。三角形までは見ない（細かい選択は、後の段階）。
+//   モデルの箱は候補を絞るために使う。三角形を取れる場合、クリックは実際の面で判定する。
 //=============================================================================
 // 当たり判定に使う、モデルの三角形（モデルのローカル座標。Indices は 3 つで 1 三角形）
 struct FEditorCollisionMesh
@@ -53,8 +54,16 @@ enum class EEditorShapeRole : uint8
 
 struct FEditorShape
 {
+	// 同じ箱でも、クリック時に参照する面を区別する。
+	enum class ESurface : uint8
+	{
+		None, // 図形そのもの、または入れ子の範囲。
+		Model, // 読み込んだモデルの三角形。
+		EditMesh, // ワールドの編集メッシュ。
+	};
 	EEditorShapeKind Kind = EEditorShapeKind::Box;
 	EEditorShapeRole Role = EEditorShapeRole::Marker;
+	ESurface Surface = ESurface::None; // 三角形の取得元。
 
 	FVector3 Center = FVector3::Zero;            // Box / Sphere / Quad
 	FQuaternion Rotation = FQuaternion::Identity;   // Box
@@ -74,6 +83,7 @@ struct FEditorShapeContext
 	const FEditorCamera* Camera = nullptr;
 	FEditorViewport Viewport;
 	float32 MarkerPixels = 9.0f;   // 目印の半径（ピクセル）
+	const TSet<int32>* HiddenObjects = nullptr; // 表示と選択から除く項目。呼び出し側が所有する。
 };
 
 namespace NWorldEditor

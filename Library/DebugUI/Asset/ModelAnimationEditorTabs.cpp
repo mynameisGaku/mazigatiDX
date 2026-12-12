@@ -1,4 +1,5 @@
 ﻿#include "ModelAnimationEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NModelAnimationEditorUI
 {
@@ -33,7 +34,7 @@ namespace NModelAnimationEditorUI
 			if ( Model->IsAnimationOnly() )
 			{
 				bNeedPreviewModel = true;
-				ImGui::TextColored( ImVec4( 0.55f, 0.85f, 1.0f, 1.0f ), "Animation-only file (0 meshes). Choose a Preview model below to see 3D playback." );
+				ImGui::TextColored( ImVec4( 0.55f, 0.85f, 1.0f, 1.0f ), "%s", NEditorCulture::Text( "モーションのみ（メッシュなし）", "Animation only (no mesh)" ) );
 			}
 		}
 		else if ( !Definition.ModelPath.IsEmpty() )
@@ -44,7 +45,7 @@ namespace NModelAnimationEditorUI
 		}
 		else
 		{
-			ImGui::TextDisabled( "Motion pack (no bound model). Can be applied to any character with CreateAnimatorFor." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "モーションのみ", "Motion pack" ) );
 		}
 
 		if ( bNeedPreviewModel || !Definition.PreviewModelPath.IsEmpty() )
@@ -278,7 +279,7 @@ namespace NModelAnimationEditorUI
 			}
 			else if ( EffectiveSourcePath.IsEmpty() )
 			{
-				ImGui::TextDisabled( "Choose a model or animation file above." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "ソース未指定", "No source selected" ) );
 			}
 			else
 			{
@@ -306,7 +307,7 @@ namespace NModelAnimationEditorUI
 		}
 		if ( Definition.Clips.IsEmpty() )
 		{
-			ImGui::TextDisabled( "No clips yet. Click 'Add clip...'." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "クリップなし", "No clips" ) );
 		}
 		ImGui::EndChild();
 

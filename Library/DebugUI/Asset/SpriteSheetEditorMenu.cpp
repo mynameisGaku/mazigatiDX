@@ -1,4 +1,5 @@
 ﻿#include "SpriteSheetEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NSpriteSheetEditorUI
 {
@@ -99,7 +100,7 @@ namespace NSpriteSheetEditorUI
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "New sprite sheet", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( "Choose the texture (an image under the asset folder):" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "画像", "Texture" ) );
 			NDebugUI::FileCombo( "##NewTexture", S.NewTextureSelection, S.TextureFiles, "(choose a texture)" );
 			ImGui::BeginDisabled( S.NewTextureSelection.IsEmpty() );
 			if ( ImGui::Button( "Create" ) )
@@ -118,7 +119,7 @@ namespace NSpriteSheetEditorUI
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "Open sprite sheet", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( "Choose a definition (*.gxsprite under the asset folder):" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "スプライトシート (*.gxsprite)", "Sprite sheet (*.gxsprite)" ) );
 			NDebugUI::FileCombo( "##OpenSheet", S.OpenSelection, S.SheetFiles, "(choose a file)" );
 			ImGui::BeginDisabled( S.OpenSelection.IsEmpty() );
 			if ( ImGui::Button( "Open" ) )
@@ -137,7 +138,7 @@ namespace NSpriteSheetEditorUI
 		ImGui::SetNextWindowSize( PopupSize );
 		if ( ImGui::BeginPopupModal( "Save sprite sheet as", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			ImGui::TextUnformatted( "Path under the asset folder (the .gxsprite extension is added):" );
+			ImGui::TextUnformatted( NEditorCulture::Text( "保存先 (*.gxsprite)", "Save path (*.gxsprite)" ) );
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
 			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )
 			{

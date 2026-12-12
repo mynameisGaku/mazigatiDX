@@ -1,4 +1,5 @@
 ﻿#include "ModelAnimationEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NModelAnimationEditorUI
 {
@@ -322,8 +323,6 @@ namespace NModelAnimationEditorUI
 		}
 		ImGui::SameLine();
 		ImGui::ColorEdit3( "##Background", S.Background, ImGuiColorEditFlags_NoInputs );
-		ImGui::SameLine();
-		ImGui::TextDisabled( "drag: orbit   middle/right drag: move   wheel: zoom" );
 
 		const ImVec2 Origin = ImGui::GetCursorScreenPos();
 		ImVec2 Size = ImGui::GetContentRegionAvail();
@@ -386,8 +385,7 @@ namespace NModelAnimationEditorUI
 		else if ( !S.Animator.Instance.IsValid() )
 		{
 			const bool bIsMotionPack = !S.Document.Get().Clips.IsEmpty() || ( S.Asset.IsValid() && S.Asset->GetModel().IsValid() && S.Asset->GetModel()->IsAnimationOnly() );
-			const char* Hint = bIsMotionPack ? "Motion-only (no mesh). Pick a 'Preview model' in the Model tab to see 3D playback."
-											 : "No model. Use File > New from model, File > New motion pack, or File > Open.";
+			const char* Hint = bIsMotionPack ? NEditorCulture::Text( "プレビュー用モデル未指定", "No preview model" ) : NEditorCulture::Text( "モデル未指定", "No model" );
 			DrawList->AddText( ImVec2( Origin.x + 12.0f, Origin.y + 40.0f ), IM_COL32( 230, 230, 230, 255 ), Hint );
 		}
 	}

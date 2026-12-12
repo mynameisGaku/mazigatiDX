@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "EffectEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 
 
@@ -77,9 +78,7 @@ bool NEffectEditorUI::DrawMeshPanel( FEffectEditorState& State, FParticleEmitter
 	{
 		TextMeshWarning( "Mesh rotation is invalid; reset mesh to repair it." );
 	}
-	ImGui::TextWrapped( "Mesh keeps a fixed world-facing shape; particle Orientation is ignored. Particle size, spin and effect rotation still apply." );
-	ImGui::TextDisabled( "Only the first 64 mesh particles per playback are recorded, in emitter and spawn order." );
-	ImGui::TextDisabled( "Enabled material uses its curves, scroll, dissolve and distortion; disabled material uses neutral unlit values." );
+	ImGui::TextDisabled( "%s", NEditorCulture::Text( "記録上限 64 個／再生", "Recording limit: 64 per playback" ) );
 	if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None )
 	{
 		TextMeshWarning( "Mesh and Path cannot be used together. Set Path kind to None to use this mesh." );

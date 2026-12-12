@@ -158,11 +158,7 @@ void CDebugOverlay::HandleKeys( const IKeyboardInput& Keys, IProfiler* Profiler,
 	// F3 でコンソールの開閉（開いたら、入力欄にフォーカスを移す）
 	if ( Keys.IsKeyPressed( EKey::F3 ) )
 	{
-		bShowConsole = !bShowConsole;
-		if ( bShowConsole )
-		{
-			ConsoleWindow.bFocusInput = true;
-		}
+		SetConsoleVisible( !bShowConsole );
 	}
 #endif
 }

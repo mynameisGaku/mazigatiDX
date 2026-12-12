@@ -85,6 +85,7 @@ const char* NEditMesh::ToString( EEditMeshPrimitive Kind )
 	case EEditMeshPrimitive::Sphere: return "Sphere";
 	case EEditMeshPrimitive::Ramp: return "Ramp";
 	case EEditMeshPrimitive::Stairs: return "Stairs";
+	case EEditMeshPrimitive::Cone: return "Cone";
 	}
 	return "Box";
 }
@@ -148,6 +149,27 @@ FEditMesh NEditMesh::MakeCylinder( float32 Radius, float32 Height, int32 Segment
 		B.Face( Bottom );
 	}
 	return B.Mesh;
+}
+
+FEditMesh NEditMesh::MakeCone( float32 Radius, float32 Height, int32 Segments )
+{
+	const float32 R = NMath::Max( Radius, MinLength ); // 底面の半径。
+	const int32 N = NMath::Clamp( Segments, 3, 256 ); // 側面を構成する三角形の数。
+	const FVector3 Apex( 0.0f, NMath::Max( Height, MinLength ), 0.0f ); // すべての側面で共有する先端。
+	TArray<FVector3> Bottom; // 円柱の底と同じ向きに並べ、底面の法線を下に向ける。
+	Bottom.Reserve( N );
+	for ( int32 Index = 0; Index < N; ++Index )
+	{
+		const float32 Angle = NMath::TWO_PI * static_cast<float32>( Index ) / static_cast<float32>( N ); // +X から +Z に向かう角度。
+		Bottom.Add( FVector3( R * NMath::Cos( Angle ), 0.0f, R * NMath::Sin( Angle ) ) );
+	}
+	FBuilder Builder; // 底の各辺を側面では逆向きにたどり、外向きに閉じる。
+	for ( int32 Index = 0; Index < N; ++Index )
+	{
+		Builder.Face( { Bottom[Index], Apex, Bottom[( Index + 1 ) % N] } );
+	}
+	Builder.Face( Bottom );
+	return Builder.Mesh;
 }
 
 FEditMesh NEditMesh::MakeSphere( float32 Radius, int32 Segments, int32 Rings )
@@ -225,6 +247,7 @@ FEditMesh NEditMesh::MakePrimitive( EEditMeshPrimitive Kind )
 	case EEditMeshPrimitive::Sphere: return MakeSphere( 1.0f, 16, 8 );
 	case EEditMeshPrimitive::Ramp: return MakeRamp( FVector3( 2.0f, 1.0f, 3.0f ) );
 	case EEditMeshPrimitive::Stairs: return MakeStairs( FVector3( 2.0f, 2.0f, 3.0f ), 5 );
+	case EEditMeshPrimitive::Cone: return MakeCone( 0.5f, 1.0f );
 	}
 	return MakeBox( FVector3( 2.0f, 2.0f, 2.0f ) );
 }

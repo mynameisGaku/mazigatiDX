@@ -5,6 +5,11 @@
 #include "Library/Framework/Render/Camera/Billboard.h"
 #include "Library/Framework/Render/Mesh/MeshRender.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
+#include "Library/Framework/Render/State/Lighting.h"
+
+class FDrawContext;
+class CMaterial;
+class IImage;
 
 //=============================================================================
 // ワールドの部品を、描く形（Framework の描画データ）にする
@@ -13,6 +18,18 @@
 //=============================================================================
 namespace NWorld
 {
+	// 太陽の方位と高度からワールドに固定した平行光を作る。角度は度、照度はルクス。
+	FLight MakeSunLight( const FWorldEnvironment& Environment );
+
+	// 空と地面からの照り返しを、鏡面反射を持たない補助光で近似する。
+	FLight MakeSkyLight( const FWorldEnvironment& Environment );
+
+	// 縦の視野角とカメラの前方の高さから空を描く。幅か高さが正でなければ描かない。
+	void DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, float32 ForwardY, float32 FovY );
+
+	// ワールド全域の画面効果を別の描画先へ記録する。無効・準備失敗時は false を返し、呼び出し側は元の画像を使う。
+	bool DrawWorldPostProcess( FDrawContext& Draw, const FWorldEnvironment& Environment, const TSharedPtr<IImage>& Scene, TSharedPtr<CMaterial>& InOutMaterial, int32 Width, int32 Height );
+
 	EDrawQuadOrient ToQuadOrient( EWorldBillboardMode Mode );
 
 	// 定義のビルボードから、描く FBillboard を作る。Texture は読み込み済みのもの。

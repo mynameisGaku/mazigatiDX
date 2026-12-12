@@ -1,4 +1,5 @@
-﻿#include "Library/Core/Collection/Map.h"
+﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/Core/Collection/Map.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Asset/AssetBrowser.h"
@@ -49,42 +50,121 @@ namespace
 		return CWorldEditorSession::ESelectMode::Replace;
 	}
 
-	FString ComponentLetters( const FWorldObject& Object )
+	// 表示する代表的な部品を選ぶ。フィルターではこれ以外の部品名も検索可能。
+	const char* ObjectKind( const FWorldObject& Object )
 	{
-		FString Letters;
+		using NEditorCulture::Text;
+		if ( Object.Prefab.IsSet() )
+		{
+			return Text( "プレハブ", "Prefab" );
+		}
 		if ( Object.Model.IsSet() )
 		{
-			Letters += "M";
+			return Text( "モデル", "Model" );
 		}
 		if ( Object.Mesh.IsSet() )
 		{
-			Letters += "G";
-		}
-		if ( Object.Prefab.IsSet() )
-		{
-			Letters += "P";
+			return Text( "メッシュ", "Mesh" );
 		}
 		if ( Object.Billboard.IsSet() )
 		{
-			Letters += "B";
+			return Text( "ビルボード", "Billboard" );
 		}
 		if ( Object.Sound.IsSet() )
 		{
-			Letters += "S";
+			return Text( "サウンド", "Sound" );
 		}
 		if ( Object.Effect.IsSet() )
 		{
-			Letters += "E";
+			return Text( "エフェクト", "Effect" );
 		}
 		if ( Object.Collider.IsSet() )
 		{
-			Letters += "C";
+			return Object.Collider.GetValue().bTrigger ? Text( "トリガー", "Trigger" ) : Text( "コライダー", "Collider" );
 		}
-		if ( !Object.RawComponents.IsEmpty() )
+		return Text( "アクター", "Actor" );
+	}
+
+	// オブジェクトの有効状態を示す目の印。ゲームでも無効な行は斜線を入れる。
+	void DrawEye( ImDrawList& List, ImVec2 Center, bool bEnabled, ImU32 Color )
+	{
+		List.AddEllipse( Center, ImVec2( 5.5f, 3.5f ), Color, 0.0f, 16, 1.15f );
+		List.AddCircleFilled( Center, 1.8f, Color, 10 );
+		if ( !bEnabled )
 		{
-			Letters += "?";
+			List.AddLine( ImVec2( Center.x - 5, Center.y + 5 ), ImVec2( Center.x + 5, Center.y - 5 ), Color, 1.5f );
 		}
-		return Letters;
+	}
+
+	// 既存の comp: 検索と同じ条件を、分類メニューからも選べるようにする。
+	void DrawFilter( FState& S )
+	{
+		using NEditorCulture::Text;
+		const float Height = ImGui::GetFrameHeight(); // 絞り込みと追加の操作欄。
+		ImGui::InvisibleButton( "##FilterMenu", ImVec2( 25.0f, Height ) );
+		auto& Draw = *ImGui::GetWindowDrawList(); // 検索欄と絞り込みの印。
+		const ImVec2 First = ImGui::GetItemRectMin(); // 絞り込みボタンの原点。
+		const float Y = First.y + Height * 0.5f; // 検索欄との共通の中心線。
+		const ImU32 Color = ImGui::IsItemHovered() ? IM_COL32_WHITE : IM_COL32( 172, 172, 172, 255 ); // マウスが重なったボタンを強調する。
+		for ( int32 Line = 0; Line < 3; ++Line )
+		{
+			Draw.AddLine( ImVec2( First.x + 2 + Line * 2, Y - 3 + Line * 3 ), ImVec2( First.x + 14 - Line * 2, Y - 3 + Line * 3 ), Color, 1.4f );
+		}
+		Draw.AddTriangleFilled( ImVec2( First.x + 17, Y - 1 ), ImVec2( First.x + 23, Y - 1 ), ImVec2( First.x + 20, Y + 2 ), Color );
+		if ( ImGui::IsItemClicked() )
+		{
+			ImGui::OpenPopup( "##components" );
+		}
+		ImGui::SetItemTooltip( "%s", Text( "種類で絞り込む", "Filter by type" ) );
+		if ( ImGui::BeginPopup( "##components" ) )
+		{
+			const auto Category = [&S]( const char* Label, const char* Query ) // メニューで選んだ条件を検索欄にも反映する。
+			{
+				if ( ImGui::MenuItem( Label, nullptr, S.OutlinerFilter == Query ) )
+				{
+					S.OutlinerFilter = Query;
+				}
+			};
+			Category( Text( "すべて", "All" ), "" );
+			ImGui::Separator();
+			Category( Text( "モデル", "Model" ), "comp:Model" );
+			Category( Text( "メッシュ", "Mesh" ), "comp:Mesh" );
+			Category( Text( "プレハブ", "Prefab" ), "comp:Prefab" );
+			Category( Text( "ビルボード", "Billboard" ), "comp:Billboard" );
+			Category( Text( "エフェクト", "Effect" ), "comp:Effect" );
+			Category( Text( "サウンド", "Sound" ), "comp:Sound" );
+			Category( Text( "コライダー", "Collider" ), "comp:Collider" );
+			ImGui::EndPopup();
+		}
+		ImGui::SameLine();
+		const bool bClear = !S.OutlinerFilter.IsEmpty(); // 入力時だけ消去ボタンの幅を空ける。
+		const float Buttons = ( Height + ImGui::GetStyle().ItemSpacing.x ) * ( bClear ? 2.0f : 1.0f ); // 欄の右側に残す幅。
+		ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 19, 1 ) );
+		ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, 10.0f );
+		ImGui::PushStyleColor( ImGuiCol_FrameBg, IM_COL32( 15, 15, 15, 255 ) );
+		ImGui::SetNextItemWidth( NMath::Max( ImGui::GetContentRegionAvail().x - Buttons, 48.0f ) );
+		NDebugUI::InputStringWithHint( "##Filter", Text( "検索...", "Search..." ), S.OutlinerFilter );
+		const ImVec2 Lens( ImGui::GetItemRectMin().x + 8.5f, ImGui::GetItemRectMin().y + ImGui::GetItemRectSize().y * 0.5f - 1 ); // 虫眼鏡の中心。
+		Draw.AddCircle( Lens, 4, IM_COL32( 159, 159, 159, 255 ), 16, 1.2f );
+		Draw.AddLine( ImVec2( Lens.x + 3, Lens.y + 3 ), ImVec2( Lens.x + 6, Lens.y + 6 ), IM_COL32( 159, 159, 159, 255 ), 1.5f );
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar( 2 );
+		ImGui::PushStyleColor( ImGuiCol_Button, IM_COL32( 0, 0, 0, 0 ) );
+		if ( bClear )
+		{
+			ImGui::SameLine();
+			if ( ImGui::Button( "x##ClearFilter", ImVec2( Height, Height ) ) )
+			{
+				S.OutlinerFilter.Empty();
+			}
+		}
+		ImGui::SameLine();
+		if ( ImGui::Button( "+##AddEmpty", ImVec2( Height, Height ) ) )
+		{
+			NWorldEditorUI::CreateEmptyAtView( S );
+		}
+		ImGui::SetItemTooltip( "%s", Text( "空のオブジェクトを追加", "Add empty object" ) );
+		ImGui::PopStyleColor();
 	}
 
 	void DrawRowContextMenu( FState& S, const FWorldObject& Object )
@@ -98,38 +178,38 @@ namespace
 		{
 			Session.Select( Object.Id );
 		}
-		if ( ImGui::MenuItem( "Add empty child" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "子を追加", "Add child" ) ) )
 		{
 			Session.CreateEmpty( NWorld::ComputeWorldTransform( Session.Document.Get(), Object.Id ).Position, "Empty", Object.Id );
 		}
 		ImGui::Separator();
-		if ( ImGui::MenuItem( "Focus", "F" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "注視", "Focus" ), "F" ) )
 		{
 			Session.FocusSelection( S.View, S.AssetInfo.Get() );
 		}
-		if ( ImGui::MenuItem( "Duplicate", "Ctrl+D" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "複製", "Duplicate" ), "Ctrl+D" ) )
 		{
 			Session.DuplicateSelection();
 		}
-		if ( ImGui::MenuItem( "Copy", "Ctrl+C" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "コピー", "Copy" ), "Ctrl+C" ) )
 		{
 			Session.CopySelection();
 		}
-		if ( ImGui::MenuItem( "Paste as child", "", false, Session.CanPaste() ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "子として貼り付け", "Paste as child" ), "", false, Session.CanPaste() ) )
 		{
 			Session.Paste( FVector3::Zero, Object.Id );
 		}
 		ImGui::Separator();
-		if ( ImGui::MenuItem( "Group", "Ctrl+G" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "グループ化", "Group" ), "Ctrl+G" ) )
 		{
 			Session.GroupSelection();
 		}
-		if ( ImGui::MenuItem( "Ungroup", "Ctrl+Shift+G" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "グループ解除", "Ungroup" ), "Ctrl+Shift+G" ) )
 		{
 			Session.UngroupSelection();
 		}
 		ImGui::Separator();
-		if ( ImGui::MenuItem( "Delete", "Del" ) )
+		if ( ImGui::MenuItem( NEditorCulture::Text( "削除", "Delete" ), "Del" ) )
 		{
 			Session.DeleteSelection();
 		}
@@ -190,7 +270,7 @@ namespace
 
 void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 {
-	if ( !BeginPanel( S, "World Outliner", &S.bShowOutliner, 0.60f, 0.04f, 0.39f, 0.33f ) )
+	if ( !BeginPanel( S, NEditorCulture::Text( "アウトライナー###World Outliner", "Outliner###World Outliner" ), &S.bShowOutliner, 0.60f, 0.04f, 0.39f, 0.33f ) )
 	{
 		return;
 	}
@@ -198,32 +278,37 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 	const FWorldDefinition& World = Session.Document.Get();
 	const ImGuiIO& IO = ImGui::GetIO();
 
-	ImGui::SetNextItemWidth( -ImGui::GetFrameHeight() * 2.0f - ImGui::GetStyle().ItemSpacing.x * 2.0f );
-	NDebugUI::InputStringWithHint( "##Filter", "filter: name  tag:Enemy  comp:Model  #12", S.OutlinerFilter );
-	ImGui::SameLine();
-	if ( ImGui::Button( "x##ClearFilter" ) )
-	{
-		S.OutlinerFilter = FString();
-	}
-	ImGui::SameLine();
-	if ( ImGui::Button( "+##AddEmpty" ) )
-	{
-		CreateEmptyAtView( S );
-	}
-	if ( ImGui::IsItemHovered() )
-	{
-		ImGui::SetTooltip( "Add an empty object in front of the camera" );
-	}
+	using NEditorCulture::Text;
+	DrawFilter( S );
 
-	const TArray<FEditorOutlinerRow> Rows = NWorldEditor::BuildOutlinerRows( World, S.Collapsed, S.OutlinerFilter );
-	ImGui::BeginChild( "##Rows", ImVec2( 0.0f, 0.0f ), ImGuiChildFlags_Borders );
-	if ( Rows.IsEmpty() )
+	const TArray<FEditorOutlinerRow> Rows = NWorldEditor::BuildOutlinerRows( World, S.Collapsed, S.OutlinerFilter ); // 階層の開閉と検索を反映した順序。
+	const float32 RowHeight = ImGui::GetTextLineHeight() + 2.0f; // 一行の上下に最小限の余白を残す。
+	const float32 Indent = 12.0f; // 一段の字下げ幅。
+	const float Width = ImGui::GetContentRegionAvail().x; // 見出しと行で共有する幅。
+	const bool bShowType = Width >= 145.0f; // 狭くなったら名前を優先する。
+	const ImVec2 Header = ImGui::GetCursorScreenPos(); // 列名はスクロール位置に関係なく固定する。
+	const float TypeX = Header.x + Width * 0.68f; // 種類欄は右寄せ。
+	const float Gutter = 19.0f; // 有効状態の切り替え。
+	const ImU32 Muted = IM_COL32( 169, 169, 169, 255 ); // 見出しと未選択の補足情報。
+	auto& Background = *ImGui::GetWindowDrawList(); // 固定見出しと集計行。
+	Background.AddRectFilled( Header, ImVec2( Header.x + Width, Header.y + RowHeight + 2 ), IM_COL32( 46, 46, 46, 255 ) );
+	DrawEye( Background, ImVec2( Header.x + Gutter * 0.5f, Header.y + RowHeight * 0.5f + 1 ), true, Muted );
+	Background.AddLine( ImVec2( Header.x + Gutter, Header.y ), ImVec2( Header.x + Gutter, Header.y + RowHeight + 2 ), IM_COL32( 26, 26, 26, 255 ) );
+	Background.AddText( ImVec2( Header.x + Gutter + Indent, Header.y + 2 ), Muted, Text( "名前", "Item Label" ) );
+	if ( bShowType )
 	{
-		ImGui::TextDisabled( World.Objects.IsEmpty() ? "(empty world: drag a model, image or sound from World Assets)" : "(no object matches the filter)" );
+		Background.AddLine( ImVec2( TypeX, Header.y ), ImVec2( TypeX, Header.y + RowHeight + 2 ), IM_COL32( 26, 26, 26, 255 ) );
+		Background.AddText( ImVec2( TypeX + 5, Header.y + 2 ), Muted, Text( "タイプ", "Type" ) );
 	}
-
-	const float32 RowHeight = ImGui::GetFrameHeight();
-	const float32 Indent = 14.0f;
+	ImGui::Dummy( ImVec2( Width, RowHeight + 2 ) );
+	const float FooterHeight = ImGui::GetFrameHeight() + 3; // 数を一覧の下に常に出す。
+	ImGui::PushStyleColor( ImGuiCol_ChildBg, IM_COL32( 26, 26, 26, 255 ) );
+	ImGui::BeginChild( "##Rows", ImVec2( 0.0f, NMath::Max( ImGui::GetContentRegionAvail().y - FooterHeight - ImGui::GetStyle().ItemSpacing.y, 1.0f ) ) );
+	ImGui::PopStyleColor();
+	if ( Rows.IsEmpty() && !S.OutlinerFilter.IsEmpty() )
+	{
+		ImGui::TextDisabled( "%s", Text( "該当なし", "No matches" ) );
+	}
 	ImDrawList* DL = ImGui::GetWindowDrawList();
 	for ( int32 RowIndex = 0; RowIndex < Rows.Num(); ++RowIndex )
 	{
@@ -241,11 +326,11 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 		const bool bSelected = Session.IsSelected( Row.ObjectId );
 		if ( bSelected )
 		{
-			DL->AddRectFilled( RowMin, RowMax, Row.ObjectId == Session.GetPrimary() ? IM_COL32( 90, 120, 190, 150 ) : IM_COL32( 80, 100, 150, 100 ) );
+			DL->AddRectFilled( RowMin, RowMax, Row.ObjectId == Session.GetPrimary() ? IM_COL32( 20, 89, 164, 230 ) : IM_COL32( 43, 77, 126, 190 ), 3.0f );
 		}
 
 		// 畳む / 開く
-		const float32 ArrowX = RowMin.x + static_cast<float32>( Row.Depth ) * Indent;
+		const float32 ArrowX = RowMin.x + Gutter + NMath::Clamp( static_cast<float32>( Row.Depth ) * Indent, 0.0f, NMath::Max( 0.0f, ( bShowType ? TypeX : RowMax.x ) - RowMin.x - Gutter - 57.0f ) ); // 深い階層でも名前の選択領域を残す。
 		if ( Row.bHasChildren )
 		{
 			ImGui::SetCursorScreenPos( ImVec2( ArrowX, RowMin.y ) );
@@ -271,36 +356,61 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 			}
 		}
 
-		// 有効 / 無効（右端）
-		const float32 CheckSize = ImGui::GetFrameHeight();
-		ImGui::SetCursorScreenPos( ImVec2( RowMax.x - CheckSize, RowMin.y ) );
-		bool bEnabled = Object->bEnabled;
-		if ( ImGui::Checkbox( "##Enabled", &bEnabled ) )
+		// 目の操作はビューポートだけに反映し、ゲームでの有効状態は「詳細」に任せる。
+		ImGui::SetCursorScreenPos( RowMin );
+		if ( ImGui::InvisibleButton( "##Visible", ImVec2( Gutter, RowHeight ) ) )
 		{
-			NWorldEdit::EditObject( Session.Document, Row.ObjectId, "Outliner.Enabled" )->bEnabled = bEnabled;
+			if ( S.HiddenInEditor.Contains( Row.ObjectId ) )
+			{
+				S.HiddenInEditor.Remove( Row.ObjectId );
+			}
+			else
+			{
+				S.HiddenInEditor.Add( Row.ObjectId );
+			}
 		}
-		if ( ImGui::IsItemHovered() )
+		const bool bVisible = !S.HiddenInEditor.Contains( Row.ObjectId ); // 操作後の表示状態。
+		const bool bEyeHovered = ImGui::IsItemHovered(); // 表示中の行はカーソルを合わせたときだけ印を出す。
+		if ( bEyeHovered || !bVisible || bSelected || ImGui::IsMouseHoveringRect( RowMin, RowMax ) )
 		{
-			ImGui::SetTooltip( "Enabled (a disabled object and its children are not placed in the game)" );
+			DrawEye( *DL, ImVec2( RowMin.x + Gutter * 0.5f, RowMin.y + RowHeight * 0.5f ), bVisible, bEyeHovered ? IM_COL32_WHITE : Muted );
 		}
+		ImGui::SetItemTooltip( "%s", bVisible ? Text( "ビューポートで非表示", "Hide in viewport" ) : Text( "ビューポートに表示", "Show in viewport" ) );
 
-		// 名前の行
-		const float32 NameX = ArrowX + Indent;
+		const float32 NameX = ArrowX + Indent; // 三角印以降の行全体で選択・ドラッグできる。
 		ImGui::SetCursorScreenPos( ImVec2( NameX, RowMin.y ) );
 		bool bAny = false;
 		const EWorldIssueSeverity Severity = WorstSeverity( S.Issues, Row.ObjectId, bAny );
-		const bool bDim = !Object->bEnabled || !Row.bMatch;
-		if ( bDim )
-		{
-			ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-		}
-		const FString Label = ObjectLabel( *Object );
-		const bool bClicked = ImGui::Selectable( UI_TEXT( Label ), false, ImGuiSelectableFlags_AllowDoubleClick, ImVec2( RowMax.x - CheckSize - NameX - 4.0f, RowHeight ) );
-		if ( bDim )
-		{
-			ImGui::PopStyleColor();
-		}
+		const bool bDim = !bVisible || !Object->bEnabled || !Row.bMatch;
+		const bool bClicked = ImGui::Selectable( "##object", false, ImGuiSelectableFlags_AllowDoubleClick, ImVec2( NMath::Max( RowMax.x - NameX, 1.0f ), RowHeight ) );
 		const bool bItemHovered = ImGui::IsItemHovered();
+		const float TextX = NameX + 14; // 種別の小さな印と名前を分ける。
+		const float EndX = ( bShowType ? TypeX : RowMax.x ) - ( bAny ? 13.0f : 3.0f ); // 検証印は名前と重ねない。
+		const ImVec2 Marker( NameX + 5, RowMin.y + RowHeight * 0.5f ); // 階層を示すフォルダーか、立体の印。
+		if ( Row.bHasChildren )
+		{
+			DL->AddRectFilled( ImVec2( Marker.x - 5, Marker.y - 4 ), ImVec2( Marker.x, Marker.y - 1 ), IM_COL32( 171, 135, 68, 255 ), 1 );
+			DL->AddRectFilled( ImVec2( Marker.x - 5, Marker.y - 2 ), ImVec2( Marker.x + 5, Marker.y + 4 ), IM_COL32( 204, 167, 97, 255 ), 1 );
+		}
+		else
+		{
+			DL->AddQuadFilled( ImVec2( Marker.x - 5, Marker.y - 2 ), ImVec2( Marker.x, Marker.y - 5 ), ImVec2( Marker.x + 5, Marker.y - 2 ), Marker, Muted );
+			DL->AddTriangleFilled( ImVec2( Marker.x - 5, Marker.y - 1 ), ImVec2( Marker.x + 5, Marker.y - 1 ), ImVec2( Marker.x, Marker.y + 5 ), IM_COL32( 127, 127, 127, 255 ) );
+		}
+		if ( TextX < EndX )
+		{
+			DL->PushClipRect( ImVec2( TextX, RowMin.y ), ImVec2( EndX, RowMax.y ), true );
+			DL->AddText( ImVec2( TextX, RowMin.y + 1 ), bDim ? IM_COL32( 118, 118, 118, 255 ) : IM_COL32( 215, 215, 215, 255 ), Object->Name.IsEmpty() ? Text( "無名", "Unnamed" ) : UI_TEXT( Object->Name ) );
+			DL->PopClipRect();
+		}
+		if ( bShowType )
+		{
+			DL->AddText( ImVec2( TypeX + 5, RowMin.y + 1 ), Muted, ObjectKind( *Object ) );
+		}
+		if ( bItemHovered )
+		{
+			ImGui::SetItemTooltip( "%s   %s", UI_TEXT( ObjectLabel( *Object ) ), ObjectKind( *Object ) );
+		}
 		if ( bClicked )
 		{
 			if ( IO.KeyShift && S.LastClickedId != WorldNoId )
@@ -335,16 +445,9 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 			}
 		}
 
-		// 検証の印・部品の頭文字（名前の右）
 		if ( bAny )
 		{
-			DL->AddCircleFilled( ImVec2( RowMax.x - CheckSize - 10.0f, RowMin.y + RowHeight * 0.5f ), 4.0f, Severity == EWorldIssueSeverity::Error ? IM_COL32( 235, 80, 70, 255 ) : IM_COL32( 235, 190, 60, 255 ) );
-		}
-		const FString Letters = ComponentLetters( *Object );
-		if ( !Letters.IsEmpty() )
-		{
-			const ImVec2 TextSize = ImGui::CalcTextSize( UI_TEXT( Letters ) );
-			DL->AddText( ImVec2( RowMax.x - CheckSize - 22.0f - TextSize.x, RowMin.y + ( RowHeight - TextSize.y ) * 0.5f ), IM_COL32( 140, 170, 220, 220 ), UI_TEXT( Letters ) );
+			DL->AddCircleFilled( ImVec2( EndX + 6.0f, RowMin.y + RowHeight * 0.5f ), 3.5f, Severity == EWorldIssueSeverity::Error ? IM_COL32( 235, 80, 70, 255 ) : IM_COL32( 235, 190, 60, 255 ) );
 		}
 
 		// ドラッグ（選択を動かす）
@@ -356,14 +459,13 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 			}
 			int32 Dummy = Row.ObjectId;
 			ImGui::SetDragDropPayload( NWorldEditorUI::ObjectPayloadType, &Dummy, sizeof( Dummy ) );
-			ImGui::Text( "%d object(s)", Session.GetSelection().Num() );
+			ImGui::Text( NEditorCulture::Text( "%d 個", "%d objects" ), Session.GetSelection().Num() );
 			ImGui::EndDragDropSource();
 		}
 		HandleRowDrop( S, *Object, RowMin, RowMax );
 		DrawRowContextMenu( S, *Object );
-		(void)bItemHovered;
 
-		ImGui::SetCursorScreenPos( ImVec2( RowMin.x, RowMax.y + ImGui::GetStyle().ItemSpacing.y * 0.0f ) );
+		ImGui::SetCursorScreenPos( ImVec2( RowMin.x, RowMax.y - ImGui::GetStyle().ItemSpacing.y ) );
 		ImGui::Dummy( ImVec2( RowWidth, 0.0f ) );
 		ImGui::PopID();
 	}
@@ -392,5 +494,10 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 		}
 	}
 	ImGui::EndChild();
+	const ImVec2 Footer = ImGui::GetCursorScreenPos(); // スクロールから独立した全体の数と選択数。
+	Background.AddRectFilled( Footer, ImVec2( Footer.x + Width, Footer.y + FooterHeight ), IM_COL32( 47, 47, 47, 255 ) );
+	ImGui::SetCursorPosX( ImGui::GetCursorPosX() + 6 );
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextDisabled( Text( "%d アクター   選択 %d", "%d actors   %d selected" ), World.Objects.Num(), Session.GetSelection().Num() );
 	ImGui::End();
 }

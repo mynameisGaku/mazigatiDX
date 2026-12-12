@@ -15,6 +15,7 @@
 //     "Name": "Stage1",
 //     "NextId": 12,                                       // 次に割り当てる Id（オブジェクトを消しても戻らない）
 //     "Settings": {
+//       "Environment": { "SunLux": 100000, "PostProcess": true }, // 省略時は従来の照明を使う
 //       "CollisionRules": [                               // 当たり判定のタグ規則（上から見て、最初に一致したもの）
 //         { "Tag": "Decoration", "Collision": "Off" },
 //         { "Tag": "Wall", "Collision": "On" }
@@ -536,6 +537,44 @@ const FWorldObject* FWorldDefinition::FindObjectByName( const FString& ObjectNam
 	return nullptr;
 }
 
+namespace
+{
+	// ファイルの項目と値の範囲を読み書きで共用する。
+	struct FEnvironmentNumber
+	{
+		const char* Key; // JSON の項目名。
+		float32 FWorldEnvironment::* Member; // ワールド内の保存先。
+		float64 Minimum; // この項目の下限。
+		float64 Maximum; // この項目の上限。
+	};
+
+	// 型の変換で無限大にならないよう、範囲の調整は倍精度で行う。
+	constexpr FEnvironmentNumber EnvironmentNumbers[] = { { "SunYaw", &FWorldEnvironment::SunYaw, -180.0, 180.0 }, { "SunElevation", &FWorldEnvironment::SunElevation, 0.0, 90.0 }, { "SunLux", &FWorldEnvironment::SunLux, 0.0, 200000.0 }, { "SkyLight", &FWorldEnvironment::SkyLight, 0.0, 1.0 }, { "ExposureEV", &FWorldEnvironment::ExposureEV, -4.0, 4.0 }, { "Vignette", &FWorldEnvironment::Vignette, 0.0, 1.0 }, { "Desaturation", &FWorldEnvironment::Desaturation, 0.0, 1.0 } };
+
+	// 範囲外は端に揃え、有限でない数値だけ既定値に戻す。
+	float32 SanitizeEnvironmentNumber( const FEnvironmentNumber& Field, float64 Value )
+	{
+		return NMath::IsFinite( Value ) ? static_cast<float32>( NMath::Clamp( Value, Field.Minimum, Field.Maximum ) ) : FWorldEnvironment().*Field.Member;
+	}
+
+	// 環境設定のあるワールドにだけ呼び、衝突設定の有無に関係なく読み込む。
+	FWorldEnvironment ReadEnvironment( const NlohmannJson& Json )
+	{
+		FWorldEnvironment Environment; // 項目の省略や型違いではその項目の既定値を使う。
+		Environment.bEnabled = NJson::GetOr<bool>( Json, "Enabled", true );
+		Environment.bPostProcess = NJson::GetOr<bool>( Json, "PostProcess", Environment.bPostProcess );
+		for ( const FEnvironmentNumber& Field : EnvironmentNumbers )
+		{
+			const auto It = Json.find( Field.Key ); // 真偽値を 0 と 1 に変換しない。
+			if ( It != Json.end() && It->is_number() )
+			{
+				Environment.*Field.Member = SanitizeEnvironmentNumber( Field, It->get<float64>() );
+			}
+		}
+		return Environment;
+	}
+}
+
 NlohmannJson FWorldDefinition::ToJson() const
 {
 	NlohmannJson Json = NlohmannJson::object();
@@ -554,6 +593,16 @@ NlohmannJson FWorldDefinition::ToJson() const
 	Json["NextId"] = NextId;
 
 	NlohmannJson SettingsJson = NlohmannJson::object();
+	if ( Settings.Environment.bEnabled )
+	{
+		NlohmannJson& EnvironmentJson = SettingsJson["Environment"]; // 無効なときは項目を作らず、従来の書式を維持する。
+		EnvironmentJson["Enabled"] = true;
+		EnvironmentJson["PostProcess"] = Settings.Environment.bPostProcess;
+		for ( const FEnvironmentNumber& Field : EnvironmentNumbers )
+		{
+			EnvironmentJson[Field.Key] = SanitizeEnvironmentNumber( Field, Settings.Environment.*Field.Member );
+		}
+	}
 	if ( !Settings.CollisionRules.IsEmpty() )
 	{
 		NlohmannJson Rules = NlohmannJson::array();
@@ -595,6 +644,10 @@ bool FWorldDefinition::FromJson( const NlohmannJson& Json, FWorldDefinition& Out
 	}
 	World.Name = NJson::GetOr<FString>( Json, "Name", FString() );
 
+	if ( Json.contains( "Settings" ) && Json["Settings"].is_object() && Json["Settings"].contains( "Environment" ) && Json["Settings"]["Environment"].is_object() )
+	{
+		World.Settings.Environment = ReadEnvironment( Json["Settings"]["Environment"] );
+	}
 	if ( Json.contains( "Settings" ) && Json["Settings"].is_object() && Json["Settings"].contains( "CollisionRules" ) && Json["Settings"]["CollisionRules"].is_array() )
 	{
 		for ( const NlohmannJson& RuleJson : Json["Settings"]["CollisionRules"] )

@@ -6,7 +6,7 @@
 //=============================================================================
 // クリックと矩形でオブジェクトを選ぶ（ピッキング）
 //   画面の光線と、EditorShapes.h の図形との交差で調べる。純粋な計算（DxLib・ImGui を使わない）。
-//   1 つのオブジェクトは、いちばん近い図形で 1 回だけ数える。
+//   1 つのオブジェクトは、表示面を優先して 1 回だけ数える。
 //
 //   const TArray<FEditorHit> Hits = NWorldEditor::PickObjects( World, Camera.ScreenToRay( View, X, Y ), Context );
 //   if ( !Hits.IsEmpty() ) Select( Hits[0].ObjectId );          // いちばん手前
@@ -17,6 +17,7 @@ struct FEditorHit
 	int32 ObjectId = WorldNoId;
 	float32 Distance = 0.0f;   // 光線の始点から（Direction が単位ベクトルなら距離）
 	EEditorShapeRole Role = EEditorShapeRole::Marker;
+	bool bProxy = false; // 実際に見えている面より後で選ぶ補助形状。
 };
 
 struct FEditorPickOptions
@@ -29,7 +30,7 @@ namespace NWorldEditor
 {
 	bool RayVsShape( const FEditorRay& Ray, const FEditorShape& Shape, float32& OutT );
 
-	// 光線に当たったオブジェクトを、近い順に（同じ距離なら、配列の順）
+	// 光線が当たる実際の面・目印を先に、当たり判定や代用の箱を後に返す。各組で手前から順に、同じ距離なら配列の順。
 	TArray<FEditorHit> PickObjects( const FWorldDefinition& World, const FEditorRay& Ray, const FEditorShapeContext& Context, const FEditorPickOptions& Options = FEditorPickOptions() );
 
 	// 重なっているものを順に選ぶ。CurrentId が Hits の中にあれば、その次（最後なら最初）、無ければ最初の ObjectId。Hits が空なら WorldNoId

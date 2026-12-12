@@ -20,6 +20,9 @@ struct FEditorRay
 
 namespace NWorldEditor
 {
+	// 両面の三角形に当たれば Origin + Direction * OutT の係数を返す。背後の交点は除く。
+	bool RayVsTriangle( const FVector3& Origin, const FVector3& Direction, const FVector3& A, const FVector3& B, const FVector3& C, float32& OutT );
+
 	// 軸に平行な箱（Min..Max）。OutNormal には、当たった面の外向きの法線が入る（省略できる）
 	bool RayVsBox( const FEditorRay& Ray, const FVector3& Min, const FVector3& Max, float32& OutT, FVector3* OutNormal = nullptr );
 

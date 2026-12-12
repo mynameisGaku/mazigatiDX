@@ -597,14 +597,14 @@
 
 |項目|判定|段階|検査計画|現在の制限・根拠|確認結果|
 |---|---|---|---|---|---|
-|[Editor.AI_debugger](../Library/DebugUI/Asset/AssetTools.cpp#L503)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.AI_editor](../Library/DebugUI/Asset/AssetTools.cpp#L502)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Assets_loaded](../Library/DebugUI/Asset/AssetTools.cpp#L495)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Audio](../Library/DebugUI/Asset/AssetTools.cpp#L496)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Effect_editor](../Library/DebugUI/Asset/AssetTools.cpp#L506)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Material_editor](../Library/DebugUI/Asset/AssetTools.cpp#L501)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Model_animation_editor](../Library/DebugUI/Asset/AssetTools.cpp#L499)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
-|[Editor.Project_asset_browser](../Library/DebugUI/Asset/AssetTools.cpp#L494)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
-|[Editor.Sound_editor](../Library/DebugUI/Asset/AssetTools.cpp#L497)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.Sprite_sheet_editor](../Library/DebugUI/Asset/AssetTools.cpp#L498)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
-|[Editor.World_editor](../Library/DebugUI/Asset/AssetTools.cpp#L500)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.AI_debugger](../Library/DebugUI/Asset/AssetTools.cpp#L508)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.AI_editor](../Library/DebugUI/Asset/AssetTools.cpp#L507)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Assets_loaded](../Library/DebugUI/Asset/AssetTools.cpp#L500)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Audio](../Library/DebugUI/Asset/AssetTools.cpp#L501)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Effect_editor](../Library/DebugUI/Asset/AssetTools.cpp#L511)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Material_editor](../Library/DebugUI/Asset/AssetTools.cpp#L506)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Model_animation_editor](../Library/DebugUI/Asset/AssetTools.cpp#L504)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
+|[Editor.Project_asset_browser](../Library/DebugUI/Asset/AssetTools.cpp#L499)|Unreviewed|R9|MV1出力を除き、開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを比較。DX12のMV1専用操作は未対応を表示し成功扱いしない|Toolsの入口あり。各画面のDX12対応は未確認。MV1専用入出力はv1.0.0対象外||
+|[Editor.Sound_editor](../Library/DebugUI/Asset/AssetTools.cpp#L502)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.Sprite_sheet_editor](../Library/DebugUI/Asset/AssetTools.cpp#L503)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||
+|[Editor.World_editor](../Library/DebugUI/Asset/AssetTools.cpp#L505)|Unreviewed|R9|開く・編集・プレビュー・undo／redo・保存／再読込・未保存確認・閉じるを該当画面で比較|Toolsの入口あり。各画面の操作と依存機能のDX12対応は未確認||

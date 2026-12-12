@@ -4,19 +4,9 @@
 #include "Library/DebugUI/Asset/AssetTools.h"
 #include "Library/DebugUI/DebugOverlay.h"
 #include "Library/Framework/GameInstance/GameInstance.h"
+#include "Source/LiveCoding/EditorLiveCoding.h"
 
-//=============================================================================
-// CEditorApplication
-//   エディタ専用の実行ファイル（Editor.exe）。ゲームの実行ファイルにエディタを含めないための、別のアプリ。
-//   メニューバー（Tools）から、アセットの画面・オーディオ・スプライトシートエディタ・モデルのアニメーションエディタ・
-//   ワールドエディタ・エフェクトエディタ・AI エディタ・AI デバッガを開く。ゲームのシーンは持たない（空の画面）。
-//
-//   起動引数:
-//     --assets=フォルダー    編集するゲームのアセットのルートフォルダー（無ければ、作業フォルダーの Assets）
-//     --tool=assets|audio|sprite|model|world|effect|ai|aieditor   最初に開くツール（カンマ区切り。AssetTools.h の起動引数も使える:
-//                            --ai-file=AI/Guard.gxbt、--world=...、など）。何も指定しなければ、アセットの画面を開く
-//   デバッグ表示（F2: プロファイラー、F3: コンソール、F11: フルスクリーン）も使える。
-//=============================================================================
+// プロジェクトを開き、各編集画面とエディター専用コマンドの寿命を管理する。
 class CEditorApplication : public CGameInstance
 {
 protected:
@@ -26,8 +16,28 @@ protected:
 	void OnTerm() override;
 
 private:
+	// ユーザーの要求でのみ、開いているプロジェクトの C++ をビルドする。
+	void CompileLiveModule();
+	// プロジェクト設定と各編集ツールの入口を表示する。
 	void DrawMenuBar();
+	// 編集対象の Assets と同じ場所にあるプロジェクトの設定を変更する。
+	void DrawGraphicsMenu();
 
+	// 開発用と配布用のエディターで同じコマンド入力を開閉する。
+	void ToggleConsole();
+
+	TArray<FConsoleRegistration> CultureCommands; // 画面を閉じるときに言語コマンドも解除する。
+#if !COG_DEBUG_CONSOLE
+	FConsoleWindowState EditorConsole; // ゲーム用のデバッグ機能が無効でもエディターでは入力を受け付ける。
+	bool bShowConsole = false; // 配布用のエディターだけが管理する表示状態。
+#endif
+	FString GraphicsConfigPath; // メニューを開いたときに読み込んだ対象ファイル。
+	FString ProjectGraphicsAPI; // 次回起動時の設定。読めない場合は空。
+	bool bSaveFailed = false; // ファイル更新に失敗した場合は現在値を維持して知らせる。
+
+	bool bShowOutputLog = false; // コンソールとは別に出力ログを開く。
+	bool bResetLayout = false; // メニューから復元を依頼したフレームでだけ配置を作り直す。
 	CDebugOverlay Overlay;
 	FAssetToolsState Tools;
+	CEditorLiveCoding LiveCoding; // ワールドを閉じる前に実行中のモジュールを解放する。
 };

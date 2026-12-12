@@ -1,4 +1,5 @@
 ﻿#include "SpriteSheetEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 namespace NSpriteSheetEditorUI
 {
@@ -106,8 +107,7 @@ namespace NSpriteSheetEditorUI
 
 		if ( !Texture.IsValid() || !Texture->IsReady() || TexW <= 0 || TexH <= 0 )
 		{
-			DrawList->AddText( ImVec2( Origin.x + 16.0f, Origin.y + 16.0f ), IM_COL32( 230, 230, 230, 255 ),
-							   Definition.TexturePath.IsEmpty() ? "No texture. Use File > New from texture, or File > Open." : "The texture could not be loaded (see the Output Log)." );
+			DrawList->AddText( ImVec2( Origin.x + 16.0f, Origin.y + 16.0f ), IM_COL32( 230, 230, 230, 255 ), Definition.TexturePath.IsEmpty() ? NEditorCulture::Text( "画像未指定", "No texture" ) : NEditorCulture::Text( "画像の読み込み失敗", "Texture load failed" ) );
 			DrawList->PopClipRect();
 			return;
 		}
@@ -276,12 +276,11 @@ namespace NSpriteSheetEditorUI
 		const int32 Py = static_cast<int32>( NMath::Floor( Mouse.y ) );
 		if ( bHovered && Px >= 0 && Py >= 0 && Px < TexW && Py < TexH )
 		{
-			NCString::Format( Info, sizeof( Info ), "pixel (%d, %d)   frame %s   |   click: select   Ctrl+click: add to clip   Shift+drag: new frame   wheel: zoom   middle-drag: pan", Px, Py,
-						   HoverIndex == INDEX_NONE ? "-" : FString::FromInt( HoverIndex ).c_str() );
+			NCString::Format( Info, sizeof( Info ), "pixel (%d, %d)   frame %s", Px, Py, HoverIndex == INDEX_NONE ? "-" : FString::FromInt( HoverIndex ).c_str() );
 		}
 		else
 		{
-			NCString::Format( Info, sizeof( Info ), "%d x %d px   %d frame(s)   |   click: select   Ctrl+click: add to clip   Shift+drag: new frame   wheel: zoom   middle-drag: pan", TexW, TexH, Overlay.Num() );
+			NCString::Format( Info, sizeof( Info ), "%d x %d px   %d frame(s)", TexW, TexH, Overlay.Num() );
 		}
 		DrawList->AddRectFilled( ImVec2( Origin.x, Max.y - 20.0f ), Max, IM_COL32( 0, 0, 0, 150 ) );
 		DrawList->AddText( ImVec2( Origin.x + 6.0f, Max.y - 18.0f ), IM_COL32( 230, 230, 230, 255 ), Info );

@@ -59,6 +59,8 @@ public:
 	// 存在しないものを選択から外す
 	void SyncSelection();
 
+	// クリック予定の対象を調べる。連続クリックのときだけ奥へ進め、選択自体は変えない。
+	int32 GetClickCandidate( const FEditorRay& Ray, const FEditorShapeContext& Context, bool bCycle ) const;
 	// クリックで選ぶ。当たったオブジェクトの Id を返す（何にも当たらなければ WorldNoId。Replace なら選択を空にする）。
 	// bCycle: すでに選んでいるものに当たったら、重なっている次のものを選ぶ（同じ場所を続けてクリックしたとき）
 	int32 ClickSelect( const FEditorRay& Ray, const FEditorShapeContext& Context, ESelectMode Mode, bool bCycle = false );
@@ -180,6 +182,10 @@ private:
 	// 編集中のメッシュのコピーに Op を掛け、変わっていれば 1 回の編集として書き戻す。Op( Mesh, Selection ) は、メッシュと選択を直して、何か変えたなら true を返す
 	template<typename TOp>
 	bool ApplyMeshOp( TOp&& Op );
+
+	FEditorRay LastPickRay; // 直前にクリックした位置と向き。
+	int32 LastPickId = WorldNoId; // 連続クリックで選んだ項目。通常の選択変更で解除する。
+	uint32 LastPickRevision = 0; // 移動や削除後は、手前から選び直す。
 
 	int32 MeshObjectId = WorldNoId;
 	NEditMesh::EEditMeshElement MeshElement = NEditMesh::EEditMeshElement::Vertex;

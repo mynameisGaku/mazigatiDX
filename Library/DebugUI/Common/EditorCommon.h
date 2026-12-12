@@ -12,6 +12,9 @@
 
 namespace NDebugUI
 {
+	// コンテンツとワールドの素材一覧から渡す、終端を含む相対パス。
+	constexpr const char* WorldAssetPayloadType = "WORLD_ASSET";
+
 	// FString を編集する文字入力（変更されたら書き戻して true）
 	bool InputString( const char* Label, FString& Value, ImGuiInputTextFlags Flags = 0 );
 	bool InputStringWithHint( const char* Label, const char* Hint, FString& Value, ImGuiInputTextFlags Flags = 0 );

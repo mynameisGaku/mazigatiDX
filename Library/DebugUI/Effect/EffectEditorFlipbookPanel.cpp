@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "EffectEditorInternal.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 
 #include "Library/Core/Types/Numeric.h"
@@ -92,7 +93,7 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 	}
 	else if ( !bCanBrowseSheet )
 	{
-		ImGui::TextDisabled( "Enable a quad flipbook to browse its sheet clips." );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "フリップブック無効", "Flipbook inactive" ) );
 	}
 	// クリップ一覧が読めない場合も手入力で編集を続けられる。
 	bChanged |= TrackFlipbookInputEnd( NDebugUI::InputString( "Clip name", Emitter.Flipbook.Clip ), State.Document );
@@ -125,9 +126,6 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Seconds speed is invalid; reset flipbook to repair it." );
 		}
 	}
-	ImGui::TextWrapped( "Lifetime plays the clip order once from birth to end, then holds the last frame. Seconds follows the clip loop mode at age times speed." );
-	// 有効中はシート画像をImageより優先し、無効に戻すとImageへ戻る。
-	ImGui::TextWrapped( "For quad particles, flipbook uses the sheet texture instead of Image. Disabling it restores Image." );
 	if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None )
 	{
 		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Flipbook currently applies to quad particles only; this path keeps the setting but ignores it." );
@@ -164,7 +162,7 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 		}
 		else
 		{
-			ImGui::TextDisabled( "Sheet, clip, texture and frame timing are valid." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "シート確認済み", "Sheet validated" ) );
 		}
 	}
 	return bChanged;

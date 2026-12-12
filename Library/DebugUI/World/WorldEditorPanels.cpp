@@ -1,4 +1,5 @@
-﻿#include "Library/Core/Collection/Map.h"
+﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/Core/Collection/Map.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Asset/AssetBrowser.h"
@@ -31,7 +32,7 @@ bool NWorldEditorUI::BeginPanel( FWorldEditorState& S, const char* Title, bool* 
 
 FString NWorldEditorUI::ObjectLabel( const FWorldObject& Object )
 {
-	return Object.Name.IsEmpty() ? FString::Printf( "(unnamed) #%d", Object.Id ) : FString::Printf( "%s  #%d", *Object.Name, Object.Id );
+	return Object.Name.IsEmpty() ? FString::Printf( NEditorCulture::Text( "無名 #%d", "Unnamed #%d" ), Object.Id ) : FString::Printf( "%s  #%d", *Object.Name, Object.Id );
 }
 
 void NWorldEditorUI::SectionTitle( const char* Text )
@@ -55,27 +56,27 @@ namespace
 
 void NWorldEditorUI::DrawAssetBrowser( FWorldEditorState& S )
 {
-	if ( !BeginPanel( S, "World Assets", &S.bShowAssets, 0.01f, 0.67f, 0.29f, 0.31f ) )
+	if ( !BeginPanel( S, NEditorCulture::Text( "ワールドの素材###World Assets", "World Assets###World Assets" ), &S.bShowAssets, 0.01f, 0.67f, 0.29f, 0.31f ) )
 	{
 		return;
 	}
 
 	ImGui::SetNextItemWidth( 200.0f );
-	NDebugUI::InputStringWithHint( "##AssetFilter", "filter", S.AssetFilter );
+	NDebugUI::InputStringWithHint( "##AssetFilter", NEditorCulture::Text( "検索", "Search" ), S.AssetFilter );
 	ImGui::SameLine();
-	ImGui::RadioButton( "All", &S.AssetKind, 0 );
+	ImGui::RadioButton( NEditorCulture::Text( "すべて", "All" ), &S.AssetKind, 0 );
 	ImGui::SameLine();
-	ImGui::RadioButton( "Models", &S.AssetKind, 1 );
+	ImGui::RadioButton( NEditorCulture::Text( "モデル", "Models" ), &S.AssetKind, 1 );
 	ImGui::SameLine();
-	ImGui::RadioButton( "Images", &S.AssetKind, 2 );
+	ImGui::RadioButton( NEditorCulture::Text( "画像", "Images" ), &S.AssetKind, 2 );
 	ImGui::SameLine();
-	ImGui::RadioButton( "Sounds", &S.AssetKind, 3 );
+	ImGui::RadioButton( NEditorCulture::Text( "サウンド", "Sounds" ), &S.AssetKind, 3 );
 	ImGui::SameLine();
-	ImGui::RadioButton( "Worlds", &S.AssetKind, 4 );
+	ImGui::RadioButton( NEditorCulture::Text( "ワールド", "Worlds" ), &S.AssetKind, 4 );
 	ImGui::SameLine();
-	ImGui::RadioButton( "Effects", &S.AssetKind, 5 );
+	ImGui::RadioButton( NEditorCulture::Text( "エフェクト", "Effects" ), &S.AssetKind, 5 );
 	ImGui::SameLine();
-	if ( ImGui::Button( "Rescan" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "更新", "Refresh" ) ) )
 	{
 		RescanFiles( S, true );
 		S.ModelPreviews.Empty(); // asset cacheを消す前に専用model instanceを解放する
@@ -85,7 +86,6 @@ void NWorldEditorUI::DrawAssetBrowser( FWorldEditorState& S )
 		}
 		S.IssuesRevision = ~0u;
 	}
-	ImGui::TextDisabled( "Drag into the view to place.  Double-click to place in front of the camera." );
 
 	TArray<FAssetRow> Rows;
 	const auto AddAll = [&]( const TArray<FString>& Files, int32 Kind )
@@ -119,7 +119,7 @@ void NWorldEditorUI::DrawAssetBrowser( FWorldEditorState& S )
 	ImGui::BeginChild( "##AssetList", ImVec2( 0.0f, 0.0f ), ImGuiChildFlags_Borders );
 	if ( Rows.IsEmpty() )
 	{
-		ImGui::TextDisabled( "(no files)" );
+		ImGui::TextDisabled( NEditorCulture::Text( "ファイルなし", "No files" ) );
 	}
 	ImGuiListClipper Clipper;
 	Clipper.Begin( Rows.Num(), 22.0f );
@@ -174,16 +174,16 @@ namespace
 		{
 			( Issue.Severity == EWorldIssueSeverity::Error ? NumErrors : NumWarnings )++;
 		}
-		ImGui::TextColored( NumErrors > 0 ? ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ) : ImVec4( 0.6f, 0.9f, 0.6f, 1.0f ), "%d error(s)", NumErrors );
+		ImGui::TextColored( NumErrors > 0 ? ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ) : ImVec4( 0.6f, 0.9f, 0.6f, 1.0f ), NEditorCulture::Text( "エラー %d", "%d errors" ), NumErrors );
 		ImGui::SameLine();
-		ImGui::TextColored( NumWarnings > 0 ? ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ) : ImVec4( 0.6f, 0.9f, 0.6f, 1.0f ), "%d warning(s)", NumWarnings );
+		ImGui::TextColored( NumWarnings > 0 ? ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ) : ImVec4( 0.6f, 0.9f, 0.6f, 1.0f ), NEditorCulture::Text( "警告 %d", "%d warnings" ), NumWarnings );
 		ImGui::SameLine();
-		ImGui::Checkbox( "Show warnings", &S.bIssuesShowWarnings );
+		ImGui::Checkbox( NEditorCulture::Text( "警告を表示", "Show warnings" ), &S.bIssuesShowWarnings );
 
 		ImGui::BeginChild( "##Issues", ImVec2( 0.0f, 0.0f ), ImGuiChildFlags_Borders );
 		if ( S.Issues.IsEmpty() )
 		{
-			ImGui::TextDisabled( "No problems found." );
+			ImGui::TextDisabled( NEditorCulture::Text( "問題なし", "No issues" ) );
 		}
 		for ( int32 i = 0; i < S.Issues.Num(); ++i )
 		{
@@ -212,22 +212,23 @@ namespace
 
 		FString Name = World.Name;
 		ImGui::SetNextItemWidth( 220.0f );
-		if ( NDebugUI::InputStringWithHint( "##WorldName", "world name", Name ) )
+		if ( NDebugUI::InputStringWithHint( "##WorldName", NEditorCulture::Text( "ワールド名", "World name" ), Name ) )
 		{
 			Session.Document.BeginEdit( "World.Name" ).Name = Name;
 		}
 		ImGui::SameLine();
-		ImGui::TextDisabled( "format v%d  next id %d", World.Version, World.NextId );
+		ImGui::TextDisabled( NEditorCulture::Text( "形式 v%d  次の ID %d", "Format v%d  Next ID %d" ), World.Version, World.NextId );
+
+		NWorldEditorUI::DrawEnvironmentSettings( S );
 
 		// 集計: 何が剛体になるか、なぜか
-		SectionTitle( "Collision summary" );
+		SectionTitle( NEditorCulture::Text( "当たり判定", "Collision summary" ) );
 		const FWorldCollisionSummary Summary = NWorld::SummarizeCollision( World );
-		ImGui::Text( "%d object(s) placed, %d with a collider shape", Summary.NumPlaced, Summary.NumWithCollider );
-		ImGui::Text( "collides: %d  (triggers %d, meshes %d)     off: %d", Summary.NumEnabled, Summary.NumTriggers, Summary.NumMeshes, Summary.NumDisabled );
-		ImGui::TextDisabled( "decided by: the object itself %d, a tag rule %d, the default %d", Summary.NumByOverride, Summary.NumByRule, Summary.NumByDefault );
+		ImGui::Text( NEditorCulture::Text( "配置 %d   コライダー %d", "Objects %d   Colliders %d" ), Summary.NumPlaced, Summary.NumWithCollider );
+		ImGui::Text( NEditorCulture::Text( "有効 %d（トリガー %d、メッシュ %d）  無効 %d", "On %d  (triggers %d, meshes %d)  Off %d" ), Summary.NumEnabled, Summary.NumTriggers, Summary.NumMeshes, Summary.NumDisabled );
+		ImGui::TextDisabled( NEditorCulture::Text( "個別 %d   タグ %d   既定 %d", "Object %d   Tag %d   Default %d" ), Summary.NumByOverride, Summary.NumByRule, Summary.NumByDefault );
 
-		SectionTitle( "Collision rules by tag" );
-		ImGui::TextWrapped( "Whether an object with a Collider gets a physics body: the object's own On / Off first, then the first rule below whose tag the object has, then the default (on)." );
+		SectionTitle( NEditorCulture::Text( "タグ別の判定", "Tag rules" ) );
 		const TArray<FWorldCollisionRule> Rules = World.Settings.CollisionRules;
 		for ( int32 i = 0; i < Rules.Num(); ++i )
 		{
@@ -261,7 +262,7 @@ namespace
 			ImGui::SameLine();
 			int32 Collide = Rules[i].bCollide ? 1 : 0;
 			ImGui::SetNextItemWidth( 120.0f );
-			if ( ImGui::Combo( "##Collide", &Collide, "never collide\0collide\0" ) )
+			if ( ImGui::Combo( "##Collide", &Collide, NEditorCulture::Text( "無効\0有効\0", "Off\0On\0" ) ) )
 			{
 				Session.Document.BeginEdit().Settings.CollisionRules[i].bCollide = Collide != 0;
 			}
@@ -273,10 +274,10 @@ namespace
 				break;
 			}
 			ImGui::SameLine();
-			ImGui::TextDisabled( "%d tagged, decides %d", NumTagged, Summary.NumDecidedByRule.IsValidIndex( i ) ? Summary.NumDecidedByRule[i] : 0 );
+			ImGui::TextDisabled( NEditorCulture::Text( "対象 %d   適用 %d", "%d tagged, %d applied" ), NumTagged, Summary.NumDecidedByRule.IsValidIndex( i ) ? Summary.NumDecidedByRule[i] : 0 );
 			ImGui::SameLine();
 			ImGui::BeginDisabled( NumTagged == 0 );
-			if ( ImGui::SmallButton( "Select" ) )
+			if ( ImGui::SmallButton( NEditorCulture::Text( "選択", "Select" ) ) )
 			{
 				Session.SelectByTag( Rules[i].Tag );
 			}
@@ -285,13 +286,13 @@ namespace
 		}
 		if ( Rules.IsEmpty() )
 		{
-			ImGui::TextDisabled( "(no rules)" );
+			ImGui::TextDisabled( NEditorCulture::Text( "なし", "None" ) );
 		}
 
 		ImGui::SetNextItemWidth( 130.0f );
-		const bool bEnter = NDebugUI::InputStringWithHint( "##NewRule", "tag", S.NewRuleTag, ImGuiInputTextFlags_EnterReturnsTrue );
+		const bool bEnter = NDebugUI::InputStringWithHint( "##NewRule", NEditorCulture::Text( "タグ", "Tag" ), S.NewRuleTag, ImGuiInputTextFlags_EnterReturnsTrue );
 		ImGui::SameLine();
-		if ( ( ImGui::Button( "Add rule" ) || bEnter ) && !S.NewRuleTag.TrimStartAndEnd().IsEmpty() )
+		if ( ( ImGui::Button( NEditorCulture::Text( "ルールを追加", "Add rule" ) ) || bEnter ) && !S.NewRuleTag.TrimStartAndEnd().IsEmpty() )
 		{
 			NWorldEdit::SetCollisionRule( Session.Document, S.NewRuleTag, false );
 			S.NewRuleTag = FString();
@@ -301,18 +302,18 @@ namespace
 
 void NWorldEditorUI::DrawIssuesPanel( FWorldEditorState& S )
 {
-	if ( !BeginPanel( S, "World Issues", &S.bShowIssues, 0.31f, 0.67f, 0.28f, 0.31f ) )
+	if ( !BeginPanel( S, NEditorCulture::Text( "問題###World Issues", "Issues###World Issues" ), &S.bShowIssues, 0.31f, 0.67f, 0.28f, 0.31f ) )
 	{
 		return;
 	}
 	if ( ImGui::BeginTabBar( "##IssuesTabs" ) )
 	{
-		if ( ImGui::BeginTabItem( "Issues" ) )
+		if ( ImGui::BeginTabItem( NEditorCulture::Text( "問題", "Issues" ) ) )
 		{
 			DrawIssuesTab( S );
 			ImGui::EndTabItem();
 		}
-		if ( ImGui::BeginTabItem( "World settings" ) )
+		if ( ImGui::BeginTabItem( NEditorCulture::Text( "ワールド設定", "World settings" ) ) )
 		{
 			DrawSettingsTab( S );
 			ImGui::EndTabItem();
@@ -320,4 +321,40 @@ void NWorldEditorUI::DrawIssuesPanel( FWorldEditorState& S )
 		ImGui::EndTabBar();
 	}
 	ImGui::End();
+}
+
+void NWorldEditorUI::DrawEnvironmentSettings( FWorldEditorState& S )
+{
+	using NEditorCulture::Text;
+	auto& Document = S.Session.Document; // 操作中は同じ項目の変更を一つの履歴にまとめる。
+	FWorldEnvironment Value = Document.Get().Settings.Environment; // 確定前の値。
+	if ( ImGui::Checkbox( Text( "ワールドの環境設定", "World environment" ), &Value.bEnabled ) )
+	{
+		Document.BeginEdit().Settings.Environment = Value;
+	}
+	ImGui::BeginDisabled( !Value.bEnabled );
+	const auto Adjust = [&]( const char* Key, const char* Label, float32& Field, float32 Minimum, float32 Maximum, const char* Format )
+	{
+		ImGui::SetNextItemWidth( 144.0f );
+		if ( ImGui::SliderFloat( Label, &Field, Minimum, Maximum, Format, ImGuiSliderFlags_AlwaysClamp ) )
+		{
+			Document.BeginEdit( Key ).Settings.Environment = Value;
+		}
+	};
+	ImGui::SeparatorText( Text( "太陽光", "Directional light" ) );
+	Adjust( "Sun.Yaw", Text( "方位", "Azimuth" ), Value.SunYaw, -180.0f, 180.0f, "%.1f deg" );
+	Adjust( "Sun.Elevation", Text( "高度", "Elevation" ), Value.SunElevation, 0.0f, 90.0f, "%.1f deg" );
+	Adjust( "Sun.Lux", Text( "照度", "Illuminance" ), Value.SunLux, 0.0f, 200000.0f, "%.0f lx" );
+	Adjust( "Sky.Light", Text( "天空光", "Sky light" ), Value.SkyLight, 0.0f, 1.0f, "%.2f" );
+	ImGui::Separator();
+	if ( ImGui::Checkbox( Text( "ポストプロセス（全域）", "Post process (unbound)" ), &Value.bPostProcess ) )
+	{
+		Document.BeginEdit().Settings.Environment = Value;
+	}
+	ImGui::BeginDisabled( !Value.bPostProcess );
+	Adjust( "Post.Exposure", Text( "露出補正", "Exposure" ), Value.ExposureEV, -4.0f, 4.0f, "%+.2f EV" );
+	Adjust( "Post.Vignette", Text( "周辺減光", "Vignette" ), Value.Vignette, 0.0f, 1.0f, "%.2f" );
+	Adjust( "Post.Desaturation", Text( "彩度低下", "Desaturation" ), Value.Desaturation, 0.0f, 1.0f, "%.2f" );
+	ImGui::EndDisabled();
+	ImGui::EndDisabled();
 }
