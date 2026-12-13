@@ -212,19 +212,28 @@ void CGameObject::TickComponents( float32 DeltaTime, ETickGroup Group )
 	const int32 NumComponents = Components.Num();
 	for ( int32 i = 0; i < NumComponents; ++i )
 	{
-		ITickable* Tickable = Components[i].Tickable;
-		if ( Tickable == nullptr || Components[i].Component->IsPendingDestroy() )
+		ITickable* Tickable = Components[i].Tickable; // 元の仮想関数を使う場合の更新先。
+		CComponent* Component = Components[i].Component.Get(); // 更新中に配列の場所が変わっても部品本体は移動しない。
+		if ( Tickable == nullptr || Component->IsPendingDestroy() )
 		{
 			continue;
 		}
-		if ( Tickable->GetTickGroup() != Group || !Tickable->IsTickable() )
+		const FLiveGameClass* Live = CLiveGameClassSubsystem::Find( *this, Component ); // 更新条件と実行は同じ世代を使う。
+		const bool bShouldTick = Live ? Live->CanTick( *Component, Group ) : Tickable->GetTickGroup() == Group && Tickable->IsTickable(); // 対象の順番で有効な部品だけを更新する。
+		if ( !bShouldTick )
 		{
 			continue;
 		}
 
-		PROFILE_SCOPE_LAZY( ComponentScope, FProfileScope( NProfileCategory::Component, Scene ? Scene->GetProfilerOwnerId() : 0u,
-														   typeid( *Components[i].Component.Get() ).name(), Id, GetProfilerLabelId( *NProfiler::GRecorder ) ) );
-		Tickable->Tick( DeltaTime );
+		PROFILE_SCOPE_LAZY( ComponentScope, FProfileScope( NProfileCategory::Component, Scene ? Scene->GetProfilerOwnerId() : 0u, typeid( *Component ).name(), Id, GetProfilerLabelId( *NProfiler::GRecorder ) ) );
+		if ( Live )
+		{
+			Live->Tick( *Component, DeltaTime );
+		}
+		else
+		{
+			Tickable->Tick( DeltaTime );
+		}
 	}
 }
 

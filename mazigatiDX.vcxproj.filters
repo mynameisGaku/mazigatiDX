@@ -4041,7 +4041,16 @@
     <ClInclude Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.h">
       <Filter>Library\Framework\LiveCoding</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveGameSource.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleAPI.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleBuild.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleFrame.h">
       <Filter>Library\Framework\LiveCoding</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.h">
@@ -4055,12 +4064,6 @@
     </ClInclude>
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.h">
       <Filter>Library\Platform\Windows\LiveCoding</Filter>
-    </ClInclude>
-    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleAPI.h">
-      <Filter>Library\Framework\LiveCoding</Filter>
-    </ClInclude>
-    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleFrame.h">
-      <Filter>Library\Framework\LiveCoding</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinitionJson.h">
       <Filter>Library\Framework\World\Definition</Filter>

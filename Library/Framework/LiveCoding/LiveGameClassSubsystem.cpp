@@ -85,7 +85,7 @@ bool CLiveGameClassSubsystem::TryAdopt( TUniquePtr<ILiveModule> Candidate )
 	}
 	for ( const FLiveGameClass* Entry = First; Entry; Entry = Entry->Next )
 	{
-		if ( !Entry->Type || !Entry->Tick || !Entry->Draw || Pending.Num() >= Expected )
+		if ( !Entry->Type || !Entry->Tick || ( ( Entry->Draw != nullptr ) == ( Entry->CanTick != nullptr ) ) || Pending.Num() >= Expected )
 		{
 			return false;
 		}
@@ -94,7 +94,7 @@ bool CLiveGameClassSubsystem::TryAdopt( TUniquePtr<ILiveModule> Candidate )
 		{
 			Host = Host->Next;
 		}
-		if ( !Host || Host->Size != Entry->Size || Host->Alignment != Entry->Alignment || Pending.Contains( Host->Type ) )
+		if ( !Host || ( Host->CanTick != nullptr ) != ( Entry->CanTick != nullptr ) || Host->BaseSize != Entry->BaseSize || Host->Size != Entry->Size || Host->Alignment != Entry->Alignment || Pending.Contains( Host->Type ) )
 		{
 			LOG( LogLiveClasses, Warning, "Class layout or registration changed. Rebuild the game." );
 			return false;
@@ -113,13 +113,13 @@ bool CLiveGameClassSubsystem::TryAdopt( TUniquePtr<ILiveModule> Candidate )
 	return true;
 }
 
-const FLiveGameClass* CLiveGameClassSubsystem::Find( const CGameObject& Object )
+const FLiveGameClass* CLiveGameClassSubsystem::Find( const CGameObject& Owner, const CComponent* Component )
 {
-	if ( !Current || !Object.GetScene() || Object.GetScene()->GetGameInstance() != Current->GetGameInstance() )
+	if ( !Current || !Owner.GetScene() || Owner.GetScene()->GetGameInstance() != Current->GetGameInstance() || ( Component && Component->GetOwner() != &Owner ) )
 	{
 		return nullptr;
 	}
-	const auto* Entry = Current->Classes.Find( &typeid( Object ) ); // 未登録の派生型は従来の仮想関数を使う。
+	const auto* Entry = Current->Classes.Find( Component ? &typeid( *Component ) : &typeid( Owner ) ); // 未登録の派生型は従来の仮想関数を使う。
 	return Entry ? *Entry : nullptr;
 }
 

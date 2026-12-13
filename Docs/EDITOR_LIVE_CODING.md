@@ -26,7 +26,7 @@ Windows x64 の開発環境で、`Source` 以下のゲームクラスと `LiveCo
 REGISTER_LIVE_GAME_CLASS( CPlayer )
 ```
 
-初回と登録を変えたときはゲームを閉じて本体をビルドする。`Source` のサブフォルダーは自由。`Source/SelfTest` は除外する。ビルド対象の `.cpp` に登録したクラスが対象で、各クラスの公開 `Tick` と `Draw` を使う。継承先で独自の処理を差し替える場合は派生クラスも登録する。
+初回と登録を変えたときはゲームを閉じて本体をビルドする。`Source` のサブフォルダーは自由。`Source/SelfTest` は除外する。ビルド対象の `.cpp` に登録したゲームオブジェクトでは公開 `Tick` と `Draw` を差し替える。継承先で独自の処理を差し替える場合は派生クラスも登録する。
 
 `Tools/NewProject.ps1` で生成した Minimal では [CPlayer](../Templates/Minimal/Source/Object/Player.cpp) を登録済み。フレームワーク本体と別のフォルダーにある場合、`--live-framework` で開発ツールがあるルートを明示する。例えばマイゲームのルートから次のように起動し、タイトルで Enter を押す。
 
@@ -34,10 +34,53 @@ REGISTER_LIVE_GAME_CLASS( CPlayer )
 .\x64\Debug\MyGame.exe --live-coding --live-coding-watch "--live-framework=C:\dev\framework"
 ```
 
+### コンポーネントの処理を変更する
+
+`CComponent` と `ITickable` を継承した部品も同じマクロで登録できる。所有者を登録していなくてもよい。例えば `Source/Component/StaminaComponent.cpp` に次のように書く。
+
+```cpp
+#include "StaminaComponent.h"
+#include "StaminaRule.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
+
+REGISTER_LIVE_GAME_CLASS( CStaminaComponent )
+
+void CStaminaComponent::Tick( float32 DeltaTime )
+{
+    Stamina += CStaminaRule::RecoveryRate() * DeltaTime;
+}
+```
+
+上の例では `StaminaComponent.h` に宣言した `Stamina` の値を保ち、回復の計算を差し替える。`CStaminaRule` は次の例のクラスで、宣言を `StaminaRule.h` に置き、呼び出し側でも読み込む。
+
+- 公開 `GetTickGroup() const`、`IsTickable() const`、`Tick(float32)` を一緒に切り替える。前の二つを省略すれば `ITickable` の既定値を使う。変更する関数の定義は `.cpp` に置く。
+- `PreUpdate` なら所有者の前、`PostUpdate` なら所有者の後に更新する。更新が無効な部品や破棄予約済みの部品には `Tick` を呼ばない。
+- 部品はゲーム本体の `OnSpawn` で `AddComponent` しておく。DLL の中で生成した部品を所有者に残すと、世代を切り替えた後に使えなくなる。`OnAttach` や `OnDetach` などの寿命管理は本体が担当する。
+
+### 別の cpp に書いた計算クラスや関数を変更する
+
+登録クラスから直接呼ぶ関数の実装が別ファイルにある場合、その `.cpp` に `REGISTER_LIVE_GAME_SOURCE()` を一度置く。計算クラスにエンジンの基底クラスは要らない。
+
+```cpp
+#include "StaminaRule.h"
+#include "Library/Framework/LiveCoding/LiveGameSource.h"
+
+REGISTER_LIVE_GAME_SOURCE()
+
+float32 CStaminaRule::RecoveryRate()
+{
+    return 8.0f;
+}
+```
+
+初回は両方の `.cpp` をゲームのビルド対象に含めて本体をビルドする。新規ファイルを作ったときは `GenerateProjectFiles.bat` で一覧を更新する。保存監視中に `8.0f` を `12.0f` に変更して保存すると、次の反映から同じ部品の回復速度が変わる。
+
+登録クラスが最低一つ必要。補助ファイルの変更は、差し替えたコードから呼ぶ場合に反映される。本体だけで実行する関数や未登録クラスの呼び出し先は変わらない。登録するファイルを増減したときは本体を再ビルドする。呼び出しを残したまま補助関数の定義を消すと、リンクが失敗し、直前の世代が動き続ける。
+
 ### 状態、依存関係、失敗時の扱い
 
 - ゲーム本体が、物体とコンポーネントをそのまま所有する。クラスごとの関数表だけをゲームスレッドのシーン更新前に交換する。複数のシーンにいる物体や交換後に生成した物体にも適用する。DLL 内の静的変数は再初期化される。
-- `Tick` と `Draw` の本体と、そこから同じ DLL 内で直接呼ぶ補助処理が対象。コンストラクター、`OnSpawn`、`OnDestroy`、既存オブジェクトの仮想関数表、登録外のコードは本体のまま。クラスの構成を変える場合はゲームを終了し、ビルドし直す。
+- 登録した更新・描画と、そこから同じ DLL 内で直接呼ぶ補助処理が対象。コンストラクター、`OnSpawn`、`OnDestroy`、既存オブジェクトの仮想関数表、登録外のコードは本体のまま。クラスの構成を変える場合はゲームを終了し、ビルドし直す。
 - [本体のビルド](../Build/LiveGameClasses.targets) で登録した翻訳単位の外部参照を調べ、実行ファイルの隣に `.live.lib` と `.live.json` を生成する。[クラスのビルド](../Tools/LiveCoding/BuildGameClasses.ps1) はその関数を使い、ゲーム本体のエンジンを共有する。新しく呼ぶ外部関数が公開されていないとリンクに失敗するので、本体を再ビルドする。共有データは実行中のエンジンへの入口に限定する。通常の `GetAppSubsystem<IInput>()` は本体の入力を参照する。
 - `Source` 内のヘッダー（`.h`、`.hpp`、`.hxx`、`.inl`）は本体のビルド時と内容を照合する。追加、削除、同じサイズの型への変更も再起動が必要。エンジンや外部ヘッダーの内容、コンパイル設定を変えたときも本体を再ビルドする。
 - 保存監視は登録済みの `.cpp` と上記ヘッダーを対象とする。350 ミリ秒の間の変更をまとめ、進行中のビルドと重なった保存は次回に回す。失敗しても前の世代があればそのまま動く。初回の失敗では本体側の処理を使う。診断は `Saved/LiveClasses/<世代>/Build.log` とゲームのログに残る。ビルド終了時にソースのコピーと中間ファイルを片付ける。成功した世代には `GameClasses.dll` も残る。
@@ -97,7 +140,7 @@ extern "C" __declspec( dllexport ) bool MigrateLiveGameState( unsigned PreviousV
 
 ## 対応範囲と検査
 
-[UE の Live Coding](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-live-coding-to-recompile-unreal-engine-applications-at-runtime) の操作を参考にした。ゲームクラスと専用モジュールをそれぞれ別の DLL で切り替える。ゲーム本体やエンジンの任意の関数の書き換え、既存クラスのメモリ配置変更、オブジェクトの再生成には対応していない。実行時に必要な Windows の処理は [WindowsLiveModule.cpp](../Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp) にまとめた。
+[UE の Live Coding](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-live-coding-to-recompile-unreal-engine-applications-at-runtime) の操作を参考にした。ゲームクラスと専用モジュールをそれぞれ別の DLL で切り替える。ゲーム本体やエンジンの任意の関数の書き換え、既存クラスのメモリ配置変更、オブジェクトの再生成には対応していない。既存の物体の照合には [typeid](https://learn.microsoft.com/en-us/cpp/cpp/typeid-operator?view=msvc-170) による実行時の型を使う。実行時に必要な Windows の処理は [WindowsLiveModule.cpp](../Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp) にまとめた。
 
 [変更通知](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw) と [DLL の解放](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-freelibrary) は Windows の API を使う。ゲーム本体との接続には MSVC の [エクスポート](https://learn.microsoft.com/en-us/cpp/build/reference/export-exports-a-function?view=msvc-170) を使う。[DLL とランタイム間の所有権の注意点](https://learn.microsoft.com/en-us/cpp/c-runtime-library/potential-errors-passing-crt-objects-across-dll-boundaries?view=msvc-170) も参照。
 
@@ -105,6 +148,7 @@ extern "C" __declspec( dllexport ) bool MigrateLiveGameState( unsigned PreviousV
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunLiveGameClassTests.ps1 -Configuration Debug
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunLiveGameComponentTests.ps1 -Configuration Debug
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunEditorLiveModuleTests.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunGameLiveModuleTests.ps1 -Configuration Debug
 ```

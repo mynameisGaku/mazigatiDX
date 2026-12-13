@@ -5,6 +5,7 @@
 #include "Library/Framework/LiveCoding/LiveModuleBuild.h"
 #include "Library/Framework/Subsystem/GameInstanceSubsystem.h"
 
+class CComponent;
 class CGameObject;
 struct FLiveGameClass;
 
@@ -23,7 +24,7 @@ public:
 	// 次の世代を要求する。ビルド中またはゲームスレッド以外からの要求なら偽。
 	bool Compile();
 	// 描画と更新の呼び出し時だけ参照できる。未登録の型と他のゲームの物体なら空。
-	static const FLiveGameClass* Find( const CGameObject& Object );
+	static const FLiveGameClass* Find( const CGameObject& Owner, const CComponent* Component = nullptr );
 	// 開発中の画面に表示するビルド結果。
 	FString GetStatus() const;
 

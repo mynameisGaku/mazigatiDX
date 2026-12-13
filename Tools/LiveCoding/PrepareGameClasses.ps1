@@ -24,6 +24,7 @@ function Write-LiveFile([string] $Name, [string] $Content) {
 if ($PSCmdlet.ParameterSetName -eq 'Export') {
     # notype () は関数。データは実行中のエンジンだけに限定し、CRT や削除用デストラクターは共有しない。
     $symbols = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    $defined = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal) # DLL に含める関数。
     foreach ($object in [IO.File]::ReadAllLines((Join-Path $Directory 'Objects.txt'))) {
         $lines = & $DumpBin /nologo /symbols $object
         if ($LASTEXITCODE -ne 0) { throw "Cannot read symbols in $object" }
@@ -35,14 +36,19 @@ if ($PSCmdlet.ParameterSetName -eq 'Export') {
                 [void]$symbols.Add($Matches[1] + ' DATA')
                 continue
             }
-            if ($line -cmatch '\bUNDEF\s+notype\s+\(\)\s+External\s+\|\s+(\?(?:[a-zA-Z_]|\?[01])\S+)') {
-                $symbol = $Matches[1]
-                if ($symbol -cnotmatch '@std@@|@__crt|@__acrt|@_Crt') {
+            if ($line -cmatch '\b(UNDEF|SECT[0-9A-F]+)\s+notype\s+\(\)\s+External\s+\|\s+(\?(?:[a-zA-Z_]|\?[01])\S+)') {
+                $symbol = $Matches[2]
+                if ($Matches[1] -ne 'UNDEF') {
+                    [void]$defined.Add($symbol)
+                }
+                elseif ($symbol -cnotmatch '@std@@|@__crt|@__acrt|@_Crt') {
                     [void]$symbols.Add($symbol)
                 }
             }
         }
     }
+    # 別の登録ソースが定義する関数を公開すると、定義を削除した際に本体の旧版でリンクできてしまう。
+    $symbols.ExceptWith($defined)
     # 公開関数が 0 個でも、空の EXPORTS から同じ手順でインポートライブラリを生成できる。
     Write-LiveFile 'Host.def' ("EXPORTS" + [Environment]::NewLine + ($symbols -join [Environment]::NewLine) + [Environment]::NewLine)
     return
@@ -51,6 +57,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Export') {
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName.TrimEnd('\') + '\'
 $source = Join-Path $root 'Source'
 $sources = [Collections.Generic.List[string]]::new() # ビルドに参加しているファイルだけが候補。
+$hasClass = $false # 補助ソースだけでは実行時の差し替え先がない。
 $objects = [Collections.Generic.List[string]]::new() # 対応するオブジェクトファイル。
 foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt'))) {
     $path, $output, $excluded = $inputLine.Split('|')
@@ -60,13 +67,19 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
     if ($relative -like 'Source/SelfTest/*' -or $relative -notlike '*.cpp' -or ![IO.File]::Exists($path)) { continue }
     # コメントと文字列を除き、行頭から始まる登録だけを対象とする。
     $code = [regex]::Replace([IO.File]::ReadAllText($path), '(?s:/\*.*?\*/)|//[^\r\n]*|"(?:\\.|[^"\\])*"', ' ')
-    if ($code -cnotmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_CLASS[ \t]*\([ \t]*[a-zA-Z_]\w*(?:::\w+)*[ \t]*\)[ \t]*;?[ \t]*\r?$') { continue }
+    if ($code -cmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_CLASS[ \t]*\([ \t]*[a-zA-Z_]\w*(?:::\w+)*[ \t]*\)[ \t]*;?[ \t]*\r?$') {
+        $hasClass = $true
+    }
+    elseif ($code -cnotmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_SOURCE[ \t]*\([ \t]*\)[ \t]*;?[ \t]*\r?$') {
+        continue
+    }
     $sources.Add($path)
     if (!$output) { throw "Missing ObjectFileName for $relative" }
     if (![IO.Path]::IsPathRooted($output)) { $output = Join-Path $root $output }
     if ($output.EndsWith('\') -or $output.EndsWith('/')) { $output = Join-Path $output ([IO.Path]::GetFileNameWithoutExtension($path) + '.obj') }
     $objects.Add([IO.Path]::GetFullPath($output))
 }
+if (!$hasClass) { $sources.Clear() }
 Write-LiveFile 'Sources.txt' ($sources -join [Environment]::NewLine)
 if (!$sources.Count) { return }
 Write-LiveFile 'Objects.txt' ($objects -join [Environment]::NewLine)

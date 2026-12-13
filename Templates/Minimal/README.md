@@ -22,7 +22,9 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 .\x64\Debug\__NAME__.exe --live-coding --live-coding-watch "--live-framework=__FRAMEWORK_RELPATH__"
 ```
 
-`Tick` の移動処理や `Draw` の色を変えて保存すると、同じプレイヤーに反映されます。手動で再ビルドする場合は Ctrl+Alt+F11 を押します。メンバーやヘッダーを変更した場合は、ゲームを閉じて本体をビルドし直してください。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
+`Tick` の移動処理や `Draw` の色を変えて保存すると、同じプレイヤーに反映されます。手動で再ビルドする場合は Ctrl+Alt+F11 を押します。メンバーやヘッダーを変更した場合は、ゲームを閉じて本体をビルドし直してください。
+
+更新するコンポーネントには `REGISTER_LIVE_GAME_CLASS( CMyComponent )` を使えます。別の `.cpp` にある計算処理も一緒に変更するには、そのファイルで `Library/Framework/LiveCoding/LiveGameSource.h` を読み込み、`REGISTER_LIVE_GAME_SOURCE()` を一度書きます。初回と登録変更時はゲーム本体のビルドが必要です。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
 
 ## 構成
 

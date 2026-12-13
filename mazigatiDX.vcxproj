@@ -1475,13 +1475,14 @@
     <ClInclude Include="Library\Core\Interfaces\Platform\ILiveModule.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveGameClass.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.h" />
+    <ClInclude Include="Library\Framework\LiveCoding\LiveGameSource.h" />
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleAPI.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleBuild.h" />
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleFrame.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.inl" />
     <ClInclude Include="Library\Platform\System\LiveModule.h" />
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.h" />
-    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleAPI.h" />
-    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleFrame.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinitionJson.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEdit.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldHierarchy.h" />

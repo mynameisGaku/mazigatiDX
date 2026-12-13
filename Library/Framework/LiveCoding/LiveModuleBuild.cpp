@@ -4,6 +4,7 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Time/PlatformTime.h"
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
+#include "Library/Framework/LiveCoding/LiveGameSource.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
 
@@ -18,6 +19,21 @@ namespace
 		return Name.EndsWith( ".cpp" ) || Name.EndsWith( ".h" ) || Name.EndsWith( ".hpp" ) || Name.EndsWith( ".hxx" ) || Name.EndsWith( ".inl" );
 	}
 
+	// クラスの実装と補助ソースのどちらも、Source 配下の相対パスまで一致する場合だけ拾う。
+	template<typename TEntry>
+	bool ContainsSource( const TEntry* First, const FString& Suffix )
+	{
+		for ( const TEntry* Entry = First; Entry; Entry = Entry->Next )
+		{
+			const FString File = "/" + FString( Entry->SourceFile ).Replace( "\\", "/" ); // 登録マクロを置いた cpp。
+			if ( File.EndsWith( Suffix, ESearchCase::IgnoreCase ) )
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// ゲーム側は本体に登録した cpp と、版を検査するゲームヘッダーだけが対象。
 	bool IsGameClassSource( const FString& Path )
 	{
@@ -30,15 +46,7 @@ namespace
 			return true;
 		}
 		const FString Suffix = "/Source/" + Path; // コンパイラーが絶対・相対どちらでファイル名を渡しても照合する。
-		for ( const FLiveGameClass* Entry = FLiveGameClass::Head(); Entry; Entry = Entry->Next )
-		{
-			const FString File = "/" + FString( Entry->SourceFile ).Replace( "\\", "/" ); // 登録マクロを置いた cpp。
-			if ( File.EndsWith( Suffix, ESearchCase::IgnoreCase ) )
-			{
-				return true;
-			}
-		}
-		return false;
+		return ContainsSource( FLiveGameClass::Head(), Suffix ) || ContainsSource( FLiveGameSource::Head(), Suffix );
 	}
 }
 

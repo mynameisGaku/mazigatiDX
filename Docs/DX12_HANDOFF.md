@@ -14,6 +14,8 @@
 
 通常のゲームクラスは `Source` 内の実装ファイルで `REGISTER_LIVE_GAME_CLASS` を使う。`COrbitMarker` と新規ゲーム用の `CPlayer` は登録済み。`CLiveGameClassSubsystem` はゲームインスタンスの更新前にクラスの関数表を一括交換する。`Source/SelfTest/RunLiveGameClassTests.ps1` は専用モジュールがない状態で同一の物体・コンポーネント・メンバー値、コンパイルエラー、同サイズの型変更と復旧を確認する。`.live.lib` と `.live.json` を本体と同時に生成するため、最初に本体をビルドする。外部プロジェクトは `--live-framework` でフレームワークのルートを渡す。
 
+`FLiveGameClass` の第 2 版は `CComponent` と `ITickable` を継承した部品も対象にする。所有者の前後で `GetTickGroup` と `IsTickable` を判定し、同じ世代の `Tick` を呼ぶ。生成と取り外しは本体が行う。別の `.cpp` に置いた通常の計算クラスは `REGISTER_LIVE_GAME_SOURCE()` で登録する。`PrepareGameClasses.ps1` で登録ソース間の関数を本体からの公開対象から除き、定義を削ったときに旧関数へ戻るのを防ぐ。`RunLiveGameComponentTests.ps1` は外部プロジェクトを作り、同じ所有者・部品・入力を保ったまま更新順の変更、補助ファイルだけの変更、定義の削除と復旧、更新停止を確認する。
+
 `project.exe --backend=dx12 --live-coding --live-coding-watch` で Game シーンに直接入り、`LiveCoding/GameModule.cpp` の保存で反映する。手動は Ctrl+Alt+F11。モジュールの版と状態の移行は `TLiveModuleHost`、ビルドと監視は `CLiveModuleBuild`、OS 固有の処理は `ILiveModule` の Windows 実装が担当する。エディターの関数表は従来の第 1 版を維持した。手順と制約は [C++ の差し替え](EDITOR_LIVE_CODING.md) にまとめた。
 
 隔離した DX12 のゲームで速度の正転から反転、コンパイル失敗、規約不一致、状態の変換を続けて確認した。再検査は `Source/SelfTest/RunGameLiveModuleTests.ps1` と `RunEditorLiveModuleTests.ps1`、準備と解放の順序は assets の `live-module` を使う。実行ファイルに組み込んだ任意のクラスを動的に置き換える機能は未対応。
