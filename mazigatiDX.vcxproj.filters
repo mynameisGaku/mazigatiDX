@@ -1165,6 +1165,9 @@
     <ClCompile Include="Library\Framework\World\Definition\WorldComponentJson.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\World\Definition\WorldCamera.cpp">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinition.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
@@ -1398,6 +1401,9 @@
     </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.cpp">
       <Filter>Library\Platform\DX12\Render\Geometry</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Platform\DX12\Render\Target\DX12SharedViewport.cpp">
+      <Filter>Library\Platform\DX12\Render\Target</Filter>
     </ClCompile>
     <ClCompile Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.cpp">
       <Filter>Library\Platform\DX12\Render\Target</Filter>
@@ -2415,6 +2421,12 @@
     <ClInclude Include="Library\Core\Interfaces\Input\IGamepadInput.h">
       <Filter>Library\Core\Interfaces\Input</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Input\IViewportInput.h">
+      <Filter>Library\Core\Interfaces\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Input\ViewportInput.h">
+      <Filter>Library\Core\Interfaces\Input</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Input\IInput.h">
       <Filter>Library\Core\Interfaces\Input</Filter>
     </ClInclude>
@@ -2527,6 +2539,12 @@
       <Filter>Library\Core\Interfaces\Render</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderGeometry3D.h">
+      <Filter>Library\Core\Interfaces\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Render\ISharedViewport.h">
+      <Filter>Library\Core\Interfaces\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Render\IViewportExchange.h">
       <Filter>Library\Core\Interfaces\Render</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderSurface.h">
@@ -2963,6 +2981,9 @@
     </ClInclude>
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerWindow.h">
       <Filter>Library\DebugUI\Profiler</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\DebugUI\World\IWorldPlayViewport.h">
+      <Filter>Library\DebugUI\World</Filter>
     </ClInclude>
     <ClInclude Include="Library\DebugUI\World\WorldEditor.h">
       <Filter>Library\DebugUI\World</Filter>
@@ -4041,6 +4062,9 @@
     <ClInclude Include="Library\Framework\World\Definition\WorldAssetUse.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Framework\World\Definition\WorldCamera.h">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
@@ -4379,6 +4403,9 @@
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.h">
       <Filter>Library\Platform\DX12\Render\Geometry</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\DX12\Render\Target\DX12SharedViewport.h">
+      <Filter>Library\Platform\DX12\Render\Target</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.h">
       <Filter>Library\Platform\DX12\Render\Target</Filter>

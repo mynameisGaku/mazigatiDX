@@ -114,7 +114,7 @@
     <PropertyGroup>
       <MazigatiPlay Condition="'$(MazigatiPlay)' == '' and Exists('$(ProjectDir)Source\Application\GameApplication.cpp')">true</MazigatiPlay>
     </PropertyGroup>
-    <WriteLinesToFile Condition="'$(MazigatiPlay)' == 'true'" File="$(TargetDir)$(TargetName).play" Lines="1" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="ASCII" />
+    <WriteLinesToFile Condition="'$(MazigatiPlay)' == 'true'" File="$(TargetDir)$(TargetName).play" Lines="2" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="ASCII" />
     <Delete Condition="'$(MazigatiPlay)' != 'true'" Files="$(TargetDir)$(TargetName).play" />
     <ItemGroup Condition="'$(MazigatiPlay)' == 'true'">
       <FileWrites Include="$(TargetDir)$(TargetName).play" />

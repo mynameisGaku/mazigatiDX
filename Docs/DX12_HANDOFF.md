@@ -12,7 +12,11 @@
 
 ## ワールドの再生
 
-[新しいウィンドウでプレイ](EDITOR_WORKSPACE.md#新しいウィンドウでプレイ) は、ゲームをビルドして Alt+P で開始する。エディターは `CEditorPlaySession` が接続を所有し、ゲームは `CWorldPlaySubsystem` が最初のシーンへの配置を管理する。再生時のワールドは無名の共有メモリ経由で渡す。初期配置後の対象はゲームプロセスの ID で区別する。エディターでの直接操作やシミュレーションの変更を取り込む機能は今後の課題。`Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずに実際のツールバーとゲームを使う。追加の `-LiveCoding` で Minimal の更新処理を変更し、一時停止とコマ送りを確認できる。
+[ワールドの再生](EDITOR_WORKSPACE.md#ワールドの再生)は中央表示と別窓で同じゲームプロセスの起動手順を使う。`CEditorPlaySession` が接続を所有し、`CWorldPlaySubsystem` がワールドの複製を最初のシーンに配置する。未保存の定義と入力は無名の共有メモリで渡し、Live Coding は起動したゲームのプロセス ID で区別する。
+
+- DX12 の中央表示ではゲームの主画面を GPU 上の共有画像 3 枚で受け渡す。`ISharedViewport` が描画側の窓口、`IViewportExchange` が書き込みと表示の順序を管理する。ゲームは GPU の書き込み完了後に公開し、エディターは前の画像の使用完了後に最新画像を取得する。参照は Microsoft の [共有ヒープ](https://learn.microsoft.com/en-us/windows/win32/direct3d12/shared-heaps)、[CreateSharedHandle](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device-createsharedhandle)、[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle)、[OpenSharedHandle](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device-opensharedhandle)。
+- [配置カメラ](EDITOR_WORKSPACE.md#カメラを置く)は `NWorld::AttachPlayView` が親ワールドから一台選ぶ。自由カメラは表示時にだけ優先し、F8 で戻ると現在のプレイヤー視点になる。実行中の物体の選択と変更の書き戻しは今後の課題。
+- `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。GPU での表示とカメラのプレビューは[別途比較](EDITOR_UE_PARITY.md)する。
 
 ## ゲームとエディターの C++ の差し替え
 

@@ -19,11 +19,12 @@
 |1|[コンソールと出力ログ][16]|Cmd と F3 は履歴・候補・実行処理を共有。出力ログには重要度と文字列による絞り込み、自動スクロールがある。UE のカテゴリ別フィルターと折り返し設定に差がある。|`culture=en` を実行し、空欄で ↑、さらに ↑、↓ を押す。下書き中は Ctrl+↑ から ↓ で復元。F3 と再起動後でも試す。候補を Tab・矢印で選び、Esc と Enter を別々に確認する。|
 |1|[選択][3]|編集メッシュと三角形を取得できるモデルは実面を優先。同じ位置で繰り返しクリックすると候補を巡回する。変形した表示面やプレハブ内部は必ずしも一致しない。|大きい箱の隙間に小物を置き、手前の面、空隙、重なり、非表示、視点変更後を比較する。ギズモ直下は Q でも試す。|
 |1|[アウトライナー][5]|階層、タグ・種類の検索、行ごとの一時非表示。H は選択階層の表示切替、Shift+H は再表示、Ctrl+H は全表示。選択追従と F2 改名に差がある。F2 はデバッグ機能と競合する。|親を隠して子とギズモを確認し、保存し直してもゲームの有効状態が変わらないことを調べる。|
-|1|[プレイとシミュレーション](https://dev.epicgames.com/documentation/en-us/unreal-engine/ineditor-testing-play-and-simulate-in-unreal-engine)|[別ウィンドウでプレイ](EDITOR_WORKSPACE.md#新しいウィンドウでプレイ)。UE 5.9 の `DebuggerCommands.cpp` に合わせて Alt+P、Pause、停止の Esc、コマ送りを用意。独立したゲームプロセスを使う。中央ビューポート内の再生、操作対象から離れる F8、シミュレーションと変更の書き戻しは未対応。|未保存の配置を複製し、Pause 中に C++ を変更して 2 コマ送る。停止後の選択、カメラ、Undo／Redo、保存済みファイルを照合する。|
+|1|[プレイとシミュレーション](https://dev.epicgames.com/documentation/en-us/unreal-engine/ineditor-testing-play-and-simulate-in-unreal-engine)|[ワールド再生](EDITOR_WORKSPACE.md#ワールドの再生)は別プロセス。DX12 では Alt+P で中央、Alt+S で自由カメラ、Shift+F1 で入力解放、F8 で視点切替。別窓でも Pause、コマ送り、Esc が使える。実行時の物体選択や変更の書き戻しは未対応。|未保存のまま開始し、余白や別パネルをクリックして入力先を確認する。Pause 中に F8 で移動、復帰、C++ の変更と 2 コマ送りを試す。停止後の選択、視点、Undo／Redo、保存済みファイルを照合する。|
+|1|[カメラ](https://dev.epicgames.com/documentation/en-us/unreal-engine/cameras-in-unreal-engine)|[配置と詳細](EDITOR_WORKSPACE.md#カメラを置く)から透視カメラを編集。選択中は視野の輪郭と編集用プレビューを表示。最初の一台をプレイヤー 0 に自動設定する。正投影、プレイヤー別の割り当て、カメラごとの画面効果は未対応。|二台置いて自動有効化を切り替え、一度の Undo で戻す。親を回転してプレビュー、再生、保存後の単体起動の向きを比べる。|
 |2|[画面][0]・[操作欄][1]|左に配置、中央にビューポート、右にアウトライナーと詳細、下にコンテンツ。制作時に使う左・下のタブを起動時に開く。文字倍率は初期85%。上部の再生ボタンはゲーム用。単体のエフェクトは「表示」から操作する。|文字倍率を変え、標準配置へ戻す。編集内容と選択、タブの閉じるボタン、上端の操作が背後のシーンに伝わらないことを確認する。|
 |2|[詳細][6]|名前、追加・固定、部品の階層、検索、値の順。検索はカテゴリ・部品のキーワードが中心。全プロパティの個別検索、お気に入り、複数選択の一括変更は未対応。|A を固定し B を選ぶ。編集先が A のままか確かめ、固定解除と A 削除も試す。部品を選んで絞り込み、幅を狭める。|
 |2|[変形][4]・[移動][3]|Q で選択のみ、W/E/R で移動・回転・拡縮、Space で切替。3軸の色、比率固定、変更した行のリセットを用意。X は既存の座標軸切替。正投影や軸別のスナップ設定に差がある。|非均一な拡縮を固定し、ゼロをまたいでドラッグする。行のリセットと Undo を確認し、右ボタン移動時や名前の入力中にモードが変わらないことを試す。|
-|2|[アクター配置][2]|シェイプは立方体・球・円柱・円錐・平面。お気に入りと最近の配置20件に対応。「基本」はアクター・箱と球のトリガーの3件。Character、Pawn、Point Light、Player Start やアセットを含む配置履歴には差がある。|検索後に項目をドラッグし、途中で中断、配置、取り消し。別プロジェクトの履歴と混ざらないか確認する。|
+|2|[アクター配置][2]|シェイプは立方体・球・円柱・円錐・平面。お気に入りと最近の配置20件に対応。「基本」はアクター、カメラ、箱と球のトリガー。Character、Pawn、Point Light、Player Start やアセットを含む配置履歴には差がある。|検索後に項目をドラッグし、途中で中断、配置、取り消し。別プロジェクトの履歴と混ざらないか確認する。|
 |2|[コンテンツ][7]|空フォルダー、パンくずと履歴、種類の絞り込み、タイル・表、作成と配置。Ctrl+Space は固定タブの開閉。一時ドロワー、複数選択、コレクション、外部取り込み、実画像プレビューは未対応。|余白・親フォルダーの右クリックと Ctrl+Shift+N から作成する。空のまま更新し、重複名・取消・親移動・戻るを確認。選択を検索で隠したまま Ctrl+E を押す。|
 |2|[太陽光][9]・[画面効果][8]|新規ワールドには固定方向の太陽、空の補助光、全域の露出補正・周辺減光・彩度低下を用意。空はグラデーション、補助光は近似。範囲付きボリュームの重なり、優先度や境界のブレンドは未対応。設定のない既存ワールドはゲーム側の従来の描画が残る。|同じ視点で配置前・配置後・削除後を撮り、背景と格子の範囲を比較する。カメラだけを回して拡散光の向きが固定か確認。太陽の方位、露出を個別に変え、保存後に World サンプルと比較する。|
 
@@ -48,6 +49,8 @@
 |配置とコンテンツ|`Editor/PlacementMode` の `SPlacementModeTools.cpp` と `PlacementModeModule.cpp`、`Editor/ContentBrowser` の `SContentBrowser.cpp`、`SPathView.cpp`、`SAssetView.cpp`、`ContentBrowserCommands.cpp`|
 |詳細と選択|`Editor/LevelEditor` の `SActorDetails.cpp`、`Editor/PropertyEditor` の `SDetailsView.cpp`、`Editor/DetailCustomizations` の `ComponentTransformDetails.cpp`、`Editor/SceneOutliner` の `ActorBrowsingMode.cpp`|
 |キーと表示|`Editor/UnrealEd` の `EditorViewportCommands.cpp`、`EditorActor.cpp`、`EditorComponents.cpp`、`Source/Runtime/Engine/Classes/Engine/PostProcessVolume.h`|
+|プレイと視点|`Editor/UnrealEd` の `Kismet2/DebuggerCommands.cpp` と `PlayLevel.cpp`。オンラインの操作説明では F10、手元の 5.9 の `PossessEjectPlayer` は F8。後者に合わせ、`GetLastPlaySessionCommand` と同じくシミュレート後の Alt+P は中央でプレイする。|
+|配置カメラ|`Editor/LevelEditor` の `LevelEditorCreateActorMenu.cpp`、`Source/Runtime/Engine/Private/Camera/CameraActor.cpp` の `GetAutoActivatePlayerIndex` と `BeginPlay`、同モジュールの `Classes/Camera/CameraComponent.h` の視野角。|
 |履歴と保存|`Source/Developer/OutputLog/Private/SOutputLog.cpp` の `SConsoleInputBox::OnPreviewKeyDown` と `MarkActiveSuggestion`、`Editor/MainFrame` の `Frame/MainFrameActions.cpp` と `Frame/MainFrameHandler.h`、`Editor/UnrealEd` の `Subsystems/AssetEditorSubsystem.cpp`|
 |専用ツール|`Editor/` 下の `BehaviorTreeEditor.cpp`、`MaterialEditor.cpp`、`AnimationEditor.cpp`、`Plugins/` 下の `WaveformEditorCommands.cpp`、`NiagaraSystemToolkit.cpp`、`SpriteEditor.cpp`|
 

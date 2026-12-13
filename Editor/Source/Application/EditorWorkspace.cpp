@@ -74,6 +74,11 @@ namespace
 		Step, // 一時停止中に1フレーム進める。
 		Pause, // ゲームを一時停止。
 		Stop, // ゲームの停止または起動の取り消し。
+		PlayWindow, // 別窓でプレイ。
+		Simulate, // 自由カメラで開始。
+		Eject, // 操作対象から離れる。
+		Possess, // 操作対象へ戻る。
+		PlayOptions, // プレイ方式を選ぶ。
 		Play // ゲームを開始または再開。
 	};
 
@@ -123,6 +128,28 @@ namespace
 		case EToolIcon::Play:
 			Draw.AddTriangleFilled( P( -5, -7 ), P( 7, 0 ), P( -5, 7 ), Green );
 			break;
+		case EToolIcon::PlayWindow:
+			Draw.AddRect( P( -8, -7 ), P( 8, 7 ), Ink, 1.5f );
+			Draw.AddLine( P( -7, -4 ), P( 7, -4 ), Ink );
+			Draw.AddTriangleFilled( P( -3, -2 ), P( 4, 1.5f ), P( -3, 5 ), Green );
+			break;
+		case EToolIcon::Simulate:
+			Draw.AddCircle( P( 0, 0 ), 7, Ink, 20, 1.5f );
+			Draw.AddTriangleFilled( P( -2, -4 ), P( 4, 0 ), P( -2, 4 ), Green );
+			break;
+		case EToolIcon::Eject:
+			Draw.AddTriangleFilled( P( -7, 2 ), P( 0, -6 ), P( 7, 2 ), Ink );
+			Draw.AddRectFilled( P( -7, 4 ), P( 7, 6 ), Ink );
+			break;
+		case EToolIcon::Possess:
+			Draw.AddCircleFilled( P( 0, -4 ), 3.5f, Ink );
+			Draw.AddRectFilled( P( -6, 1 ), P( 6, 7 ), Ink, 3.0f, ImDrawFlags_RoundCornersTop );
+			break;
+		case EToolIcon::PlayOptions:
+			Draw.AddCircleFilled( P( 0, -5 ), 1.5f, Ink );
+			Draw.AddCircleFilled( P( 0, 0 ), 1.5f, Ink );
+			Draw.AddCircleFilled( P( 0, 5 ), 1.5f, Ink );
+			break;
 		case EToolIcon::Pause:
 			Draw.AddRectFilled( P( -5, -6 ), P( -1, 6 ), Ink );
 			Draw.AddRectFilled( P( 1, -6 ), P( 5, 6 ), Ink );
@@ -140,9 +167,70 @@ namespace
 		return bPressed;
 	}
 
-	// 編集中のワールドを別ウィンドウで再生する。ボタンとキーで同じ状態を確認し、同時に複数の操作を送らない。
+	// 三点ボタンから選んだ方式でそのまま起動する。ビューポート非対応のときは別窓だけを選べる。
+	bool DrawPlayMenu( CEditorPlaySession::EMode& Mode, bool bCanEmbed, bool bCanStart )
+	{
+		using EMode = CEditorPlaySession::EMode;
+		using NEditorCulture::Text;
+		ImGui::SameLine( 0, 1 );
+		ImGui::BeginDisabled( !bCanStart );
+		if ( ToolButton( EToolIcon::PlayOptions, Text( "プレイ オプション", "Play Options" ) ) )
+		{
+			ImGui::OpenPopup( "##PlayModes" );
+		}
+		ImGui::EndDisabled();
+		if ( !ImGui::IsPopupOpen( "##PlayModes" ) )
+		{
+			return false;
+		}
+		ImGui::SetNextWindowPos( ImVec2( ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2.0f ), ImGuiCond_Appearing );
+		bool bSelected = false; // 選択せず閉じた場合は再生しない。
+		if ( ImGui::BeginPopup( "##PlayModes" ) )
+		{
+			if ( ImGui::MenuItem( Text( "選択ビューポート", "Selected Viewport" ), Mode == EMode::Viewport ? "Alt+P" : nullptr, Mode == EMode::Viewport, bCanEmbed && bCanStart ) )
+			{
+				Mode = EMode::Viewport;
+				bSelected = true;
+			}
+			if ( ImGui::MenuItem( Text( "新しいウィンドウ", "New Window" ), Mode == EMode::NewWindow ? "Alt+P" : nullptr, Mode == EMode::NewWindow, bCanStart ) )
+			{
+				Mode = EMode::NewWindow;
+				bSelected = true;
+			}
+			ImGui::Separator();
+			if ( ImGui::MenuItem( Text( "シミュレート", "Simulate" ), "Alt+S", false, bCanEmbed && bCanStart ) )
+			{
+				Mode = EMode::Simulate;
+				bSelected = true;
+			}
+			ImGui::EndPopup();
+		}
+		return bSelected;
+	}
+
+	// ゲーム画面のドラッグ中も再生操作は受け付け、入力欄、メニュー、配置と編集の操作には割り込まない。
+	bool CanUsePlayKeys( const FWorldEditorState& World, bool bViewport )
+	{
+		const auto* ActiveWindow = ImGui::GetCurrentContext()->ActiveIdWindow; // 前のフレームで押し始めた項目のウィンドウ。
+		const bool bPlaying = bViewport && ActiveWindow && ImGui::GetActiveID() == ImHashStr( "##PlaySurface", 0, ActiveWindow->ID ); // 再生中の画面を押している場合だけ許可する。
+		return !ImGui::GetIO().WantTextInput && ( !ImGui::IsAnyItemActive() || bPlaying ) && !ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ) && !ImGui::GetDragDropPayload() && World.MouseMode == FWorldEditorState::EMouseMode::None;
+	}
+
+	// キーを押した瞬間に一度だけ反応し、同じ入力をワールド編集へ渡さない。
+	bool PlayKey( ImGuiKey Key, ImGuiKeyChord Modifiers = 0 )
+	{
+		if ( !ImGui::IsKeyChordPressed( Modifiers | Key ) )
+		{
+			return false;
+		}
+		ImGui::SetKeyOwner( Key, ImGui::GetID( "##PlayCommands" ), ImGuiInputFlags_LockUntilRelease );
+		return true;
+	}
+
+	// プレイとシミュレーションの共通操作。起動と再開、視点の切り替えは同時に行わない。
 	void DrawPlayControls( FAssetToolsState& Tools, CEditorPlaySession& Play )
 	{
+		using EMode = CEditorPlaySession::EMode;
 		using NEditorCulture::Text;
 		const auto& World = Tools.WorldEditor; // 再生元の編集状態を確認する。
 		const bool bRunning = Play.IsRunning(); // 起動中も二重に開始できない。
@@ -151,18 +239,18 @@ namespace
 		const bool bReady = bCanStop && Play.IsReady(); // ゲームが入力を受け取れる期間。
 		const bool bPaused = bReady && Play.IsPaused(); // 一時停止中だけコマ送りできる。
 		const bool bCanStart = !bRunning && !bStopping && Tools.bShowWorldEditor && !World.Session.IsGizmoDragging(); // 変形途中の状態を複製しない。
-		const bool bEditing = ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ); // 文字入力やメニューの取り消しを優先する。
-		const bool bUseKeys = !bEditing && !ImGui::GetDragDropPayload() && World.MouseMode == FWorldEditorState::EMouseMode::None; // 配置やドラッグ中のキーはビューポートに渡す。
-		const bool bStopKey = bRunning && bUseKeys && ImGui::IsKeyChordPressed( ImGuiKey_Escape ); // 後続のワールド編集で選択が解除されるのを防ぐ。
-		if ( bStopKey )
-		{
-			ImGui::SetKeyOwner( ImGuiKey_Escape, ImGui::GetID( "##PlayStop" ), ImGuiInputFlags_LockUntilRelease );
-		}
+		const bool bViewport = bReady && Play.IsViewport(); // 別窓での再生には自由カメラを接続しない。
+		const bool bObserver = bViewport && Play.IsObserver(); // 一時停止してもプレイヤーとの切り替えを保つ。
+		const bool bUseKeys = CanUsePlayKeys( World, bViewport ); // ツールバーを描く前の入力先を使う。
+		const bool bCanEmbed = !bRunning && Play.CanEmbed(); // 非対応の描画方式では別窓だけを提供する。
+		EMode Mode = bCanEmbed && Play.GetMode() != EMode::NewWindow ? EMode::Viewport : EMode::NewWindow; // UE と同じくシミュレート後の再生はビューポートで始める。
 
 		ImGui::PushStyleColor( ImGuiCol_Button, ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) );
 		ImGui::BeginDisabled( !bCanStart && !bReady );
+		const char* StartHint = Mode == EMode::Viewport ? Text( "選択ビューポートでプレイ   Alt+P", "Play in Selected Viewport   Alt+P" ) : Text( "新しいウィンドウでプレイ   Alt+P", "Play in New Window   Alt+P" ); // 次に使う再生先。
 		const char* Hint = bPaused ? Text( "再開   Pause", "Resume   Pause" ) : Text( "一時停止   Pause", "Pause Game   Pause" ); // 先頭のボタンは状態に合わせて役割が変わる。
-		const bool bPrimary = ToolButton( bRunning && !bPaused ? EToolIcon::Pause : EToolIcon::Play, bRunning ? Hint : Text( "新しいウィンドウでプレイ   Alt+P", "Play in New Window   Alt+P" ) ); // 開始、一時停止、再開。
+		const EToolIcon StartIcon = Mode == EMode::Viewport ? EToolIcon::Play : EToolIcon::PlayWindow; // 選択中の表示先を記号で区別する。
+		const bool bPrimary = ToolButton( bRunning ? ( bPaused ? EToolIcon::Play : EToolIcon::Pause ) : StartIcon, bRunning ? Hint : StartHint ); // 開始、一時停止、再開。
 		ImGui::EndDisabled();
 		ImGui::SameLine( 0, 1 );
 		ImGui::BeginDisabled( !bPaused );
@@ -172,6 +260,21 @@ namespace
 		ImGui::BeginDisabled( !bCanStop );
 		const bool bStop = ToolButton( EToolIcon::Stop, bCanStop && !bReady ? Text( "起動をキャンセル   Esc", "Cancel Launch   Esc" ) : Text( "停止   Esc", "Stop   Esc" ) ); // 編集パネルを閉じても停止できる。
 		ImGui::EndDisabled();
+		bool bSwitch = false; // 再生中は視点だけを切り替える。
+		bool bSimulate = false; // 停止中は自由カメラで起動する。
+		if ( bViewport )
+		{
+			ImGui::SameLine( 0, 1 );
+			bSwitch = bObserver ? ToolButton( EToolIcon::Possess, Text( "プレイヤーを操作   F8", "Possess   F8" ) ) : ToolButton( EToolIcon::Eject, Text( "プレイヤーから離れる   F8", "Eject   F8" ) );
+		}
+		else if ( bCanEmbed )
+		{
+			ImGui::SameLine( 0, 1 );
+			ImGui::BeginDisabled( !bCanStart );
+			bSimulate = ToolButton( EToolIcon::Simulate, Text( "シミュレート   Alt+S", "Simulate   Alt+S" ) );
+			ImGui::EndDisabled();
+		}
+		const bool bSelected = DrawPlayMenu( Mode, bCanEmbed, bCanStart ); // メニュー項目を押した場合はその方式を使う。
 		ImGui::PopStyleColor();
 		if ( bStopping || ( bRunning && !bReady ) )
 		{
@@ -180,7 +283,7 @@ namespace
 			ImGui::TextDisabled( "%s", bStopping ? Text( "停止中…", "Stopping…" ) : Text( "起動中…", "Starting…" ) );
 		}
 
-		if ( bCanStop && ( bStop || bStopKey ) )
+		if ( bCanStop && ( bStop || ( bUseKeys && PlayKey( ImGuiKey_Escape ) ) ) )
 		{
 			Play.Stop();
 		}
@@ -188,7 +291,7 @@ namespace
 		{
 			Play.Step();
 		}
-		else if ( bReady && ( bPrimary || ( bUseKeys && ImGui::IsKeyChordPressed( ImGuiKey_Pause ) ) ) )
+		else if ( bReady && ( bPrimary || ( bUseKeys && PlayKey( ImGuiKey_Pause ) ) ) )
 		{
 			if ( bPaused )
 			{
@@ -199,9 +302,22 @@ namespace
 				Play.Pause();
 			}
 		}
-		else if ( bCanStart && ( bPrimary || ( bUseKeys && ImGui::IsKeyChordPressed( ImGuiMod_Alt | ImGuiKey_P ) ) ) )
+		else if ( bViewport && ( bSwitch || ( bUseKeys && ( PlayKey( ImGuiKey_F8 ) || ( !bObserver && PlayKey( ImGuiKey_S, ImGuiMod_Alt ) ) ) ) ) )
 		{
-			Play.Start( Tools.WorldEditor );
+			Play.ToggleObserver();
+		}
+		else if ( bViewport && bUseKeys && PlayKey( ImGuiKey_F1, ImGuiMod_Shift ) )
+		{
+			Play.ReleaseInput();
+		}
+		else if ( bCanStart )
+		{
+			const bool bStartSimulation = bCanEmbed && ( bSimulate || ( bUseKeys && PlayKey( ImGuiKey_S, ImGuiMod_Alt ) ) ); // 起動直後から自由カメラにする。
+			if ( bSelected || bStartSimulation || bPrimary || ( bUseKeys && PlayKey( ImGuiKey_P, ImGuiMod_Alt ) ) )
+			{
+				Play.SetMode( bStartSimulation ? EMode::Simulate : Mode );
+				Play.Start( Tools.WorldEditor );
+			}
 		}
 	}
 
@@ -329,7 +445,7 @@ bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindo
 	bool bToggleConsole = false; // 常に既存のコンソールと同じ履歴と入力欄を使う。
 	auto* View = ImGui::GetMainViewport(); // メニュー、操作欄、編集領域を同じ画面で分ける。
 	const auto& IO = ImGui::GetIO(); // 文字入力中にショートカットを奪わない。
-	if ( !IO.WantTextInput && ImGui::Shortcut( ImGuiMod_Ctrl | ImGuiKey_Space, ImGuiInputFlags_RouteGlobal ) )
+	if ( !Play.HasInput() && !IO.WantTextInput && ImGui::Shortcut( ImGuiMod_Ctrl | ImGuiKey_Space, ImGuiInputFlags_RouteGlobal ) )
 	{
 		ToggleContent( Tools );
 	}

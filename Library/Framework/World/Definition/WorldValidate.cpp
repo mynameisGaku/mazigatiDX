@@ -36,6 +36,7 @@ const char* ToString( EWorldIssueCode Code )
 	case EWorldIssueCode::ZeroScale: return "ZeroScale";
 	case EWorldIssueCode::EmptyAssetPath: return "EmptyAssetPath";
 	case EWorldIssueCode::MissingAsset: return "MissingAsset";
+	case EWorldIssueCode::BadCamera: return "BadCamera";
 	case EWorldIssueCode::BadBillboard: return "BadBillboard";
 	case EWorldIssueCode::BadSound: return "BadSound";
 	case EWorldIssueCode::BadEffect: return "BadEffect";
@@ -317,6 +318,11 @@ namespace
 			{
 				Report.Warning( EWorldIssueCode::BadBillboard, Id, "the billboard is fully transparent (alpha 0)" );
 			}
+		}
+
+		if ( Object.Camera.IsSet() && !Object.Camera.GetValue().IsValid() )
+		{
+			Report.Error( EWorldIssueCode::BadCamera, Id, "カメラの縦画角は 1～179 度、手前の距離は 0.001 以上、奥の距離は手前より大きくしてください" );
 		}
 
 		// 環境音

@@ -483,6 +483,14 @@ namespace
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Model = FWorldModel();
 			}
+			if ( ImGui::MenuItem( Text( "カメラ", "Camera" ), nullptr, false, !Object.Camera.IsSet() ) )
+			{
+				FWorldCamera Camera; // 最初の一台だけを開始時の視点にする。
+				Camera.bAutoActivate = !Session.Document.Get().Objects.ContainsByPredicate( []( const FWorldObject& Actor ) { return Actor.Camera.IsSet(); } );
+				NWorldEdit::EditObject( Session.Document, Id )->Camera = Camera;
+				S.InspectorComponent = "Camera";
+				S.InspectorFilter.Empty();
+			}
 			if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュ", "Mesh" ), nullptr, false, !Object.Mesh.IsSet() ) )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Mesh = NEditMesh::MakePrimitive( EEditMeshPrimitive::Box );
@@ -536,6 +544,7 @@ namespace
 					}
 				};
 				Row( Object.Model.IsSet(), "Model", Text( "モデル", "Model" ) );
+				Row( Object.Camera.IsSet(), "Camera", Text( "カメラ", "Camera" ) );
 				Row( Object.Mesh.IsSet(), "Mesh", Text( "メッシュ", "Mesh" ) );
 				Row( Object.Prefab.IsSet(), "Prefab", Text( "プレハブ", "Prefab" ) );
 				Row( Object.Billboard.IsSet(), "Billboard", Text( "ビルボード", "Billboard" ) );
@@ -556,6 +565,81 @@ namespace
 			{
 				S.InspectorFilter.Empty();
 			}
+		}
+	}
+
+	// カメラの描画範囲と開始時のプレイヤーを編集する。視野角は表示時にだけ度数に直す。
+	void DrawCameraSettings( FState& S, int32 Id, FWorldCamera Camera )
+	{
+		using NEditorCulture::Text;
+		const float32 Width = ImGui::GetContentRegionAvail().x; // プロパティ欄に使える幅。
+		const float32 Gap = ImGui::GetStyle().ItemSpacing.x; // 値とリセットの間隔。
+		const float32 Button = ImGui::GetFrameHeight(); // トランスフォームと同じリセット領域。
+		const char* Activate = Text( "自動有効化", "Auto Activate" ); // 最長の見出しを基準に入力欄をそろえる。
+		const float32 Indent = NMath::Max( ImGui::CalcTextSize( Activate ).x + Gap, NMath::Floor( Width * 0.4f ) ); // 各行の入力欄の左端。
+		const bool bStack = Width < Indent + Button + 76.0f + Gap; // 狭いパネルではラベルの下に入力欄を置く。
+		const FWorldCamera Defaults; // 初期値に戻すときも手前と奥の面の順序を守る。
+		// 値をドラッグしたときも直接入力したときも同じ列を使う。
+		const auto BeginRow = [&]( const char* Label )
+		{
+			const float32 Left = ImGui::GetCursorPosX(); // この行の開始位置。
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted( Label );
+			if ( !bStack )
+			{
+				ImGui::SameLine( 0, Gap );
+				ImGui::SetCursorPosX( Left + Indent );
+			}
+		};
+		// 一度のドラッグをまとめて履歴に残し、他の項目を無効にするリセットは表示しない。
+		const auto DrawLens = [&]( const char* Key, const char* Label, float32 FWorldCamera::* Field, float32 Step, float32 Min, float32 Max )
+		{
+			ImGui::PushID( Key );
+			BeginRow( Label );
+			const bool bDegrees = Field == &FWorldCamera::FovY; // 視野角だけ単位を変える。
+			float32 Value = bDegrees ? NMath::ToDegrees( Camera.*Field ) : Camera.*Field; // 入力の確定前は定義に触れない。
+			ImGui::SetNextItemWidth( NMath::Max( 8.0f, ImGui::GetContentRegionAvail().x - Button - Gap ) );
+			const bool bChanged = ImGui::DragFloat( "##value", &Value, Step, Min, Max, bDegrees ? "%.2f°" : "%.6g", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat ); // 手入力でも有効範囲を超えない。
+			FWorldCamera Candidate = Camera; // 他の値との組み合わせを検査してから採用する。
+			Candidate.*Field = Defaults.*Field;
+			bool bReset = false; // リセットは直前のドラッグと別の履歴にする。
+			if ( Candidate.*Field != Camera.*Field && Candidate.IsValid() )
+			{
+				ImGui::SameLine( 0, Gap );
+				bReset = TransformButton( false, false );
+			}
+			if ( !bReset )
+			{
+				Candidate.*Field = bDegrees ? NMath::ToRadians( Value ) : Value;
+			}
+			if ( ( bChanged || bReset ) && Candidate.IsValid() && Candidate.*Field != Camera.*Field )
+			{
+				Camera = Candidate;
+				NWorldEdit::EditObject( S.Session.Document, Id, bReset ? nullptr : Key )->Camera = Camera;
+			}
+			ImGui::PopID();
+		};
+		DrawLens( "Inspector.Camera.FovY", Text( "縦視野角", "Vertical FOV" ), &FWorldCamera::FovY, 0.1f, 1.0f, 179.0f );
+		DrawLens( "Inspector.Camera.Near", Text( "手前の面", "Near Clip" ), &FWorldCamera::Near, 0.001f, 0.001f, NMath::NextAfter( Camera.Far, 0.0f ) );
+		DrawLens( "Inspector.Camera.Far", Text( "奥の面", "Far Clip" ), &FWorldCamera::Far, 1.0f, NMath::NextAfter( Camera.Near, TNumericLimits<float32>::Max() ), TNumericLimits<float32>::Max() );
+		BeginRow( Activate );
+		const char* const Players[] = { Text( "無効", "Disabled" ), Text( "プレイヤー 0", "Player 0" ) }; // プレイヤー番号は現在 0 のみ。
+		int32 Player = Camera.bAutoActivate ? 1 : 0; // 開始時にこのカメラを使うか。
+		ImGui::SetNextItemWidth( -FLT_MIN );
+		if ( ImGui::Combo( "##AutoActivate", &Player, Players, IM_ARRAYSIZE( Players ) ) )
+		{
+			FWorldDefinition& World = S.Session.Document.BeginEdit(); // 切り替え前のカメラも一度の取り消しで復元する。
+			for ( auto& Actor : World.Objects )
+			{
+				if ( Actor.Camera.IsSet() && ( Actor.Id == Id || Player != 0 ) )
+				{
+					Actor.Camera->bAutoActivate = Actor.Id == Id && Player != 0;
+				}
+			}
+		}
+		if ( ImGui::Button( Text( "現在の視点に合わせる", "Align to View" ), ImVec2( -FLT_MIN, 0 ) ) )
+		{
+			NWorldEditorUI::AlignCameraToView( S, Id );
 		}
 	}
 
@@ -609,6 +693,21 @@ namespace
 			if ( bRemove )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Model.Reset();
+			}
+			ImGui::PopID();
+		}
+
+		if ( Object.Camera.IsSet() && MatchesComponent( S, "Camera", "カメラ camera settings 設定 縦視野角 画角 vertical field of view FOV 手前の面 奥の面 near far clip 自動有効化 auto activate player プレイヤー 視点 align" ) )
+		{
+			ImGui::PushID( "Camera" );
+			if ( ComponentHeader( NEditorCulture::Text( "カメラ設定", "Camera Settings" ), bRemove ) && !bRemove )
+			{
+				DrawCameraSettings( S, Id, Object.Camera.GetValue() );
+			}
+			if ( bRemove )
+			{
+				NWorldEdit::EditObject( Session.Document, Id )->Camera.Reset();
+				S.InspectorComponent.Empty();
 			}
 			ImGui::PopID();
 		}

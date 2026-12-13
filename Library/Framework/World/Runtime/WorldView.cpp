@@ -13,6 +13,7 @@
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawScopes.h"
 #include "Library/Framework/Scene/Scene.h"
+#include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 #include "Library/Framework/World/Runtime/WorldRender.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 
@@ -85,6 +86,7 @@ namespace
 		{
 			ReleaseObjects();
 			Camera = InCamera;
+			PlayerCamera.Reset();
 			Environment = InEnvironment;
 			bTargetChecked = false;
 			for ( const auto& Object : GetScene()->GetObjects() )
@@ -106,6 +108,52 @@ namespace
 			PrepareTarget();
 		}
 
+		// 置かなかった親の子や、無効なカメラを飛ばし、最初に使えるカメラ一つだけを弱い参照で追う。
+		void FollowPlayerCamera( const FWorldInstance& World, const FWorldDefinition& Definition )
+		{
+			for ( const FWorldObject& Object : Definition.Objects )
+			{
+				if ( !Object.bEnabled || !Object.Camera.IsSet() || !Object.Camera->bAutoActivate )
+				{
+					continue;
+				}
+				const auto Placed = World.FindById( Object.Id ); // 無効な親を持つ子は配置されない。
+				const auto* Transform = Placed ? Placed->GetComponent<CTransformComponent>() : nullptr; // 親も含めた初期姿勢。
+				if ( Transform && Object.Camera->MakeCamera( Transform->GetWorldTransform() ).IsValid() )
+				{
+					PlayerCamera = Placed;
+					Lens = Object.Camera.GetValue();
+					return;
+				}
+			}
+		}
+
+		// ゲームのカメラは上書きせず、自由カメラを操作中の表示にだけ別の視点を選ぶ。
+		FCamera GetViewCamera( bool bIncludeObserver ) const
+		{
+			if ( bIncludeObserver )
+			{
+				const auto* Instance = GetScene()->GetGameInstance(); // ワールドを実行しているゲーム。
+				const auto* Play = Instance ? Instance->GetSubsystem<CWorldPlaySubsystem>() : nullptr; // 通常起動では存在しない。
+				if ( Play && Play->IsObserver() )
+				{
+					return Play->GetObserverCamera();
+				}
+			}
+			if ( const auto Placed = PlayerCamera.Pin(); Placed && Placed->IsAlive() )
+			{
+				if ( const auto* Transform = Placed->GetComponent<CTransformComponent>() )
+				{
+					const FCamera Current = Lens.MakeCamera( Transform->GetWorldTransform() ); // 移動や親の回転が済んだ姿勢で映す。
+					if ( Current.IsValid() )
+					{
+						return Current;
+					}
+				}
+			}
+			return Camera;
+		}
+
 		// 空、形状、粒子、色補正の順に記録する。中間画像を使えない場合は直接描く。
 		void Draw( FDrawContext& Draw ) override
 		{
@@ -117,8 +165,9 @@ namespace
 			}
 			Draw.ClearDepth();
 			Draw.Depth( FDepthState::Disabled() );
-			NWorld::DrawSky( Draw, Environment, Width, Height, Camera.GetForward().y, Camera.FovY );
-			RecordObjects( Draw );
+			const FCamera ViewCamera = GetViewCamera( true ); // 空と物体に同じ向きと投影を使う。
+			NWorld::DrawSky( Draw, Environment, Width, Height, ViewCamera );
+			RecordObjects( Draw, ViewCamera );
 			if ( bOffscreen )
 			{
 				Draw.PopTarget();
@@ -140,9 +189,9 @@ namespace
 
 	private:
 		// カメラを共有し、光を受ける形状の手前にある粒子だけを重ねる。
-		void RecordObjects( FDrawContext& Draw ) const
+		void RecordObjects( FDrawContext& Draw, const FCamera& ViewCamera ) const
 		{
-			FCameraScope View( Draw, Camera ); // カメラはこの表示の中でだけ使う。
+			FCameraScope View( Draw, ViewCamera ); // カメラはこの表示の中でだけ使う。
 			if ( !View.IsPushed() )
 			{
 				return;
@@ -157,12 +206,12 @@ namespace
 				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix() ); } );
 				if ( !Boards.IsEmpty() )
 				{
-					const FVector3 Forward = Camera.GetForward(); // 画像の重なりは、視線方向の奥から手前へ合成する。
+					const FVector3 Forward = ViewCamera.GetForward(); // 画像の重なりは、視線方向の奥から手前へ合成する。
 					Draw.BeginScene3D();
 					Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform )
 					{
 						const FTransform World = Transform.GetWorldTransform(); // 奥行きと描画で同じ位置を使う。
-						Draw.SceneDrawKey3D( ESceneDrawClass::Translucent, FVector3::Dot( Forward, World.Position - Camera.Position ) );
+						Draw.SceneDrawKey3D( ESceneDrawClass::Translucent, FVector3::Dot( Forward, World.Position - ViewCamera.Position ) );
 						Board.Record( Draw, World );
 					} );
 					Draw.EndScene3D();
@@ -222,7 +271,9 @@ namespace
 			Effects.Release();
 		}
 
-		FCamera Camera; // この表示の視点と投影。
+		FCamera Camera; // 追跡相手がいないときの視点と投影。
+		TWeakPtr<CGameObject> PlayerCamera; // カメラの寿命を延ばさず配置物の現在位置を追う。
+		FWorldCamera Lens; // 起動時のカメラ設定。位置と向きだけは配置物から毎回読む。
 		FWorldEnvironment Environment; // 親ワールドの太陽光と色補正。
 		int32 Width = 0; // 画面の横幅。
 		int32 Height = 0; // 画面の高さ。
@@ -234,20 +285,48 @@ namespace
 		TWorldDrawGroup<FBillboard> Boards; // 画像を貼った板。
 		TWorldDrawGroup<FEffectPlayer> Effects; // 半透明と加算合成の粒子。
 	};
+
+	// 設定変更時は同じ表示を使い回し、初回だけ他の物体より手前の描画順に固定する。
+	TSharedPtr<CWorldView> FindOrCreateView( CScene& Scene )
+	{
+		auto View = Scene.FindObject<CWorldView>(); // 既に設定されたワールドの表示。
+		if ( !View )
+		{
+			View = Scene.SpawnObject<CWorldView>();
+			View->SetDrawOrder( TNumericLimits<int32>::Min() );
+		}
+		return View;
+	}
 }
 
 void NWorld::AttachView( CScene& Scene, const FCamera& Camera, const FWorldEnvironment& Environment )
 {
 	GAME_THREAD_ONLY();
-	if ( !Camera.IsValid() )
+	if ( Camera.IsValid() )
 	{
-		return;
+		FindOrCreateView( Scene )->Configure( Camera, Environment );
 	}
-	auto View = Scene.FindObject<CWorldView>(); // 設定変更時は同じ表示を使い回す。
+}
+
+void NWorld::AttachPlayView( CScene& Scene, const FWorldInstance& World, const FWorldDefinition& Definition, const FCamera& Fallback )
+{
+	GAME_THREAD_ONLY();
+	if ( Fallback.IsValid() )
+	{
+		const auto View = FindOrCreateView( Scene ); // 配置物の描画とカメラの追跡を同じ表示に結び付ける。
+		View->Configure( Fallback, Definition.Settings.Environment );
+		View->FollowPlayerCamera( World, Definition );
+	}
+}
+
+bool NWorld::GetViewCamera( CScene& Scene, FCamera& Out, bool bIncludeObserver )
+{
+	GAME_THREAD_ONLY( false );
+	const auto View = Scene.FindObject<CWorldView>(); // 一度も表示が設定されていなければ視点は無い。
 	if ( !View )
 	{
-		View = Scene.SpawnObject<CWorldView>();
-		View->SetDrawOrder( TNumericLimits<int32>::Min() );
+		return false;
 	}
-	View->Configure( Camera, Environment );
+	Out = View->GetViewCamera( bIncludeObserver );
+	return true;
 }

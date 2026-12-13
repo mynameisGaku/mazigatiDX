@@ -462,6 +462,10 @@ TArray<FString> FWorldObject::GetComponentNames() const
 	{
 		Names.Add( "Billboard" );
 	}
+	if ( Camera.IsSet() )
+	{
+		Names.Add( "Camera" );
+	}
 	if ( Sound.IsSet() )
 	{
 		Names.Add( "Sound" );

@@ -4,6 +4,7 @@
 #include "Library/Framework/Input/EMouseButton.h"
 #include "Library/Core/Interfaces/Input/ICursorControl.h"
 #include "Library/Core/Interfaces/Input/IInput.h"
+#include "Library/Core/Interfaces/Input/IViewportInput.h"
 #include "Library/Core/Interfaces/Input/IClipboard.h"
 #include "Library/Core/Interfaces/Input/ITextInput.h"
 #include "Library/Core/Interfaces/Input/ITouchInput.h"
@@ -24,11 +25,14 @@
 //   - 設定した値は、次の Tick で、現在の状態になる。そのときの IsKeyPressed / IsMouseButtonPressed は、前の状態との差（押した瞬間）で決まる
 //   - マウスは、画面の中にあり、ウィンドウが有効（bFocused が true）として扱う。位置は SetMousePosition で決める（初めは 0, 0）
 //=============================================================================
-class CNullInputSubsystem : public CAppSubsystem, public IInput, public ITextInput, public IClipboard, public ICursorControl, public ITouchInput, public ITickable
+class CNullInputSubsystem : public CAppSubsystem, public IInput, public IViewportInput, public ITextInput, public IClipboard, public ICursorControl, public ITouchInput, public ITickable
 {
 public:
 	// --backend=null のときだけ作る
 	bool ShouldCreateSubsystem( CEngine& Engine ) const override;
+
+	// 編集画面の操作を毎フレーム受け取る。空の指定で検査用の予約入力へ戻す。
+	void SetViewportInput( const FViewportInput* Input ) override;
 
 	//-------------------------------------------------------------------------
 	// ITickable
@@ -125,6 +129,7 @@ private:
 	bool PreviousKeys[NumKeys] = {};
 	FMouseState MouseState;
 	bool bHadMouseTick = false;
+	bool bViewportInput = false; // 再生中は検査側の予約入力で上書きしない。
 
 	// クリップボード
 	FString ClipboardText;

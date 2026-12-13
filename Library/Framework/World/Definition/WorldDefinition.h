@@ -2,6 +2,7 @@
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/Optional.h"
 #include "Library/Core/Collection/String.h"
+#include "Library/Framework/World/Definition/WorldCamera.h"
 #include "Library/Framework/World/Definition/WorldEnvironment.h"
 #include "Library/Framework/World/Mesh/EditMesh.h"
 #include "Library/Framework/World/Runtime/WorldModelMaterialEffect.h"
@@ -20,7 +21,7 @@
 //   考え方:
 //   - オブジェクトは平らな配列。階層は Parent（親の Id）で表す。Id は安定（名前を変えても、並べ替えても、消しても、同じ Id は二度と使われない）
 //     なので、コードやほかのオブジェクトからの参照は Id でする。名前は一意でなくてよい。
-//   - 1 つのオブジェクトが持てる部品（Model / Billboard / Sound / Effect / Collider / Mesh / Prefab）は、種類ごとに 1 つまで。複数要るときは、子オブジェクトにする。
+//   - 1 つのオブジェクトが持てる部品（Model / Billboard / Camera / Sound / Effect / Collider / Mesh / Prefab）は、種類ごとに 1 つまで。複数要るときは、子オブジェクトにする。
 //     知らない種類の部品や、知らない項目は、JSON のまま保存して、書き戻しで失われない（新しいデータを古いエディタが壊さない）。
 //   - タグ（文字列）とプロパティ（名前と値）は、どのオブジェクトにも付けられる。コードは、タグでオブジェクトを探し、
 //     プロパティを読む（空のオブジェクトにタグを付けておけば、そこへコードの生成物を結び付けられる）。
@@ -227,6 +228,7 @@ struct FWorldObject
 
 	TOptional<FWorldModel> Model;
 	TOptional<FWorldBillboard> Billboard;
+	TOptional<FWorldCamera> Camera;     // 再生時の視点と画角。
 	TOptional<FWorldSound> Sound;
 	TOptional<FWorldEffect> Effect;
 	TOptional<FWorldCollider> Collider;
@@ -247,7 +249,7 @@ struct FWorldObject
 
 	const FWorldRawComponent* FindRawComponent( const FString& Type ) const;
 
-	// 付いている部品の名前（"Model" "Billboard" "Sound" "Effect" "Collider" "Mesh" "Prefab" と、知らない種類）
+	// 付いている部品の名前（"Model" "Billboard" "Camera" "Sound" "Effect" "Collider" "Mesh" "Prefab" と、知らない種類）
 	TArray<FString> GetComponentNames() const;
 };
 

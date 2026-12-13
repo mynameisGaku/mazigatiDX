@@ -120,6 +120,55 @@ void NWorldEditorUI::FrameAll( FWorldEditorState& S )
 	}
 }
 
+// 選んだカメラの姿勢だけを編集視点に合わせる。親の変換と元の拡大率は保つ。
+void NWorldEditorUI::AlignCameraToView( FWorldEditorState& S, int32 ObjectId )
+{
+	const auto* Object = S.Session.Document.Get().FindObject( ObjectId ); // カメラが削除された直後の入力は捨てる。
+	if ( !Object || !Object->Camera.IsSet() )
+	{
+		return;
+	}
+	const auto& Eye = S.Session.Camera; // 距離ではなく正規化した前方と上方向から回転を作る。
+	NWorldEdit::FWorldTransformMask Mask; // 親の大きさを考慮して位置と回転だけを更新する。
+	Mask.bScale = false;
+	NWorldEdit::SetWorldTransform( S.Session.Document, ObjectId, FTransform( Eye.GetEye(), FQuaternion::LookRotation( Eye.GetForward(), Eye.GetUp() ) ), Mask );
+}
+
+// カメラの配置と部品の追加をまとめ、元に戻すと一回で両方が消えるようにする。
+int32 NWorldEditorUI::CreateCameraAt( FWorldEditorState& S, const FVector3& Position )
+{
+	auto& Document = S.Session.Document; // 通常のアクターと同じ選択と履歴を使う。
+	FWorldCamera Lens; // 自動有効化するのは最初の一台だけ。
+	Lens.bAutoActivate = true;
+	for ( const auto& Other : Document.Get().Objects )
+	{
+		if ( Other.Camera.IsSet() )
+		{
+			Lens.bAutoActivate = false;
+			break;
+		}
+	}
+	const auto& Eye = S.Session.Camera; // クリックでもドラッグでも現在の向きを引き継ぐ。
+	Lens.FovY = S.View.FovY;
+	const TWorldDocument::FBatch Batch( Document ); // 位置、レンズ、向きを同じ編集にする。
+	const int32 Id = S.Session.CreateEmpty( Position, "CameraActor" ); // 配置パネルからは最上位に作成する。
+	if ( FWorldObject* Object = NWorldEdit::EditObject( Document, Id ) )
+	{
+		Object->Camera = Lens;
+		Object->Transform = FWorldTransform::FromTransform( FTransform( Position, FQuaternion::LookRotation( Eye.GetForward(), Eye.GetUp() ) ) );
+	}
+	return Id;
+}
+
+// 一覧から追加したときは画面に映っていた位置から再生できるようにする。
+void NWorldEditorUI::CreateCameraAtView( FWorldEditorState& S )
+{
+	if ( CreateCameraAt( S, S.Session.Camera.GetEye() ) != WorldNoId )
+	{
+		S.PlacementHistory.Record( "Camera" );
+	}
+}
+
 void NWorldEditorUI::CreateEmptyAtView( FWorldEditorState& S )
 {
 	S.Session.CreateEmpty( GetViewCenterPlacement( S ) );
@@ -1328,19 +1377,26 @@ void NDebugUI::DrawWorldEditor( FWorldEditorState& S, bool* pOpen )
 			NWorldEditorUI::DrawWorldMenus( S );
 			ImGui::EndMenuBar();
 		}
-		NWorldEditorUI::DrawMeshToolbar( S );
-		const ImVec2 Origin = ImGui::GetCursorScreenPos(); // 描画と入力は同じ左上を基準にする。
-		ImDrawList* Draw = ImGui::GetWindowDrawList(); // 操作用の図柄を画面の手前に重ねる。
-		ImDrawListSplitter Layers; // 入力はボタンを先に調べ、描画順だけを入れ替える。
-		Layers.Split( Draw, 2 );
-		Layers.SetCurrentChannel( Draw, 1 );
-		ImGui::SetCursorScreenPos( ImVec2( Origin.x + 4, Origin.y + 4 ) );
-		DrawToolbar( S );
-		ImGui::SetCursorScreenPos( Origin );
-		Layers.SetCurrentChannel( Draw, 0 );
-		NWorldEditorUI::DrawViewport( S );
-		Layers.Merge( Draw );
-		DrawStatusBar( S );
+		if ( S.PlayViewport )
+		{
+			S.PlayViewport->DrawPlayViewport();
+		}
+		else
+		{
+			NWorldEditorUI::DrawMeshToolbar( S );
+			const ImVec2 Origin = ImGui::GetCursorScreenPos(); // 描画と入力は同じ左上を基準にする。
+			ImDrawList* Draw = ImGui::GetWindowDrawList(); // 操作用の図柄を画面の手前に重ねる。
+			ImDrawListSplitter Layers; // 入力はボタンを先に調べ、描画順だけを入れ替える。
+			Layers.Split( Draw, 2 );
+			Layers.SetCurrentChannel( Draw, 1 );
+			ImGui::SetCursorScreenPos( ImVec2( Origin.x + 4, Origin.y + 4 ) );
+			DrawToolbar( S );
+			ImGui::SetCursorScreenPos( Origin );
+			Layers.SetCurrentChannel( Draw, 0 );
+			NWorldEditorUI::DrawViewport( S );
+			Layers.Merge( Draw );
+			DrawStatusBar( S );
+		}
 	}
 	ImGui::End();
 
@@ -1371,7 +1427,10 @@ void NDebugUI::DrawWorldEditor( FWorldEditorState& S, bool* pOpen )
 		RequestAction( S, FWorldEditorState::EPending::Close );
 	}
 	DrawPopups( S );
-	HandleShortcuts( S );
+	if ( !S.PlayViewport )
+	{
+		HandleShortcuts( S );
+	}
 	// アウトライナーでは選択を保ち、見えない頂点や面だけが操作対象に残るのを防ぐ。
 	if ( S.Session.IsMeshEditing() && S.HiddenInEditor.Contains( S.Session.GetMeshObjectId() ) )
 	{

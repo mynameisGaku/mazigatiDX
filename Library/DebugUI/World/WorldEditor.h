@@ -3,6 +3,7 @@
 #define FRAMEWORK_DEBUGUI_WORLDEDITOR_H
 #include "Library/Core/Collection/Array.h"
 #include "Library/DebugUI/World/WorldPlacementHistory.h"
+#include "Library/DebugUI/World/IWorldPlayViewport.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Collection/Set.h"
 #include "Library/Core/Collection/String.h"
@@ -82,6 +83,7 @@ struct FWorldEditorState
 	//-------------------------------------------------------------------------
 	bool bShowOutliner = true;
 	bool bShowInspector = true;
+	IWorldPlayViewport* PlayViewport = nullptr; // パネルを描く間だけ借りるゲームの画面。
 	bool bExternalMenu = false; // 専用アプリでは編集メニューを画面上部にまとめる。
 	bool bShowPlacement = false; // ビューポートとは独立して開く配置パネル。
 	FString PlacementSearch; // 空欄なら選択中のカテゴリーだけを表示する。
@@ -103,6 +105,11 @@ struct FWorldEditorState
 	// ビューポート（毎フレーム描き直す）
 	//-------------------------------------------------------------------------
 	// ビューポートを描く描画先（パネルの大きさが変わったら作り直す）
+	float32 CameraAspect = 16.0f / 9.0f; // プロジェクトの設定がないときの確認画像の縦横比。
+	bool bShowCameraPost = false; // 色補正が成功したフレームだけ補正後の確認画像を使う。
+	TSharedPtr<CRenderTarget> CameraPreview; // 選択したカメラの小さい確認画像。
+	TSharedPtr<CRenderTarget> CameraPost; // 確認画像の色補正先。
+	TSharedPtr<CMaterial> CameraColor; // 主画面の色補正に使う画像を上書きしない。
 	TSharedPtr<CRenderTarget> ViewTarget;
 	TSharedPtr<CRenderTarget> PostTarget; // ワールドの色を読みながら別の画像へ書き出す。
 	TSharedPtr<CMaterial> PostMaterial; // この画面専用の露出と色の調整。

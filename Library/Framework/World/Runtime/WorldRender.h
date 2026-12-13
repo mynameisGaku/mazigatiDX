@@ -8,6 +8,7 @@
 #include "Library/Framework/Render/State/Lighting.h"
 
 class FDrawContext;
+struct FCamera;
 class CMaterial;
 class IImage;
 
@@ -23,6 +24,9 @@ namespace NWorld
 
 	// 空と地面からの照り返しを、鏡面反射を持たない補助光で近似する。
 	FLight MakeSkyLight( const FWorldEnvironment& Environment );
+
+	// カメラの傾きに合わせて空と地面を描く。無効なカメラや空の描画先は無視する。
+	void DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, const FCamera& Camera );
 
 	// 縦の視野角とカメラの前方の高さから空を描く。幅か高さが正でなければ描かない。
 	void DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, float32 ForwardY, float32 FovY );

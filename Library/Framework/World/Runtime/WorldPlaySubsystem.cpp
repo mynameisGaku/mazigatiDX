@@ -2,10 +2,15 @@
 #include "WorldPlaySubsystem.h"
 
 #include "Library/Core/Interfaces/Input/IInput.h"
+#include "Library/Core/Interfaces/Input/IViewportInput.h"
 #include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Core/Interfaces/Render/ISharedViewport.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Memory/Memory.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Input/EMouseButton.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Framework/World/Runtime/WorldView.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -25,9 +30,29 @@ void CWorldPlaySubsystem::Initialize( FSubsystemCollection& Collection )
 	{
 		FString Text; // 起動元がこのゲームだけに渡した複製。
 		Connection = NPlayProcess::Connect( Token.GetValue(), Text );
-		if ( Path.IsSet() || !Connection || !Snapshot.Decode( Text ) )
+		if ( Path.IsSet() || !Connection || Connection->HasFailed() || !Snapshot.Decode( Text ) )
 		{
 			Fail( "Invalid play session" );
+			return;
+		}
+		if ( Connection->IsViewport() )
+		{
+			InputSink = GetAppSubsystem<IViewportInput>();
+			if ( !InputSink )
+			{
+				Fail( "Viewport input is unavailable" );
+				return;
+			}
+			InputSink->SetViewportInput( &Viewport );
+			// 画面を作らない自動検査でも入力とカメラは同じ手順で扱う。
+			if ( !NBackendInfo::IsNull() )
+			{
+				Sender = GetAppSubsystem<ISharedViewport>();
+				if ( !Sender || !Sender->StartSending( *Connection ) )
+				{
+					Fail( "Viewport sharing is unavailable" );
+				}
+			}
 		}
 		return;
 	}
@@ -45,6 +70,21 @@ void CWorldPlaySubsystem::Initialize( FSubsystemCollection& Collection )
 	Snapshot.Camera = FCamera::MakePerspective( FVector3( 6.1f, 6.2f, -8.9f ), FVector3( 0, 1, 0 ), 0.8f );
 }
 
+void CWorldPlaySubsystem::Deinitialize()
+{
+	if ( Sender )
+	{
+		Sender->StopSending();
+		Sender = nullptr;
+	}
+	if ( InputSink )
+	{
+		InputSink->SetViewportInput( nullptr );
+		InputSink = nullptr;
+	}
+	Connection.Reset();
+}
+
 bool CWorldPlaySubsystem::SpawnWorld( CScene& Scene, const FWorldBindings& Bindings )
 {
 	if ( bSpawned || bFailed || !Snapshot.Definition || Scene.GetGameInstance() != GetGameInstance() )
@@ -59,10 +99,118 @@ bool CWorldPlaySubsystem::SpawnWorld( CScene& Scene, const FWorldBindings& Bindi
 	{
 		LOG( LogWorldPlay, Warning, "%s", *Warning );
 	}
-	NWorld::AttachView( Scene, Snapshot.Camera, Snapshot.Definition->Settings.Environment );
+	NWorld::AttachPlayView( Scene, World, *Snapshot.Definition, Snapshot.Camera );
 	bSpawned = true;
 	LOG( LogWorldPlay, Log, "World ready: %s (%d spawned, %d bound, %d skipped)", *Snapshot.WorldPath, Report.NumSpawned, Report.NumBound, Report.NumSkipped );
 	return true;
+}
+
+void CWorldPlaySubsystem::UpdateViewportInput( float32 DeltaTime )
+{
+	// 入力が届かなかったコマは押し続ける状態だけを残す。移動量やホイールは一度だけ反映する。
+	Viewport.Mouse.DeltaX = 0;
+	Viewport.Mouse.DeltaY = 0;
+	Viewport.Mouse.WheelX = 0.0f;
+	Viewport.Mouse.WheelY = 0.0f;
+	constexpr int32 MaxSamples = 32; // 連続した移動はまとめ、送り手が速くても更新を止めない。
+	FViewportInput Next; // 押下と解放の間には必ずゲームが一回入力を読めるようにする。
+	for ( int32 Index = 0; Index < MaxSamples && Connection->ReadInput( Next ); ++Index )
+	{
+		const bool bSwitch = Next.bObserver != Viewport.bObserver || Next.Mouse.bFocused != Viewport.Mouse.bFocused; // 操作先の異なる移動量は混ぜない。
+		const bool bEdge = bSwitch || Next.Mouse.Buttons != Viewport.Mouse.Buttons || FMemory::Memcmp( Next.Keys, Viewport.Keys, sizeof( Next.Keys ) ) != 0; // 状態が切り替わったコマを残す。
+		if ( !bSwitch )
+		{
+			Next.Mouse.DeltaX += Viewport.Mouse.DeltaX;
+			Next.Mouse.DeltaY += Viewport.Mouse.DeltaY;
+			Next.Mouse.WheelX += Viewport.Mouse.WheelX;
+			Next.Mouse.WheelY += Viewport.Mouse.WheelY;
+		}
+		Viewport = Next;
+		if ( bEdge )
+		{
+			break;
+		}
+	}
+
+	if ( bSpawned && Viewport.bObserver != bObserver )
+	{
+		if ( Viewport.bObserver )
+		{
+			StartObserver();
+		}
+		bObserver = Viewport.bObserver;
+		Connection->ReportObserver( bObserver );
+	}
+	if ( bObserver && Viewport.Mouse.bFocused )
+	{
+		MoveObserver( DeltaTime );
+	}
+
+	FViewportInput Game = !Viewport.bObserver && Viewport.Mouse.bFocused ? Viewport : FViewportInput(); // 自由カメラや他のパネルの操作はゲームへ渡さない。
+	Game.Keys[static_cast<int32>( EKey::Pause )] = false;
+	Game.Keys[static_cast<int32>( EKey::Escape )] = false;
+	Game.Keys[static_cast<int32>( EKey::F8 )] = false;
+	Game.Mouse.PressedButtons = Game.Mouse.Buttons & ~GameButtons;
+	Game.Mouse.ReleasedButtons = GameButtons & ~Game.Mouse.Buttons;
+	GameButtons = Game.Mouse.Buttons;
+	InputSink->SetViewportInput( &Game );
+}
+
+void CWorldPlaySubsystem::StartObserver()
+{
+	ObserverCamera = Snapshot.Camera;
+	if ( CScene* Scene = GetGameInstance()->GetSceneManager().GetCurrentScene() )
+	{
+		NWorld::GetViewCamera( *Scene, ObserverCamera, false );
+	}
+	// 離れた位置の座標系で視点を動かす。傾いたカメラからでも初回の操作で上下が跳ねない。
+	ObserverFrame = FTransform( ObserverCamera.Position, FQuaternion::LookRotation( ObserverCamera.GetForward(), ObserverCamera.GetUpVector() ) );
+	Navigation.Yaw = 0.0f;
+	Navigation.Pitch = 0.0f;
+	Navigation.Distance = NMath::Clamp( ( ObserverCamera.Target - ObserverCamera.Position ).Length(), FEditorCamera::MinDistance, FEditorCamera::MaxDistance );
+	Navigation.Target = FVector3::Forward * Navigation.Distance;
+}
+
+void CWorldPlaySubsystem::MoveObserver( float32 DeltaTime )
+{
+	const FMouseState& Mouse = Viewport.Mouse; // エディターがゲーム画面の座標に換算して渡す。
+	const auto Down = [&]( EKey Key ) { return Viewport.Keys[static_cast<int32>( Key )]; }; // フォーカスのある画面のキー。
+	const auto Held = [&]( EMouseButton Button ) { return ( Mouse.Buttons & ( 1u << static_cast<uint8>( Button ) ) ) != 0; }; // 押し続けているマウスのボタン。
+	const float32 X = static_cast<float32>( Mouse.DeltaX ); // 今回だけ適用する横移動。
+	const float32 Y = static_cast<float32>( Mouse.DeltaY ); // 今回だけ適用する縦移動。
+	if ( Held( EMouseButton::Right ) )
+	{
+		const auto Axis = [&]( EKey Plus, EKey Minus ) { return ( Down( Plus ) ? 1.0f : 0.0f ) - ( Down( Minus ) ? 1.0f : 0.0f ); }; // 二つのキーから移動量を決める。
+		const FVector3 Fly( Axis( EKey::D, EKey::A ), Axis( EKey::E, EKey::Q ), Axis( EKey::W, EKey::S ) ); // 視点基準の右、上、前。
+		if ( X == 0.0f && Y == 0.0f && Fly.LengthSquared() == 0.0f )
+		{
+			return;
+		}
+		Navigation.LookAround( X, Y );
+		const float32 Speed = Navigation.Distance * 0.8f * ( Down( EKey::LeftShift ) || Down( EKey::RightShift ) ? 3.0f : 1.0f ); // 編集画面の移動速度に合わせる。
+		Navigation.MoveLocal( Fly * ( Speed * DeltaTime ) );
+	}
+	else if ( Held( EMouseButton::Middle ) && ( X != 0.0f || Y != 0.0f ) )
+	{
+		const auto* Platform = GetAppSubsystem<IPlatform>(); // 解像度はプレイヤー側の画面を使う。
+		const FEditorViewport View{ Platform->GetScreenWidth(), Platform->GetScreenHeight(), ObserverCamera.FovY, ObserverCamera.Near, ObserverCamera.Far }; // 視野角に合わせた平行移動量を求める。
+		Navigation.Pan( View, X, Y );
+	}
+	else if ( Held( EMouseButton::Left ) && ( Down( EKey::LeftAlt ) || Down( EKey::RightAlt ) ) && ( X != 0.0f || Y != 0.0f ) )
+	{
+		Navigation.Orbit( X, Y );
+	}
+	else if ( Mouse.WheelY != 0.0f )
+	{
+		Navigation.Zoom( Mouse.WheelY );
+	}
+	else
+	{
+		return;
+	}
+	ObserverCamera.Position = ObserverFrame.TransformPoint( Navigation.GetEye() );
+	ObserverCamera.Target = ObserverFrame.TransformPoint( Navigation.Target );
+	ObserverCamera.Up = ObserverFrame.TransformDirection( Navigation.GetUp() );
 }
 
 bool CWorldPlaySubsystem::BeginFrame( float32& DeltaTime )
@@ -70,6 +218,16 @@ bool CWorldPlaySubsystem::BeginFrame( float32& DeltaTime )
 	if ( bFailed )
 	{
 		return false;
+	}
+	if ( Connection && Connection->HasFailed() )
+	{
+		Fail( "Play session failed" );
+		DeltaTime = 0.0f;
+		return false;
+	}
+	if ( InputSink )
+	{
+		UpdateViewportInput( DeltaTime );
 	}
 	using NPlayProcess::EAction;
 	EAction Action = Connection ? Connection->Receive() : EAction::None; // 一コマにつき一操作。停止を常に先に扱う。

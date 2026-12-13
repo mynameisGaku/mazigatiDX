@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "NullInputSubsystem.h"
+#include "Library/Core/Interfaces/Input/ViewportInput.h"
 
 #include "Library/Core/Memory/Memory.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
@@ -37,25 +38,45 @@ bool CNullInputSubsystem::ShouldCreateSubsystem( CEngine& Engine ) const
 	return NBackendSelection::GetServices().Input == EPlatformServiceProvider::Null;
 }
 
+void CNullInputSubsystem::SetViewportInput( const FViewportInput* Input )
+{
+	bViewportInput = Input != nullptr;
+	FMemory::Memcpy( PreviousKeys, CurrentKeys, sizeof( CurrentKeys ) );
+	if ( Input )
+	{
+		FMemory::Memcpy( CurrentKeys, Input->Keys, sizeof( CurrentKeys ) );
+		MouseState = Input->Mouse;
+	}
+	else
+	{
+		FMemory::Memzero( CurrentKeys, sizeof( CurrentKeys ) );
+		MouseState = {};
+		bHadMouseTick = false;
+	}
+}
+
 void CNullInputSubsystem::Tick( float32 DeltaTime )
 {
-	FMemory::Memcpy( PreviousKeys, CurrentKeys, sizeof( CurrentKeys ) );
-	FMemory::Memcpy( CurrentKeys, PendingKeys, sizeof( CurrentKeys ) );
+	if ( !bViewportInput )
+	{
+		FMemory::Memcpy( PreviousKeys, CurrentKeys, sizeof( CurrentKeys ) );
+		FMemory::Memcpy( CurrentKeys, PendingKeys, sizeof( CurrentKeys ) );
 
-	const uint32 PreviousButtons = MouseState.Buttons;
-	MouseState.bFocused = true;
-	MouseState.bHorizontalWheelSupported = true;
-	MouseState.bPositionValid = true;
-	MouseState.DeltaX = bHadMouseTick ? PendingX - MouseState.X : 0;
-	MouseState.DeltaY = bHadMouseTick ? PendingY - MouseState.Y : 0;
-	MouseState.X = PendingX;
-	MouseState.Y = PendingY;
-	MouseState.Buttons = PendingButtons;
-	MouseState.PressedButtons = PendingButtons & ~PreviousButtons;
-	MouseState.ReleasedButtons = PreviousButtons & ~PendingButtons;
-	MouseState.WheelX = PendingWheelX;
-	MouseState.WheelY = PendingWheelY;
-	bHadMouseTick = true;
+		const uint32 PreviousButtons = MouseState.Buttons; // 直前の検査フレームからの変化だけを通知する。
+		MouseState.bFocused = true;
+		MouseState.bHorizontalWheelSupported = true;
+		MouseState.bPositionValid = true;
+		MouseState.DeltaX = bHadMouseTick ? PendingX - MouseState.X : 0;
+		MouseState.DeltaY = bHadMouseTick ? PendingY - MouseState.Y : 0;
+		MouseState.X = PendingX;
+		MouseState.Y = PendingY;
+		MouseState.Buttons = PendingButtons;
+		MouseState.PressedButtons = PendingButtons & ~PreviousButtons;
+		MouseState.ReleasedButtons = PreviousButtons & ~PendingButtons;
+		MouseState.WheelX = PendingWheelX;
+		MouseState.WheelY = PendingWheelY;
+		bHadMouseTick = true;
+	}
 
 	// 文字入力: 受けている間だけ届く。受けていない間に決められたものは捨てる
 	TextEvents = MoveTemp( PendingTextEvents );

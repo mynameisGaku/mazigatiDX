@@ -4,6 +4,7 @@
 #include "Library/Framework/Subsystem/AppSubsystem.h"
 #include "Library/Core/Interfaces/Render/IGpuMemoryInfo.h"
 #include "Library/Core/Interfaces/Render/IRenderSurface.h"
+#include "Library/Core/Interfaces/Render/ISharedViewport.h"
 #include "Library/Core/Interfaces/Render/IRenderTextureResources.h"
 #include "Library/Core/Render/RenderLook.h"
 #include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
@@ -28,9 +29,10 @@ class CDX12GameSurface;
 class CDX12ImGuiFrameRenderer;
 class CDX12GameCapture;
 class CDX12RenderTargetPass;
+class CDX12SharedViewport;
 
 // Windowsの窓とフレーム進行を所有する。GPUを所有し、ImGuiへは描画に必要な参照だけを貸す。
-class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IRenderSurface, public IRenderTextureResources, public IRenderBufferResources, public IComputePipelineResources, public IComputeShaderAssets, public IGraphicsPipelineResources, public IGpuTimestampResources, public IComputeQueue, public IRenderCommandQueue, public INativeWindow, public IGpuMemoryInfo
+class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IRenderSurface, public IRenderTextureResources, public IRenderBufferResources, public IComputePipelineResources, public IComputeShaderAssets, public IGraphicsPipelineResources, public IGpuTimestampResources, public IComputeQueue, public IRenderCommandQueue, public INativeWindow, public IGpuMemoryInfo, public ISharedViewport
 {
   public:
 	// 途中の初期化失敗時も資源を解放する。
@@ -47,6 +49,14 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	bool BeginFrame() override;
 	// ゲームと編集画面の描画を表示する。
 	void EndFrame() override;
+	// 主画面と同じ寸法の共有画像へ描画を送り始める。接続中や共有できない場合は偽。
+	bool StartSending( IViewportExchange &Exchange ) override;
+	// 送信を終了し、接続の借用を戻す。使用中の画像は GPU 完了時に回収する。
+	void StopSending() override;
+	// 現在のフレームで使用できる画像の番号と寸法を返す。未着・失敗時の番号は 0。
+	uint64 ReceiveImage( IViewportExchange &Exchange, int32 &Width, int32 &Height ) override;
+	// 受信を終了し、記述子と画像は GPU 完了時に回収する。
+	void ReleaseImages() override;
 	// 主画面のゲーム描画とUI込みの画素を受け取る借用先を設定する。nullptrで解除する。
 	void SetFrameCaptureSink( IFrameCaptureSink *Sink ) override;
 	// 通常のフレーム記録を保持して、別の大きさへ描き直す。
@@ -224,6 +234,8 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	CImGuiViewportScheduler Viewports; // 外部窓の更新頻度と表示順。
 	FWindowSettings Settings; // 起動設定と現在の表示設定。
 	CDX12Device *Device = nullptr; // ゲームとUIが共有するGPU所有者。利用者より後に破棄する。
+	CDX12SharedViewport *SharedViewport = nullptr; // 共有が有効な間だけ持つ送信側または受信側の画像。
+	bool bHiddenWindow = false; // 画面を他の窓へ送る場合や非表示検査用の起動では窓と外部 UI を表示しない。
 	CDX12GameSurface *NativeSurface = nullptr; // 描画側だけが借りる実行先。窓側の公開窓口とは分離する。
 	CDX12GameRenderer *GameRenderer = nullptr; // ゲームの2D・3DをUIと別の順序へ記録する。
 	CDX12ImGuiFrameRenderer *ImGuiFrameRenderer = nullptr; // GPUを借りるUIの記録先。GPUは所有しない。

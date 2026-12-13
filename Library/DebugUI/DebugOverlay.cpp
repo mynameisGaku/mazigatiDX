@@ -129,8 +129,8 @@ void CDebugOverlay::HandleKeys( const IKeyboardInput& Keys, IProfiler* Profiler,
 		}
 	}
 
-	// F1 でデバッグウィンドウの表示切り替え
-	if ( Keys.IsKeyPressed( EKey::F1 ) )
+	// Shift+F1 はビューポートから操作を戻すため、デバッグ画面を同時に開かない。
+	if ( Keys.IsKeyPressed( EKey::F1 ) && !Keys.IsKeyDown( EKey::LeftShift ) && !Keys.IsKeyDown( EKey::RightShift ) )
 	{
 		bShowDebugWindow = !bShowDebugWindow;
 		LOG( LogDebugOverlay, Verbose, "Debug windows %s", bShowDebugWindow ? "shown" : "hidden" );

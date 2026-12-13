@@ -259,19 +259,21 @@ namespace
 		return true;
 	}
 
-	void RecordScene( FDrawContext& Draw, FState& S )
+	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview = false )
 	{
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		const FEditorShapeContext Context = NWorldEditorUI::MakeShapeContext( S );
 
 		int32 MeshTrianglesLeft = MeshWireTriangleBudget;
-		S.bMeshWireTruncated = false;
-		S.FrameTransforms = NWorld::ComputeAllWorldTransforms( World );
-		S.FrameShapes.Reset();
-		S.FrameShapes.Reserve( World.Objects.Num() );
-
-		if ( S.bShowGrid )
+		if ( !bPreview )
+		{
+			S.bMeshWireTruncated = false;
+			S.FrameTransforms = NWorld::ComputeAllWorldTransforms( World );
+			S.FrameShapes.Reset();
+			S.FrameShapes.Reserve( World.Objects.Num() );
+		}
+		if ( !bPreview && S.bShowGrid )
 		{
 			RecordGrid( Draw, S.Session.Camera, S.View );
 		}
@@ -281,8 +283,11 @@ namespace
 		{
 			const FWorldObject& Object = World.Objects[Index];
 			const FTransform& Placed = S.FrameTransforms[Index];
-			S.FrameShapes.Add( NWorldEditor::GatherShapes( Object, Placed, Context ) );
-			if ( S.HiddenInEditor.Contains( Object.Id ) )
+			if ( !bPreview )
+			{
+				S.FrameShapes.Add( NWorldEditor::GatherShapes( Object, Placed, Context ) );
+			}
+			if ( S.HiddenInEditor.Contains( Object.Id ) || ( bPreview && !Object.bEnabled ) )
 			{
 				continue;
 			}
@@ -332,6 +337,10 @@ namespace
 				}
 			}
 
+			if ( bPreview )
+			{
+				continue; // 確認画像に選択やコライダーなどの目印を重ねない。
+			}
 			for ( const FEditorShape& Shape : Shapes )
 			{
 				switch ( Shape.Role )
@@ -422,25 +431,27 @@ namespace
 				RecordWire( Draw, Range, FColor32( 200, 140, 60, 255 ) );
 			}
 		}
-		NWorldEditorUI::PruneMeshViews( S, SeenMeshes );
+		if ( !bPreview )
+		{
+			NWorldEditorUI::PruneMeshViews( S, SeenMeshes );
+		}
 	}
 
-	void RenderScene( FState& S )
+	// 主画面と選択カメラの描画を共通にし、色補正前後の画像だけ別々に保持する。
+	void RenderScene( FState& S, const FCamera& ViewCamera, bool bPreview )
 	{
-		S.bShowPostTarget = false;
-		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>();
-		if ( Executor == nullptr || !S.ViewTarget.IsValid() )
+		auto& Target = bPreview ? S.CameraPreview : S.ViewTarget; // 深度と色の描画先。
+		auto& ColorTarget = bPreview ? S.CameraPost : S.PostTarget; // 色補正後の画像。
+		auto& Material = bPreview ? S.CameraColor : S.PostMaterial; // 色補正で参照する画像を表示ごとに分ける。
+		bool& bPost = bPreview ? S.bShowCameraPost : S.bShowPostTarget; // 失敗時は元の画像を表示する。
+		bPost = false;
+		auto* Executor = GetAppSubsystem<IDrawExecutor>(); // 描画先を持たない環境でも編集は続けられる。
+		if ( !Executor || !Target || !ViewCamera.IsValid() )
 		{
 			return;
 		}
-		const FEditorCamera& Camera = S.Session.Camera;
-
-		S.View.Near = NMath::Max( Camera.Distance * 0.01f, 0.01f );
-		S.View.Far = NMath::Max( Camera.Distance * 300.0f, 500.0f );
-		FCamera ViewCamera = FCamera::MakePerspective( Camera.GetEye(), Camera.Target, S.View.FovY );
-		ViewCamera.Near = S.View.Near;
-		ViewCamera.Far = S.View.Far;
-
+		const int32 Width = Target->GetDesc().Width; // 実際の描画幅。
+		const int32 Height = Target->GetDesc().Height; // 実際の描画高さ。
 		const FWorldEnvironment& Environment = S.Session.Document.Get().Settings.Environment; // 親ワールドが持つ太陽と画面効果。
 		const FLight Light = NWorld::MakeSunLight( Environment ); // カメラを動かしても光の向きを変えない。
 		const FLight Sky = NWorld::MakeSkyLight( Environment ); // 陰側を照らす拡散光。
@@ -449,7 +460,7 @@ namespace
 		const auto RecordInView = [&]( FDrawBuffer& Buffer, bool bClear, bool bWriteDepth, const auto& Record )
 		{
 			FDrawContext Draw( Buffer );
-			if ( !Draw.PushTarget( S.ViewTarget ) )
+			if ( !Draw.PushTarget( Target ) )
 			{
 				return;
 			}
@@ -457,7 +468,7 @@ namespace
 			{
 				Draw.Clear( FColor32( 30, 36, 47, 255 ) );
 				Draw.ClearDepth();
-				NWorld::DrawSky( Draw, Environment, S.ViewWidth, S.ViewHeight, Camera.GetForward().y, S.View.FovY );
+				NWorld::DrawSky( Draw, Environment, Width, Height, ViewCamera );
 			}
 			FDepthState DepthState;
 			DepthState.bTestDepth = true;
@@ -484,19 +495,25 @@ namespace
 			Draw.PopTarget();
 		};
 
-		// 材質meshの表示時間を現在frameへ反映してからscene commandを記録する。
-		NWorldEditorUI::UpdateMeshMaterialPreviews( S, ImGui::GetIO().DeltaTime );
-		NWorldEditorUI::UpdateModelMaterialPreviews( S, ImGui::GetIO().DeltaTime, Executor );
+		if ( !bPreview )
+		{
+			// 二つの画面で再生時間を共有し、モデルや粒子を二度進めない。
+			NWorldEditorUI::UpdateMeshMaterialPreviews( S, ImGui::GetIO().DeltaTime );
+			NWorldEditorUI::UpdateModelMaterialPreviews( S, ImGui::GetIO().DeltaTime, Executor );
+		}
 
 		FDrawBuffer Buffer;
 		RecordInView( Buffer, true, true, [&]( FDrawContext& Draw )
 		{
-			NWorldEditorUI::RecordWorldScene( S, Draw );
+			RecordScene( Draw, S, bPreview );
 		} );
 		Executor->Execute( FDrawSpan { Buffer.Words.GetData(), Buffer.Words.Num() } );
 
 		// エフェクトは、深度を書かない 2 回目で（半透明・加算の粒子が、後ろの粒子を隠さないように）。深度の比較は残るので、モデルの後ろでは隠れる
-		NWorldEditorUI::UpdateEffectPreviews( S, ImGui::GetIO().DeltaTime );
+		if ( !bPreview )
+		{
+			NWorldEditorUI::UpdateEffectPreviews( S, ImGui::GetIO().DeltaTime );
+		}
 		FDrawBuffer EffectBuffer;
 		RecordInView( EffectBuffer, false, false, [&]( FDrawContext& Draw )
 		{
@@ -507,10 +524,10 @@ namespace
 		// 光と粒子の合成が終わった時点で、選択枠や操作軸を含めずに色を補正する。
 		if ( !Environment.bEnabled || !Environment.bPostProcess )
 		{
-			S.PostTarget.Reset();
+			ColorTarget.Reset();
 			return;
 		}
-		if ( !S.PostTarget )
+		if ( !ColorTarget )
 		{
 			CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // サイズごとに一度だけ確保する。
 			if ( !Assets )
@@ -518,19 +535,19 @@ namespace
 				return;
 			}
 			FRenderTargetDesc Desc; // 深度を参照しない全画面処理の出力先。
-			Desc.Width = S.ViewWidth;
-			Desc.Height = S.ViewHeight;
+			Desc.Width = Width;
+			Desc.Height = Height;
 			Desc.bAlpha = false;
 			Desc.bDepth = false;
-			S.PostTarget = Assets->CreateRenderTarget( "Editor/World/Color", Desc );
+			ColorTarget = Assets->CreateRenderTarget( bPreview ? "Editor/World/CameraColor" : "Editor/World/Color", Desc );
 		}
 		FDrawBuffer PostBuffer; // 処理できなければ記録分を捨てて元の画像を使う。
 		FDrawContext Post( PostBuffer ); // ワールド以外の描画先に影響させない。
-		if ( S.PostTarget && Post.PushTarget( S.PostTarget ) )
+		if ( ColorTarget && Post.PushTarget( ColorTarget ) )
 		{
-			S.bShowPostTarget = NWorld::DrawWorldPostProcess( Post, Environment, S.ViewTarget, S.PostMaterial, S.ViewWidth, S.ViewHeight );
+			bPost = NWorld::DrawWorldPostProcess( Post, Environment, Target, Material, Width, Height );
 			Post.PopTarget();
-			if ( S.bShowPostTarget )
+			if ( bPost )
 			{
 				Executor->Execute( FDrawSpan { PostBuffer.Words.GetData(), PostBuffer.Words.Num() } );
 			}
@@ -770,6 +787,73 @@ namespace
 		}
 	}
 
+	// カメラを選んでいる間だけ、ゲームの縦横比と配置したレンズで小さい確認画像を描く。
+	void DrawCameraPreview( FState& S, ImDrawList* Draw, const ImVec2& Start, const ImVec2& End, float32 Line )
+	{
+		const auto& World = S.Session.Document.Get(); // 選択後の削除や Undo を反映する。
+		const auto* Selected = World.FindObject( S.Session.GetPrimary() ); // 複数選択でも最後の一台だけを表示する。
+		if ( !Selected || !Selected->Camera.IsSet() || !Selected->Camera->IsValid() || S.HiddenInEditor.Contains( Selected->Id ) || !S.ViewTarget || S.FrameTransforms.Num() != World.Objects.Num() || S.FrameShapes.Num() != World.Objects.Num() || Start.x >= End.x )
+		{
+			S.CameraPreview.Reset();
+			S.CameraPost.Reset();
+			S.CameraColor.Reset();
+			return;
+		}
+		const FCamera Camera = Selected->Camera->MakeCamera( NWorld::ComputeWorldTransform( World, Selected->Id ) ); // 親の移動や回転を含む再生時と同じ計算。
+		if ( !Camera.IsValid() )
+		{
+			return;
+		}
+		if ( !S.CameraPreview )
+		{
+			auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 描画資源の所有者。
+			if ( !Assets )
+			{
+				return;
+			}
+			FRenderTargetDesc Desc; // 長辺の上限を固定し、パネルを動かしても作り直さない。
+			Desc.Width = NMath::Max( 1, static_cast<int32>( 384.0f * NMath::Min( S.CameraAspect, 1.0f ) + 0.5f ) );
+			Desc.Height = NMath::Max( 1, static_cast<int32>( 384.0f / NMath::Max( S.CameraAspect, 1.0f ) + 0.5f ) );
+			Desc.bAlpha = false;
+			Desc.bDepth = true;
+			S.CameraPreview = Assets->CreateRenderTarget( "Editor/World/Camera", Desc );
+		}
+		if ( !S.CameraPreview )
+		{
+			return;
+		}
+		RenderScene( S, Camera, true );
+		const auto& Display = S.bShowCameraPost ? S.CameraPost : S.CameraPreview; // 色補正のないワールドでは元の画像を使う。
+		Draw->AddRectFilled( ImVec2( Start.x - 2, Start.y - Line ), ImVec2( End.x + 2, End.y + 2 ), IM_COL32( 15, 15, 15, 245 ), 3.0f );
+		Draw->PushClipRect( ImVec2( Start.x, Start.y - Line ), End, true );
+		Draw->AddText( ImVec2( Start.x + 4, Start.y - Line + 3 ), Selected->Camera->bAutoActivate ? NWorldEditorUI::ColorPrimary : IM_COL32_WHITE, *Selected->Name );
+		Draw->AddImage( NDebugUI::GetImGuiTexture( Display->GetImageHandle().Value ), Start, End );
+		Draw->PopClipRect();
+	}
+
+	// 親の回転とレンズに合わせ、短い四角すいでカメラの向きと撮影範囲を示す。
+	void DrawCameraFrame( const FOverlay& Overlay, const FTransform& Pose, const FWorldCamera& Lens, bool bSelected )
+	{
+		if ( !Lens.IsValid() )
+		{
+			return;
+		}
+		const float32 Depth = bSelected ? 1.5f : 0.35f; // 画面から遠い面を実寸で描いて編集の邪魔をしない。
+		const float32 Height = NMath::Tan( Lens.FovY * 0.5f ) * Depth; // 奥の四角形の半分の高さ。
+		const FVector3 Center = Pose.Position + Pose.GetForward() * Depth; // 前方の中心。
+		const FVector3 X = Pose.GetRight() * ( Height * Overlay.S.CameraAspect ); // ゲーム画面の横幅。
+		const FVector3 Y = Pose.GetUp() * Height; // ロールを含む上方向。
+		const FVector3 Corners[] = { Center - X - Y, Center - X + Y, Center + X + Y, Center + X - Y }; // 時計回りの四隅。
+		const ImU32 Color = bSelected ? NWorldEditorUI::ColorPrimary : IM_COL32( 120, 185, 232, 190 ); // 選択した一台を強調する。
+		for ( int32 Index = 0; Index < 4; ++Index )
+		{
+			Overlay.Line( Pose.Position, Corners[Index], Color, 1.2f );
+			Overlay.Line( Corners[Index], Corners[( Index + 1 ) % 4], Color, 1.2f );
+		}
+		Overlay.Line( Center + Y - X * 0.2f, Center + Y * 1.25f, Color, 1.5f );
+		Overlay.Line( Center + Y * 1.25f, Center + Y + X * 0.2f, Color, 1.5f );
+	}
+
 	void DrawOverlay( FState& S, ImDrawList* DrawList, const ImVec2& Origin, const ImVec2& Size )
 	{
 		const FOverlay O { S, DrawList, Origin };
@@ -785,6 +869,10 @@ namespace
 				continue;
 			}
 			const bool bSelected = S.Session.IsSelected( Object.Id );
+			if ( Object.Camera.IsSet() && Index < S.FrameTransforms.Num() )
+			{
+				DrawCameraFrame( O, S.FrameTransforms[Index], Object.Camera.GetValue(), bSelected );
+			}
 			const bool bHover = Object.Id == S.HoverObjectId && !bSelected && S.MouseMode == EMouseMode::None;
 			const TArray<FEditorShape>& Shapes = S.FrameShapes[Index];
 			if ( bSelected )
@@ -1014,7 +1102,13 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	S.View.Height = static_cast<int32>( Size.y );
 
 	EnsureScreen( S, S.View.Width, S.View.Height );
-	RenderScene( S );
+	const FEditorCamera& Camera = S.Session.Camera; // 編集用の投影は選択したレンズから独立させる。
+	S.View.Near = NMath::Max( Camera.Distance * 0.01f, 0.01f );
+	S.View.Far = NMath::Max( Camera.Distance * 300.0f, 500.0f );
+	FCamera ViewCamera = FCamera::MakePerspective( Camera.GetEye(), Camera.Target, S.View.FovY ); // ギズモや選択と共通の視点。
+	ViewCamera.Near = S.View.Near;
+	ViewCamera.Far = S.View.Far;
+	RenderScene( S, ViewCamera, false );
 
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	if ( S.ViewTarget.IsValid() )
@@ -1027,14 +1121,30 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	const float32 ToolbarHeight = NMath::Min( Size.y - 1.0f, ImGui::GetFontSize() * 1.5f + 6.0f ); // 射影とマウス座標は元の画像全体を基準にする。
 	ImGui::SetCursorScreenPos( ImVec2( Origin.x, Origin.y + ToolbarHeight ) );
 	ImGui::InvisibleButton( "##WorldView", ImVec2( Size.x, Size.y - ToolbarHeight ), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight );
-	const bool bHovered = ImGui::IsItemHovered();
-	HandleDrop( S, Origin );
+	// プレビューの描画と入力の除外に同じ範囲を使う。
+	const float32 Width = Size.x >= 260 && Size.y >= 170 ? NMath::Min( 384.0f, NMath::Min( Size.x * 0.32f, Size.y * 0.36f * S.CameraAspect ) ) : 0.0f; // ウィンドウや他のパネルをはみ出さない。
+	const ImVec2 End( Origin.x + Size.x - 12, Origin.y + Size.y - 12 ); // 右下に寄せる。
+	const ImVec2 Start( End.x - Width, End.y - Width / S.CameraAspect ); // 縦画角を保つ。
+	const float32 Line = ImGui::GetTextLineHeight() + 6.0f; // 名前の高さ。
+
+	const auto* Selected = S.Session.Document.Get().FindObject( S.Session.GetPrimary() ); // 他のアクターの選択中は全面で編集できる。
+	const bool bOverPreview = Width > 0 && Selected && Selected->Camera.IsSet() && Selected->Camera->IsValid() && !S.HiddenInEditor.Contains( Selected->Id ) && ImGui::IsMouseHoveringRect( ImVec2( Start.x - 2, Start.y - Line ), ImVec2( End.x + 2, End.y + 2 ) ); // 確認画像越しに物体を動かさない。
+	const bool bHovered = !bOverPreview && ImGui::IsItemHovered();
+	if ( bOverPreview )
+	{
+		S.bHasDropPreview = false;
+	}
+	else
+	{
+		HandleDrop( S, Origin );
+	}
 	if ( bHovered && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) )
 	{
 		S.bAnyPanelFocused = true;
 	}
 	NDebugUI::ProcessWorldEditorInput( S, CaptureInput( S, Origin, bHovered ) );
 	DrawOverlay( S, DrawList, Origin, Size );
+	DrawCameraPreview( S, DrawList, Start, End, Line );
 }
 
 void NWorldEditorUI::ReleaseViewport( FWorldEditorState& S )
@@ -1042,6 +1152,10 @@ void NWorldEditorUI::ReleaseViewport( FWorldEditorState& S )
 	S.ViewTarget.Reset();
 	S.PostTarget.Reset();
 	S.PostMaterial.Reset();
+	S.CameraPreview.Reset();
+	S.CameraPost.Reset();
+	S.CameraColor.Reset();
+	S.bShowCameraPost = false;
 	S.bShowPostTarget = false;
 	S.ViewWidth = 0;
 	S.ViewHeight = 0;

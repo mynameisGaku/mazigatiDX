@@ -8,8 +8,9 @@
 
 namespace
 {
-	constexpr DWORD PlaySignature = 0x31505847; // 共有領域の形式と版。
+	constexpr DWORD PlaySignature = 0x32505847; // 共有領域の形式と版。
 	constexpr LONG QueueSize = 1024; // ゲームの読み込み中も連続したコマ送りを順に保持する。
+	constexpr LONG InputCount = 128; // 入力は描画と別の速度で処理する。
 	constexpr LONG Ready = 1; // 初期化の結果を受け取った。
 	constexpr LONG Paused = 2; // ゲームの更新が止まっている。
 	constexpr LONG Failed = 4; // 初期化か実行に失敗した。
@@ -21,7 +22,7 @@ namespace
 	}
 
 	// 起動元が渡した二つのハンドル以外は継承させない。成功時は子の終了を確認するハンドルを返す。
-	HANDLE StartGame( const FString& Exe, const FString& Root, HANDLE Mapping, HANDLE Parent, bool bHeadless )
+	HANDLE StartGame( const FString& Exe, const FString& Root, HANDLE Mapping, HANDLE Parent, bool bHeadless, const char* ViewportBackend )
 	{
 		SIZE_T Bytes = 0; // 起動に使う属性の必要量。
 		InitializeProcThreadAttributeList( nullptr, 1, 0, &Bytes );
@@ -34,13 +35,14 @@ namespace
 		{
 			return nullptr;
 		}
-		if ( bHeadless )
+		if ( bHeadless || ViewportBackend )
 		{
 			Startup.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
 			Startup.StartupInfo.wShowWindow = SW_HIDE;
 		}
 		HANDLE Allowed[] = { Mapping, Parent }; // 無名の共有領域と起動元の生存確認用。
-		const FString Command = FString::Printf( "\"%s\" --play-session=%llu%s", *Exe, static_cast<unsigned long long>( reinterpret_cast<uintptr>( Mapping ) ), bHeadless ? " --backend=null" : "" ); // ワールドの内容はコマンド行に含めない。
+		const FString Args = ViewportBackend ? FString::Printf( " --play-viewport --backend=%s", bHeadless ? "null" : ViewportBackend ) : FString( bHeadless ? " --backend=null" : "" ); // 中央へ表示する場合だけ編集側の描画実装に合わせる。
+		const FString Command = FString::Printf( "\"%s\" --play-session=%llu%s", *Exe, static_cast<unsigned long long>( reinterpret_cast<uintptr>( Mapping ) ), *Args ); // ワールドの内容はコマンド行に含めない。
 		auto Buffer = Command.ToWide(); // CreateProcessW が書き換えられる文字列。
 		PROCESS_INFORMATION Child{}; // 起動失敗時は空のまま。
 		const bool bStarted = UpdateProcThreadAttribute( Startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, Allowed, sizeof( Allowed ), nullptr, nullptr ) && CreateProcessW( Exe.ToWide().GetData(), Buffer.GetData(), nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr, Root.ToWide().GetData(), &Startup.StartupInfo, &Child ); // 渡されたゲームだけを起動する。
@@ -65,6 +67,18 @@ struct NPlayProcess::CSession::FShared
 	volatile LONG Stop; // 停止は操作の順番待ちをしない。負値は操作の入れ過ぎ。
 	volatile LONG Read; // 次に読み出す位置。
 	volatile LONG Write; // 次に書き込む位置。
+	LONG Viewport; // 起動後に変更しない表示方式。
+	volatile LONG Observer; // ゲームが反映した操作対象。
+	volatile LONG InputRead; // 次の入力の読み出し位置。
+	volatile LONG InputWrite; // 次の入力の書き込み位置。
+	FViewportInput Inputs[InputCount]; // キーの短い押下と解放を別々に渡す。
+	uint64 Handles[SlotCount]; // ゲーム側で作成した無名の画像の識別子。
+	int32 Width; // ゲームの表示幅。
+	int32 Height; // ゲームの表示高さ。
+	volatile LONG ImagesReady; // 全ての画像を複製可能なら 1。
+	volatile LONG ImageError; // 初期化後の共有失敗も検出する。
+	volatile LONG Published; // 未取得の最新番号に 1 を足した値。0 は未公開。
+	volatile LONG InUse[SlotCount]; // 書き込み、公開待ち、表示のどれかに使用中なら 1。
 	EAction Actions[QueueSize]; // 順に読み書きし、末尾に達したら先頭に戻る。
 };
 #endif
@@ -125,7 +139,7 @@ namespace NPlayProcess
 				return true;
 			}
 		}
-		return ( ReadShared( Shared->Status ) & Failed ) != 0 || ReadShared( Shared->Stop ) < 0;
+		return ( ReadShared( Shared->Status ) & Failed ) != 0 || ReadShared( Shared->Stop ) < 0 || ReadShared( Shared->ImageError ) != 0;
 #else
 		return true;
 #endif
@@ -189,6 +203,179 @@ namespace NPlayProcess
 #endif
 	}
 
+	bool CSession::IsViewport() const
+	{
+#if defined( _WIN32 )
+		return Shared->Viewport != 0;
+#else
+		return false;
+#endif
+	}
+
+	bool CSession::IsObserver() const
+	{
+#if defined( _WIN32 )
+		return IsViewport() && ReadShared( Shared->Observer ) != 0;
+#else
+		return false;
+#endif
+	}
+
+	void CSession::ReportObserver( bool bObserver )
+	{
+#if defined( _WIN32 )
+		if ( bGame && IsViewport() )
+		{
+			InterlockedExchange( &Shared->Observer, bObserver ? 1 : 0 );
+		}
+#endif
+	}
+
+	bool CSession::SendInput( const FViewportInput& Input )
+	{
+#if defined( _WIN32 )
+		if ( !bGame && IsViewport() && !ReadShared( Shared->Stop ) )
+		{
+			const LONG Index = ReadShared( Shared->InputWrite ); // 単一の書き手が次の位置を決める。
+			const LONG Next = ( Index + 1 ) % InputCount; // 一つ空けて未読を上書きしない。
+			if ( Next != ReadShared( Shared->InputRead ) )
+			{
+				Shared->Inputs[Index] = Input;
+				InterlockedExchange( &Shared->InputWrite, Next );
+				return true;
+			}
+		}
+#endif
+		return false;
+	}
+
+	bool CSession::ReadInput( FViewportInput& Out )
+	{
+#if defined( _WIN32 )
+		if ( bGame && IsViewport() )
+		{
+			const LONG Index = ReadShared( Shared->InputRead ); // 送り手が公開済みの範囲だけ読む。
+			if ( Index != ReadShared( Shared->InputWrite ) )
+			{
+				Out = Shared->Inputs[Index];
+				InterlockedExchange( &Shared->InputRead, ( Index + 1 ) % InputCount );
+				return true;
+			}
+		}
+#endif
+		return false;
+	}
+
+	bool CSession::PublishImages( const uint64* Handles, int32 Width, int32 Height )
+	{
+#if defined( _WIN32 )
+		if ( bGame && IsViewport() && Handles && Width > 0 && Height > 0 && !ReadShared( Shared->ImagesReady ) )
+		{
+			for ( int32 Index = 0; Index < SlotCount; ++Index )
+			{
+				if ( !Handles[Index] )
+				{
+					return false;
+				}
+				Shared->Handles[Index] = Handles[Index];
+			}
+			Shared->Width = Width;
+			Shared->Height = Height;
+			InterlockedExchange( &Shared->ImagesReady, 1 );
+			return true;
+		}
+#endif
+		return false;
+	}
+
+	bool CSession::OpenImages( uint64* OutHandles, int32& Width, int32& Height )
+	{
+#if defined( _WIN32 )
+		if ( !bGame && IsViewport() && OutHandles && ReadShared( Shared->ImagesReady ) && !ReadShared( Shared->Stop ) )
+		{
+			HANDLE Copies[SlotCount] = {}; // 全て取得するまではこの関数が所有する。
+			for ( int32 Index = 0; Index < SlotCount; ++Index )
+			{
+				if ( !DuplicateHandle( Peer, reinterpret_cast<HANDLE>( Shared->Handles[Index] ), GetCurrentProcess(), &Copies[Index], 0, FALSE, DUPLICATE_SAME_ACCESS ) )
+				{
+					for ( int32 Opened = 0; Opened < Index; ++Opened )
+					{
+						CloseHandle( Copies[Opened] );
+					}
+					ReportImageError();
+					return false;
+				}
+			}
+			for ( int32 Index = 0; Index < SlotCount; ++Index )
+			{
+				OutHandles[Index] = reinterpret_cast<uintptr>( Copies[Index] );
+			}
+			Width = Shared->Width;
+			Height = Shared->Height;
+			return true;
+		}
+#endif
+		return false;
+	}
+
+	int32 CSession::BeginWrite()
+	{
+#if defined( _WIN32 )
+		if ( bGame && ReadShared( Shared->ImagesReady ) && !ReadShared( Shared->Stop ) )
+		{
+			for ( int32 Slot = 0; Slot < SlotCount; ++Slot )
+			{
+				if ( InterlockedCompareExchange( &Shared->InUse[Slot], 1, 0 ) == 0 )
+				{
+					return Slot;
+				}
+			}
+		}
+#endif
+		return -1;
+	}
+
+	void CSession::FinishWrite( int32 Slot )
+	{
+#if defined( _WIN32 )
+		if ( bGame && Slot >= 0 && Slot < SlotCount )
+		{
+			// 公開と取得は同じ値を交換するため、表示側が取得した画像は送り手に戻らない。
+			const LONG Prior = InterlockedExchange( &Shared->Published, Slot + 1 ); // 未表示の画像は次回再利用できる。
+			if ( Prior > 0 && Prior <= SlotCount && Prior != Slot + 1 )
+			{
+				InterlockedExchange( &Shared->InUse[Prior - 1], 0 );
+			}
+		}
+#endif
+	}
+
+	int32 CSession::AcquireLatest( int32 Previous )
+	{
+#if defined( _WIN32 )
+		if ( !bGame && IsViewport() )
+		{
+			const LONG Image = InterlockedExchange( &Shared->Published, 0 ); // 受け取った画像は次の交換まで保護する。
+			if ( Image > 0 && Image <= SlotCount )
+			{
+				if ( Previous >= 0 && Previous < SlotCount && Previous != Image - 1 )
+				{
+					InterlockedExchange( &Shared->InUse[Previous], 0 );
+				}
+				return Image - 1;
+			}
+		}
+#endif
+		return Previous;
+	}
+
+	void CSession::ReportImageError()
+	{
+#if defined( _WIN32 )
+		InterlockedExchange( &Shared->ImageError, 1 );
+#endif
+	}
+
 	FString LiveKey( const FString& Root, const CSession* Session )
 	{
 #if defined( _WIN32 )
@@ -199,9 +386,13 @@ namespace NPlayProcess
 #endif
 	}
 
-	TUniquePtr<CSession> Launch( const FString& Exe, const FString& Root, const FString& Snapshot, bool bHeadless )
+	TUniquePtr<CSession> Launch( const FString& Exe, const FString& Root, const FString& Snapshot, bool bHeadless, const char* ViewportBackend )
 	{
 #if defined( _WIN32 )
+		if ( ViewportBackend && ( !*ViewportBackend || FString( ViewportBackend ).Contains( " " ) || FString( ViewportBackend ).Contains( "\"" ) ) )
+		{
+			return nullptr;
+		}
 		if ( Exe.IsEmpty() || Exe.Contains( "\"" ) || Root.IsEmpty() || Snapshot.IsEmpty() )
 		{
 			return nullptr;
@@ -219,6 +410,7 @@ namespace NPlayProcess
 		if ( Shared )
 		{
 			Shared->Signature = PlaySignature;
+			Shared->Viewport = ViewportBackend ? 1 : 0;
 			Shared->Size = Snapshot.Len();
 			Shared->ParentId = GetCurrentProcessId();
 			const HANDLE Parent = OpenProcess( SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, TRUE, Shared->ParentId ); // 解放時は手元で開いた値だけを使う。
@@ -226,7 +418,7 @@ namespace NPlayProcess
 			{
 				Shared->Parent = Parent;
 				FMemory::Memcpy( Shared + 1, *Snapshot, static_cast<usize>( Snapshot.Len() ) );
-				Child = StartGame( Exe, Root, Mapping, Parent, bHeadless );
+				Child = StartGame( Exe, Root, Mapping, Parent, bHeadless, ViewportBackend );
 				CloseHandle( Parent );
 			}
 		}

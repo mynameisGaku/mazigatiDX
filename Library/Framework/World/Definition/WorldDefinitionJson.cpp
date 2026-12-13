@@ -168,6 +168,15 @@ namespace NWorldDefinitionJson
 		{
 			Components["Billboard"] = BillboardToJson( Object.Billboard.GetValue() );
 		}
+		if ( Object.Camera.IsSet() )
+		{
+			const FWorldCamera& Camera = Object.Camera.GetValue(); // ファイルは詳細パネルと同じ縦の角度で保存する。
+			auto& Lens = Components["Camera"]; // 親との相対姿勢は他の部品と共通。
+			Lens["FieldOfViewY"] = NMath::ToDegrees( Camera.FovY );
+			Lens["Near"] = Camera.Near;
+			Lens["Far"] = Camera.Far;
+			Lens["AutoActivate"] = Camera.bAutoActivate;
+		}
 		if ( Object.Sound.IsSet() )
 		{
 			Components["Sound"] = SoundToJson( Object.Sound.GetValue() );
@@ -266,6 +275,23 @@ namespace NWorldDefinitionJson
 				else if ( Key == "Billboard" && Value.is_object() )
 				{
 					Object.Billboard = BillboardFromJson( Value, Warnings, Where );
+				}
+				else if ( Key == "Camera" && Value.is_object() )
+				{
+					FWorldCamera Camera; // 欠落は既定値、型違いは検証時に拒否する。
+					constexpr float32 Invalid = TNumericLimits<float32>::QuietNaN(); // 破損した値が有効なカメラに変わるのを防ぐ。
+					if ( Value.contains( "FieldOfViewY" ) )
+					{
+						Camera.FovY = NMath::ToRadians( NJson::GetOr<float32>( Value, "FieldOfViewY", Invalid ) );
+					}
+					Camera.Near = NJson::GetOr<float32>( Value, "Near", Value.contains( "Near" ) ? Invalid : Camera.Near );
+					Camera.Far = NJson::GetOr<float32>( Value, "Far", Value.contains( "Far" ) ? Invalid : Camera.Far );
+					Camera.bAutoActivate = NJson::GetOr<bool>( Value, "AutoActivate", false );
+					if ( Value.contains( "AutoActivate" ) && !Value["AutoActivate"].is_boolean() )
+					{
+						Warn( Warnings, Where + ": Camera.AutoActivate must be a boolean" );
+					}
+					Object.Camera = Camera;
 				}
 				else if ( Key == "Sound" && Value.is_object() )
 				{

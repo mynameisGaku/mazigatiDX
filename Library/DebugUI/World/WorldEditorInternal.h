@@ -69,6 +69,12 @@ namespace NWorldEditorUI
 	void DrawIssuesPanel( FWorldEditorState& S );
 
 	// メニューから作る・編集するときの、共通の操作
+	// 編集視点にカメラを置いて選ぶ。作成できないときは文書を変えない。
+	void CreateCameraAtView( FWorldEditorState& S );
+	// 指定した位置にカメラを一台置く。作成できなければ WorldNoId を返す。
+	int32 CreateCameraAt( FWorldEditorState& S, const FVector3& Position );
+	// 指定したカメラを編集中の視点に合わせる。対象がなければ変更しない。
+	void AlignCameraToView( FWorldEditorState& S, int32 ObjectId );
 	void CreateEmptyAtView( FWorldEditorState& S );
 	void CreateColliderAtView( FWorldEditorState& S, EWorldColliderShape Shape, bool bTrigger );
 	void CreateAssetAtView( FWorldEditorState& S, const FString& AssetPath );

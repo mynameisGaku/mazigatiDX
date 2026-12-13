@@ -520,6 +520,7 @@
     <ClCompile Include="Library\Framework\UI\Widgets\UITextBox.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldAssetUse.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldComponentJson.cpp" />
+    <ClCompile Include="Library\Framework\World\Definition\WorldCamera.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinition.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinitionJson.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldEdit.cpp" />
@@ -596,6 +597,7 @@
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12MainHierarchicalDepth.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.cpp" />
+    <ClCompile Include="Library\Platform\DX12\Render\Target\DX12SharedViewport.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.cpp" />
     <ClCompile Include="Library\Platform\DX12\Resource\Buffer\DX12BufferStore.cpp" />
     <ClCompile Include="Library\Platform\DX12\Resource\Buffer\DX12BufferBarriers.cpp" />
@@ -936,6 +938,8 @@
     <ClInclude Include="Library\Core\Interfaces\Input\IClipboard.h" />
     <ClInclude Include="Library\Core\Interfaces\Input\ICursorControl.h" />
     <ClInclude Include="Library\Core\Interfaces\Input\IGamepadInput.h" />
+    <ClInclude Include="Library\Core\Interfaces\Input\IViewportInput.h" />
+    <ClInclude Include="Library\Core\Interfaces\Input\ViewportInput.h" />
     <ClInclude Include="Library\Core\Interfaces\Input\IInput.h" />
     <ClInclude Include="Library\Core\Interfaces\Input\IKeyboardInput.h" />
     <ClInclude Include="Library\Core\Interfaces\Input\IMouseInput.h" />
@@ -974,6 +978,8 @@
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderCanvas2D.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderCommandQueue.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderGeometry3D.h" />
+    <ClInclude Include="Library\Core\Interfaces\Render\ISharedViewport.h" />
+    <ClInclude Include="Library\Core\Interfaces\Render\IViewportExchange.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderSurface.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderTargetDrawSource.h" />
     <ClInclude Include="Library\Core\Interfaces\Render\IRenderTextRasterizer.h" />
@@ -1116,6 +1122,7 @@
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerTimeline.h" />
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerTimelineInternal.h" />
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerWindow.h" />
+    <ClInclude Include="Library\DebugUI\World\IWorldPlayViewport.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditor.h" />
     <ClInclude Include="Library\DebugUI\World\WorldPlacementHistory.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditorInternal.h" />
@@ -1475,6 +1482,7 @@
     <ClInclude Include="Library\Framework\UI\Widgets\UIScrollBox.h" />
     <ClInclude Include="Library\Framework\UI\Widgets\UITextBox.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldAssetUse.h" />
+    <ClInclude Include="Library\Framework\World\Definition\WorldCamera.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h" />
     <ClInclude Include="Library\Core\Interfaces\Platform\ILiveGameSession.h" />
@@ -1587,6 +1595,7 @@
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12Topology.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.h" />
+    <ClInclude Include="Library\Platform\DX12\Render\Target\DX12SharedViewport.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.h" />
     <ClInclude Include="Library\Platform\DX12\Resource\Buffer\DX12BufferBinding.h" />
     <ClInclude Include="Library\Platform\DX12\Resource\Buffer\DX12BufferStore.h" />

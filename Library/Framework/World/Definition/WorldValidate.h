@@ -52,6 +52,7 @@ enum class EWorldIssueCode : uint8
 	BadPrefab,
 	CollisionWithoutCollider,
 	UnsupportedComponent,
+	BadCamera, // カメラの画角か描画距離が無効。
 };
 
 const char* ToString( EWorldIssueSeverity Severity );

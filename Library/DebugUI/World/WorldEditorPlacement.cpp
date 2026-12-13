@@ -107,6 +107,7 @@ namespace
 	constexpr FPlaceable Actors[] =
 	{
 		{ "Actor", "アクター", EGroup::Basic, EEditMeshPrimitive::Box },
+		{ "Camera", "カメラ", EGroup::Basic, EEditMeshPrimitive::Box },
 		{ "Trigger Box", "箱トリガー", EGroup::Basic, EEditMeshPrimitive::Box },
 		{ "Trigger Sphere", "球トリガー", EGroup::Basic, EEditMeshPrimitive::Sphere },
 		{ "Cube", "立方体", EGroup::Shapes, EEditMeshPrimitive::Box },
@@ -226,8 +227,20 @@ namespace
 		return static_cast<EGroup>( Current );
 	}
 
-	// 押しただけでは何も作らない。形状名を受け取ったビューポートが配置位置を決める。
-	void DrawEntry( FState& S, const FPlaceable& Actor )
+	// 小さな一覧でも本体とレンズでカメラを区別する。
+	void DrawCameraIcon( ImDrawList& Draw, ImVec2 Center )
+	{
+		const auto P = [Center]( float X, float Y ) { return ImVec2( Center.x + X, Center.y + Y ); }; // 縮小図内の位置。
+		const ImU32 Body = IM_COL32( 158, 177, 196, 255 ); // 本体とレンズの金属部。
+		Draw.AddRectFilled( P( -10, -5 ), P( 4, 6 ), Body, 2.0f );
+		Draw.AddRectFilled( P( -8, -8 ), P( 0, -5 ), IM_COL32( 108, 125, 145, 255 ), 1.5f );
+		Draw.AddQuadFilled( P( 5, -2 ), P( 11, -6 ), P( 11, 7 ), P( 5, 3 ), Body );
+		Draw.AddRectFilled( P( -8, -3 ), P( 1, 3 ), IM_COL32( 57, 74, 89, 255 ), 1.0f );
+		Draw.AddCircleFilled( P( -6, -1 ), 1.0f, IM_COL32( 112, 193, 240, 255 ) );
+	}
+
+	// カメラをクリックしたら真を返す。ドラッグ中は配置先で座標が決まるまで何も作らない。
+	bool DrawEntry( FState& S, const FPlaceable& Actor )
 	{
 		using NEditorCulture::Text;
 		const char* Name = Text( Actor.Japanese, Actor.Key ); // 表示言語が変わっても識別子は固定する。
@@ -235,7 +248,8 @@ namespace
 		const float Width = NMath::Max( 50.0f, ImGui::GetContentRegionAvail().x ); // 一覧の右端までドラッグ可能。
 		const ImVec2 Start = ImGui::GetCursorScreenPos(); // 行の描画基準。
 		const float Height = NMath::Max( ImGui::GetFontSize() + 10.0f, 34.0f ); // アイコンが収まる行高。
-		ImGui::InvisibleButton( "##place", ImVec2( Width, Height ) );
+		const bool bCamera = Actor.Group == EGroup::Basic && FString( Actor.Key ) == "Camera"; // カメラはクリックでも現在の視点へ置ける。
+		const bool bPressed = ImGui::InvisibleButton( "##place", ImVec2( Width, Height ), bCamera ? ImGuiButtonFlags_EnableNav : 0 ); // ドラッグと区別して離したときだけ反応する。
 		const bool bHover = ImGui::IsItemHovered(); // つかめる項目を明示する。
 		auto& Draw = *ImGui::GetWindowDrawList(); // 左に縮小図、右に名前と説明の印を描く。
 		Draw.AddRectFilled( Start, ImGui::GetItemRectMax(), bHover ? IM_COL32( 72, 77, 82, 255 ) : IM_COL32( 55, 55, 55, 255 ), 4 );
@@ -243,7 +257,11 @@ namespace
 		Draw.AddRect( Start, ImGui::GetItemRectMax(), bHover ? IM_COL32( 95, 143, 186, 255 ) : IM_COL32( 62, 62, 62, 255 ), 4 );
 		const ImVec2 Center( Start.x + 18, Start.y + Height * 0.5f ); // 各行で縮小図をそろえる。
 		const bool bEmpty = Actor.Group == EGroup::Basic && FString( Actor.Key ) == "Actor"; // アクターは台座、トリガーは判定領域の輪で区別する。
-		if ( Actor.Group == EGroup::Basic )
+		if ( bCamera )
+		{
+			DrawCameraIcon( Draw, Center );
+		}
+		else if ( Actor.Group == EGroup::Basic )
 		{
 			if ( bEmpty )
 			{
@@ -254,21 +272,24 @@ namespace
 				Draw.AddEllipse( ImVec2( Center.x, Center.y + 6 ), ImVec2( 12, 5 ), IM_COL32( 160, 160, 160, 255 ) );
 			}
 		}
-		DrawPrimitiveIcon( Draw, ImVec2( Center.x, Center.y - ( Actor.Group == EGroup::Basic ? 2.0f : 0.0f ) ), bEmpty ? EEditMeshPrimitive::Sphere : Actor.Shape );
+		if ( !bCamera )
+		{
+			DrawPrimitiveIcon( Draw, ImVec2( Center.x, Center.y - ( Actor.Group == EGroup::Basic ? 2.0f : 0.0f ) ), bEmpty ? EEditMeshPrimitive::Sphere : Actor.Shape );
+		}
 		const float LabelX = Start.x + 43; // 縮小図との余白を揃える。
+		const bool bHelp = Width > 70 && bHover && ImGui::GetIO().MousePos.x >= Start.x + Width - 21.0f; // 説明の印をクリックしても配置しない。
 		if ( Width > 70 )
 		{
 			Draw.PushClipRect( ImVec2( LabelX, Start.y ), ImVec2( Start.x + Width - 24, Start.y + Height ), true );
 			Draw.AddText( ImVec2( LabelX, Center.y - ImGui::GetFontSize() * 0.5f ), IM_COL32( 218, 218, 218, 255 ), Name );
 			Draw.PopClipRect();
 			const ImVec2 Help( Start.x + Width - 13.0f, Center.y ); // 説明は印の上でのみ表示する。
-			const bool bHelp = bHover && ImGui::GetIO().MousePos.x >= Help.x - 8; // 行のドラッグ操作を遮らない。
 			const ImU32 Ink = bHelp ? IM_COL32( 245, 245, 245, 255 ) : IM_COL32( 169, 169, 169, 255 ); // 説明を表示中の印を明るくする。
 			Draw.AddCircle( Help, 6, Ink, 20, 1.2f );
 			Draw.AddText( ImGui::GetFont(), 11, ImVec2( Help.x - 2.5f, Help.y - 5.5f ), Ink, "?" );
 			if ( bHelp )
 			{
-				const char* Detail = bEmpty ? Text( "空のオブジェクト", "Empty object" ) : ( Actor.Group == EGroup::Basic ? Text( "重なりを検出する領域", "Overlap trigger" ) : Text( "編集可能なメッシュ", "Editable mesh" ) ); // 種類の役割。
+				const char* Detail = bCamera ? Text( "クリックで現在の視点に配置", "Click to place at current view" ) : bEmpty ? Text( "空のオブジェクト", "Empty object" ) : Actor.Group == EGroup::Basic ? Text( "重なりを検出する領域", "Overlap trigger" ) : Text( "編集可能なメッシュ", "Editable mesh" ); // 種類の役割。
 				ImGui::SetTooltip( "%s  /  %s", Name, Detail );
 			}
 			else if ( bHover && ImGui::CalcTextSize( Name ).x > Width - 67 )
@@ -297,6 +318,7 @@ namespace
 			ImGui::EndPopup();
 		}
 		ImGui::PopID();
+		return bCamera && bPressed && !bHelp && !ImGui::GetDragDropPayload();
 	}
 }
 
@@ -321,6 +343,10 @@ bool NWorldEditorUI::PlaceActor( FWorldEditorState& S, const FString& Key, const
 	if ( Actor->Group != EGroup::Basic )
 	{
 		Id = S.Session.CreateMesh( Actor->Shape, Position );
+	}
+	else if ( Key == "Camera" )
+	{
+		Id = CreateCameraAt( S, Position );
 	}
 	else if ( Key == "Actor" )
 	{
@@ -359,6 +385,7 @@ void NWorldEditorUI::DrawPlacement( FWorldEditorState& S )
 	ImGui::PopStyleColor();
 	ImGui::PopStyleVar( 2 );
 	const EGroup Group = DrawCategories( S ); // 検索入力中はすべての種類が対象になる。
+	bool bPlaceCamera = false; // 「最近」の走査を終えてから配置履歴を更新する。
 	if ( ImGui::BeginChild( "##classeslist" ) )
 	{
 		if ( Group == EGroup::Recent && S.PlacementSearch.IsEmpty() )
@@ -367,7 +394,7 @@ void NWorldEditorUI::DrawPlacement( FWorldEditorState& S )
 			{
 				if ( const auto* Actor = FindActor( Key ) )
 				{
-					DrawEntry( S, *Actor );
+					bPlaceCamera |= DrawEntry( S, *Actor );
 				}
 			}
 		}
@@ -378,11 +405,15 @@ void NWorldEditorUI::DrawPlacement( FWorldEditorState& S )
 				const bool bMatches = S.PlacementSearch.IsEmpty() ? ( Group == EGroup::All || Group == Actor.Group || ( Group == EGroup::Favorites && S.PlacementHistory.IsFavorite( Actor.Key ) ) ) : ( FString( Actor.Key ).Contains( S.PlacementSearch, ESearchCase::IgnoreCase ) || FString( Actor.Japanese ).Contains( S.PlacementSearch ) ); // 表示言語によらず日英どちらでも絞り込める。
 				if ( bMatches )
 				{
-					DrawEntry( S, Actor );
+					bPlaceCamera |= DrawEntry( S, Actor );
 				}
 			}
 		}
 	}
 	ImGui::EndChild();
 	ImGui::End();
+	if ( bPlaceCamera )
+	{
+		CreateCameraAtView( S );
+	}
 }

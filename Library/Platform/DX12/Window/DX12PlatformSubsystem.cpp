@@ -10,6 +10,7 @@
 #include "Library/Platform/DX12/Render/Game/DX12GameSurface.h"
 #include "Library/Platform/DX12/Render/Look/DX12RenderLook.h"
 #include "Library/Platform/DX12/Render/Target/DX12RenderTargetPass.h"
+#include "Library/Platform/DX12/Render/Target/DX12SharedViewport.h"
 #include "Library/Platform/BackendSelection.h"
 #include "Library/Platform/System/BackendSupport.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -90,6 +91,7 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	// 起動引数は最初の設定値として適用し、起動後はゲームから変更できる。
 	bSceneFxaaFallback = NCommandLine::HasFlag( "scene-fxaa" ) && ( !LookSettings || !LookSettings->SetSceneFxaaEnabled( true ) );
 	Settings = GetEngine()->GetStartupSettings();
+	bHiddenWindow = NCommandLine::HasFlag( "hidden-window" ) || ( NCommandLine::HasFlag( "play-viewport" ) && NCommandLine::GetValue( "play-session" ).IsSet() );
 	if ( Settings.Width <= 0 || Settings.Height <= 0 || Settings.Width > 16384 || Settings.Height > 16384 || !NMath::IsFinite( Settings.WindowExtendRate ) || Settings.WindowExtendRate <= 0 || Settings.WindowExtendRate > 16 )
 	{
 		LOG( LogDX12, Error, "Invalid DX12 window size" );
@@ -115,6 +117,15 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	else if ( NCommandLine::HasFlag( "dx12-resizable" ) )
 	{
 		Settings.bResizable = true;
+	}
+	if ( bHiddenWindow )
+	{
+		// 共有画像は固定寸法。非表示では垂直同期を待たないため、描画回数にも上限を設ける。
+		Settings.bResizable = false;
+		Settings.bImGuiViewports = false;
+		Settings.WindowMode = EWindowMode::Windowed;
+		Settings.WindowExtendRate = 1.0f;
+		Settings.MaxFPS = Settings.MaxFPS > 0 ? NMath::Min( 60, Settings.MaxFPS ) : 60;
 	}
 	const DWORD Style = Settings.bResizable ? WS_OVERLAPPEDWINDOW : WS_OVERLAPPEDWINDOW & ~( WS_THICKFRAME | WS_MAXIMIZEBOX ); // 窓の枠。
 	RECT Rect = { 0, 0, static_cast<LONG>( Settings.Width * Settings.WindowExtendRate ), static_cast<LONG>( Settings.Height * Settings.WindowExtendRate ) }; // クライアント領域。
@@ -168,6 +179,10 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 		bContext = true;
 		ImGuiIO &IO = ImGui::GetIO(); // UIの設定はゲーム文字や描画先へ適用しない。
 		IO.IniFilename = Settings.bImGuiSaveIni ? "imgui.ini" : nullptr;
+		if ( bHiddenWindow )
+		{
+			IO.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+		}
 		if ( Settings.bImGuiDocking )
 		{
 			IO.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -213,8 +228,11 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 	ThreadedSurface = new CThreadedRenderSurface( *NativeSurface, *RenderCommands );
 	ThreadedSurface->SetQueuedDrawsEnabled( !NCommandLine::HasFlag( "dx12-sync-draws" ) ); // 確認用: すべての 3D の描画を、同期で実行して比べる
 	Settings.WindowMode = EWindowMode::Windowed;
-	SetWindowMode( InitialMode );
-	ShowWindow( static_cast<HWND>( Window ), SW_SHOW );
+	if ( !bHiddenWindow )
+	{
+		SetWindowMode( InitialMode );
+		ShowWindow( static_cast<HWND>( Window ), SW_SHOW );
+	}
 	LastTick = NPlatformTime::GetTicks();
 	bInitialized = true;
 	LOG( LogDX12, Log, "DX12 initialized (%dx%d). Static FBX/OBJ models supported; lighting and animated models are not supported yet.", Settings.Width, Settings.Height );
@@ -250,6 +268,8 @@ void CDX12PlatformSubsystem::Deinitialize()
 		{
 			Sleep( 1 );
 		}
+		delete SharedViewport;
+		SharedViewport = nullptr;
 		delete GameRenderer;
 		GameRenderer = nullptr;
 	};
@@ -350,6 +370,19 @@ bool CDX12PlatformSubsystem::BeginFrame()
 	auto Start = [this, BackBuffer, Exposure, ExposureSeconds, Bloom, bFxaa, &bStarted]()
 	{
 		bStarted = Device->BeginFrameForBuffer( BackBuffer );
+		if ( bStarted && SharedViewport )
+		{
+			// 自分のキューの完了を確認済み。ほかのプロセスの描画完了は待たない。
+			if ( SharedViewport->IsDetached() )
+			{
+				delete SharedViewport;
+				SharedViewport = nullptr;
+			}
+			else
+			{
+				SharedViewport->BeginFrameAfterGPUIdle();
+			}
+		}
 		if ( bStarted )
 		{
 			GameRenderer->SetSceneLinearTarget( RenderLook == ERenderLook::Standard ? Device->GetFrameColorResource() : nullptr ); // 標準見た目は、3D を線形の光の HDR で描く
@@ -389,7 +422,11 @@ bool CDX12PlatformSubsystem::BeginFrame()
 		ImGui_ImplWin32_NewFrame();
 		ImGuiIO &IO = ImGui::GetIO(); // 論理解像度に固定する。
 		IO.DeltaTime = DeltaTime;
-		IO.ConfigFlags = Settings.bShowMouseCursor ? IO.ConfigFlags & ~ImGuiConfigFlags_NoMouseCursorChange : IO.ConfigFlags | ImGuiConfigFlags_NoMouseCursorChange;
+		IO.ConfigFlags = Settings.bShowMouseCursor && !bHiddenWindow ? IO.ConfigFlags & ~ImGuiConfigFlags_NoMouseCursorChange : IO.ConfigFlags | ImGuiConfigFlags_NoMouseCursorChange;
+		if ( bHiddenWindow )
+		{
+			IO.ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
+		}
 		ImGui::NewFrame();
 	}
 	bInFrame = true;
@@ -443,6 +480,10 @@ void CDX12PlatformSubsystem::EndFrame()
 			LOG( LogDX12, Warning, "DX12 frame dropped: game commands %s, renderer %s, UI %s%s", bGameCommands ? "ok" : "failed", bGameRendered ? "ok" : "failed", bUIRendered ? "ok" : "failed", bInjected ? " (injected for a test)" : "" );
 		}
 		// 描画の内容が失敗したフレームも、記録した命令は提出する（資源の予約を確定し、記述子や画像の寿命を、通常のフレームと同じに保つ）。表示だけをしない。
+		if ( bRendered && SharedViewport && SharedViewport->IsSending() )
+		{
+			SharedViewport->RecordFrame( *Device );
+		}
 		bSubmitted = Device->SubmitFrame( UploadTicket );
 		bContentDropped = !bRendered;
 	};
@@ -457,6 +498,11 @@ void CDX12PlatformSubsystem::EndFrame()
 		{
 			Device->DiscardPendingPresent(); // 前の絵が残る。次のフレームは、ふつうに始まる。
 			bSkipped = true;
+		}
+		else if ( bHiddenWindow )
+		{
+			Device->DiscardPendingPresent(); // 画面の転送や撮影だけを行い、非表示の窓では表示を待たない。
+			bPresented = true;
 		}
 		else
 		{
@@ -502,7 +548,7 @@ void CDX12PlatformSubsystem::EndFrame()
 			}
 		}
 	}
-	if ( !bExit && bContext )
+	if ( !bExit && bContext && !bHiddenWindow )
 	{
 		// 無効なフレームも完了を通知し、次のNewFrame前の有効化を許す。
 		// 画素通知の中で追加された命令も終えてから、窓側へ排他的に貸す。
@@ -521,6 +567,71 @@ void CDX12PlatformSubsystem::EndFrame()
 		{
 			Sleep( static_cast<DWORD>( Remaining ) );
 		}
+	}
+}
+
+bool CDX12PlatformSubsystem::StartSending( IViewportExchange &Exchange )
+{
+	GAME_THREAD_ONLY( false );
+	if ( !bInitialized || !Device || SharedViewport )
+	{
+		return false;
+	}
+	auto Start = [this, &Exchange]()
+	{
+		SharedViewport = new CDX12SharedViewport();
+		if ( !SharedViewport->StartSending( *Device, Exchange ) )
+		{
+			delete SharedViewport;
+			SharedViewport = nullptr;
+		}
+	}; // 送信に必要な画像は描画の所有側で一度だけ作成する。
+	return ExecuteRender( MoveTemp( Start ), false ) && SharedViewport;
+}
+
+void CDX12PlatformSubsystem::StopSending()
+{
+	GAME_THREAD_ONLY();
+	if ( SharedViewport && SharedViewport->IsSending() )
+	{
+		// 転送は EndFrame 内の同期処理だけ。ここで接続を外せばその後は参照されない。
+		SharedViewport->Detach();
+	}
+}
+
+uint64 CDX12PlatformSubsystem::ReceiveImage( IViewportExchange &Exchange, int32 &Width, int32 &Height )
+{
+	GAME_THREAD_ONLY( 0 );
+	if ( !bInitialized || !Device || !bInFrame )
+	{
+		return 0;
+	}
+	if ( !SharedViewport )
+	{
+		auto Open = [this, &Exchange]()
+		{
+			SharedViewport = new CDX12SharedViewport();
+			if ( !SharedViewport->OpenImages( *Device, Exchange ) )
+			{
+				delete SharedViewport;
+				SharedViewport = nullptr;
+			}
+		}; // 描画の所有側でだけ記述子を貸し出す。画像が届いた後は描画スレッドとの往復は不要。
+		if ( !ExecuteRender( MoveTemp( Open ), false ) )
+		{
+			Exchange.ReportImageError();
+			return 0;
+		}
+	}
+	return SharedViewport ? SharedViewport->ReceiveImage( Exchange, Width, Height ) : 0;
+}
+
+void CDX12PlatformSubsystem::ReleaseImages()
+{
+	GAME_THREAD_ONLY();
+	if ( SharedViewport && !SharedViewport->IsSending() )
+	{
+		SharedViewport->Detach();
 	}
 }
 
@@ -781,11 +892,18 @@ void CDX12PlatformSubsystem::SetWindowTitle( const FString &Title )
 void CDX12PlatformSubsystem::SetMouseCursorVisible( bool bVisible )
 {
 	Settings.bShowMouseCursor = bVisible;
-	SetCursor( bVisible ? LoadCursorW( nullptr, MAKEINTRESOURCEW( 32512 ) ) : nullptr );
+	if ( !bHiddenWindow )
+	{
+		SetCursor( bVisible ? LoadCursorW( nullptr, MAKEINTRESOURCEW( 32512 ) ) : nullptr );
+	}
 }
 
 void CDX12PlatformSubsystem::SetWindowMode( EWindowMode Mode )
 {
+	if ( bHiddenWindow )
+	{
+		return;
+	}
 	if ( Mode == EWindowMode::Fullscreen )
 	{
 		NBackendSupport::ReportUnsupported( "DX12", "Exclusive fullscreen", "Use Borderless" );

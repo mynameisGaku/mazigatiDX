@@ -3,6 +3,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/MaterialSubsystem.h"
 #include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Math/MathUtils.h"
 
@@ -213,6 +214,55 @@ FLight NWorld::MakeSkyLight( const FWorldEnvironment& Environment )
 	return Sky;
 }
 
+namespace
+{
+	// 地平線からの高さと空の明るさから、傾きに依存しない帯の色を求める。
+	FColor32 SkyColor( float32 Altitude, float32 Gain )
+	{
+		const float32 T = NMath::Clamp( NMath::Abs( Altitude ) * 0.94f, 0.0f, 1.0f ); // 地平線から離れるほど空または地面の色に近づける。
+		const auto Channel = [&]( float32 Haze, float32 Sky, float32 Ground )
+		{
+			return static_cast<uint8>( NMath::Clamp( Gain * NMath::Lerp( Haze, Altitude > 0.0f ? Sky : Ground, T ), 0.0f, 255.0f ) );
+		};
+		return FColor32( Channel( 87, 35, 21 ), Channel( 108, 67, 29 ), Channel( 135, 110, 41 ) ); // 遠景の青灰色から上下へ連続して変化させる。
+	}
+}
+
+void NWorld::DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, const FCamera& Camera )
+{
+	if ( Width <= 0 || Height <= 0 || !Camera.IsValid() )
+	{
+		return;
+	}
+	const float32 ForwardY = Camera.GetForward().y; // 光軸が向く高さ。
+	const float32 RightY = Camera.GetRight().y / Camera.HorizontalStretch; // 画面右へ進むときの高さの変化。
+	const float32 UpY = Camera.GetUpVector().y; // 上下反転したときは負になる。
+	const float32 Length = NMath::Sqrt( RightY * RightY + UpY * UpY ); // 画面に投影した鉛直方向の長さ。
+	if ( Length < 1.0e-6f || ( NMath::Abs( RightY ) < 1.0e-6f && UpY >= 0.0f && Camera.ScreenOffset.y == 0.0f ) )
+	{
+		DrawSky( Draw, Environment, Width, Height, ForwardY, Camera.FovY );
+		return;
+	}
+	const FVector2 Down( -RightY / Length, UpY / Length ); // 画面では下向きが正の Y。
+	const FVector2 Center( Width * 0.5f, Height * 0.5f ); // 描画先の中心。
+	const float32 Radius = NMath::Abs( Down.x ) * Center.x + NMath::Abs( Down.y ) * Center.y + 1.0f; // 角まで覆い、整数への丸め分も確保する。
+	const float32 Span = NMath::Abs( Down.y ) * Center.x + NMath::Abs( Down.x ) * Center.y + 1.0f; // 地平線に平行な半幅。
+	const FVector2 Side( Down.y * Span, -Down.x * Span ); // 帯の中央から右端への移動量。
+	const float32 Slope = NMath::Tan( Camera.FovY * 0.5f ) / Center.y; // 一画素分の視線の変化。
+	const float32 MidY = ForwardY + ( UpY * Camera.ScreenOffset.y - RightY * Camera.ScreenOffset.x ) * Slope; // レンズのずれを反映した画面中央の高さ。
+	const float32 Gain = NMath::Clamp( 0.65f + Environment.SkyLight * 1.25f, 0.0f, 1.45f ); // 通常の空と同じ明るさ。
+	const int32 Bands = NMath::Min( NMath::RoundToInt( Radius * 2.0f ), 128 ); // 一画素より細い帯を避ける。
+	FVector2 Top = Center - Down * Radius; // 前の帯の下辺をそのまま次の上辺に使う。
+	for ( int32 Band = 0; Band < Bands; ++Band )
+	{
+		const float32 Offset = Radius * ( 2.0f * ( Band + 1 ) / Bands - 1.0f ); // 画面中心から下辺までの距離。
+		const FVector2 Bottom = Center + Down * Offset; // 次の共通辺の中心。
+		const float32 Altitude = MidY - ( Offset - Radius / Bands ) * Length * Slope; // 帯の中央を通る視線の高さ。
+		Draw.Quad( NMath::RoundToInt( Top.x - Side.x ), NMath::RoundToInt( Top.y - Side.y ), NMath::RoundToInt( Top.x + Side.x ), NMath::RoundToInt( Top.y + Side.y ), NMath::RoundToInt( Bottom.x + Side.x ), NMath::RoundToInt( Bottom.y + Side.y ), NMath::RoundToInt( Bottom.x - Side.x ), NMath::RoundToInt( Bottom.y - Side.y ), SkyColor( Altitude, Gain ) );
+		Top = Bottom;
+	}
+}
+
 void NWorld::DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, float32 ForwardY, float32 FovY )
 {
 	if ( Width <= 0 || Height <= 0 )
@@ -226,13 +276,7 @@ void NWorld::DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, 
 	{
 		const float32 Y = 1.0f - ( 2.0f * Band + 1.0f ) / Bands; // 投影面での帯の中央。
 		const float32 Altitude = ForwardY + Y * Horizon; // 見ている方向の地平線からの高さ。
-		const float32 T = NMath::Clamp( NMath::Abs( Altitude ) * 0.94f, 0.0f, 1.0f ); // 地平線から離れるほど空または地面の色に近づける。
-		const auto Channel = [&]( float32 Haze, float32 Sky, float32 Ground )
-		{
-			return static_cast<uint8>( NMath::Clamp( Gain * NMath::Lerp( Haze, Altitude > 0.0f ? Sky : Ground, T ), 0.0f, 255.0f ) );
-		};
-		const FColor32 Color( Channel( 87, 35, 21 ), Channel( 108, 67, 29 ), Channel( 135, 110, 41 ) ); // 遠景の青灰色から上下へ連続して変化させる。
-		Draw.Box( 0, Height * Band / Bands, Width, Height * ( Band + 1 ) / Bands, Color );
+		Draw.Box( 0, Height * Band / Bands, Width, Height * ( Band + 1 ) / Bands, SkyColor( Altitude, Gain ) );
 	}
 }
 

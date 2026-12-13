@@ -151,6 +151,10 @@ int32 NWorldEdit::DuplicateObject( TWorldDocument& Document, int32 ObjectId )
 	{
 		FWorldObject& Copy = Copies[i];
 		Copy.Id = NewIds[i];
+		if ( Copy.Camera.IsSet() )
+		{
+			Copy.Camera->bAutoActivate = false; // 複製で元の開始カメラを奪わない。
+		}
 		if ( i > 0 )
 		{
 			Copy.Parent = Remap( Copy.Parent );   // ルートの親は、元と同じ（兄弟として並ぶ）
@@ -341,7 +345,7 @@ int32 NWorldEdit::GroupObjects( TWorldDocument& Document, const TArray<int32>& I
 bool NWorldEdit::UngroupObject( TWorldDocument& Document, int32 GroupId )
 {
 	const FWorldObject* Group = Document.Get().FindObject( GroupId );
-	if ( Group == nullptr || Group->Model.IsSet() || Group->Billboard.IsSet() || Group->Sound.IsSet() || Group->Effect.IsSet() || Group->Collider.IsSet() || Group->Mesh.IsSet() || Group->Prefab.IsSet() || !Group->RawComponents.IsEmpty() )
+	if ( Group == nullptr || Group->Model.IsSet() || Group->Billboard.IsSet() || Group->Camera.IsSet() || Group->Sound.IsSet() || Group->Effect.IsSet() || Group->Collider.IsSet() || Group->Mesh.IsSet() || Group->Prefab.IsSet() || !Group->RawComponents.IsEmpty() )
 	{
 		return false;
 	}
@@ -499,9 +503,15 @@ TArray<int32> NWorldEdit::PasteObjects( TWorldDocument& Document, const FWorldCl
 		return bOutInside ? NewIds[Position] : OldId;
 	};
 
+	bool bHasCamera = World.Objects.ContainsByPredicate( []( const FWorldObject& Object ) { return Object.Camera.IsSet() && Object.Camera->bAutoActivate; } ); // 貼り付け先の指定を優先する。
 	for ( int32 i = 0; i < Clipboard.Objects.Num(); ++i )
 	{
 		FWorldObject Copy = Clipboard.Objects[i];
+		if ( Copy.Camera.IsSet() && Copy.Camera->bAutoActivate )
+		{
+			Copy.Camera->bAutoActivate = !bHasCamera;
+			bHasCamera = true;
+		}
 		Copy.Id = NewIds[i];
 		bool bParentInside = false;
 		const int32 Parent = Remap( Copy.Parent, bParentInside );

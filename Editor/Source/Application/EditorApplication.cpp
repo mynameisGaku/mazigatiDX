@@ -8,6 +8,7 @@
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Engine/GraphicsSettings.h"
+#include "Library/Framework/Engine/ScreenConfig.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
 #include "Library/Framework/Scene/SceneManager.h"
@@ -45,6 +46,15 @@ void CEditorApplication::OnInit()
 	if ( CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
 	{
 		LOG( LogEditor, Log, "Editor: asset folder '%s'", *Assets->GetRootDirectory() );
+		const FString ScreenPath = Assets->GetRootDirectory() / "../Config/ScreenConfig.json"; // ゲーム側の縦横比で確認画像を作る。
+		if ( NFileSystem::FileExists( ScreenPath ) )
+		{
+			const FScreenConfig Screen( ScreenPath ); // 異常な設定のときは既定値を維持する。
+			if ( Screen.GetWidth() > 0 && Screen.GetHeight() > 0 )
+			{
+				Tools.WorldEditor.CameraAspect = static_cast<float32>( Screen.GetWidth() ) / static_cast<float32>( Screen.GetHeight() );
+			}
+		}
 		LiveCoding.Initialize( Assets->GetRootDirectory() / ".." );
 		Play.Initialize( Assets->GetRootDirectory() / "..", NBackendInfo::IsNull() );
 	}
@@ -83,7 +93,10 @@ void CEditorApplication::OnInit()
 			ToggleConsole();
 		}
 		bResetLayout = false;
+		Tools.WorldEditor.PlayViewport = Play.IsViewport() ? &Play : nullptr;
 		NDebugUI::DrawAssetTools( Tools );
+		Tools.WorldEditor.PlayViewport = nullptr;
+		Play.EndWorkspace( Tools.bShowWorldEditor );
 		if ( LiveCoding.DrawWindows() )
 		{
 			CompileLiveModule();

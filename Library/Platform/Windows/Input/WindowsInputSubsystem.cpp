@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "WindowsInputSubsystem.h"
+#include "Library/Core/Interfaces/Input/ViewportInput.h"
 #include "Library/Platform/BackendSelection.h"
 #include "Library/Platform/System/WindowsInclude.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
@@ -104,6 +105,7 @@ void CWindowsInputSubsystem::Initialize( FSubsystemCollection& Collection )
 
 void CWindowsInputSubsystem::Deinitialize()
 {
+	bViewportInput = false;
 	Window = nullptr;
 	Platform = nullptr;
 	FMemory::Memzero( Current, sizeof( Current ) );
@@ -111,8 +113,28 @@ void CWindowsInputSubsystem::Deinitialize()
 	Mouse = {};
 }
 
+void CWindowsInputSubsystem::SetViewportInput( const FViewportInput* Input )
+{
+	bViewportInput = Input != nullptr;
+	FMemory::Memcpy( Previous, Current, sizeof( Current ) );
+	if ( Input )
+	{
+		FMemory::Memcpy( Current, Input->Keys, sizeof( Current ) );
+		Mouse = Input->Mouse;
+	}
+	else
+	{
+		FMemory::Memzero( Current, sizeof( Current ) );
+		Mouse = {};
+	}
+}
+
 void CWindowsInputSubsystem::Tick( float32 )
 {
+	if ( bViewportInput )
+	{
+		return;
+	}
 	FMemory::Memcpy( Previous, Current, sizeof( Current ) );
 	const HWND Handle = Window ? static_cast<HWND>( Window->GetNativeWindow() ) : nullptr; // 入力対象。
 	const bool bFocused = Handle && GetForegroundWindow() == Handle; // 他のアプリの入力を読まない。

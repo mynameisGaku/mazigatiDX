@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|429|9|1|205|213|0|1|
+|API|440|9|1|205|224|0|1|
 |Draw|109|0|0|65|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -396,6 +396,10 @@
 |[API.IShaderDrawSource.SetShadowPass](../Library/Core/Interfaces/Render/IShaderDrawSource.h#L97)|Partial|R6|frame内外、入力不正、出力保持、GPU失敗と状態復元を確認|BeginShadowMapを実行したときに覚える||
 |[API.IShaderDrawSource.SupportsForwardMeshInstancing](../Library/Core/Interfaces/Render/IShaderDrawSource.h#L93)|Partial|R9|偽の描画先で実装あり・なしを切り替え、未対応時の個別描画を確認|DX12 は対応。DxLib / Null の既定は false。個別の描画をまとめられる条件は DrawForwardMeshInstances で検査する||
 |[API.IShadowMap.GetShadowMapHandle](../Library/Core/Interfaces/Render/IShadowMap.h#L47)|Partial|R6|作成前・作成後・破棄後のhandle、型の違い、描画までの寿命を確認|番号は、描画先の番号と同じ||
+|[API.ISharedViewport.ReceiveImage](../Library/Core/Interfaces/Render/ISharedViewport.h#L16)|Implemented|R0|ゲームと編集画面を別プロセスで動かし、画像の更新と解放を確認|共有に対応した実装だけで中央に表示し、他では別ウィンドウを使う|RunSharedViewportTests.ps1|
+|[API.ISharedViewport.ReleaseImages](../Library/Core/Interfaces/Render/ISharedViewport.h#L18)|Implemented|R0|ゲームと編集画面を別プロセスで動かし、画像の更新と解放を確認|共有に対応した実装だけで中央に表示し、他では別ウィンドウを使う|RunSharedViewportTests.ps1|
+|[API.ISharedViewport.StartSending](../Library/Core/Interfaces/Render/ISharedViewport.h#L12)|Implemented|R0|ゲームと編集画面を別プロセスで動かし、画像の更新と解放を確認|共有に対応した実装だけで中央に表示し、他では別ウィンドウを使う|RunSharedViewportTests.ps1|
+|[API.ISharedViewport.StopSending](../Library/Core/Interfaces/Render/ISharedViewport.h#L14)|Implemented|R0|ゲームと編集画面を別プロセスで動かし、画像の更新と解放を確認|共有に対応した実装だけで中央に表示し、他では別ウィンドウを使う|RunSharedViewportTests.ps1|
 |[API.ISoundBackend.CreateSoundFromPcm](../Library/Core/Interfaces/Asset/SoundBackend.h#L34)|Partial|R8|作成、入出力、時系列、聞こえない音量での実再生、機器なしの失敗、終了を比較|Windowsの音の登録（CWindowsSoundStoreSubsystem）。WAVはNWavFile、mp3・m4a・flac等はMedia Foundationで、同期でデコードしてメモリに持つ（Streamも全部展開）。3チャンネル以上はステレオにする。oggは未対応（OSのデコーダー次第）。契約検査でWAVとMedia Foundationの読みが一致することを確認||
 |[API.ISoundBackend.DecodeSoundFile](../Library/Core/Interfaces/Asset/SoundBackend.h#L37)|Partial|R8|作成、入出力、時系列、聞こえない音量での実再生、機器なしの失敗、終了を比較|Windowsの音の登録（CWindowsSoundStoreSubsystem）。WAVはNWavFile、mp3・m4a・flac等はMedia Foundationで、同期でデコードしてメモリに持つ（Streamも全部展開）。3チャンネル以上はステレオにする。oggは未対応（OSのデコーダー次第）。契約検査でWAVとMedia Foundationの読みが一致することを確認||
 |[API.ISoundBackend.DeleteSound](../Library/Core/Interfaces/Asset/SoundBackend.h#L27)|Partial|R8|作成、入出力、時系列、聞こえない音量での実再生、機器なしの失敗、終了を比較|Windowsの音の登録（CWindowsSoundStoreSubsystem）。WAVはNWavFile、mp3・m4a・flac等はMedia Foundationで、同期でデコードしてメモリに持つ（Streamも全部展開）。3チャンネル以上はステレオにする。oggは未対応（OSのデコーダー次第）。契約検査でWAVとMedia Foundationの読みが一致することを確認||
@@ -442,6 +446,13 @@
 |[API.ITouchInput.GetTouches](../Library/Core/Interfaces/Input/ITouchInput.h#L21)|Partial|R8|作成、入出力、時系列、失敗と終了を比較|WM_TOUCHから取り込む（CWindowsTouchInputSubsystem）。指の追加・移動・離す・同じフレームでのタップ・知らない指を契約検査で確認（WM_TOUCHの読み取りそのものは、タッチ機器での確認が未完了）||
 |[API.ITouchInput.IsTouchAvailable](../Library/Core/Interfaces/Input/ITouchInput.h#L19)|Partial|R8|作成、入出力、時系列、失敗と終了を比較|WM_TOUCHから取り込む（CWindowsTouchInputSubsystem）。指の追加・移動・離す・同じフレームでのタップ・知らない指を契約検査で確認（WM_TOUCHの読み取りそのものは、タッチ機器での確認が未完了）||
 |[API.IVertexBuffer.GetVertexBufferHandle](../Library/Core/Interfaces/Render/IVertexBuffer.h#L46)|Implemented|R6|作成前・作成後・破棄後のhandle、型の違い、描画までの寿命を確認|Frameworkの型付き借用handle。DX12資源の作成／解放と組み合わせて確認する||
+|[API.IViewportExchange.AcquireLatest](../Library/Core/Interfaces/Render/IViewportExchange.h#L22)|Implemented|R0|複製元、表示中と未取得の画像、終了時の扱いと画素を確認|Windows で起動した相手とのみ無名の共有画像を交換。読み手は GPU の完了後に前の画像を返却する|RunSharedViewportTests.ps1|
+|[API.IViewportExchange.BeginWrite](../Library/Core/Interfaces/Render/IViewportExchange.h#L18)|Implemented|R0|複製元、表示中と未取得の画像、終了時の扱いと画素を確認|Windows で起動した相手とのみ無名の共有画像を交換。読み手は GPU の完了後に前の画像を返却する|RunSharedViewportTests.ps1|
+|[API.IViewportExchange.FinishWrite](../Library/Core/Interfaces/Render/IViewportExchange.h#L20)|Implemented|R0|複製元、表示中と未取得の画像、終了時の扱いと画素を確認|Windows で起動した相手とのみ無名の共有画像を交換。読み手は GPU の完了後に前の画像を返却する|RunSharedViewportTests.ps1|
+|[API.IViewportExchange.OpenImages](../Library/Core/Interfaces/Render/IViewportExchange.h#L16)|Implemented|R0|複製元、表示中と未取得の画像、終了時の扱いと画素を確認|Windows で起動した相手とのみ無名の共有画像を交換。読み手は GPU の完了後に前の画像を返却する|RunSharedViewportTests.ps1|
+|[API.IViewportExchange.PublishImages](../Library/Core/Interfaces/Render/IViewportExchange.h#L14)|Implemented|R0|複製元、表示中と未取得の画像、終了時の扱いと画素を確認|Windows で起動した相手とのみ無名の共有画像を交換。読み手は GPU の完了後に前の画像を返却する|RunSharedViewportTests.ps1|
+|[API.IViewportExchange.ReportImageError](../Library/Core/Interfaces/Render/IViewportExchange.h#L24)|Implemented|R0|複製元、表示中と未取得の画像、終了時の扱いと画素を確認|Windows で起動した相手とのみ無名の共有画像を交換。読み手は GPU の完了後に前の画像を返却する|RunSharedViewportTests.ps1|
+|[API.IViewportInput.SetViewportInput](../Library/Core/Interfaces/Input/IViewportInput.h#L13)|Implemented|R0|位置、押下と解放、自由カメラ中のゲーム入力と一時停止を比較|Windows と画面なしの入力に反映。別の表示先に切り替えたら押下を解除する|RunEditorPlayTests.ps1 -LiveCoding|
 |[API.IWindowControl.GetWindowPosition](../Library/Core/Interfaces/Platform/IWindowControl.h#L20)|Partial|R8|作成、入出力、値の範囲、窓の有無、モードの違い、失敗と終了を比較|Windowsの APIだけで操作する（CWindowsWindowControlSubsystem）。契約検査で、位置・倍率（クライアント領域 / ゲーム画面）・ディスプレイの中央への移動・通常の窓以外では失敗・窓なしで安全に失敗、を確認。DPIの違う複数ディスプレイ間の移動は未完了||
 |[API.IWindowControl.GetWindowScale](../Library/Core/Interfaces/Platform/IWindowControl.h#L29)|Partial|R8|作成、入出力、値の範囲、窓の有無、モードの違い、失敗と終了を比較|Windowsの APIだけで操作する（CWindowsWindowControlSubsystem）。契約検査で、位置・倍率（クライアント領域 / ゲーム画面）・ディスプレイの中央への移動・通常の窓以外では失敗・窓なしで安全に失敗、を確認。DPIの違う複数ディスプレイ間の移動は未完了||
 |[API.IWindowControl.IsWindowFocused](../Library/Core/Interfaces/Platform/IWindowControl.h#L35)|Partial|R8|作成、入出力、値の範囲、窓の有無、モードの違い、失敗と終了を比較|Windowsの APIだけで操作する（CWindowsWindowControlSubsystem）。契約検査で、位置・倍率（クライアント領域 / ゲーム画面）・ディスプレイの中央への移動・通常の窓以外では失敗・窓なしで安全に失敗、を確認。DPIの違う複数ディスプレイ間の移動は未完了||

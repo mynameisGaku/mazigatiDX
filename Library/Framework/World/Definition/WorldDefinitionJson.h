@@ -11,7 +11,7 @@ namespace NWorldDefinitionJson
 {
 	inline constexpr const char* KnownWorldKeys[] = { "Version", "Name", "NextId", "Settings", "Objects" };
 	inline constexpr const char* KnownObjectKeys[] = { "Id", "Name", "Parent", "Enabled", "Tags", "Props", "Transform", "Collision", "Components" };
-	inline constexpr const char* KnownComponentTypes[] = { "Model", "Billboard", "Sound", "Effect", "Collider", "Mesh", "Prefab" };
+	inline constexpr const char* KnownComponentTypes[] = { "Model", "Billboard", "Camera", "Sound", "Effect", "Collider", "Mesh", "Prefab" };
 
 	template<size_t N>
 	bool IsKnownKey( const char* const ( &Keys )[N], const NJson::FJsonString& Key )
