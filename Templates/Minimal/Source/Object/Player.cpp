@@ -1,4 +1,5 @@
-﻿#include "Player.h"
+﻿// SPDX-License-Identifier: MIT
+#include "Player.h"
 
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -8,26 +9,19 @@
 
 REGISTER_LIVE_GAME_CLASS( CPlayer )
 
-namespace
-{
-	// 画面（1280 x 720）の外へ出ないようにする範囲
-	constexpr float32 ScreenWidth = 1280.0f;
-	constexpr float32 ScreenHeight = 720.0f;
-}
-
 CPlayer::CPlayer( const FVector2& InPosition )
-	: Position( InPosition )
+	: Movement( InPosition )
 {}
 
 void CPlayer::Tick( float32 DeltaTime )
 {
-	const IInput* Input = GetAppSubsystem<IInput>();
+	const IInput* Input = GetAppSubsystem<IInput>(); // このフレームのキー状態。
 	if ( Input == nullptr )
 	{
 		return;
 	}
 
-	// 押しているキーから、動く向きを決める（斜めのときは、そのぶん速くならないように揃える）
+	// 矢印キーと WASD から各軸の移動方向を決める。
 	FVector2 Direction( 0.0f, 0.0f );
 	if ( Input->IsKeyDown( EKey::Left ) || Input->IsKeyDown( EKey::A ) )
 	{
@@ -45,19 +39,13 @@ void CPlayer::Tick( float32 DeltaTime )
 	{
 		Direction.y += 1.0f;
 	}
-	if ( Direction.x != 0.0f && Direction.y != 0.0f )
-	{
-		Direction = Direction * 0.70710678f;
-	}
-
-	Position = Position + Direction * ( Speed * DeltaTime );
-	Position.x = NMath::Clamp( Position.x, static_cast<float32>( HalfSize ), ScreenWidth - static_cast<float32>( HalfSize ) );
-	Position.y = NMath::Clamp( Position.y, static_cast<float32>( HalfSize ), ScreenHeight - static_cast<float32>( HalfSize ) );
+	Movement.Move( Direction, DeltaTime, HalfSize );
 }
 
 void CPlayer::Draw( FDrawContext& CommandList )
 {
-	const int32 X = static_cast<int32>( Position.x );
-	const int32 Y = static_cast<int32>( Position.y );
+	const FVector2& Position = Movement.GetPosition(); // このフレームの移動後の中心。
+	const int32 X = static_cast<int32>( Position.x ); // 画面左端からのピクセル数。
+	const int32 Y = static_cast<int32>( Position.y ); // 画面上端からのピクセル数。
 	CommandList.Box( X - HalfSize, Y - HalfSize, X + HalfSize, Y + HalfSize, FColor32::Yellow );
 }

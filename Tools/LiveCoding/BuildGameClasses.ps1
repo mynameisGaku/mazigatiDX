@@ -39,7 +39,9 @@ $configuration = $info.Configuration # 本体と C++ ランタイムの種類を
 if ($configuration -cnotin 'Debug', 'Release' -or !$info.Sources -or $info.Headers -isnot [PSCustomObject]) {
     throw "Invalid live class manifest. Rebuild the game: $manifest"
 }
-$registered = @{} # 本体へ登録した .cpp の相対パス。
+$selection = Join-Path $root 'LiveCoding.json' # 本体ビルド時に対象を決めたゲームの設定。
+$selectionHash = if ($info.PSObject.Properties['SourceSelectionHash']) { $info.SourceSelectionHash } else { '' } # 設定に対応する前の本体も扱う。
+$registered = @{} # 本体と同じ .cpp の相対パス。設定で選んだ通常の実装も含む。
 foreach ($file in $info.Sources) {
     $registered.Add($file, $true)
 }
@@ -67,15 +69,24 @@ function Get-GameClassFiles([string] $Folder) {
 }
 
 # 起動元の PowerShell モジュール構成に依存せず、ビルド時と同じ方法で SHA-256 を求める。
-function Get-GameHeaderHash([string] $Path) {
+function Get-GameFileHash([string] $Path) {
     $algorithm = [Security.Cryptography.SHA256]::Create()
     $stream = [IO.File]::OpenRead($Path)
     try { return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
     finally { $stream.Dispose(); $algorithm.Dispose() }
 }
 
+$sourceHashes = @{} # コンパイル中に上書きされた古い実装を公開しない。
+
 # 最初はビルド用のコピーを検査し、ビルド後には元のファイルをもう一度検査する。
 function Confirm-GameClassFiles([switch] $Snapshot) {
+    $currentHash = ''
+    if (Test-Path -LiteralPath $selection) {
+        $item = Get-Item -LiteralPath $selection -Force
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a regular file: $selection" }
+        $currentHash = Get-GameFileHash $selection
+    }
+    if ($currentHash -cne $selectionHash) { throw 'LiveCoding.json changed. Rebuild and restart the game.' }
     $remaining = $registered.Clone() # 削除された登録ソースを検出する。
     $expected = $headers.Clone() # ヘッダーの追加・削除・内容変更は本体の再ビルドが必要。
     foreach ($file in Get-GameClassFiles $source) {
@@ -94,8 +105,13 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
             [IO.File]::Copy($file.FullName, $path)
         }
-        if ($file.Extension -ne '.cpp') {
-            if ((Get-GameHeaderHash $path) -ne $expected[$relative]) {
+        $hash = Get-GameFileHash $path
+        if ($file.Extension -eq '.cpp') {
+            if ($Snapshot) { $sourceHashes.Add($relative, $hash) }
+            elseif ($sourceHashes[$relative] -cne $hash) { throw "Source changed during compilation. Compile again: $relative" }
+        }
+        else {
+            if ($hash -ne $expected[$relative]) {
                 throw "Header changed. Rebuild and restart the game: $relative"
             }
             $expected.Remove($relative)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <!-- Source 以下で登録したクラスだけを、ゲームの実行ファイルに結び付ける。 -->
+  <!-- 登録クラスとゲーム側で選んだ補助ソースを、ゲームの実行ファイルに結び付ける。 -->
   <PropertyGroup>
     <_LiveGameTool>$(MazigatiRoot)Tools\LiveCoding\PrepareGameClasses.ps1</_LiveGameTool>
     <_LiveGameShell>$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe</_LiveGameShell>
@@ -18,11 +18,18 @@
     <ReadLinesFromFile File="$(_LiveGameDir)\Sources.txt">
       <Output TaskParameter="Lines" ItemName="_RegisteredGameSource" />
     </ReadLinesFromFile>
+    <ReadLinesFromFile File="$(_LiveGameDir)\WatchOwner.txt">
+      <Output TaskParameter="Lines" PropertyName="_LiveWatchOwner" />
+    </ReadLinesFromFile>
     <PropertyGroup>
       <_LivePaths>|@(_RegisteredGameSource,'|')|</_LivePaths>
     </PropertyGroup>
     <!-- /GL のオブジェクトでは外部関数を列挙できないので、登録した翻訳単位だけ通常形式にする。 -->
     <ItemGroup Condition="'@(_RegisteredGameSource)' != ''">
+      <!-- 設定で選んだ通常の .cpp は変更せず、監視一覧を登録クラス一つにだけ読み込ませる。 -->
+      <ClCompile Condition="'%(ClCompile.FullPath)' == '$(_LiveWatchOwner)'">
+        <ForcedIncludeFiles>$(_LiveGameDir)\WatchSources.h;%(ClCompile.ForcedIncludeFiles)</ForcedIncludeFiles>
+      </ClCompile>
       <ClCompile Condition="$([System.String]::new('$(_LivePaths)').Contains('|%(ClCompile.FullPath)|'))">
         <WholeProgramOptimization>false</WholeProgramOptimization>
         <!-- 登録したゲームコードが使う物体、部品、ECS の入れ物と型番号を本体に残す。 -->

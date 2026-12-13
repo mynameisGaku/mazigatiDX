@@ -1,0 +1,8 @@
+{
+    "Include": [
+        "Source/Object/",
+        "Source/Component/",
+        "Source/Gameplay/"
+    ],
+    "Exclude": []
+}

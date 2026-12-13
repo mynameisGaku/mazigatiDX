@@ -12,6 +12,10 @@
 
 ## ゲームとエディターの C++ の差し替え
 
+[通常のゲームクラスの反映手順](EDITOR_LIVE_CODING.md#別の-cpp-に書いた計算クラスや関数を変更する) を追加。Minimal の `CPlayer::Tick` が直接呼ぶ `CPlayerMovement::Move` は基底クラスも登録マクロも不要。ゲーム直下の `LiveCoding.json` でフォルダーと個別の実装ファイルを指定する。入口のシーン・物体・部品には従来の登録が必要。本体の仮想関数呼び出しや初期化処理は置き換えない。設定とファイル構成の変更後は本体をリビルドし、再起動する。
+
+`PrepareGameClasses.ps1` は実際のビルド対象から選んだ同じ一覧で本体の公開関数、DLL の入力、保存監視を決める。中間フォルダーの `WatchSources.h` を [MSVC の /FI](https://learn.microsoft.com/en-us/cpp/build/reference/fi-name-forced-include-file?view=msvc-170) で登録クラスの一つだけに読み込ませる。DLL はフォルダーごとに出力先を分け、[並列コンパイル](https://learn.microsoft.com/en-us/cpp/build/reference/mp-build-with-multiple-processes?view=msvc-170) する。ビルドの前後で設定の内容を本体と照合し、途中で実装が変わればその世代を公開しない。
+
 `FLiveGameClass` 第 3 版でシーンの `OnTick` と `OnDraw` を追加。付属ゲームの Game と Title、Minimal の Play と Title が対象。ヘッダーに `friend struct ::FLiveGameClass;`、実装に `REGISTER_LIVE_GAME_CLASS` を置く。生成時に使う関数は登録した実装ファイルを本体でビルドする際に [MSVC の dllexport](https://learn.microsoft.com/en-us/cpp/cpp/dllexport-dllimport?view=msvc-170) で公開し、DLL から呼ぶ。これで差し替え前に生成した物体や部品の仮想関数と解放処理が残る。`FMemory` は登録クラスの DLL からも本体の確保元を使う。更新時に新たな型や引数の種類を使う場合は本体のビルドが必要。`RunLiveGameSceneTests.ps1` はシーンの初期化回数、得点の配列、生成した物体と部品、リンク先、失敗後の復帰、遷移先の初回描画を検査する。
 
 隔離した DX12 の Debug・Release で、同じゲームシーンに 4 回反映し、物理ボールの累計生成数が 6 → 7 → 8 → 9 と続くことを確認。外部 Minimal でも更新中に作った物体と部品が次の世代に残った。使い方は [シーンの更新と描画](EDITOR_LIVE_CODING.md#シーンを開いたまま入力と表示を変更する) を参照。
@@ -22,7 +26,9 @@
 
 通常のゲームクラスは `Source` 内の実装ファイルで `REGISTER_LIVE_GAME_CLASS` を使う。`COrbitMarker` と新規ゲーム用の `CPlayer` は登録済み。`CLiveGameClassSubsystem` はゲームインスタンスの更新前にクラスの関数表を一括交換する。`Source/SelfTest/RunLiveGameClassTests.ps1` は専用モジュールがない状態で同一の物体・コンポーネント・メンバー値、コンパイルエラー、同サイズの型変更と復旧を確認する。`.live.lib` と `.live.json` を本体と同時に生成するため、最初に本体をビルドする。外部プロジェクトは `--live-framework` でフレームワークのルートを渡す。
 
-`FLiveGameClass` の第 2 版は `CComponent` と `ITickable` を継承した部品も対象にする。所有者の前後で `GetTickGroup` と `IsTickable` を判定し、同じ世代の `Tick` を呼ぶ。生成と取り外しは本体が行う。別の `.cpp` に置いた通常の計算クラスは `REGISTER_LIVE_GAME_SOURCE()` で登録する。`PrepareGameClasses.ps1` で登録ソース間の関数を本体からの公開対象から除き、定義を削ったときに旧関数へ戻るのを防ぐ。`RunLiveGameComponentTests.ps1` は外部プロジェクトを作り、同じ所有者・部品・入力を保ったまま更新順の変更、補助ファイルだけの変更、定義の削除と復旧、更新停止を確認する。
+`FLiveGameClass` の第 2 版は `CComponent` と `ITickable` を継承した部品も対象にする。所有者の前後で `GetTickGroup` と `IsTickable` を判定し、同じ世代の `Tick` を呼ぶ。生成と取り外しは本体が行う。別の `.cpp` は `REGISTER_LIVE_GAME_SOURCE()` でも個別に登録できる。`PrepareGameClasses.ps1` で登録ソース間の関数を本体からの公開対象から除き、定義を削ったときに旧関数へ戻るのを防ぐ。
+
+`RunLiveGameComponentTests.ps1` は外部プロジェクトを作り、同じ所有者・部品・入力を保ったまま更新順の変更、補助ファイルだけの変更、定義の削除と復旧、更新停止を確認する。隔離した DX12 の Debug・Release でも実行し、通常クラスの二つのメソッドを別々に変更しても累計値を引き継ぎ、移動速度の変更後は座標 760 から 775 に進んだ。設定の変更と定義の欠落は拒否し、直前の処理を継続した。別途、ビルド中の上書きで古い DLL が公開されないこと、設定だけを変更したビルドで監視対象を外して戻せることも確認した。
 
 `project.exe --backend=dx12 --live-coding --live-coding-watch` で Game シーンに直接入り、`LiveCoding/GameModule.cpp` の保存で反映する。手動は Ctrl+Alt+F11。モジュールの版と状態の移行は `TLiveModuleHost`、ビルドと監視は `CLiveModuleBuild`、OS 固有の処理は `ILiveModule` の Windows 実装が担当する。エディターの関数表は従来の第 1 版を維持した。手順と制約は [C++ の差し替え](EDITOR_LIVE_CODING.md) にまとめた。
 

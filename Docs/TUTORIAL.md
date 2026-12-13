@@ -44,7 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\NewProject.ps1 -Name C
 - **オブジェクト**（`CGameObject`）: `Tick( DeltaTime )` で動かし、`Draw( CommandList )` で描きます。`Draw` は、その場で画面に描くのではなく、**何を描くかを記録**します（`CommandList.Box(...)` など）。記録したものを、フレームワークが、あとでまとめて描きます。
 - **サブシステム**: 入力（`IInput`）やアセット（`CAssetSubsystem`）などの機能は、`GetAppSubsystem<T>()` で取り出します。
 
-`Source/Object/Player.cpp` を読むと、この 3 つ（入力を読む・位置を動かす・四角形を記録する）が、そのまま書いてあります。
+`Source/Object/Player.cpp` がキー入力を読み、移動後の位置に四角形を描きます。位置の計算は `Source/Gameplay/PlayerMovement.cpp` にあります。`CPlayerMovement` はプレイヤーが持つ普通の C++ クラスです。ゲームの [C++ の差し替え](EDITOR_LIVE_CODING.md) を使うと、移動中の位置を保ったまま速さを変えられます。
 
 ## 5. コインを足す
 
@@ -126,7 +126,7 @@ void CCoin::Draw( FDrawContext& CommandList )
 
 ```cpp
 	// いまの位置（コインに触れたかを、シーンが調べる）
-	const FVector2& GetPosition() const { return Position; }
+	const FVector2& GetPosition() const { return Movement.GetPosition(); }
 ```
 
 ## 7. シーンで、コインを置いて、拾う

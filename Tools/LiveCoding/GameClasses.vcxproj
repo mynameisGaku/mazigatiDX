@@ -43,6 +43,9 @@
       <PreprocessorDefinitions Condition="'$(Configuration)' == 'Debug'">MAZIGATI_LIVE_CLASS_DLL=1;MAZIGATI_LIVE_IMPORT=__declspec(dllimport);JPH_ENABLE_ASSERTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)' == 'Release'">MAZIGATI_LIVE_CLASS_DLL=1;MAZIGATI_LIVE_IMPORT=__declspec(dllimport);NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <!-- 同じフォルダーの実装を並行して処理し、実行中のゲーム用に処理能力を残す。 -->
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ProcessorNumber Condition="'$(CL_MPCount)' == ''">3</ProcessorNumber>
       <WarningLevel>Level3</WarningLevel>
       <!-- /Od では /Zc:inline が無効になるため、Debug でも未使用のコードを削除できるようにする。 -->
       <Optimization>MaxSpeed</Optimization>
@@ -61,7 +64,7 @@
   <!-- 登録を確認してコピーしたゲーム側のファイルだけを対象にし、同名の cpp も別々に扱う。 -->
   <ItemGroup Condition="'$(LiveStage)' != ''">
     <ClCompile Include="$(LiveStage)\Source\**\*.cpp">
-      <ObjectFileName>$(IntDir)Source\%(RecursiveDir)%(Filename).obj</ObjectFileName>
+      <ObjectFileName>$(IntDir)Source\%(RecursiveDir)</ObjectFileName>
     </ClCompile>
     <ClCompile Include="$(MSBuildProjectDirectory)\GameClassExports.cpp" />
   </ItemGroup>

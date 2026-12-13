@@ -14,10 +14,10 @@ $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false) # 日本語を含むソース名も読み書きできるようにする。
 
 # 登録や公開内容が同じなら、出力の更新時刻を変えずに増分リンクを保つ。
-function Write-LiveFile([string] $Name, [string] $Content) {
+function Write-LiveFile([string] $Name, [string] $Content, [Text.Encoding] $Encoding = $utf8) {
     $path = Join-Path $Directory $Name
     if (!(Test-Path -LiteralPath $path) -or [IO.File]::ReadAllText($path) -cne $Content) {
-        [IO.File]::WriteAllText($path, $Content, $utf8)
+        [IO.File]::WriteAllText($path, $Content, $Encoding)
     }
 }
 
@@ -59,10 +59,54 @@ if ($PSCmdlet.ParameterSetName -eq 'Export') {
     return
 }
 
+# 配列の各項目は Source 以下の相対パス。末尾の / でフォルダーとファイルを区別する。
+function Get-SourceRules([object] $Entries, [string] $Name) {
+    if ($Entries -isnot [array]) { throw "LiveCoding.json: $Name must be an array." }
+    foreach ($entry in $Entries) {
+        if ($entry -isnot [string]) { throw "LiveCoding.json: expected a path in $Name." }
+        $rule = $entry.Replace('\','/')
+        if ($rule -notmatch '^Source/' -or $rule -match '(^|/)\.{1,2}(/|$)|//|[:*?"<>|\x00-\x1F]' -or $rule -notmatch '(/|\.cpp)$' -or $rule -match '^Source/SelfTest/') {
+            throw "LiveCoding.json: use Source/Folder/ or Source/Folder/File.cpp in $Name. Invalid path: $entry"
+        }
+        $rule
+    }
+}
+
+# 実際のビルド対象と比較するだけで、設定からファイルを列挙したり開いたりしない。
+function Test-SourceRule([string] $Relative, [string[]] $Rules) {
+    foreach ($rule in $Rules) {
+        if ($rule.EndsWith('/')) {
+            if ($Relative.StartsWith($rule, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+        elseif ($Relative.Equals($rule, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName.TrimEnd('\') + '\'
 $source = Join-Path $root 'Source'
+$settings = Join-Path $root 'LiveCoding.json' # ゲームごとに任意で置く。配布用の Config には含めない。
+$selectionHash = '' # 本体ビルド後に設定が変わったら DLL の更新を保留する。
+$include = @()
+$exclude = @()
+if (Test-Path -LiteralPath $settings) {
+    $item = Get-Item -LiteralPath $settings -Force
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a regular file: $settings" }
+    $bytes = [IO.File]::ReadAllBytes($settings) # 署名と解析に同じ内容を使う。
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try { $selectionHash = [BitConverter]::ToString($algorithm.ComputeHash($bytes)).Replace('-', '') }
+    finally { $algorithm.Dispose() }
+    $config = ConvertFrom-Json -InputObject ($utf8.GetString($bytes).TrimStart([char]0xFEFF))
+    if ($config -isnot [PSCustomObject] -or !$config.PSObject.Properties['Include']) { throw 'LiveCoding.json requires an Include array.' }
+    foreach ($key in $config.PSObject.Properties.Name) {
+        if ($key -notin 'Include','Exclude') { throw "Unknown LiveCoding.json setting: $key" }
+    }
+    $include = @(Get-SourceRules $config.Include 'Include')
+    if ($config.PSObject.Properties['Exclude']) { $exclude = @(Get-SourceRules $config.Exclude 'Exclude') }
+}
 $sources = [Collections.Generic.List[string]]::new() # ビルドに参加しているファイルだけが候補。
-$hasClass = $false # 補助ソースだけでは実行時の差し替え先がない。
+$owner = '' # 監視一覧を一度だけ組み込む登録クラスの実装ファイル。
+$selected = [Collections.Generic.List[string]]::new() # 自分で登録していない通常のゲームソース。
 $objects = [Collections.Generic.List[string]]::new() # 対応するオブジェクトファイル。
 foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt'))) {
     $path, $output, $excluded = $inputLine.Split('|')
@@ -73,10 +117,11 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
     # コメントと文字列を除き、行頭から始まる登録だけを対象とする。
     $code = [regex]::Replace([IO.File]::ReadAllText($path), '(?s:/\*.*?\*/)|//[^\r\n]*|"(?:\\.|[^"\\])*"', ' ')
     if ($code -cmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_CLASS[ \t]*\([ \t]*[a-zA-Z_]\w*(?:::\w+)*[ \t]*\)[ \t]*;?[ \t]*\r?$') {
-        $hasClass = $true
+        if (!$owner) { $owner = $path }
     }
     elseif ($code -cnotmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_SOURCE[ \t]*\([ \t]*\)[ \t]*;?[ \t]*\r?$') {
-        continue
+        if (!(Test-SourceRule $relative $include) -or (Test-SourceRule $relative $exclude)) { continue }
+        $selected.Add($relative)
     }
     $sources.Add($path)
     if (!$output) { throw "Missing ObjectFileName for $relative" }
@@ -84,8 +129,24 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
     if ($output.EndsWith('\') -or $output.EndsWith('/')) { $output = Join-Path $output ([IO.Path]::GetFileNameWithoutExtension($path) + '.obj') }
     $objects.Add([IO.Path]::GetFullPath($output))
 }
-if (!$hasClass) { $sources.Clear() }
+if (!$owner) { $sources.Clear() }
 Write-LiveFile 'Sources.txt' ($sources -join [Environment]::NewLine)
+# 既存の FLiveGameSource を使い、登録マクロのない実装も本体と同じ一覧で監視する。
+if ($owner -and $selected.Count) {
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('// SPDX-License-Identifier: MIT')
+    $lines.Add('#pragma once')
+    $lines.Add('#include "Library/Framework/LiveCoding/LiveGameSource.h"')
+    $lines.Add('// このゲームのビルド対象から選んだ保存監視用のファイル。')
+    for ($i = 0; $i -lt $selected.Count; ++$i) {
+        $lines.Add(('static const FLiveGameSource GSelectedLiveSource{0}( "{1}" );' -f $i, $selected[$i]))
+    }
+    Write-LiveFile 'WatchSources.h' (($lines -join [Environment]::NewLine) + [Environment]::NewLine) ([Text.UTF8Encoding]::new($true))
+    Write-LiveFile 'WatchOwner.txt' $owner
+}
+else {
+    Write-LiveFile 'WatchOwner.txt' ''
+}
 if (!$sources.Count) { return }
 Write-LiveFile 'Objects.txt' ($objects -join [Environment]::NewLine)
 
@@ -108,6 +169,7 @@ while ($directories.Count) {
 }
 $manifest = [ordered]@{
     Configuration = $Configuration
+    SourceSelectionHash = $selectionHash
     Sources = @($sources | ForEach-Object { $_.Substring($root.Length).Replace('\','/') })
     Headers = $headers
     FrameworkRoot = (Get-Item -LiteralPath $FrameworkRoot).FullName
