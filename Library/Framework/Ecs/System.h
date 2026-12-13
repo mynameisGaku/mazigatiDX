@@ -961,15 +961,20 @@ namespace NEcs
 			int32 Stage = 0;
 		};
 
+		// 毎フレーム呼ぶ処理は、システムを破棄するまで有効な本体の関数だけを登録する。
 		template<bool bDraw, typename TFunction>
 		void AddInternal( EPhase Phase, const char* Name, TFunction&& Function )
 		{
+#if defined( MAZIGATI_LIVE_CLASS_DLL )
+			static_assert( !bIsSame<TFunction, TFunction>, "Live ECS systems must be registered in the host with #if !defined( MAZIGATI_LIVE_CLASS_DLL ). Use ForEach for immediate updates." );
+#else
 			FSystem System;
 			System.Name = Name;
 			System.Phase = Phase;
 			System.Runner = TFunctionTraits<TDecayT<TFunction>>::template Make<bDraw>( Forward<TFunction>( Function ) );
 			System.Runner->GetAccess( System.Access );
 			AddSystem( MoveTemp( System ) );
+#endif
 		}
 
 		void AddSystem( FSystem&& System );

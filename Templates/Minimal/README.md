@@ -26,6 +26,8 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 
 手動で再ビルドする場合は Ctrl+Alt+F11 を押します。メンバーやヘッダー、登録するクラス、`SpawnObject` や `AddComponent` で使う型や引数の種類を変えた場合は、ゲームを閉じて本体をビルドし直してください。
 
+物体に付けた ECS のデータも、値を保ったまま `GetData` や `ForEach` で計算を変えられます。型は `Source` 以下のヘッダーに宣言し、最初に登録済みの実装で使って本体をビルドします。型の追加、データの付け外し、回復速度の変更例はフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
+
 更新するコンポーネントには `REGISTER_LIVE_GAME_CLASS( CMyComponent )` を使えます。別の `.cpp` にある計算処理も一緒に変更するには、そのファイルで `Library/Framework/LiveCoding/LiveGameSource.h` を読み込み、`REGISTER_LIVE_GAME_SOURCE()` を一度書きます。初回と登録変更時はゲーム本体のビルドが必要です。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
 
 ## 構成

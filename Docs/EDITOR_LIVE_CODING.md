@@ -66,7 +66,48 @@ REGISTER_LIVE_GAME_CLASS( CStageScene )
 - `OnEnter`、`OnExit`、`OnPause`、`OnResume` は本体で実行する。差し替えのたびに入場処理をやり直すことはない。シーンの描画順や、被写体だけの撮影で画面上の表示を省く条件も変わらない。
 - 登録した実装からの `SpawnObject<T>` と `AddComponent<T>` は本体で生成する。引数の値や呼ぶタイミングは変更できる。本体ビルド時の登録ソースで使っていない型や引数の組み合わせを追加するとリンクに失敗するので、本体をビルドし直す。参照や `const` の違いも組み合わせに含む。
 - シーンの切り替えは従来どおり `GetSceneManager()->ChangeScene( "Play" )` で予約する。DLL 内で作ったラムダや独自の所有ポインターをシーンに残さない。
-- ECS の型番号や保管場所は本体だけが持つ。`SpawnEntity`、`AddData`、`GetData`、型を指定する `ForEach` は、登録しない別の `.cpp` の関数にまとめ、初回の本体ビルド時からその関数を呼ぶ。DLL から型番号を直接使うと `NEcs::TypeId` または `TypeKey` のリンクエラーになり、直前の処理が継続する。
+
+### ゲームを止めずに ECS の計算を変える
+
+ECS は物体に付けたデータを型ごとにまとめて扱う仕組み。登録したシーン、物体、部品でも、普段の `SpawnEntity`、`AddData`、`GetData`、`GetOrAddData`、`HasData`、`RemoveData` を使える。シーンの `ForEach`、`CountData`、`FindFirstData` も同じデータを参照する。この変更を取り込むときはライブラリとゲーム本体を同じヘッダーでビルドし直す。
+
+例えば `Source/Data/Stamina.h` に次の型を宣言する。
+
+```cpp
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "Library/Core/Types/TypeDefinition.h"
+
+// 物体ごとに保持する残りの体力。
+struct FStamina
+{
+    float32 Value = 0.0f; // 現在値。最大値は 100。
+};
+```
+
+登録済みのシーンのヘッダーに `void OnEnter() override;` を宣言し、実装に `#include "Source/Data/Stamina.h"` と次の処理を入れて一度ビルドする。プレイ中に `8.0f` を `12.0f` に変えて保存すると、今の値を引き継いだまま回復速度が変わる。
+
+```cpp
+// 入場時に本体で一度だけ生成する。
+void CStageScene::OnEnter()
+{
+    SpawnEntity( FStamina{ 20.0f } );
+}
+
+// 体力を持つ物体だけを、そのフレームの経過時間に応じて回復させる。
+void CStageScene::OnTick( float32 DeltaTime )
+{
+    ForEach( [DeltaTime]( FStamina& Stamina )
+    {
+        Stamina.Value = NMath::Min( 100.0f, Stamina.Value + 8.0f * DeltaTime );
+    } );
+}
+```
+
+- 型の宣言は `Source` 以下のヘッダーに置く。登録した実装で本体ビルド時に使った型だけが対象。読み取りだけだった型を初めて追加する場合は、保管場所を作る関数も必要になるため本体を再ビルドする。型名、サイズ、配置境界が同じまま意味が変わる編集は、実装ファイル内の宣言では検出できない。
+- そのままコピーできる値型（`bIsTriviallyCopyable<T>`）を使う。DLL 内のアドレスや関数を値に入れて持ち越さない。文字列や配列を所有する型の操作、`AddSystem` と `AddDrawSystem` による継続的な処理の登録は本体側に置く。登録したファイルは全体が DLL のコンパイル対象になる。同じファイルの `OnEnter` でこの処理を行う場合は、その関数の定義を `#if !defined( MAZIGATI_LIVE_CLASS_DLL )` と `#endif` で囲む。登録していない別ファイルに移してもよい。
+- `ForEach` の中では値だけを更新する。付け外しは走査の前後に行い、取得したポインターは付け外し後に取り直す。型番号と保管場所の生成は [EcsWorld.h](../Library/Framework/Ecs/EcsWorld.h) で本体に集約している。
+- `Build.log` の `LiveTypeId` は未公開の型や配置の不一致、`GetOrCreateStorageSlow` は生成処理の不足を示す。コピーに特別な処理が必要な型の使用とシステム登録はコンパイル時に `Live ECS` で始まる診断が出る。いずれも直前の世代が動き続ける。
 
 ### コンポーネントの処理を変更する
 

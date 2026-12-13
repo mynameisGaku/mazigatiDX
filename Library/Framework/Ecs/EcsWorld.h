@@ -8,6 +8,7 @@
 #include "Library/Core/Thread/Atomic.h"
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
+#include "Library/Core/Types/TypeTraits.h"
 #include "Library/Core/Types/Utility.h"
 
 class CGameObject;
@@ -16,14 +17,14 @@ struct FTransformNode;
 namespace NEcs
 {
 #if defined( MAZIGATI_LIVE_CLASS_DLL )
-	// 型の番号と保管場所は本体だけが持つ。DLL で別の番号を振ると、別の型のデータを壊してしまう。
-	// 直接使った場合はリンク時に拒否し、前の世代を保つ。ECS の操作は本体側の関数にまとめる。
+	// システムの衝突判定に使うアドレスは本体だけが持つ。DLL には公開しない。
 	template<typename T>
 	const void* TypeKey();
 
-	// 本体だけが型ごとに番号を割り当てる。
-	template<typename T>
-	int32 TypeId();
+	// 本体と型名、サイズ、配置境界が一致しなければリンク時に拒否する。
+	template<typename T, size_t Size, size_t Alignment>
+	MAZIGATI_LIVE_IMPORT int32 LiveTypeId();
+
 #else
 	// 型ごとに一意なキー。システムが「何を読み書きするか」の衝突判定に使う
 	template<typename T>
@@ -39,14 +40,38 @@ namespace NEcs
 		return NextId.FetchAdd( 1, EMemoryOrder::Relaxed );
 	}
 
-	// 型ごとの 0 からの通し番号（O(1) の入れ物検索とビットマスク判定用）
+	// 登録の有無にかかわらず、本体の全ファイルで型ごとに同じ番号を使う。
+	template<typename T>
+	FORCEINLINE int32 HostTypeId()
+	{
+		static const int32 Id = AllocateTypeId(); // この型の最初の利用時にだけ採番する。
+		return Id;
+	}
+
+#if defined( MAZIGATI_LIVE_FACTORY )
+	// 登録ソースで使う型だけ、本体の番号を返す関数を公開する。
+	template<typename T, size_t Size, size_t Alignment>
+	MAZIGATI_LIVE_FACTORY int32 LiveTypeId()
+	{
+		return HostTypeId<T>();
+	}
+#endif
+#endif
+
+	// 入れ物の検索とビットマスク判定には、差し替え後も同じ型番号を使う。
 	template<typename T>
 	FORCEINLINE int32 TypeId()
 	{
-		static const int32 Id = AllocateTypeId();
+#if defined( MAZIGATI_LIVE_CLASS_DLL )
+		static_assert( bIsTriviallyCopyable<T>, "Live ECS data must be trivially copyable. Keep owning data in the host with #if !defined( MAZIGATI_LIVE_CLASS_DLL )." );
+		static const int32 Id = LiveTypeId<T, sizeof( T ), alignof( T )>(); // DLL の世代ごとに一度だけ本体へ問い合わせる。
 		return Id;
-	}
+#elif defined( MAZIGATI_LIVE_FACTORY )
+		return LiveTypeId<T, sizeof( T ), alignof( T )>();
+#else
+		return HostTypeId<T>();
 #endif
+	}
 
 	// 最初の 64 個のコンポーネント型は 1 命令のビットマスクで有無を判定できる
 	template<typename T>
@@ -390,7 +415,14 @@ public:
 	void FlushDeferred();
 
 private:
+	// 初回が DLL からの追加でも、入れ物の仮想関数と破棄処理を本体に残す。
 	template<typename T>
+#if defined( MAZIGATI_LIVE_IMPORT )
+	MAZIGATI_LIVE_IMPORT TComponentStorage<T>& GetOrCreateStorageSlow( int32 Id );
+#else
+#if defined( MAZIGATI_LIVE_FACTORY )
+	MAZIGATI_LIVE_FACTORY
+#endif
 	TComponentStorage<T>& GetOrCreateStorageSlow( int32 Id )
 	{
 		if ( Id >= StorageById.Num() )
@@ -407,6 +439,7 @@ private:
 		Storages.Add( MoveTemp( Created ) );
 		return *Raw;
 	}
+#endif
 
 private:
 	TArray<FEntityRecord> Records;
