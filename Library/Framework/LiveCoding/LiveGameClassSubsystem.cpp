@@ -1,0 +1,141 @@
+﻿// SPDX-License-Identifier: MIT
+#include "LiveGameClassSubsystem.h"
+
+#include "Library/Core/Interfaces/Input/IInput.h"
+#include "Library/Core/Log/Log.h"
+#include "Library/Core/Thread/GameThread.h"
+#include "Library/Core/Types/CString.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
+#include "Library/Framework/Scene/Scene.h"
+#include "Library/Platform/System/CommandLine.h"
+#include "Library/Platform/System/FileSystem.h"
+
+DEFINE_LOG_CATEGORY_STATIC( LogLiveClasses, Log )
+REGISTER_SUBSYSTEM( CLiveGameClassSubsystem )
+
+// ゲームの更新と描画を行うスレッドでだけ設定する。
+thread_local CLiveGameClassSubsystem* CLiveGameClassSubsystem::Current = nullptr;
+
+bool CLiveGameClassSubsystem::ShouldCreateSubsystem( CGameInstance& GameInstance ) const
+{
+	return FLiveGameClass::Head() && NCommandLine::HasFlag( "live-coding" ) && !NCommandLine::GetValue( "selftest" ).IsSet() && NCString::Find( *NCommandLine::Get(), "--export-models" ) == nullptr;
+}
+
+void CLiveGameClassSubsystem::Initialize( FSubsystemCollection& Collection )
+{
+	Compile();
+}
+
+bool CLiveGameClassSubsystem::Compile()
+{
+	if ( !IsInGameThread() || Build.IsBuilding() )
+	{
+		return false;
+	}
+	const FString Directory = NFileSystem::GetExecutableDirectory(); // 標準の出力先はゲーム直下の x64/構成。
+	const FString Root = NFileSystem::GetFullPath( Directory / "../.." ); // ゲーム側のソースを持つ場所。
+	const TOptional<FString> Framework = NCommandLine::GetValue( "live-framework" ); // 外部プロジェクトの開発ツールがある場所。
+	return !Directory.IsEmpty() && Build.StartGameClasses( Root, Framework.IsSet() ? Framework.GetValue() : Root, NCommandLine::HasFlag( "live-coding-watch" ) );
+}
+
+void CLiveGameClassSubsystem::Tick( float32 DeltaTime )
+{
+	GAME_THREAD_ONLY();
+	const IInput* Input = GetAppSubsystem<IInput>(); // 入力がない環境でも保存監視と反映を続ける。
+	if ( Input && Input->IsKeyPressed( EKey::F11 ) && ( Input->IsKeyDown( EKey::LeftControl ) || Input->IsKeyDown( EKey::RightControl ) ) && ( Input->IsKeyDown( EKey::LeftAlt ) || Input->IsKeyDown( EKey::RightAlt ) ) )
+	{
+		Compile();
+	}
+
+	TUniquePtr<ILiveModule> Candidate; // 完了した世代は、この更新の先頭でしか採用しない。
+	if ( Build.Poll( Candidate ) )
+	{
+		const bool bApplied = TryAdopt( MoveTemp( Candidate ) ); // 全クラスを同時に確定する。
+		Build.Report( bApplied, Generation );
+		LOG( LogLiveClasses, Log, "Live classes %s #%d (%d): %s", bApplied ? "loaded" : "rejected", Generation, Classes.Num(), *Build.GetLogPath() );
+	}
+}
+
+bool CLiveGameClassSubsystem::TryAdopt( TUniquePtr<ILiveModule> Candidate )
+{
+	if ( !Candidate )
+	{
+		return false;
+	}
+	using FGetClasses = const FLiveGameClass* ( * )( unsigned, unsigned, unsigned, unsigned ) noexcept; // 本体と DLL の境界。
+	const auto Query = reinterpret_cast<FGetClasses>( Candidate->FindExport( "GetLiveGameClasses" ) ); // この世代が所有する登録リスト。
+#if defined( _DEBUG )
+	constexpr unsigned BuildMode = 1; // デバッグ構成。
+#else
+	constexpr unsigned BuildMode = 0; // リリース構成。
+#endif
+	const FLiveGameClass* First = Query ? Query( FLiveGameClass::Version, sizeof( FLiveGameClass ), sizeof( CGameObject ), BuildMode ) : nullptr; // 規約が異なると空。
+	if ( !First )
+	{
+		LOG( LogLiveClasses, Warning, "Missing or incompatible class table. Rebuild the game." );
+		return false;
+	}
+
+	TMap<const std::type_info*, const FLiveGameClass*> Pending; // 検証中の表。旧世代の参照は成功まで維持する。
+	int32 Expected = 0; // 本体と同数のクラスが必要。
+	for ( const FLiveGameClass* Host = FLiveGameClass::Head(); Host; Host = Host->Next )
+	{
+		++Expected;
+	}
+	for ( const FLiveGameClass* Entry = First; Entry; Entry = Entry->Next )
+	{
+		if ( !Entry->Type || !Entry->Tick || !Entry->Draw || Pending.Num() >= Expected )
+		{
+			return false;
+		}
+		const FLiveGameClass* Host = FLiveGameClass::Head(); // 本体の型情報と名前で比較してから、検索には本体のアドレスを使う。
+		while ( Host && *Host->Type != *Entry->Type )
+		{
+			Host = Host->Next;
+		}
+		if ( !Host || Host->Size != Entry->Size || Host->Alignment != Entry->Alignment || Pending.Contains( Host->Type ) )
+		{
+			LOG( LogLiveClasses, Warning, "Class layout or registration changed. Rebuild the game." );
+			return false;
+		}
+		Pending.Add( Host->Type, Entry );
+	}
+	if ( Pending.Num() != Expected )
+	{
+		LOG( LogLiveClasses, Warning, "Missing live class. Rebuild the game." );
+		return false;
+	}
+	Classes = MoveTemp( Pending );
+	Active = MoveTemp( Candidate );
+	Current = this;
+	++Generation;
+	return true;
+}
+
+const FLiveGameClass* CLiveGameClassSubsystem::Find( const CGameObject& Object )
+{
+	if ( !Current || !Object.GetScene() || Object.GetScene()->GetGameInstance() != Current->GetGameInstance() )
+	{
+		return nullptr;
+	}
+	const auto* Entry = Current->Classes.Find( &typeid( Object ) ); // 未登録の派生型は従来の仮想関数を使う。
+	return Entry ? *Entry : nullptr;
+}
+
+FString CLiveGameClassSubsystem::GetStatus() const
+{
+	const char* State = Build.IsBuilding() ? "Building" : Build.HasFailed() ? ( Active ? "Failed, previous active" : "Build failed" ) : "Active"; // 短い診断をゲーム画面に渡す。
+	return FString::Printf( "Classes #%d   %s", Generation, State );
+}
+
+void CLiveGameClassSubsystem::Deinitialize()
+{
+	if ( Current == this )
+	{
+		Current = nullptr;
+	}
+	Classes.Empty();
+	Active.Reset();
+	Build.Shutdown();
+}

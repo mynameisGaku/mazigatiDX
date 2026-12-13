@@ -2,8 +2,11 @@
 
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/Scene/Scene.h"
+
+REGISTER_LIVE_GAME_CLASS( CPlayer )
 
 namespace
 {

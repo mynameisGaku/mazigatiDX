@@ -3,8 +3,11 @@
 
 #include "Library/Core/Interfaces/Inspector/IPropertyInspector.h"
 #include "Library/Framework/Component/TransformComponent.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Source/Object/PhysicsObjects.h"
+
+REGISTER_LIVE_GAME_CLASS( COrbitMarker )
 
 COrbitMarker::COrbitMarker( const FVector3& InLocalPosition, float32 InSpinDegreesPerSecond, int32 InHalfSizePixels, const FColor32& InColor )
 	: InitialLocalPosition( InLocalPosition )

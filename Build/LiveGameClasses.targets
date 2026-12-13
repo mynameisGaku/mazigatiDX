@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Source 以下で登録したクラスだけを、ゲームの実行ファイルに結び付ける。 -->
+  <PropertyGroup>
+    <_LiveGameTool>$(MazigatiRoot)Tools\LiveCoding\PrepareGameClasses.ps1</_LiveGameTool>
+    <_LiveGameShell>$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe</_LiveGameShell>
+  </PropertyGroup>
+  <Target Name="CollectLiveGameClasses" BeforeTargets="ClCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(SelectedFiles)' == '' and Exists('$(ProjectDir)Source')">
+    <PropertyGroup>
+      <_LiveGameDir>$([MSBuild]::NormalizePath('$(ProjectDir)', '$(IntDir)', 'LiveGameClasses'))</_LiveGameDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(_LiveGameDir)" />
+    <WriteLinesToFile File="$(_LiveGameDir)\Inputs.txt" Encoding="UTF-8" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="@(ClCompile->'%(FullPath)|%(ObjectFileName)|%(ExcludedFromBuild)')" />
+    <Exec Command="&quot;$(_LiveGameShell)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(_LiveGameTool)&quot; -Directory &quot;$(_LiveGameDir)&quot; -ProjectRoot &quot;$(MSBuildProjectDirectory)&quot; -FrameworkRoot &quot;$(MazigatiRoot).&quot; -Configuration &quot;$(Configuration)&quot;" />
+    <ReadLinesFromFile File="$(_LiveGameDir)\Sources.txt">
+      <Output TaskParameter="Lines" ItemName="_RegisteredGameSource" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_LivePaths>|@(_RegisteredGameSource,'|')|</_LivePaths>
+    </PropertyGroup>
+    <!-- /GL のオブジェクトでは外部関数を列挙できないので、登録した翻訳単位だけ通常形式にする。 -->
+    <ItemGroup Condition="'@(_RegisteredGameSource)' != ''">
+      <ClCompile Condition="$([System.String]::new('$(_LivePaths)').Contains('|%(ClCompile.FullPath)|'))">
+        <WholeProgramOptimization>false</WholeProgramOptimization>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ExportLiveGameFunctions" BeforeTargets="Link" Condition="'@(_RegisteredGameSource)' != ''">
+    <Exec Command="&quot;$(_LiveGameShell)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(_LiveGameTool)&quot; -Directory &quot;$(_LiveGameDir)&quot; -DumpBin &quot;$(VCToolsInstallDir)bin\Hostx64\x64\dumpbin.exe&quot;" />
+    <ItemGroup>
+      <Link>
+        <ModuleDefinitionFile>$(_LiveGameDir)\Host.def</ModuleDefinitionFile>
+        <ImportLibrary>$(_LiveGameDir)\Host.lib</ImportLibrary>
+      </Link>
+    </ItemGroup>
+  </Target>
+
+  <!-- リンク失敗時は、前の実行ファイルに対応した情報に手を加えない。 -->
+  <Target Name="PublishLiveGameClasses" AfterTargets="Link" Condition="'$(_LiveGameDir)' != ''">
+    <Copy Condition="'@(_RegisteredGameSource)' != ''" SkipUnchangedFiles="true"
+          SourceFiles="$(_LiveGameDir)\Host.lib;$(_LiveGameDir)\Host.json"
+          DestinationFiles="$(TargetDir)$(TargetName).live.lib;$(TargetDir)$(TargetName).live.json" />
+    <Delete Condition="'@(_RegisteredGameSource)' == ''" Files="$(TargetDir)$(TargetName).live.json;$(TargetDir)$(TargetName).live.lib" />
+  </Target>
+</Project>

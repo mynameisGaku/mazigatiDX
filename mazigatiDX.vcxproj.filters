@@ -1693,6 +1693,9 @@
     <ClCompile Include="Library\Platform\System\DisplayLayout.cpp">
       <Filter>Library\Platform\System</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.cpp">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\LiveCoding\LiveModuleBuild.cpp">
       <Filter>Library\Framework\LiveCoding</Filter>
     </ClCompile>
@@ -4031,6 +4034,12 @@
     </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Platform\ILiveModule.h">
       <Filter>Library\Core\Interfaces\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveGameClass.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleBuild.h">
       <Filter>Library\Framework\LiveCoding</Filter>

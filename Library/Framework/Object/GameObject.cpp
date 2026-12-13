@@ -6,6 +6,8 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Framework/Ecs/TransformWorld.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
+#include "Library/Framework/LiveCoding/LiveGameClassSubsystem.h"
 #include "Library/Framework/Scene/Scene.h"
 
 DEFINE_LOG_CATEGORY( LogGameObject )
@@ -232,7 +234,14 @@ void CGameObject::TickObject( float32 DeltaTime )
 	{
 		PROFILE_SCOPE_LAZY( ObjectScope, MakeProfileScope( "Object.Tick" ) );
 		TickComponents( DeltaTime, ETickGroup::PreUpdate );
-		Tick( DeltaTime );
+		if ( const FLiveGameClass* Live = CLiveGameClassSubsystem::Find( *this ) )
+		{
+			Live->Tick( *this, DeltaTime );
+		}
+		else
+		{
+			Tick( DeltaTime );
+		}
 		TickComponents( DeltaTime, ETickGroup::PostUpdate );
 	}
 	RemoveDestroyedComponents();
@@ -241,7 +250,14 @@ void CGameObject::TickObject( float32 DeltaTime )
 void CGameObject::DrawObject( FDrawContext& CommandList )
 {
 	PROFILE_SCOPE_LAZY( ObjectScope, MakeProfileScope( "Object.Draw" ) );
-	Draw( CommandList );
+	if ( const FLiveGameClass* Live = CLiveGameClassSubsystem::Find( *this ) )
+	{
+		Live->Draw( *this, CommandList );
+	}
+	else
+	{
+		Draw( CommandList );
+	}
 }
 
 FProfileScope CGameObject::MakeProfileScope( const char* Category ) const

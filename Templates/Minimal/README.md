@@ -14,6 +14,16 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 2. x64 の Debug か Release を選んでビルドします。フレームワーク本体の静的ライブラリ（`mazigatiDX`）が先にビルドされます。
 3. 実行します。作業フォルダーは、このフォルダーです（`Config` と `Assets` を使います）。
 
+## 実行中にプレイヤーを変更する
+
+`Source/Object/Player.cpp` は登録済みです。プロジェクトのルートで次を実行し、Enter でゲームに進みます。
+
+```powershell
+.\x64\Debug\__NAME__.exe --live-coding --live-coding-watch "--live-framework=__FRAMEWORK_RELPATH__"
+```
+
+`Tick` の移動処理や `Draw` の色を変えて保存すると、同じプレイヤーに反映されます。手動で再ビルドする場合は Ctrl+Alt+F11 を押します。メンバーやヘッダーを変更した場合は、ゲームを閉じて本体をビルドし直してください。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
+
 ## 構成
 
 |場所|役割|

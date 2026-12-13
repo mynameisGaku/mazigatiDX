@@ -151,6 +151,7 @@ Invoke-Step 'source format check (self)' (Join-Path $selfTest 'RunSourceFormatCh
 Invoke-Step 'Clean.bat' (Join-Path $selfTest 'RunCleanTest.ps1')
 
 Write-Host '== self tests'
+Invoke-Step 'editor live module' (Join-Path $selfTest 'RunEditorLiveModuleTests.ps1') @('-FrameworkRoot', $frameworkRoot)
 foreach ($configuration in $Configurations)
 {
     foreach ($suite in 'ecs', 'assets', 'world')
@@ -159,6 +160,8 @@ foreach ($configuration in $Configurations)
     }
     Invoke-Step "portable core contracts $configuration" (Join-Path $selfTest 'RunPortableCoreTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "graphics API selection $configuration" (Join-Path $selfTest 'RunGraphicsAPITests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
+    Invoke-Step "game live module $configuration" (Join-Path $selfTest 'RunGameLiveModuleTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
+    Invoke-Step "game class reload $configuration" (Join-Path $selfTest 'RunLiveGameClassTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "thread execution contracts $configuration" (Join-Path $selfTest 'RunThreadExecutionTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "render thread contracts $configuration" (Join-Path $selfTest 'RunRenderThreadTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "render buffer contracts $configuration" (Join-Path $selfTest 'RunRenderBufferTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')

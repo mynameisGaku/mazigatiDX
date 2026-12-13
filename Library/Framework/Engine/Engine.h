@@ -68,6 +68,10 @@ public:
 	FORCEINLINE const FEngineTimeControl& GetTimeControl() const { return TimeControl; }
 
 private:
+	// ゲームクラスの DLL も本体のエンジンから入力などのサブシステムを取得する。
+#if defined( MAZIGATI_LIVE_IMPORT )
+	MAZIGATI_LIVE_IMPORT
+#endif
 	static CEngine* RunningEngine;
 
 	FWindowSettings StartupSettings;

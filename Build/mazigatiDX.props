@@ -125,4 +125,6 @@
     <Copy SourceFiles="$(MazigatiDxcDirectory)dxcompiler.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'$(PlatformTarget)' == 'x64' And Exists('$(MazigatiDxcDirectory)dxcompiler.dll')" />
     <Copy SourceFiles="$(MazigatiDxcDirectory)dxil.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'$(PlatformTarget)' == 'x64' And Exists('$(MazigatiDxcDirectory)dxil.dll')" />
   </Target>
+  <!-- アプリの実行中に更新できるクラスを、登録のあるプロジェクトだけで準備する。 -->
+  <Import Project="$(MSBuildThisFileDirectory)LiveGameClasses.targets" Condition="'$(ConfigurationType)' == 'Application' and '$(Platform)' == 'x64'" />
 </Project>

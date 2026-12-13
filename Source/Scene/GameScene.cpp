@@ -5,6 +5,7 @@
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClassSubsystem.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Library/Physics/DebugDraw/PhysicsDebugView.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -30,7 +31,8 @@ namespace
 
 void CGameScene::OnEnter()
 {
-	bLiveCoding = NCommandLine::HasFlag( "live-coding" );
+	// クラスだけを使うプロジェクトでは専用モジュールを要求しない。
+	bLiveCoding = NCommandLine::HasFlag( "live-coding" ) && NFileSystem::FileExists( NFileSystem::GetExecutableDirectory() / "../../LiveCoding/GameModule.cpp" );
 	if ( bLiveCoding )
 	{
 		bInvalidFrame = false;
@@ -152,6 +154,10 @@ void CGameScene::OnDraw()
 			Status = LiveModule.IsLoaded() ? "Failed, previous active" : "Build failed";
 		}
 		Draw.TextF( 16, 64, FColor32::White, "C++ #%d   %s   %.1f s   %.1f deg/s   [Ctrl+Alt+F11]", LiveModule.GetGeneration(), Status, LiveFrame.ElapsedSeconds, LiveFrame.PlanetSpeed );
+	}
+	if ( const auto* Live = GetGameInstanceSubsystem<CLiveGameClassSubsystem>() )
+	{
+		Draw.TextF( 16, bLiveCoding ? 88 : 64, FColor32::White, "%s   %s", *Live->GetStatus(), bLiveCoding ? "" : "[Ctrl+Alt+F11]" );
 	}
 }
 

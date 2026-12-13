@@ -10,6 +10,8 @@ class CLiveModuleBuild final
 public:
 	// 明示したプロジェクトでビルドを開始する。処理中なら次を受け付けない。
 	bool Start( const FString& ProjectRoot, bool bWatch );
+	// 通常のゲームクラスを、指定した本体が公開する関数と組み合わせてビルドする。
+	bool StartGameClasses( const FString& ProjectRoot, const FString& FrameworkRoot, bool bWatch );
 	// 変更通知とビルドの終了を調べる。完了時に真を返し、失敗時の出力は空にする。
 	bool Poll( TUniquePtr<ILiveModule>& Result );
 	// 反映結果を記録し、失敗時はログの場所を残す。
@@ -24,11 +26,16 @@ public:
 	FString GetLogPath() const;
 
 private:
+	// 監視と出力を用途ごとに分ける。同時に二つのビルドを開始しない。
+	bool Begin( const FString& ProjectRoot, const FString& FrameworkRoot, bool bGameClasses, bool bWatch );
 	// 設定済みのルートで、新しい世代のビルドを一つ開始する。
 	bool Launch();
 	// 連続した保存をまとめ、ビルド中の変更も次の一回に反映する。
 	void PollChanges();
 
+	FString Script; // 本体と同じ開発ツリーのビルドスクリプト。
+	FString Source; // 変更通知を受け取るソースフォルダー。
+	FString GameExecutable; // クラスをビルドするときだけリンク先を指定する。
 	FString Root; // 対象プロジェクトの絶対パス。
 	FString Directory; // 一世代専用の出力先。
 	TUniquePtr<ILiveModule> Process; // 完成後にその DLL を読み込むビルド。

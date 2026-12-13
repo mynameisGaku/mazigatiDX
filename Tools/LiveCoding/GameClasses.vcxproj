@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{5CEAA597-5B25-4D2F-9D1B-F6632D141D67}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+    <ReadOnlyProject>true</ReadOnlyProject>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(LiveStage)\obj\</OutDir>
+    <IntDir>$(LiveStage)\obj\</IntDir>
+    <TargetName>GameClasses</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalIncludeDirectories>$(LiveStage);$(MSBuildProjectDirectory)\..\..;$(MSBuildProjectDirectory)\..\..\VendorModules;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
+      <PreprocessorDefinitions Condition="'$(Configuration)' == 'Debug'">MAZIGATI_LIVE_CLASS_DLL=1;MAZIGATI_LIVE_IMPORT=__declspec(dllimport);JPH_ENABLE_ASSERTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)' == 'Release'">MAZIGATI_LIVE_CLASS_DLL=1;MAZIGATI_LIVE_IMPORT=__declspec(dllimport);NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <!-- /Od では /Zc:inline が無効になるため、Debug でも未使用のコードを削除できるようにする。 -->
+      <Optimization>MaxSpeed</Optimization>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SupportJustMyCode>false</SupportJustMyCode>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <AdditionalOptions>/utf-8 /Gw /Zc:inline %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <!-- 本体と同じエンジンを使い、DLL 側でフレームワークの実体を作らない。 -->
+      <AdditionalDependencies>$(IntDir)GameHost.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- 登録を確認してコピーしたゲーム側のファイルだけを対象にし、同名の cpp も別々に扱う。 -->
+  <ItemGroup Condition="'$(LiveStage)' != ''">
+    <ClCompile Include="$(LiveStage)\Source\**\*.cpp">
+      <ObjectFileName>$(IntDir)Source\%(RecursiveDir)%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildProjectDirectory)\GameClassExports.cpp" />
+  </ItemGroup>
+  <Target Name="CheckGameClassPaths" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(LiveStage)' == '' or !Exists('$(IntDir)GameHost.lib')" Text="Use BuildGameClasses.ps1 to build the game classes." />
+  </Target>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

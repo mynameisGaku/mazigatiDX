@@ -3,23 +3,74 @@
 
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Time/PlatformTime.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogLiveCoding, Log )
 
+namespace
+{
+	// モジュールではソースとヘッダーを監視し、エディターの一時ファイルを無視する。
+	bool IsModuleSource( const FString& Path )
+	{
+		const FString Name = Path.ToLower(); // Windows の拡張子を小文字にそろえる。
+		return Name.EndsWith( ".cpp" ) || Name.EndsWith( ".h" ) || Name.EndsWith( ".hpp" ) || Name.EndsWith( ".hxx" ) || Name.EndsWith( ".inl" );
+	}
+
+	// ゲーム側は本体に登録した cpp と、版を検査するゲームヘッダーだけが対象。
+	bool IsGameClassSource( const FString& Path )
+	{
+		if ( Path.StartsWith( "SelfTest/", ESearchCase::IgnoreCase ) || !IsModuleSource( Path ) )
+		{
+			return false;
+		}
+		if ( !Path.EndsWith( ".cpp", ESearchCase::IgnoreCase ) )
+		{
+			return true;
+		}
+		const FString Suffix = "/Source/" + Path; // コンパイラーが絶対・相対どちらでファイル名を渡しても照合する。
+		for ( const FLiveGameClass* Entry = FLiveGameClass::Head(); Entry; Entry = Entry->Next )
+		{
+			const FString File = "/" + FString( Entry->SourceFile ).Replace( "\\", "/" ); // 登録マクロを置いた cpp。
+			if ( File.EndsWith( Suffix, ESearchCase::IgnoreCase ) )
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
 bool CLiveModuleBuild::Start( const FString& ProjectRoot, bool bWatch )
 {
-	if ( IsBuilding() || ProjectRoot.IsEmpty() )
+	const FString Executable = NFileSystem::GetExecutableDirectory(); // x64/構成/ が基準。
+	return !Executable.IsEmpty() && Begin( ProjectRoot, Executable / "../..", false, bWatch );
+}
+
+bool CLiveModuleBuild::StartGameClasses( const FString& ProjectRoot, const FString& FrameworkRoot, bool bWatch )
+{
+	return Begin( ProjectRoot, FrameworkRoot, true, bWatch );
+}
+
+bool CLiveModuleBuild::Begin( const FString& ProjectRoot, const FString& FrameworkRoot, bool bGameClasses, bool bWatch )
+{
+	if ( IsBuilding() || ProjectRoot.IsEmpty() || FrameworkRoot.IsEmpty() )
 	{
 		return false;
 	}
 	Shutdown();
 	Root = NFileSystem::GetFullPath( ProjectRoot );
+	Source = Root / ( bGameClasses ? "Source" : "LiveCoding" );
+	Script = NFileSystem::GetFullPath( FrameworkRoot / ( bGameClasses ? "Tools/LiveCoding/BuildGameClasses.ps1" : "Tools/BuildLiveModule.ps1" ) );
+	if ( bGameClasses )
+	{
+		GameExecutable = NFileSystem::GetExecutableDirectory() / ( NFileSystem::GetExecutableName() + ".exe" );
+	}
 	if ( bWatch )
 	{
 		Watcher = NLiveModule::Create();
-		if ( !Watcher || !Watcher->Watch( Root / "LiveCoding" ) )
+		if ( !Watcher || !Watcher->Watch( Source ) )
 		{
 			LOG( LogLiveCoding, Warning, "Cannot watch LiveCoding (%u), use manual compilation", Watcher ? Watcher->GetLastErrorCode() : 0u );
 			Watcher.Reset();
@@ -33,17 +84,14 @@ bool CLiveModuleBuild::Launch()
 	LastChange = 0;
 	Directory.Empty();
 	bFailed = true;
-	// プロジェクト側の任意のスクリプトを拾わず、本体をビルドしたツリーを使う。
-	const FString Executable = NFileSystem::GetExecutableDirectory(); // x64/構成/ が基準。
-	const FString Script = NFileSystem::GetFullPath( Executable / "../../Tools/BuildLiveModule.ps1" ); // 本体と共通のツール。
-	if ( Executable.IsEmpty() || !NFileSystem::FileExists( Script ) || !NFileSystem::DirectoryExists( Root / "LiveCoding" ) )
+	if ( !NFileSystem::FileExists( Script ) || !NFileSystem::DirectoryExists( Source ) )
 	{
 		LOG( LogLiveCoding, Warning, "Missing LiveCoding sources or build tools: %s, %s", *Root, *Script );
 		return false;
 	}
-	Directory = Root / "Saved/LiveCoding" / FString::Printf( "%lld", static_cast<long long>( NPlatformTime::GetTicks() ) );
+	Directory = Root / ( GameExecutable.IsEmpty() ? "Saved/LiveCoding" : "Saved/LiveClasses" ) / FString::Printf( "%lld", static_cast<long long>( NPlatformTime::GetTicks() ) );
 	Process = NLiveModule::Create();
-	if ( !Process || NFileSystem::DirectoryExists( Directory ) || !NFileSystem::EnsureDirectory( Directory ) || !Process->StartBuild( Script, Root, Directory ) )
+	if ( !Process || NFileSystem::DirectoryExists( Directory ) || !NFileSystem::EnsureDirectory( Directory ) || !Process->StartBuild( Script, Root, Directory, GameExecutable.IsEmpty() ? nullptr : &GameExecutable ) )
 	{
 		LOG( LogLiveCoding, Warning, "Could not start C++ build (%u): %s", Process ? Process->GetLastErrorCode() : 0u, *Directory );
 		Process.Reset();
@@ -59,7 +107,7 @@ void CLiveModuleBuild::PollChanges()
 	{
 		return;
 	}
-	if ( Watcher->PollChange() )
+	if ( Watcher->PollChange( GameExecutable.IsEmpty() ? IsModuleSource : IsGameClassSource ) )
 	{
 		LastChange = NPlatformTime::GetTicks();
 	}
@@ -84,7 +132,7 @@ bool CLiveModuleBuild::Poll( TUniquePtr<ILiveModule>& Result )
 		return false;
 	}
 	Result = MoveTemp( Process );
-	if ( !bBuilt || !Result->Load( Directory / "ProjectModule.dll" ) )
+	if ( !bBuilt || !Result->Load( Directory / ( GameExecutable.IsEmpty() ? "ProjectModule.dll" : "GameClasses.dll" ) ) )
 	{
 		LOG( LogLiveCoding, Warning, "Build or DLL load failed (%u): %s", Result->GetLastErrorCode(), *GetLogPath() );
 		Result.Reset();
@@ -110,5 +158,8 @@ void CLiveModuleBuild::Shutdown()
 	LastChange = 0;
 	bFailed = false;
 	Directory.Empty();
+	Script.Empty();
+	Source.Empty();
+	GameExecutable.Empty();
 	Root.Empty();
 }

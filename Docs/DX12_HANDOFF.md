@@ -12,6 +12,8 @@
 
 ## ゲームとエディターの C++ の差し替え
 
+通常のゲームクラスは `Source` 内の実装ファイルで `REGISTER_LIVE_GAME_CLASS` を使う。`COrbitMarker` と新規ゲーム用の `CPlayer` は登録済み。`CLiveGameClassSubsystem` はゲームインスタンスの更新前にクラスの関数表を一括交換する。`Source/SelfTest/RunLiveGameClassTests.ps1` は専用モジュールがない状態で同一の物体・コンポーネント・メンバー値、コンパイルエラー、同サイズの型変更と復旧を確認する。`.live.lib` と `.live.json` を本体と同時に生成するため、最初に本体をビルドする。外部プロジェクトは `--live-framework` でフレームワークのルートを渡す。
+
 `project.exe --backend=dx12 --live-coding --live-coding-watch` で Game シーンに直接入り、`LiveCoding/GameModule.cpp` の保存で反映する。手動は Ctrl+Alt+F11。モジュールの版と状態の移行は `TLiveModuleHost`、ビルドと監視は `CLiveModuleBuild`、OS 固有の処理は `ILiveModule` の Windows 実装が担当する。エディターの関数表は従来の第 1 版を維持した。手順と制約は [C++ の差し替え](EDITOR_LIVE_CODING.md) にまとめた。
 
 隔離した DX12 のゲームで速度の正転から反転、コンパイル失敗、規約不一致、状態の変換を続けて確認した。再検査は `Source/SelfTest/RunGameLiveModuleTests.ps1` と `RunEditorLiveModuleTests.ps1`、準備と解放の順序は assets の `live-module` を使う。実行ファイルに組み込んだ任意のクラスを動的に置き換える機能は未対応。

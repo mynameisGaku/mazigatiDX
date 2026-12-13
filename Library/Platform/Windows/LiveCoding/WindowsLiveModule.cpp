@@ -36,12 +36,76 @@ namespace
 	}
 }
 
+// OS が読み取りを完了するまで、通知先のアドレスを固定する。
+struct CWindowsLiveModule::FWatchState
+{
+	HANDLE Folder = INVALID_HANDLE_VALUE; // 読み取り対象のフォルダー。
+	OVERLAPPED Request{}; // 一度に一つだけ発行する読み取り要求。
+	alignas( DWORD ) uint8 Buffer[16384]{}; // 相対ファイル名を含む変更記録。
+	bool bPending = false; // 停止時に完了を確認する必要があるか。
+
+	// ゲーム中は待たない。解放時だけキャンセル処理の完了を確認する。
+	~FWatchState()
+	{
+		if ( bPending )
+		{
+			CancelIoEx( Folder, &Request );
+			DWORD Bytes = 0; // 完了の確認だけが必要。
+			GetOverlappedResult( Folder, &Request, &Bytes, TRUE );
+		}
+		if ( Request.hEvent )
+		{
+			CloseHandle( Request.hEvent );
+		}
+		if ( Folder != INVALID_HANDLE_VALUE )
+		{
+			CloseHandle( Folder );
+		}
+	}
+
+	// 一時ファイルからの置き換えも含めて監視する。開始に失敗したときは偽。
+	bool Submit()
+	{
+		constexpr DWORD Changes = FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_SIZE; // フォルダーの作成自体では再ビルドしない。
+		const HANDLE Event = Request.hEvent; // 要求ごとに同じイベントを使う。
+		Request = {};
+		Request.hEvent = Event;
+		ResetEvent( Event );
+		bPending = ReadDirectoryChangesW( Folder, Buffer, sizeof( Buffer ), TRUE, Changes, nullptr, &Request, nullptr ) != FALSE;
+		return bPending;
+	}
+
+	// 一つの通知に複数の変更が入る。あふれたときは保存を見落とさないよう再検査する。
+	bool Matches( DWORD Bytes, FSourceFilter Filter ) const
+	{
+		if ( !Filter || Bytes == 0 )
+		{
+			return true;
+		}
+		for ( DWORD Offset = 0; Offset < Bytes; )
+		{
+			const auto* Change = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>( Buffer + Offset ); // OS が返した一件。
+			TArray<wchar_t> Path; // ファイル名には終端が含まれない。
+			Path.Append( Change->FileName, static_cast<int32>( Change->FileNameLength / sizeof( wchar_t ) ) );
+			Path.Add( 0 );
+			if ( Filter( FString( Path.GetData() ).Replace( "\\", "/" ) ) )
+			{
+				return true;
+			}
+			if ( !Change->NextEntryOffset )
+			{
+				break;
+			}
+			Offset += Change->NextEntryOffset;
+		}
+		return false;
+	}
+};
+
+CWindowsLiveModule::CWindowsLiveModule() = default;
+
 CWindowsLiveModule::~CWindowsLiveModule()
 {
-	if ( Notification )
-	{
-		FindCloseChangeNotification( Notification );
-	}
 	if ( Process )
 	{
 		CloseHandle( Process );
@@ -49,9 +113,9 @@ CWindowsLiveModule::~CWindowsLiveModule()
 	Unload();
 }
 
-bool CWindowsLiveModule::StartBuild( const FString& ScriptPath, const FString& ProjectRoot, const FString& OutputDirectory )
+bool CWindowsLiveModule::StartBuild( const FString& ScriptPath, const FString& ProjectRoot, const FString& OutputDirectory, const FString* GameExecutable )
 {
-	if ( Process || !IsAbsoluteArgument( ScriptPath ) || !IsAbsoluteArgument( ProjectRoot ) || !IsAbsoluteArgument( OutputDirectory ) )
+	if ( Process || !IsAbsoluteArgument( ScriptPath ) || !IsAbsoluteArgument( ProjectRoot ) || !IsAbsoluteArgument( OutputDirectory ) || ( GameExecutable && !IsAbsoluteArgument( *GameExecutable ) ) )
 	{
 		LastErrorCode = Process ? ERROR_BUSY : ERROR_BAD_PATHNAME;
 		return false;
@@ -64,7 +128,11 @@ bool CWindowsLiveModule::StartBuild( const FString& ScriptPath, const FString& P
 		return false;
 	}
 	const FString Shell = FString( SystemPath ) + "\\WindowsPowerShell\\v1.0\\powershell.exe"; // 実行ファイルの絶対パス。
-	const FString Command = QuotePath( Shell ) + " -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + QuotePath( ScriptPath ) + " -ProjectRoot " + QuotePath( ProjectRoot ) + " -OutputDirectory " + QuotePath( OutputDirectory ); // スクリプトとパスを個別の引数にする。
+	FString Command = QuotePath( Shell ) + " -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + QuotePath( ScriptPath ) + " -ProjectRoot " + QuotePath( ProjectRoot ) + " -OutputDirectory " + QuotePath( OutputDirectory ); // スクリプトとパスを個別の引数にする。
+	if ( GameExecutable )
+	{
+		Command += " -GameExecutable " + QuotePath( *GameExecutable );
+	}
 	TArray<wchar_t> Buffer = Command.ToWide(); // CreateProcessW はコマンド行を書き換える。
 	SECURITY_ATTRIBUTES Security{ sizeof( SECURITY_ATTRIBUTES ), nullptr, TRUE }; // 標準入出力用のハンドルだけを引き継ぐ。
 	const FString LogPath = OutputDirectory / "Build.log"; // 世代ごとのビルド診断。
@@ -170,42 +238,58 @@ void CWindowsLiveModule::Unload()
 
 bool CWindowsLiveModule::Watch( const FString& Directory )
 {
-	if ( Notification || !IsAbsoluteArgument( Directory ) )
+	if ( Watcher || !IsAbsoluteArgument( Directory ) )
 	{
-		LastErrorCode = Notification ? ERROR_BUSY : ERROR_BAD_PATHNAME;
+		LastErrorCode = Watcher ? ERROR_BUSY : ERROR_BAD_PATHNAME;
 		return false;
 	}
 	const FString NativePath = Directory.Replace( "/", "\\" ); // 監視先は Windows 形式の絶対パス。
-	constexpr DWORD Changes = FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE; // 一時ファイルを置き換える保存も検出する。
-	Notification = FindFirstChangeNotificationW( NativePath.ToWide().GetData(), TRUE, Changes );
-	if ( Notification == INVALID_HANDLE_VALUE )
+	auto Next = MakeUnique<FWatchState>(); // 成功したときだけ所有権を移す。
+	Next->Folder = CreateFileW( NativePath.ToWide().GetData(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr );
+	if ( Next->Folder == INVALID_HANDLE_VALUE )
 	{
 		LastErrorCode = GetLastError();
-		Notification = nullptr;
 		return false;
 	}
+	Next->Request.hEvent = CreateEventW( nullptr, TRUE, FALSE, nullptr );
+	if ( !Next->Request.hEvent || !Next->Submit() )
+	{
+		LastErrorCode = GetLastError();
+		return false;
+	}
+	Watcher = MoveTemp( Next );
 	LastErrorCode = 0;
 	return true;
 }
 
-bool CWindowsLiveModule::PollChange()
+bool CWindowsLiveModule::PollChange( FSourceFilter Filter )
 {
-	if ( !Notification )
+	if ( !Watcher )
 	{
 		return false;
 	}
-	const DWORD Status = WaitForSingleObject( Notification, 0 ); // ゲームの更新を止めずに調べる。
-	if ( Status == WAIT_TIMEOUT )
+	DWORD Bytes = 0; // 完了した読み取りの有効なバイト数。
+	if ( !GetOverlappedResult( Watcher->Folder, &Watcher->Request, &Bytes, FALSE ) )
 	{
-		return false;
+		const DWORD Error = GetLastError(); // 処理中なら次のフレームで再確認する。
+		if ( Error == ERROR_IO_INCOMPLETE )
+		{
+			return false;
+		}
+		if ( Error != ERROR_NOTIFY_ENUM_DIR )
+		{
+			LastErrorCode = Error;
+			Watcher.Reset();
+			return false;
+		}
+		Bytes = 0;
 	}
-	if ( Status == WAIT_OBJECT_0 && FindNextChangeNotification( Notification ) )
+	Watcher->bPending = false;
+	const bool bChanged = Watcher->Matches( Bytes, Filter ); // 次を要求する前に結果を読み取る。
+	if ( !Watcher->Submit() )
 	{
-		LastErrorCode = 0;
-		return true;
+		LastErrorCode = GetLastError();
+		Watcher.Reset();
 	}
-	LastErrorCode = GetLastError();
-	FindCloseChangeNotification( Notification );
-	Notification = nullptr;
-	return Status == WAIT_OBJECT_0;
+	return bChanged;
 }
