@@ -3,6 +3,7 @@
 #   -Level temp         temporary files: logs, crash reports, profiler traces, the console history, Temp, __pycache__,
 #                       and the temporary folders that the self tests leave in the OS temp folder (AssetSelfTest_*)   (default)
 #   -Level build        build outputs: x64, project, mazigatiDX, Samples\x64, Editor\x64 and .vs (close Visual Studio first)
+#   -Level checks       known verification output folders only, under the main Saved directory
 #   -Level all          both
 #   -Screenshots        also Saved\Screenshots (pictures that were taken with F9 and so on)
 #   -SaveGames          also Saved\SaveGames (the save data of the game: it cannot be restored!)
@@ -10,10 +11,9 @@
 #   -Yes                does not ask before deleting
 #
 # What is never touched: source files, Assets, Config, imgui.ini (the window layout), Source\SelfTest (a junction to another repository).
-# Folders are removed with "rd /s /q", which removes a junction itself and does not go into its target.
-# ASCII only (PowerShell 5.1 reads a file without a BOM as the system code page).
+# PowerShell 5.1 reads Japanese comments as UTF-8 with a BOM.
 param(
-    [ValidateSet('temp', 'build', 'all')][string]$Level = 'temp',
+    [ValidateSet('temp', 'build', 'checks', 'all')][string]$Level = 'temp',
     [switch]$Screenshots,
     [switch]$SaveGames,
     [switch]$DryRun,
@@ -26,6 +26,36 @@ if (-not $Root)
     $Root = Split-Path -Parent $PSScriptRoot
 }
 $Root = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\')
+
+# Saved の親にリンクがあれば、検査用に見える別プロジェクトでも操作しない。
+function Assert-CheckRoot {
+    $folder = [IO.DirectoryInfo]::new($Root) # ドライブの直下から順に検査する。
+    $parents = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    while ($folder)
+    {
+        $parents.Push($folder)
+        $folder = $folder.Parent
+    }
+    foreach ($parent in $parents)
+    {
+        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked parent: $parent" }
+    }
+    $saved = Join-Path $Root 'Saved'
+    if ((Test-Path -LiteralPath $saved) -and ((Get-Item -LiteralPath $saved -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))
+    {
+        throw "Linked output directory: $saved"
+    }
+}
+if ($Level -eq 'checks')
+{
+    if ($Screenshots -or $SaveGames)
+    {
+        Write-Host 'The checks level cannot be combined with --screenshots or --savegames.'
+        exit 2
+    }
+    try { Assert-CheckRoot }
+    catch { Write-Host $_.Exception.Message; exit 2 }
+}
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'Library')) -or -not (Test-Path -LiteralPath (Join-Path $Root 'project.sln')))
 {
     Write-Host "This does not look like the framework folder (no Library folder or project.sln): $Root"
@@ -37,6 +67,30 @@ $appFolders = @('', 'Samples', 'Editor')
 $targets = New-Object System.Collections.Generic.List[object]
 function Add-Target([string]$Path, [string]$Kind, [string]$Why) {
     $targets.Add([pscustomobject]@{ Path = $Path; Kind = $Kind; Why = $Why })
+}
+
+if ($Level -eq 'checks')
+{
+    # Source/SelfTest の検査スクリプトとプロジェクトが出力先に使う名前だけを列挙する。
+    # 末尾の Contract などでまとめて選ぶと、利用者の保存先まで消してしまう。
+    $checkFolders = @(
+        'BufferGeometryContract', 'CaptureContract', 'CaptureTargetContract', 'CaptureTests',
+        'ComputeBufferLayoutsContract', 'ComputeContract', 'ComputeTextureContract',
+        'DeferredContract', 'DeferredMutation', 'DeviceLifecycle', 'DX12Capture', 'DX12DeviceIsolation',
+        'DX12Windows', 'EngineShaderSourceTests', 'ForwardMeshContract', 'GeometryOcclusionContract',
+        'GeometryPipelineContract', 'GraphicsPipelineContract', 'HdrTextureCopyContract', 'ImGuiFrameLifecycle',
+        'LightCullingContract', 'LightCullingMutation', 'MaterialEffectContract', 'MathAuditContract',
+        'ModelRigContract', 'NativeGameContract', 'NativeMathContract', 'PhotometryContract',
+        'RenderArchitecture', 'RenderBufferContract', 'RenderTargetContract', 'RenderThreadContract',
+        'SceneDrawOrderContract', 'SceneDrawOrderMutation', 'SceneDrawSnapshotContract',
+        'SceneDrawSnapshotMutation', 'SceneShaderCommandMutation', 'ShaderMeshCacheContract',
+        'TextureMipsContract', 'TextureMipsMutation', 'ThreadExecutionContract', 'TimestampContract',
+        'UploadResizeContract', 'ViewportContract', 'WindowsInputContract'
+    )
+    foreach ($name in $checkFolders)
+    {
+        Add-Target (Join-Path 'Saved' $name) 'dir' 'verification output'
+    }
 }
 
 if ($Level -eq 'temp' -or $Level -eq 'all')
@@ -106,14 +160,35 @@ if ($Level -eq 'build' -or $Level -eq 'all')
     }
 }
 
-function Get-TreeSize([string]$Path) {
+function Get-TreeSize([string]$Path, [switch]$RejectLinks) {
     $sum = 0
     try
     {
-        Get-ChildItem -LiteralPath $Path -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $sum += $_.Length }
+        # PowerShell 5.1 の再帰列挙でリンク先に入らないよう、一階層ずつ確認する。
+        $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+        $pending.Push([IO.DirectoryInfo]::new($Path))
+        while ($pending.Count)
+        {
+            $directory = $pending.Pop()
+            if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)
+            {
+                if ($RejectLinks) { throw "Linked directory: $directory" }
+                continue
+            }
+            foreach ($child in $directory.EnumerateFileSystemInfos())
+            {
+                if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint)
+                {
+                    if ($RejectLinks) { throw "Linked item: $($child.FullName)" }
+                }
+                elseif ($child -is [IO.DirectoryInfo]) { $pending.Push($child) }
+                else { $sum += $child.Length }
+            }
+        }
     }
     catch
     {
+        if ($RejectLinks) { throw }
     }
     return $sum
 }
@@ -147,17 +222,23 @@ foreach ($target in $targets)
     }
     $item = Get-Item -LiteralPath $full -Force
     $isLink = ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
-    $size = if ($target.Kind -eq 'file')
+    if ($Level -eq 'checks')
     {
-        $item.Length
+        if (!$item.PSIsContainer -or $isLink) { Write-Host "Skipped non-directory or link: $full"; continue }
+        try { $size = Get-TreeSize $full -RejectLinks }
+        catch { Write-Host "Skipped $full ($($_.Exception.Message))"; continue }
+    }
+    elseif ($target.Kind -eq 'file')
+    {
+        $size = $item.Length
     }
     elseif ($isLink)
     {
-        0
+        $size = 0
     }
     else
     {
-        Get-TreeSize $full
+        $size = Get-TreeSize $full
     }
     $found.Add([pscustomobject]@{ Full = $full; Display = $target.Path; Kind = $target.Kind; Why = $target.Why; Size = $size; IsLink = $isLink })
 }
@@ -165,7 +246,7 @@ foreach ($target in $targets)
 if ($Level -eq 'temp' -or $Level -eq 'all')
 {
     Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'AssetSelfTest_*' -Force -ErrorAction SilentlyContinue | ForEach-Object {
-        $found.Add([pscustomobject]@{ Full = $_.FullName; Display = $_.FullName; Kind = 'dir'; Why = 'self test temporary folder'; Size = (Get-TreeSize $_.FullName); IsLink = $false })
+        $found.Add([pscustomobject]@{ Full = $_.FullName; Display = $_.FullName; Kind = 'dir'; Why = 'self test temporary folder'; Size = (Get-TreeSize $_.FullName); IsLink = [bool]($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })
     }
 }
 
@@ -211,14 +292,26 @@ foreach ($entry in $found)
 {
     try
     {
+        # 表示した対象と削除先が一致し、プロジェクトか検査専用の一時フォルダー内に収まることを確認する。
+        $full = (Resolve-Path -LiteralPath $entry.Full).ProviderPath
+        $insideRoot = $full.StartsWith($Root + '\', [StringComparison]::OrdinalIgnoreCase)
+        $inTemp = [IO.Path]::GetFileName($full) -like 'AssetSelfTest_*' -and [IO.Path]::GetDirectoryName($full) -eq (Get-Item -LiteralPath $env:TEMP).FullName
+        if ($full -ne $entry.Full -or !($insideRoot -or $inTemp)) { throw "Unexpected target: $full" }
         if ($entry.Kind -eq 'file')
         {
             Remove-Item -LiteralPath $entry.Full -Force
         }
         else
         {
-            # rd removes a junction itself (it does not go into the target), and a normal folder with everything inside
-            & cmd.exe /c "rd /s /q `"$($entry.Full)`"" 2>$null
+            if ($Level -eq 'checks')
+            {
+                # 一覧の表示後にリンクを置かれていても、対象のフォルダーを丸ごと残す。
+                Assert-CheckRoot
+                if ([IO.Path]::GetDirectoryName($full) -ne (Join-Path $Root 'Saved') -or [IO.Path]::GetFileName($full) -notin $checkFolders) { throw "Unexpected check folder: $full" }
+                $null = Get-TreeSize $entry.Full -RejectLinks
+            }
+            # 既定の掃除ではジャンクションそのものだけを外す。別のシェルにパスを渡さない。
+            [IO.Directory]::Delete($entry.Full, !$entry.IsLink)
             if (Test-Path -LiteralPath $entry.Full)
             {
                 throw 'some files are still there (in use?)'

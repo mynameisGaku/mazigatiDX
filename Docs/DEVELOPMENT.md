@@ -774,6 +774,7 @@ PROFILE_COUNTER_BYTES( "Asset.Memory.Texture", TextureBytes );             // �
 |一時ファイルを消す（既定）|`Clean.bat`。ログ（`Saved/Logs`）・クラッシュ報告とダンプ（`Saved/Crashes`）・プロファイラーの記録（`Saved/Profiler`）・コンソールの履歴・`Temp`・`__pycache__`・セルフテストが`%TEMP%`に残した`AssetSelfTest_*`。`Samples`と`Editor`の`Saved`も同じ|
 |消すものだけ見る|`Clean.bat --dry-run`（何も消さない）|
 |ビルドの出力も消す|`Clean.bat build`（`x64`・`project`・`mazigatiDX`・`Samples/x64`・`Editor/x64`・`.vs`。Visual Studioを閉じてから）。`Clean.bat all`で、一時ファイルと両方|
+|検証で残った出力だけ消す|検証終了後に `Clean.bat checks --dry-run` で確認し、`Clean.bat checks` で削除。ルートの `Saved` 内で [検査用に指定したフォルダー](../Tools/Clean.ps1) だけが対象。リンクを含むフォルダー、履歴、配置設定、セーブ、撮影画像は残す。`all` には含めない。|
 |スクリーンショット・セーブデータも消す|`--screenshots`（`Saved/Screenshots`）、`--savegames`（`Saved/SaveGames`。**元に戻せません**）。付けたときだけ消します|
 |確認なしで消す・キー待ちなし|`--yes`、`--no-pause`（スクリプトから呼ぶとき）|
 

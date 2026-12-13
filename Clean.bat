@@ -7,6 +7,7 @@ rem
 rem   Clean.bat                    temporary files (shows what will be deleted, and asks first)
 rem   Clean.bat --dry-run          only lists what would be deleted
 rem   Clean.bat build              build outputs (x64, project, mazigatiDX, .vs ...). Close Visual Studio first
+rem   Clean.bat checks             known verification outputs under the main Saved folder only
 rem   Clean.bat all                temporary files and build outputs
 rem   Options:
 rem     --screenshots              also Saved\Screenshots
@@ -26,6 +27,7 @@ set "NO_PAUSE="
 if "%~1"=="" goto run
 if /i "%~1"=="temp" (set "PS_ARGS=%PS_ARGS% -Level temp") & shift & goto parse
 if /i "%~1"=="build" (set "PS_ARGS=%PS_ARGS% -Level build") & shift & goto parse
+if /i "%~1"=="checks" (set "PS_ARGS=%PS_ARGS% -Level checks") & shift & goto parse
 if /i "%~1"=="all" (set "PS_ARGS=%PS_ARGS% -Level all") & shift & goto parse
 if /i "%~1"=="--dry-run" (set "PS_ARGS=%PS_ARGS% -DryRun") & shift & goto parse
 if /i "%~1"=="--screenshots" (set "PS_ARGS=%PS_ARGS% -Screenshots") & shift & goto parse
@@ -33,7 +35,7 @@ if /i "%~1"=="--savegames" (set "PS_ARGS=%PS_ARGS% -SaveGames") & shift & goto p
 if /i "%~1"=="--yes" (set "PS_ARGS=%PS_ARGS% -Yes") & shift & goto parse
 if /i "%~1"=="--no-pause" (set "NO_PAUSE=1") & shift & goto parse
 echo Unknown argument: %~1
-echo Usage: Clean.bat [temp^|build^|all] [--dry-run] [--screenshots] [--savegames] [--yes] [--no-pause]
+echo Usage: Clean.bat [temp^|build^|checks^|all] [--dry-run] [--screenshots] [--savegames] [--yes] [--no-pause]
 set "EXIT_CODE=1"
 goto finish
 
