@@ -44,9 +44,6 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup />
   <ItemGroup>
-    <None Include="LiveCoding.json" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="$(MazigatiDXRoot)mazigatiDX.vcxproj">
       <Project>{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}</Project>
     </ProjectReference>

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Collection/Map.h"
+#include "Library/Core/Interfaces/Platform/ILiveGameSession.h"
 #include "Library/Core/Interfaces/Tickable/ITickable.h"
 #include "Library/Framework/LiveCoding/LiveModuleBuild.h"
 #include "Library/Framework/Subsystem/GameInstanceSubsystem.h"
@@ -14,9 +15,9 @@ struct FLiveGameClass;
 class CLiveGameClassSubsystem final : public CGameInstanceSubsystem, public ITickable
 {
 public:
-	// 開発用の起動指定があり、クラスを登録したゲームだけで有効にする。
+	// 開発用のソースとビルド情報があるゲームで有効にする。自己検査と配布物では起動しない。
 	bool ShouldCreateSubsystem( CGameInstance& GameInstance ) const override;
-	// 起動時に最初のビルドを要求する。
+	// 明示的に起動時の反映を指定したときだけ最初のビルドを要求する。
 	void Initialize( FSubsystemCollection& Collection ) override;
 	// シーンの更新前に、完了した候補の検査と手動操作を処理する。
 	void Tick( float32 DeltaTime ) override;
@@ -30,6 +31,8 @@ public:
 	static const FLiveGameClass* Find( const CScene& Scene );
 	// 開発中の画面に表示するビルド結果。
 	FString GetStatus() const;
+	// 起動後にビルドを要求するまでは、ゲームの表示を変えない。
+	bool HasRequestedBuild() const { return bRequested; }
 
 private:
 	// 全登録クラスの一対一の対応とサイズが確認できた場合だけ関数表を切り替える。
@@ -37,7 +40,10 @@ private:
 
 	static thread_local CLiveGameClassSubsystem* Current; // ゲームスレッド以外では常に空。
 	CLiveModuleBuild Build; // 通常のソースと専用モジュールのビルドは互いに独立。
+	TUniquePtr<ILiveGameSession> Session; // エディターが無い場合もゲーム単体の操作は有効。
 	TUniquePtr<ILiveModule> Active; // 実行中のコードの所有者。
 	TMap<const std::type_info*, const FLiveGameClass*> Classes; // 本体の型から DLL の関数表を引く。
 	int32 Generation = 0; // 反映成功時だけ進む番号。
+	bool bRequested = false; // 初回コンパイルを要求済みか。
+	bool bIDEChordDown = false; // 開発ツールでの長押しによる再ビルドを防ぐ。
 };

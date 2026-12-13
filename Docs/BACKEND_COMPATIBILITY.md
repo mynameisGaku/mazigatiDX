@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|426|9|1|205|210|0|1|
+|API|429|9|1|205|213|0|1|
 |Draw|109|0|0|65|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -132,6 +132,9 @@
 |[API.IKeyboardInput.IsKeyDown](../Library/Core/Interfaces/Input/IKeyboardInput.h#L13)|Partial|R8|押下・保持・解放、focus喪失、座標拡大、wheel、連続frameでDxLibと比較|Windows入力へ接続。テンキーEnterの独立判定と実機の入力比較は未完了||
 |[API.IKeyboardInput.IsKeyPressed](../Library/Core/Interfaces/Input/IKeyboardInput.h#L15)|Partial|R8|押下・保持・解放、focus喪失、座標拡大、wheel、連続frameでDxLibと比較|Windows入力へ接続。テンキーEnterの独立判定と実機の入力比較は未完了||
 |[API.IKeyboardInput.IsKeyReleased](../Library/Core/Interfaces/Input/IKeyboardInput.h#L17)|Partial|R8|押下・保持・解放、focus喪失、座標拡大、wheel、連続frameでDxLibと比較|Windows入力へ接続。テンキーEnterの独立判定と実機の入力比較は未完了||
+|[API.ILiveGameSession.Poll](../Library/Core/Interfaces/Platform/ILiveGameSession.h#L16)|Implemented|R8|エディターがゲームを止めずに結果を受け取る|接続できない場合もゲーム単体で反映できる|Library/Platform/Windows/LiveCoding/WindowsLiveGameSession.cpp; Library/Framework/LiveCoding/LiveGameClassSubsystem.cpp; Editor/Source/LiveCoding/EditorLiveCoding.cpp; Source/SelfTest/RunLiveGameSceneTests.ps1|
+|[API.ILiveGameSession.Report](../Library/Core/Interfaces/Platform/ILiveGameSession.h#L14)|Implemented|R8|ゲームがログ番号と反映の成否を通知する|接続できない場合もゲーム単体で反映できる|Library/Platform/Windows/LiveCoding/WindowsLiveGameSession.cpp; Library/Framework/LiveCoding/LiveGameClassSubsystem.cpp; Editor/Source/LiveCoding/EditorLiveCoding.cpp; Source/SelfTest/RunLiveGameSceneTests.ps1|
+|[API.ILiveGameSession.TakeRequest](../Library/Core/Interfaces/Platform/ILiveGameSession.h#L12)|Implemented|R8|同一プロジェクトのゲームだけが手動操作を一度受け付ける|接続できない場合もゲーム単体で反映できる|Library/Platform/Windows/LiveCoding/WindowsLiveGameSession.cpp; Library/Framework/LiveCoding/LiveGameClassSubsystem.cpp; Editor/Source/LiveCoding/EditorLiveCoding.cpp; Source/SelfTest/RunLiveGameSceneTests.ps1|
 |[API.ILiveModule.FindExport](../Library/Core/Interfaces/Platform/ILiveModule.h#L20)|Implemented|R8|エディター用とゲーム用の関数を別の名前で取得し欠落時に拒む|関数表は候補の DLL の寿命内に限定する|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
 |[API.ILiveModule.GetLastErrorCode](../Library/Core/Interfaces/Platform/ILiveModule.h#L30)|Implemented|R8|読み込みと変更監視の失敗時に OS のエラー番号を調べる|利用できない場合は直近のエラーを記録する|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
 |[API.ILiveModule.Load](../Library/Core/Interfaces/Platform/ILiveModule.h#L18)|Implemented|R8|新しい絶対パスだけを開き不適合な版で旧世代が残ることを確認する|別の世代の DLL に読み込む|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|

@@ -87,9 +87,10 @@ $root = (Get-Item -LiteralPath $ProjectRoot).FullName.TrimEnd('\') + '\'
 $source = Join-Path $root 'Source'
 $settings = Join-Path $root 'LiveCoding.json' # ゲームごとに任意で置く。配布用の Config には含めない。
 $selectionHash = '' # 本体ビルド後に設定が変わったら DLL の更新を保留する。
+$automatic = !(Test-Path -LiteralPath $settings) # 設定がなければ MSBuild が今回コンパイルするゲームの実装を使う。
 $include = @()
 $exclude = @()
-if (Test-Path -LiteralPath $settings) {
+if (!$automatic) {
     $item = Get-Item -LiteralPath $settings -Force
     if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a regular file: $settings" }
     $bytes = [IO.File]::ReadAllBytes($settings) # 署名と解析に同じ内容を使う。
@@ -120,7 +121,14 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
         if (!$owner) { $owner = $path }
     }
     elseif ($code -cnotmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_SOURCE[ \t]*\([ \t]*\)[ \t]*;?[ \t]*\r?$') {
-        if (!(Test-SourceRule $relative $include) -or (Test-SourceRule $relative $exclude)) { continue }
+        if ($automatic) {
+            # プロセスの入口や起動時の登録を DLL ごとに繰り返さない。本体に関数のアドレスが残るのを防ぐ。
+            if ($relative -match '^Source/(Application/|main\.cpp$)') { continue }
+            if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add)\s*\(') { continue }
+            # 未登録の物体の生成・破棄は本体だけで行う。物理などの所有者まで DLL に複製しない。
+            if ($code -cmatch '::\s*(?:OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') { continue }
+        }
+        elseif (!(Test-SourceRule $relative $include) -or (Test-SourceRule $relative $exclude)) { continue }
         $selected.Add($relative)
     }
     $sources.Add($path)

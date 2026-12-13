@@ -12,7 +12,11 @@
 
 ## ゲームとエディターの C++ の差し替え
 
-[通常のゲームクラスの反映手順](EDITOR_LIVE_CODING.md#別の-cpp-に書いた計算クラスや関数を変更する) を追加。Minimal の `CPlayer::Tick` が直接呼ぶ `CPlayerMovement::Move` は基底クラスも登録マクロも不要。ゲーム直下の `LiveCoding.json` でフォルダーと個別の実装ファイルを指定する。入口のシーン・物体・部品には従来の登録が必要。本体の仮想関数呼び出しや初期化処理は置き換えない。設定とファイル構成の変更後は本体をリビルドし、再起動する。
+[通常のゲームクラスの反映手順](EDITOR_LIVE_CODING.md#別の-cpp-に書いた計算クラスや関数を変更する) を追加。Minimal の `CPlayer::Tick` が直接呼ぶ `CPlayerMovement::Move` は基底クラスも登録マクロも不要。ゲームのビルド対象から `Source` 内の実装を自動選択する。Minimal から `LiveCoding.json` は削除した。既存の明示設定は優先し、自動に移行するときは退避して本体をリビルドする。入口のシーン・物体・部品には従来の登録が必要。本体の仮想関数呼び出しや初期化処理は置き換えない。設定とファイル構成の変更後は本体をリビルドし、再起動する。
+
+エディターの有無でゲーム側の記述を変えず、通常起動から **Ctrl+Alt+F11** で反映する。同じプロジェクトをエディターで開いていれば右下の金づちでも要求できる。`ILiveGameSession` はプロジェクト別に要求と返信を仲介する。ゲームでコンパイルし、更新前に成否を返す。エディター専用モジュールはゲームが起動していないときに使う。ゲーム単体のセッション停止は `--no-live-coding`、起動時の即時ビルドは `--live-coding`。
+
+`RunLiveGameSceneTests.ps1` で別プロジェクトと二重要求、前回のログの混入、ゲーム終了、要求に対応する世代番号を検査する。隔離したデスクトップではLive Coding 用の起動引数を省いた開発用ゲームに接続し、コンパイル中にエディターを強制終了してもゲームが第 1 世代を採用した。再接続後に `#error` を挿入すると第 1 世代のままコンソールに今回の `C1189` が表示され、修正後は同じゲームで第 2、第 3 世代を採用した。
 
 `PrepareGameClasses.ps1` は実際のビルド対象から選んだ同じ一覧で本体の公開関数、DLL の入力、保存監視を決める。中間フォルダーの `WatchSources.h` を [MSVC の /FI](https://learn.microsoft.com/en-us/cpp/build/reference/fi-name-forced-include-file?view=msvc-170) で登録クラスの一つだけに読み込ませる。DLL はフォルダーごとに出力先を分け、[並列コンパイル](https://learn.microsoft.com/en-us/cpp/build/reference/mp-build-with-multiple-processes?view=msvc-170) する。ビルドの前後で設定の内容を本体と照合し、途中で実装が変わればその世代を公開しない。
 
@@ -24,7 +28,7 @@
 
 隔離した DX12 の Debug・Release で外部 Minimal に 11 回の変更を適用し、6 回の採用と 5 回の拒否を確認。コンパイルエラー、未公開の型、型のサイズ変更、システム登録、文字列の保管場所への直接アクセスを拒否しても、元の処理が続く。型番号が 64 未満と 64 以上のデータを同じシーンで照合し、生成、付け外し、除外条件付きの走査、シーン遷移まで確認した。手順書の体力の例と、別ファイルの `CPlayer::Tick` から同じデータを更新する例を DX12 の Debug でそれぞれ 1 秒ずつ進め、回復量を 8 から 12 に変更しても同じデータのまま 20 → 28 → 40 になることを確認。
 
-通常のゲームクラスは `Source` 内の実装ファイルで `REGISTER_LIVE_GAME_CLASS` を使う。`COrbitMarker` と新規ゲーム用の `CPlayer` は登録済み。`CLiveGameClassSubsystem` はゲームインスタンスの更新前にクラスの関数表を一括交換する。`Source/SelfTest/RunLiveGameClassTests.ps1` は専用モジュールがない状態で同一の物体・コンポーネント・メンバー値、コンパイルエラー、同サイズの型変更と復旧を確認する。`.live.lib` と `.live.json` を本体と同時に生成するため、最初に本体をビルドする。外部プロジェクトは `--live-framework` でフレームワークのルートを渡す。
+通常のゲームクラスは `Source` 内の実装ファイルで `REGISTER_LIVE_GAME_CLASS` を使う。`COrbitMarker` と新規ゲーム用の `CPlayer` は登録済み。`CLiveGameClassSubsystem` はゲームインスタンスの更新前にクラスの関数表を一括交換する。`Source/SelfTest/RunLiveGameClassTests.ps1` は専用モジュールがない状態で同一の物体・コンポーネント・メンバー値、コンパイルエラー、同サイズの型変更と復旧を確認する。`.live.lib` と `.live.json` を本体と同時に生成するため、最初に本体をビルドする。外部プロジェクトでも本体のビルド記録からフレームワークを特定し、`--live-framework` で上書きできる。
 
 `FLiveGameClass` の第 2 版は `CComponent` と `ITickable` を継承した部品も対象にする。所有者の前後で `GetTickGroup` と `IsTickable` を判定し、同じ世代の `Tick` を呼ぶ。生成と取り外しは本体が行う。別の `.cpp` は `REGISTER_LIVE_GAME_SOURCE()` でも個別に登録できる。`PrepareGameClasses.ps1` で登録ソース間の関数を本体からの公開対象から除き、定義を削ったときに旧関数へ戻るのを防ぐ。
 

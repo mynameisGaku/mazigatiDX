@@ -36,6 +36,36 @@ namespace
 	}
 }
 
+bool CWindowsLiveModule::IsIDECompileShortcutDown()
+{
+	// ゲームやエディター自身に入力が来るときは、それぞれの通常の入力処理に任せる。
+	if ( !( GetAsyncKeyState( VK_F11 ) & 0x8000 ) || !( GetAsyncKeyState( VK_CONTROL ) & 0x8000 ) || !( GetAsyncKeyState( VK_MENU ) & 0x8000 ) )
+	{
+		return false;
+	}
+	DWORD ProcessId = 0; // 手前のウィンドウを持つプロセス。
+	if ( !GetWindowThreadProcessId( GetForegroundWindow(), &ProcessId ) || !ProcessId || ProcessId == GetCurrentProcessId() )
+	{
+		return false;
+	}
+	HANDLE Process = OpenProcess( PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ProcessId ); // 実行ファイル名の照合にだけ使う。
+	if ( !Process )
+	{
+		return false;
+	}
+	wchar_t Path[1024]; // 開発ツールの実行ファイルの絶対パス。
+	DWORD Length = static_cast<DWORD>( sizeof( Path ) / sizeof( Path[0] ) ); // 終端を含む書き込み先の文字数。
+	const bool bFound = QueryFullProcessImageNameW( Process, 0, Path, &Length ) != FALSE; // 読めなければ反応しない。
+	CloseHandle( Process );
+	if ( !bFound )
+	{
+		return false;
+	}
+	const wchar_t* Separator = wcsrchr( Path, L'\\' ); // 最後の区切りより後だけを比較する。
+	const wchar_t* Name = Separator ? Separator + 1 : Path; // フォルダー名で誤判定しない。
+	return _wcsicmp( Name, L"devenv.exe" ) == 0 || _wcsicmp( Name, L"Code.exe" ) == 0 || _wcsicmp( Name, L"rider64.exe" ) == 0 || _wcsicmp( Name, L"clion64.exe" ) == 0;
+}
+
 // OS が読み取りを完了するまで、通知先のアドレスを固定する。
 struct CWindowsLiveModule::FWatchState
 {

@@ -24,6 +24,8 @@ public:
 	bool HasFailed() const { return bFailed; }
 	// 直近のビルドの診断先。開始前は空。
 	FString GetLogPath() const;
+	// エディターが同じプロジェクト内でログを開くための番号。ビルド開始前は 0。
+	int64 GetBuildId() const { return BuildId; }
 
 private:
 	// 監視と出力を用途ごとに分ける。同時に二つのビルドを開始しない。
@@ -38,6 +40,7 @@ private:
 	FString GameExecutable; // クラスをビルドするときだけリンク先を指定する。
 	FString Root; // 対象プロジェクトの絶対パス。
 	FString Directory; // 一世代専用の出力先。
+	int64 BuildId = 0; // プロセス間でパスそのものを送らず、世代フォルダー名を共有する。
 	TUniquePtr<ILiveModule> Process; // 完成後にその DLL を読み込むビルド。
 	TUniquePtr<ILiveModule> Watcher; // 保存監視を明示したときだけ保持する。
 	int64 LastChange = 0; // 未処理の変更が最後に届いた時刻。0 は待機なし。

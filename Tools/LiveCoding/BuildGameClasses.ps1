@@ -1,5 +1,5 @@
 ﻿# SPDX-License-Identifier: MIT
-# ゲーム本体に登録済みのクラスだけを、別の世代の DLL にビルドする。
+# 本体のビルドで決まったクラスと通常の実装を、次の世代の DLL にビルドする。
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $ProjectRoot,
@@ -8,6 +8,8 @@ param(
 )
 
 Set-StrictMode -Version Latest
+# 非表示で起動した MSBuild の日本語診断を、専用コンソールと同じ UTF-8 で受け取る。
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName # 今回実行しているゲームのルート。
 $source = Join-Path $root 'Source' # ゲームの通常のソースのみを対象にする。

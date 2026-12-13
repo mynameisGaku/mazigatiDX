@@ -697,6 +697,7 @@
     <ClCompile Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.cpp" />
     <ClCompile Include="Library\Framework\LiveCoding\LiveModuleBuild.cpp" />
     <ClCompile Include="Library\Platform\System\LiveModule.cpp" />
+    <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.cpp" />
     <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.cpp" />
     <ClCompile Include="Library\Platform\System\FileSystem.cpp" />
     <ClCompile Include="Library\Platform\System\ImGuiAssert.cpp" />
@@ -1472,6 +1473,7 @@
     <ClInclude Include="Library\Framework\World\Definition\WorldAssetUse.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h" />
+    <ClInclude Include="Library\Core\Interfaces\Platform\ILiveGameSession.h" />
     <ClInclude Include="Library\Core\Interfaces\Platform\ILiveModule.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveGameClass.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.h" />
@@ -1482,6 +1484,7 @@
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.inl" />
     <ClInclude Include="Library\Platform\System\LiveModule.h" />
+    <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.h" />
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinitionJson.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEdit.h" />

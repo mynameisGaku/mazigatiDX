@@ -91,13 +91,15 @@ bool CLiveModuleBuild::Launch()
 {
 	LastChange = 0;
 	Directory.Empty();
+	BuildId = 0;
 	bFailed = true;
 	if ( !NFileSystem::FileExists( Script ) || !NFileSystem::DirectoryExists( Source ) )
 	{
 		LOG( LogLiveCoding, Warning, "Missing LiveCoding sources or build tools: %s, %s", *Root, *Script );
 		return false;
 	}
-	Directory = Root / ( GameExecutable.IsEmpty() ? "Saved/LiveCoding" : "Saved/LiveClasses" ) / FString::Printf( "%lld", static_cast<long long>( NPlatformTime::GetTicks() ) );
+	BuildId = NPlatformTime::GetTicks();
+	Directory = Root / ( GameExecutable.IsEmpty() ? "Saved/LiveCoding" : "Saved/LiveClasses" ) / FString::Printf( "%lld", static_cast<long long>( BuildId ) );
 	Process = NLiveModule::Create();
 	if ( !Process || NFileSystem::DirectoryExists( Directory ) || !NFileSystem::EnsureDirectory( Directory ) || !Process->StartBuild( Script, Root, Directory, GameExecutable.IsEmpty() ? nullptr : &GameExecutable ) )
 	{
@@ -164,6 +166,7 @@ void CLiveModuleBuild::Shutdown()
 	Process.Reset();
 	Watcher.Reset();
 	LastChange = 0;
+	BuildId = 0;
 	bFailed = false;
 	Directory.Empty();
 	Script.Empty();

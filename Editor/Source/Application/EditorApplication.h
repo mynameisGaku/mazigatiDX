@@ -36,6 +36,7 @@ private:
 	bool bSaveFailed = false; // ファイル更新に失敗した場合は現在値を維持して知らせる。
 
 	bool bShowOutputLog = false; // コンソールとは別に出力ログを開く。
+	bool bIDEShortcutDown = false; // IDE で押し続けても再ビルドを繰り返さない。
 	bool bResetLayout = false; // メニューから復元を依頼したフレームでだけ配置を作り直す。
 	CDebugOverlay Overlay;
 	FAssetToolsState Tools;

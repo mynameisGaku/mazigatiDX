@@ -7,6 +7,8 @@ param(
 )
 
 Set-StrictMode -Version Latest
+# 非表示で起動した MSBuild の日本語診断を、専用コンソールと同じ UTF-8 で受け取る。
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item -LiteralPath $ProjectRoot -ErrorAction Stop).FullName # 編集中のゲームのルート。
 $source = Join-Path $root 'LiveCoding' # 明示的に対象とした C++ のみを集める。

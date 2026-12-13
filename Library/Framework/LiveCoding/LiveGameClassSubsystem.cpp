@@ -9,8 +9,10 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/Scene/Scene.h"
+#include "Library/Json/JsonObject.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Library/Platform/System/FileSystem.h"
+#include "Library/Platform/System/LiveModule.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogLiveClasses, Log )
 REGISTER_SUBSYSTEM( CLiveGameClassSubsystem )
@@ -38,12 +40,22 @@ thread_local CLiveGameClassSubsystem* CLiveGameClassSubsystem::Current = nullptr
 
 bool CLiveGameClassSubsystem::ShouldCreateSubsystem( CGameInstance& GameInstance ) const
 {
-	return FLiveGameClass::Head() && NCommandLine::HasFlag( "live-coding" ) && !NCommandLine::GetValue( "selftest" ).IsSet() && NCString::Find( *NCommandLine::Get(), "--export-models" ) == nullptr;
+	if ( !FLiveGameClass::Head() || NCommandLine::HasFlag( "no-live-coding" ) || NCommandLine::GetValue( "selftest" ).IsSet() || NCString::Find( *NCommandLine::Get(), "--export-models" ) )
+	{
+		return false;
+	}
+	const FString Directory = NFileSystem::GetExecutableDirectory(); // 配布物にはビルドの記録と開発用ライブラリを含めない。
+	const FString Base = Directory / NFileSystem::GetExecutableName(); // 実行中のゲームの名前だけを使う。
+	return !Directory.IsEmpty() && NFileSystem::DirectoryExists( Directory / "../../Source" ) && NFileSystem::FileExists( Base + ".live.json" ) && NFileSystem::FileExists( Base + ".live.lib" );
 }
 
 void CLiveGameClassSubsystem::Initialize( FSubsystemCollection& Collection )
 {
-	Compile();
+	Session = NLiveModule::OpenGameSession( NFileSystem::GetExecutableDirectory() / "../..", true );
+	if ( NCommandLine::HasFlag( "live-coding" ) )
+	{
+		Compile();
+	}
 }
 
 bool CLiveGameClassSubsystem::Compile()
@@ -54,24 +66,46 @@ bool CLiveGameClassSubsystem::Compile()
 	}
 	const FString Directory = NFileSystem::GetExecutableDirectory(); // 標準の出力先はゲーム直下の x64/構成。
 	const FString Root = NFileSystem::GetFullPath( Directory / "../.." ); // ゲーム側のソースを持つ場所。
-	const TOptional<FString> Framework = NCommandLine::GetValue( "live-framework" ); // 外部プロジェクトの開発ツールがある場所。
-	return !Directory.IsEmpty() && Build.StartGameClasses( Root, Framework.IsSet() ? Framework.GetValue() : Root, NCommandLine::HasFlag( "live-coding-watch" ) );
+	bRequested = true;
+	const TOptional<FString> Override = NCommandLine::GetValue( "live-framework" ); // 開発環境を移動した場合だけ手動指定する。
+	FString Framework = Override.Get( FString() ); // 本体をビルドしたフレームワークと同じツールを使う。
+	if ( Framework.IsEmpty() )
+	{
+		NJson::CJsonObject Manifest; // プロジェクトを作成した場所や作業ディレクトリには依存しない。
+		if ( Manifest.LoadFromFile( Directory / ( NFileSystem::GetExecutableName() + ".live.json" ) ) )
+		{
+			Framework = Manifest.GetValue<FString>( "FrameworkRoot" );
+		}
+	}
+	return !Directory.IsEmpty() && Build.StartGameClasses( Root, Framework.IsEmpty() ? Root : Framework, NCommandLine::HasFlag( "live-coding-watch" ) );
 }
 
 void CLiveGameClassSubsystem::Tick( float32 DeltaTime )
 {
 	GAME_THREAD_ONLY();
 	const IInput* Input = GetAppSubsystem<IInput>(); // 入力がない環境でも保存監視と反映を続ける。
-	if ( Input && Input->IsKeyPressed( EKey::F11 ) && ( Input->IsKeyDown( EKey::LeftControl ) || Input->IsKeyDown( EKey::RightControl ) ) && ( Input->IsKeyDown( EKey::LeftAlt ) || Input->IsKeyDown( EKey::RightAlt ) ) )
+	const bool bIDE = NLiveModule::IsIDECompileShortcutDown(); // エディターを使わずに開発ツールで押したときにも反映する。
+	const bool bLocal = Input && Input->IsKeyPressed( EKey::F11 ) && ( Input->IsKeyDown( EKey::LeftControl ) || Input->IsKeyDown( EKey::RightControl ) ) && ( Input->IsKeyDown( EKey::LeftAlt ) || Input->IsKeyDown( EKey::RightAlt ) ); // ゲーム内の手動操作。
+	const bool bEditor = Session && Session->TakeRequest(); // 進行中のコンパイルには重複要求をまとめる。
+	if ( bLocal || ( bIDE && !bIDEChordDown ) || bEditor )
 	{
 		Compile();
+		if ( bEditor )
+		{
+			Session->Report( Build.GetBuildId(), Build.IsBuilding() ? 0 : -1 );
+		}
 	}
+	bIDEChordDown = bIDE;
 
 	TUniquePtr<ILiveModule> Candidate; // 完了した世代は、この更新の先頭でしか採用しない。
 	if ( Build.Poll( Candidate ) )
 	{
 		const bool bApplied = TryAdopt( MoveTemp( Candidate ) ); // 全クラスを同時に確定する。
 		Build.Report( bApplied, Generation );
+		if ( Session )
+		{
+			Session->Report( Build.GetBuildId(), bApplied ? Generation : -1 );
+		}
 		LOG( LogLiveClasses, Log, "Live classes %s #%d (%d): %s", bApplied ? "loaded" : "rejected", Generation, Classes.Num(), *Build.GetLogPath() );
 	}
 }
@@ -171,6 +205,7 @@ void CLiveGameClassSubsystem::Deinitialize()
 		Current = nullptr;
 	}
 	Classes.Empty();
+	Session.Reset();
 	Active.Reset();
 	Build.Shutdown();
 }

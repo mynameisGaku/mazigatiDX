@@ -7,6 +7,8 @@
 class CWindowsLiveModule final : public ILiveModule
 {
 public:
+	// 他のアプリのショートカットを奪わず、開発ツールでのコンパイル操作だけを調べる。
+	static bool IsIDECompileShortcutDown();
 	// プロセスも DLL も持たずに開始する。
 	CWindowsLiveModule();
 	// ビルドの終了を待たず、所有するハンドルを解放する。

@@ -9,6 +9,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Engine/GraphicsSettings.h"
 #include "Library/Platform/System/FileSystem.h"
+#include "Library/Platform/System/LiveModule.h"
 #include "Library/Framework/Scene/SceneManager.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Source/Scene/EditorScene.h"
@@ -44,6 +45,7 @@ void CEditorApplication::OnInit()
 	if ( CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
 	{
 		LOG( LogEditor, Log, "Editor: asset folder '%s'", *Assets->GetRootDirectory() );
+		LiveCoding.Initialize( Assets->GetRootDirectory() / ".." );
 	}
 
 	// エディターだけの初期言語。ゲーム側の言語やプロジェクトの設定は変えない。
@@ -71,7 +73,7 @@ void CEditorApplication::OnInit()
 #else
 		auto& Console = EditorConsole; // Release のゲームには影響しない。
 #endif
-		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog ); // Debug の F3 入力は既存の表示処理が受け取る。
+		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog, LiveCoding ); // Debug の F3 入力は既存の表示処理が受け取る。
 #if !COG_DEBUG_CONSOLE
 		bToggle |= ImGui::IsKeyPressed( ImGuiKey_F3, false );
 #endif
@@ -81,6 +83,10 @@ void CEditorApplication::OnInit()
 		}
 		bResetLayout = false;
 		NDebugUI::DrawAssetTools( Tools );
+		if ( LiveCoding.DrawWindows() )
+		{
+			CompileLiveModule();
+		}
 		if ( bShowOutputLog )
 		{
 			Overlay.DrawOutputLog( NEditorCulture::Text( "出力ログ###EditorLog", "Output Log###EditorLog" ), &bShowOutputLog );
@@ -124,9 +130,9 @@ void CEditorApplication::ToggleConsole()
 void CEditorApplication::CompileLiveModule()
 {
 	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 選択中のゲーム以外から DLL を探さない。
-	if ( Assets && !LiveCoding.IsBuilding() )
+	if ( Assets && LiveCoding.CanCompile() )
 	{
-		const bool bStarted = LiveCoding.Compile( Assets->GetRootDirectory() / ".." ); // ゲームの Assets と同じ階層にある LiveCoding を使う。
+		const bool bStarted = LiveCoding.Compile( Assets->GetRootDirectory() / ".." ); // 起動中のゲームと同じプロジェクトを指定する。
 		NWorldEditorUI::SetStatus( Tools.WorldEditor, LiveCoding.GetStatus(), !bStarted );
 	}
 }
@@ -151,11 +157,11 @@ void CEditorApplication::DrawMenuBar()
 	if ( ImGui::BeginMenu( NEditorCulture::Text( "ツール", "Tools" ) ) )
 	{
 		using NEditorCulture::Text;
-		if ( ImGui::MenuItem( Text( "C++ をコンパイルして反映", "Compile and reload C++" ), "Ctrl+Alt+F11", false, !LiveCoding.IsBuilding() ) )
+		if ( ImGui::MenuItem( Text( "C++ をコンパイルして反映", "Compile and reload C++" ), "Ctrl+Alt+F11", false, LiveCoding.CanCompile() ) )
 		{
 			CompileLiveModule();
 		}
-		ImGui::SetItemTooltip( "%s", Text( "このプロジェクトの LiveCoding フォルダーをビルドして実行", "Build and run this project's LiveCoding module" ) );
+		ImGui::SetItemTooltip( "%s", Text( "起動中のゲーム、またはエディター用の C++ をコンパイル", "Compile C++ for the running game or editor" ) );
 		const int32 Id = Tools.WorldEditor.Session.GetPrimary(); // 非表示、編集中、未選択の物には実行しない。
 		const bool bCanRun = LiveCoding.IsLoaded() && !LiveCoding.IsBuilding() && Id != WorldNoId && !Tools.WorldEditor.HiddenInEditor.Contains( Id ) && !Tools.WorldEditor.Session.IsMeshEditing(); // 選択を有効な状態で渡す。
 		if ( ImGui::MenuItem( Text( "選択に C++ を実行", "Run C++ on selection" ), nullptr, false, bCanRun ) )
@@ -219,15 +225,6 @@ void CEditorApplication::DrawMenuBar()
 	if ( ImGui::GetIO().KeyCtrl && ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed( ImGuiKey_F11, false ) && !ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel ) )
 	{
 		CompileLiveModule();
-	}
-	const FString LiveStatus = LiveCoding.GetStatus(); // 常時表示する説明は置かず、ビルド開始後だけ結果を出す。
-	if ( !LiveStatus.IsEmpty() )
-	{
-		ImGui::TextDisabled( "%s", *LiveStatus );
-		if ( !LiveCoding.GetLogPath().IsEmpty() )
-		{
-			ImGui::SetItemTooltip( "%s", *LiveCoding.GetLogPath() );
-		}
 	}
 	if ( CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
 	{
@@ -308,6 +305,12 @@ void CEditorApplication::DrawGraphicsMenu()
 
 void CEditorApplication::OnTick( float32 DeltaTime )
 {
+	const bool bShortcutDown = NLiveModule::IsIDECompileShortcutDown(); // IDE で押された組み合わせも同じ操作に集める。
+	if ( bShortcutDown && !bIDEShortcutDown && LiveCoding.IsSessionActive() )
+	{
+		CompileLiveModule();
+	}
+	bIDEShortcutDown = bShortcutDown;
 	LiveCoding.Tick( Tools.WorldEditor, DeltaTime );
 	Overlay.Tick();
 }

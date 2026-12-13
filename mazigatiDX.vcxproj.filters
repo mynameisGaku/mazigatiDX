@@ -1702,6 +1702,9 @@
     <ClCompile Include="Library\Platform\System\LiveModule.cpp">
       <Filter>Library\Platform\System</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.cpp">
+      <Filter>Library\Platform\Windows\LiveCoding</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.cpp">
       <Filter>Library\Platform\Windows\LiveCoding</Filter>
     </ClCompile>
@@ -4032,6 +4035,9 @@
     <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Platform\ILiveGameSession.h">
+      <Filter>Library\Core\Interfaces\Platform</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Core\Interfaces\Platform\ILiveModule.h">
       <Filter>Library\Core\Interfaces\Platform</Filter>
     </ClInclude>
@@ -4061,6 +4067,9 @@
     </ClInclude>
     <ClInclude Include="Library\Platform\System\LiveModule.h">
       <Filter>Library\Platform\System</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.h">
+      <Filter>Library\Platform\Windows\LiveCoding</Filter>
     </ClInclude>
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.h">
       <Filter>Library\Platform\Windows\LiveCoding</Filter>

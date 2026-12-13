@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "Library/DebugUI/Common/EditorCulture.h"
 #include "EditorWorkspace.h"
+#include "Source/LiveCoding/EditorLiveCoding.h"
 #include "Library/DebugUI/Asset/AssetTools.h"
 #include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/DebugUI/Log/ConsoleWindow.h"
@@ -272,7 +273,7 @@ void NEditorWorkspace::ApplyStyle()
 	Colors[ImGuiCol_HeaderActive] = Colors[ImGuiCol_ButtonActive] = Accent;
 }
 
-bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindowState& Console, bool& bShowLog )
+bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindowState& Console, bool& bShowLog, CEditorLiveCoding& LiveCoding )
 {
 	bool bToggleConsole = false; // 常に既存のコンソールと同じ履歴と入力欄を使う。
 	auto* View = ImGui::GetMainViewport(); // メニュー、操作欄、編集領域を同じ画面で分ける。
@@ -306,16 +307,26 @@ bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindo
 		ImGui::SetItemTooltip( "%s", Text( "コンソール   F3", "Console   F3" ) );
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
-		ImGui::SetNextItemWidth( NMath::Clamp( ImGui::GetContentRegionAvail().x - 200, 90.0f, 310.0f ) );
-		NDebugUI::DrawConsoleCommandLine( Console );
-		if ( ImGui::GetContentRegionAvail().x > 220.0f )
+		const float CompileWidth = ImGui::GetFrameHeight() * 2.0f + 4.0f; // 右端のコンパイルと矢印の幅。
+		const float CommandWidth = ImGui::GetContentRegionAvail().x - CompileWidth - ImGui::GetStyle().ItemSpacing.x; // 狭い画面では入力欄から縮める。
+		const bool bShowSummary = CommandWidth > 320.0f; // 未保存の表示を出しても入力できる幅。
+		if ( CommandWidth >= 64.0f )
 		{
+			ImGui::SetNextItemWidth( NMath::Min( CommandWidth - ( bShowSummary ? 208.0f : 0.0f ), 310.0f ) );
+			NDebugUI::DrawConsoleCommandLine( Console );
 			ImGui::SameLine();
-			ImGui::SetCursorPosX( ImGui::GetWindowWidth() - 202 );
+		}
+		const float Right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - CompileWidth; // 最後のボタンの左端。
+		if ( bShowSummary )
+		{
+			ImGui::SetCursorPosX( Right - 198.0f );
 			ImGui::AlignTextToFramePadding();
 			const bool bDirty = Tools.WorldEditor.Session.Document.IsDirty() || Tools.SpriteSheet.Document.IsDirty() || Tools.ModelAnimation.Document.IsDirty() || Tools.EffectEditor.Document.IsDirty() || Tools.SoundEditor.bDirty || Tools.MaterialEditor.bDirty || Tools.AIEditor.Blackboard.IsDirty() || Tools.AIEditor.StateMachine.IsDirty() || Tools.AIEditor.BehaviorTree.IsDirty(); // 閉じたタブに残る変更も含める。
 			ImGui::TextDisabled( "%s     %.0f FPS     %s", *NBackendInfo::GetName(), IO.Framerate, bDirty ? Text( "未保存", "Modified" ) : Text( "変更なし", "No changes" ) );
+			ImGui::SameLine();
 		}
+		ImGui::SetCursorPosX( Right );
+		LiveCoding.DrawCompileButton();
 	}
 	ImGui::End();
 	ImGui::PopStyleVar();

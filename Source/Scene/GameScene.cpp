@@ -157,7 +157,7 @@ void CGameScene::OnDraw()
 		}
 		Draw.TextF( 16, 64, FColor32::White, "C++ #%d   %s   %.1f s   %.1f deg/s   [Ctrl+Alt+F11]", LiveModule.GetGeneration(), Status, LiveFrame.ElapsedSeconds, LiveFrame.PlanetSpeed );
 	}
-	if ( const auto* Live = GetGameInstanceSubsystem<CLiveGameClassSubsystem>() )
+	if ( const auto* Live = GetGameInstanceSubsystem<CLiveGameClassSubsystem>(); Live && Live->HasRequestedBuild() )
 	{
 		Draw.TextF( 16, bLiveCoding ? 88 : 64, FColor32::White, "%s   %s", *Live->GetStatus(), bLiveCoding ? "" : "[Ctrl+Alt+F11]" );
 	}

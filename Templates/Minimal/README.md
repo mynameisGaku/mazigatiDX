@@ -16,10 +16,12 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 
 ## 実行中にシーンとプレイヤーを変更する
 
-`Source/Scene/TitleScene.cpp`、`Source/Scene/PlayScene.cpp`、`Source/Object/Player.cpp` は登録済みです。プロジェクトのルートで次を実行します。
+`Source/Scene/TitleScene.cpp`、`Source/Scene/PlayScene.cpp`、`Source/Object/Player.cpp` は登録済みです。Visual Studio から普通にゲームを起動し、実装を保存して **Ctrl+Alt+F11** を押します。エディターから同じゲームに反映する場合は、ゲームを起動したまま右下の金づちを押します。どちらもゲーム側に専用の設定やコードは要りません。
+
+保存のたびに自動で反映する場合だけ、次のように起動します。
 
 ```powershell
-.\x64\Debug\__NAME__.exe --live-coding --live-coding-watch "--live-framework=__FRAMEWORK_RELPATH__"
+.\x64\Debug\__NAME__.exe --live-coding --live-coding-watch
 ```
 
 タイトル画面で `TitleScene.cpp` の `OnDraw` にある `"TITLE"` を変更して保存すると、表示が変わります。Enter でゲームに進み、`Source/Gameplay/PlayerMovement.cpp` の `Speed = 320.0f` を `Speed = 480.0f` に変更して保存してみてください。プレイヤーの位置を保ったまま、移動速度が 1.5 倍になります。
@@ -28,7 +30,7 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 
 物体に付けた ECS のデータも、値を保ったまま `GetData` や `ForEach` で計算を変えられます。型は `Source` 以下のヘッダーに宣言し、最初に登録済みの実装で使って本体をビルドします。型の追加、データの付け外し、回復速度の変更例はフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
 
-同じように普通のクラスを使うには、`Source/Gameplay/` に実装を置き、登録済みの更新・描画から直接呼びます。`LiveCoding.json` には `Source/Object/`、`Source/Component/`、`Source/Gameplay/` が含まれており、補助クラスの登録マクロは不要です。部品自体の更新を差し替える入口には `REGISTER_LIVE_GAME_CLASS( CMyComponent )` を使います。ファイルの追加・削除時は `GenerateProjectFiles.bat` で一覧を更新し、設定や対象を変えたときはゲーム本体をリビルドして起動し直してください。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
+普通のクラスは `Source` 以下の好きなフォルダーに実装を置き、登録済みの更新・描画から直接呼びます。ビルドする `.cpp` から自動で選ぶので、フォルダーの登録や補助クラスのマクロは不要です。起動処理や自己検査、未登録の物体の生成・破棄は本体側に残します。部品自体の更新を差し替える入口には `REGISTER_LIVE_GAME_CLASS( CMyComponent )` を使います。ファイルの追加・削除時は `GenerateProjectFiles.bat` で一覧を更新し、本体をリビルドして起動し直してください。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
 
 ## 構成
 
