@@ -5,6 +5,7 @@
 #include "Library/DebugUI/DebugOverlay.h"
 #include "Library/Framework/GameInstance/GameInstance.h"
 #include "Source/LiveCoding/EditorLiveCoding.h"
+#include "Source/Play/EditorPlaySession.h"
 
 // プロジェクトを開き、各編集画面とエディター専用コマンドの寿命を管理する。
 class CEditorApplication : public CGameInstance
@@ -40,5 +41,6 @@ private:
 	bool bResetLayout = false; // メニューから復元を依頼したフレームでだけ配置を作り直す。
 	CDebugOverlay Overlay;
 	FAssetToolsState Tools;
+	CEditorPlaySession Play; // 編集中のデータとゲームの実行を別々に管理する。
 	CEditorLiveCoding LiveCoding; // ワールドを閉じる前に実行中のモジュールを解放する。
 };

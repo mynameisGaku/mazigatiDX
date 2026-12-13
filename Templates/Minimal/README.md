@@ -2,6 +2,10 @@
 
 mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最小のゲームです。タイトル画面で Enter を押すと、矢印キー / WASD で四角形を動かせる画面へ進み、Esc でタイトルへ戻ります。
 
+## ワールドで動かす
+
+保存済みのワールドは `x64\Debug\__NAME__.exe --play-world="Worlds/Stage.gxworld"` のように Assets からの相対名で開きます。エディターを使う場合は同じ構成でビルドし、このプロジェクトの Assets を開いて Alt+P を押します。どちらでも `CPlayScene::OnEnter` の `SpawnWorld` から再生します。ワールドのタグをゲームのクラスに結び付けるには、その直前の `Bindings` に登録してください。ワールドを指定しなければ、従来どおりタイトルから始まります。
+
 ## 必要なもの
 
 - Visual Studio（MSVC ツールセット v145）、Windows SDK 10.0.26100.0

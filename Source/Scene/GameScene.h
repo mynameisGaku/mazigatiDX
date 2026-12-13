@@ -38,4 +38,5 @@ private:
 	FGameModuleFrame LiveFrame; // 表示に使う最後の正常な結果。
 	bool bLiveCoding = false; // 起動時に C++ の実行を指定したか。
 	bool bInvalidFrame = false; // 直前の出力に使えない数値が含まれていたか。
+	bool bWorldPlay = false; // ワールドを指定した場合は見本専用の表示と入力を省く。
 };

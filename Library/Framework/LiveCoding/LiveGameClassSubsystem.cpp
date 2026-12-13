@@ -13,6 +13,7 @@
 #include "Library/Platform/System/CommandLine.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
+#include "Library/Platform/System/PlayProcess.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogLiveClasses, Log )
 REGISTER_SUBSYSTEM( CLiveGameClassSubsystem )
@@ -51,7 +52,8 @@ bool CLiveGameClassSubsystem::ShouldCreateSubsystem( CGameInstance& GameInstance
 
 void CLiveGameClassSubsystem::Initialize( FSubsystemCollection& Collection )
 {
-	Session = NLiveModule::OpenGameSession( NFileSystem::GetExecutableDirectory() / "../..", true );
+	const FString Root = NFileSystem::GetExecutableDirectory() / "../.."; // ビルド元は単体起動でも再生中でも同じ。
+	Session = NLiveModule::OpenGameSession( NCommandLine::GetValue( "play-session" ).IsSet() ? NPlayProcess::LiveKey( Root ) : Root, true );
 	if ( NCommandLine::HasFlag( "live-coding" ) )
 	{
 		Compile();

@@ -21,7 +21,7 @@ public:
 	// 専用のログと設定、画面右下の通知を表示し、ビルド要求を一度だけ返す。
 	bool DrawWindows();
 	// 明示操作でビルドを予約する。実行中かソースがなければ開始しない。
-	bool Compile( const FString& ProjectRoot );
+	bool Compile( const FString& ProjectRoot, const FString& PlayKey = FString() );
 	// 次の更新でのみ、選択物への変更を許可する。
 	void RequestRun();
 	// 画面描画の外でビルド結果を受け取り、選択とモジュールの状態を更新する。

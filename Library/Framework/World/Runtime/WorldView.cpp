@@ -1,0 +1,253 @@
+﻿// SPDX-License-Identifier: MIT
+#include "WorldView.h"
+
+#include "Library/Core/Interfaces/Platform/IPlatform.h"
+#include "Library/Core/Render/Scene/SceneDrawClass.h"
+#include "Library/Core/Thread/GameThread.h"
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Framework/Animation/ModelAnimator.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Component/TransformComponent.h"
+#include "Library/Framework/Effect/EffectComponent.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Render/Camera/Camera.h"
+#include "Library/Framework/Render/Draw/DrawScopes.h"
+#include "Library/Framework/Scene/Scene.h"
+#include "Library/Framework/World/Runtime/WorldRender.h"
+#include "Library/Framework/World/Runtime/WorldSpawner.h"
+
+namespace
+{
+	// 標準の自動描画だけを引き取る。更新は引き続きシーンの既存システムが担当する。
+	template<typename T>
+	class TWorldDrawGroup
+	{
+	public:
+		// 個別の描画を指定した部品と、配置されていない部品はそのままにする。
+		void Collect( const TSharedPtr<CGameObject>& Object )
+		{
+			if ( T* Part = Object->GetData<T>(); Part && Part->bAutoDraw )
+			{
+				Objects.Add( Object );
+				Part->bAutoDraw = false;
+			}
+		}
+
+		// 候補がなければ並べ替え用の命令を省略できる。
+		bool IsEmpty() const { return Objects.IsEmpty(); }
+
+		// 破棄、非表示、部品の取り外しを反映する。再配置され得る部品のアドレスは記録しない。
+		template<typename TRecord>
+		void Record( TRecord&& DrawPart ) const
+		{
+			for ( const TWeakPtr<CGameObject>& Weak : Objects )
+			{
+				const auto Object = Weak.Pin(); // 描画中だけ所有する。
+				if ( !Object || !Object->IsAlive() || !Object->IsVisible() )
+				{
+					continue;
+				}
+				const T* Part = Object->GetData<T>(); // 自動描画に戻った部品を二重に描かない。
+				const auto* Transform = Object->GetComponent<CTransformComponent>(); // 親と物理の更新後の位置。
+				if ( Part && !Part->bAutoDraw && Transform )
+				{
+					DrawPart( *Part, *Transform );
+				}
+			}
+		}
+
+		// 表示を作り直す前に、まだ生きている配置物の描画を元の担当へ戻す。
+		void Release()
+		{
+			for ( const TWeakPtr<CGameObject>& Weak : Objects )
+			{
+				if ( const auto Object = Weak.Pin(); Object && Object->IsAlive() )
+				{
+					if ( T* Part = Object->GetData<T>() )
+					{
+						Part->bAutoDraw = true;
+					}
+				}
+			}
+			Objects.Reset();
+		}
+
+	private:
+		TArray<TWeakPtr<CGameObject>> Objects; // ワールドを消した後に配置物を残さない。
+	};
+
+	// ゲーム側の表示や操作案内を重ねる前に、配置物を同じ奥行きと光で描く。
+	class CWorldView final : public CGameObject
+	{
+	public:
+		// 既存の表示を更新する場合も、画面とシーンにつき一つの描画先だけを使う。
+		void Configure( const FCamera& InCamera, const FWorldEnvironment& InEnvironment )
+		{
+			ReleaseObjects();
+			Camera = InCamera;
+			Environment = InEnvironment;
+			bTargetChecked = false;
+			for ( const auto& Object : GetScene()->GetObjects() )
+			{
+				if ( !Object->IsAlive() || !Object->HasData<FWorldObjectRef>() )
+				{
+					continue;
+				}
+				Meshes.Collect( Object );
+				Models.Collect( Object );
+				Boards.Collect( Object );
+				if ( Object->GetComponent<CEffectComponent>() )
+				{
+					// 自動再生が最初の更新で始まる前に、粒子の描画先だけを決める。
+					Object->GetOrAddData<FEffectPlayer>();
+				}
+				Effects.Collect( Object );
+			}
+			PrepareTarget();
+		}
+
+		// 空、形状、粒子、色補正の順に記録する。中間画像を使えない場合は直接描く。
+		void Draw( FDrawContext& Draw ) override
+		{
+			PrepareTarget(); // 一時停止中の画面サイズ変更も描画前に反映する。
+			const bool bOffscreen = Target && Draw.PushTarget( Target ); // 色補正の前に全体を合成する。
+			if ( bOffscreen )
+			{
+				Draw.Clear( FColor32::Black );
+			}
+			Draw.ClearDepth();
+			Draw.Depth( FDepthState::Disabled() );
+			NWorld::DrawSky( Draw, Environment, Width, Height, Camera.GetForward().y, Camera.FovY );
+			RecordObjects( Draw );
+			if ( bOffscreen )
+			{
+				Draw.PopTarget();
+				Draw.Depth( FDepthState::Disabled() );
+				Draw.Blend( EDrawBlend::Opaque );
+				Draw.Tint( FColor32::White );
+				if ( !NWorld::DrawWorldPostProcess( Draw, Environment, Target, PostMaterial, Width, Height ) )
+				{
+					Draw.Image( 0.0f, 0.0f, Target );
+				}
+			}
+		}
+
+		// 表示だけが破棄された場合も、残る配置物を描画できる状態に戻す。
+		void OnDestroy() override
+		{
+			ReleaseObjects();
+		}
+
+	private:
+		// カメラを共有し、光を受ける形状の手前にある粒子だけを重ねる。
+		void RecordObjects( FDrawContext& Draw ) const
+		{
+			FCameraScope View( Draw, Camera ); // カメラはこの表示の中でだけ使う。
+			if ( !View.IsPushed() )
+			{
+				return;
+			}
+			Draw.Depth( FDepthState::Normal() );
+			Draw.DefaultLight( false );
+			Draw.UseLighting( true );
+			{
+				FLightScope Sun( Draw, NWorld::MakeSunLight( Environment ) ); // 太陽光。
+				FLightScope Sky( Draw, NWorld::MakeSkyLight( Environment ) ); // 空の明るさ。
+				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { Mesh.Record( Draw, Transform.GetWorldTransform() ); } );
+				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix() ); } );
+				if ( !Boards.IsEmpty() )
+				{
+					const FVector3 Forward = Camera.GetForward(); // 画像の重なりは、視線方向の奥から手前へ合成する。
+					Draw.BeginScene3D();
+					Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform )
+					{
+						const FTransform World = Transform.GetWorldTransform(); // 奥行きと描画で同じ位置を使う。
+						Draw.SceneDrawKey3D( ESceneDrawClass::Translucent, FVector3::Dot( Forward, World.Position - Camera.Position ) );
+						Board.Record( Draw, World );
+					} );
+					Draw.EndScene3D();
+				}
+			}
+			Draw.Depth( FDepthState::ReadOnly() );
+			Draw.UseLighting( false );
+			Draw.WorldMatrix( FMatrix4x4::Identity );
+			Effects.Record( [&]( const FEffectPlayer& Effect, const CTransformComponent& )
+			{
+				if ( Effect.Playback )
+				{
+					Effect.Playback->Record( Draw );
+				}
+			} );
+		}
+
+		// 無効な色補正や何も変えない設定では中間画像への描画を省く。
+		void PrepareTarget()
+		{
+			const auto* Platform = GetAppSubsystem<IPlatform>(); // ゲームが実際に描く解像度。
+			const int32 NewWidth = Platform ? Platform->GetScreenWidth() : 0; // 描画先の幅。
+			const int32 NewHeight = Platform ? Platform->GetScreenHeight() : 0; // 描画先の高さ。
+			if ( Width == NewWidth && Height == NewHeight && bTargetChecked )
+			{
+				return;
+			}
+			Width = NewWidth;
+			Height = NewHeight;
+			bTargetChecked = true;
+			if ( !Environment.bEnabled || !Environment.bPostProcess || ( Environment.ExposureEV == 0.0f && Environment.Vignette == 0.0f && Environment.Desaturation == 0.0f ) )
+			{
+				PostMaterial.Reset();
+				Target.Reset();
+				return;
+			}
+			if ( Target && Target->GetDesc().Width == Width && Target->GetDesc().Height == Height )
+			{
+				return;
+			}
+			Target.Reset();
+			FRenderTargetDesc Desc; // 全配置物とエフェクトで深度を共有する。
+			Desc.Width = Width;
+			Desc.Height = Height;
+			if ( auto* Assets = GetAppSubsystem<CAssetSubsystem>(); Assets && Desc.IsValid() )
+			{
+				Target = Assets->CreateRenderTarget( FString::Printf( "World/View/%p/%dx%d", static_cast<void*>( this ), Width, Height ), Desc );
+			}
+		}
+
+		// 更新や個体の所有には手を触れず、描画先だけを戻す。
+		void ReleaseObjects()
+		{
+			Meshes.Release();
+			Models.Release();
+			Boards.Release();
+			Effects.Release();
+		}
+
+		FCamera Camera; // この表示の視点と投影。
+		FWorldEnvironment Environment; // 親ワールドの太陽光と色補正。
+		int32 Width = 0; // 画面の横幅。
+		int32 Height = 0; // 画面の高さ。
+		bool bTargetChecked = false; // 未対応の描画先に毎フレーム確保を依頼せず、設定や寸法が変わったときに再試行する。
+		TSharedPtr<CRenderTarget> Target; // 色補正前の画面。
+		TSharedPtr<CMaterial> PostMaterial; // この画面専用の色補正設定。
+		TWorldDrawGroup<FMeshRenderer> Meshes; // 編集メッシュ。
+		TWorldDrawGroup<FModelAnimator> Models; // アニメーションを含むモデル。
+		TWorldDrawGroup<FBillboard> Boards; // 画像を貼った板。
+		TWorldDrawGroup<FEffectPlayer> Effects; // 半透明と加算合成の粒子。
+	};
+}
+
+void NWorld::AttachView( CScene& Scene, const FCamera& Camera, const FWorldEnvironment& Environment )
+{
+	GAME_THREAD_ONLY();
+	if ( !Camera.IsValid() )
+	{
+		return;
+	}
+	auto View = Scene.FindObject<CWorldView>(); // 設定変更時は同じ表示を使い回す。
+	if ( !View )
+	{
+		View = Scene.SpawnObject<CWorldView>();
+		View->SetDrawOrder( TNumericLimits<int32>::Min() );
+	}
+	View->Configure( Camera, Environment );
+}

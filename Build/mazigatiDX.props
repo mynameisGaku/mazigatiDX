@@ -109,6 +109,18 @@
     <MakeDir Directories="@(ClCompile->'$(IntDir)%(RelativeDir)')" />
   </Target>
 
+  <!-- ゲームのリンク後だけ再生の形式番号を公開する。古い実行ファイルや別のツールは起動しない。 -->
+  <Target Name="PublishPlayVersion" AfterTargets="Link" Condition="'$(ConfigurationType)' == 'Application' and '$(Platform)' == 'x64' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <MazigatiPlay Condition="'$(MazigatiPlay)' == '' and Exists('$(ProjectDir)Source\Application\GameApplication.cpp')">true</MazigatiPlay>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(MazigatiPlay)' == 'true'" File="$(TargetDir)$(TargetName).play" Lines="1" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="ASCII" />
+    <Delete Condition="'$(MazigatiPlay)' != 'true'" Files="$(TargetDir)$(TargetName).play" />
+    <ItemGroup Condition="'$(MazigatiPlay)' == 'true'">
+      <FileWrites Include="$(TargetDir)$(TargetName).play" />
+    </ItemGroup>
+  </Target>
+
   <!-- SDL3.dll を実行ファイルの隣へコピーする（実行ファイルを作るプロジェクトだけ。静的ライブラリは Link を通らない）。
        libusb-1.0.dll は、SDL が実行時に読み込む（Nintendo Switch 2 のコントローラーを USB で読むのに要る）。x64 だけにあり、無い構成では、コピーしない（SDL は、その機器だけを使わない） -->
   <Target Name="CopySdlDll" AfterTargets="Link">

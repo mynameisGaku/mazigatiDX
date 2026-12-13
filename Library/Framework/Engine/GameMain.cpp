@@ -109,6 +109,15 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 		LOG( LogMain, Warning, "%s not found. Using default window settings.", *Options.ScreenConfigFile );
 	}
 
+	if ( NCommandLine::GetValue( "play-session" ).IsSet() )
+	{
+		// 編集画面と並べられるよう、ゲーム本来の全画面設定は一時的に解除する。
+		Settings.WindowMode = EWindowMode::Windowed;
+		Settings.bAlwaysRun = true; // エディターに操作を戻した後も停止やコマ送りを受け取る。
+		Settings.bImGuiSaveIni = false; // 編集画面の配置を再生終了時に上書きしない。
+		Settings.Title += " (Play)";
+	}
+
 	// ゲーム描画はUIの有無から独立して起動する。
 	if ( NCommandLine::HasFlag( "no-imgui" ) )
 	{

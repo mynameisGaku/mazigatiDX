@@ -46,6 +46,7 @@ void CEditorApplication::OnInit()
 	{
 		LOG( LogEditor, Log, "Editor: asset folder '%s'", *Assets->GetRootDirectory() );
 		LiveCoding.Initialize( Assets->GetRootDirectory() / ".." );
+		Play.Initialize( Assets->GetRootDirectory() / "..", NBackendInfo::IsNull() );
 	}
 
 	// エディターだけの初期言語。ゲーム側の言語やプロジェクトの設定は変えない。
@@ -73,7 +74,7 @@ void CEditorApplication::OnInit()
 #else
 		auto& Console = EditorConsole; // Release のゲームには影響しない。
 #endif
-		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog, LiveCoding ); // Debug の F3 入力は既存の表示処理が受け取る。
+		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog, LiveCoding, Play ); // Debug の F3 入力は既存の表示処理が受け取る。
 #if !COG_DEBUG_CONSOLE
 		bToggle |= ImGui::IsKeyPressed( ImGuiKey_F3, false );
 #endif
@@ -132,7 +133,7 @@ void CEditorApplication::CompileLiveModule()
 	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 選択中のゲーム以外から DLL を探さない。
 	if ( Assets && LiveCoding.CanCompile() )
 	{
-		const bool bStarted = LiveCoding.Compile( Assets->GetRootDirectory() / ".." ); // 起動中のゲームと同じプロジェクトを指定する。
+		const bool bStarted = LiveCoding.Compile( Assets->GetRootDirectory() / "..", Play.GetLiveSessionKey() ); // 起動中のゲームと同じプロジェクトを指定する。
 		NWorldEditorUI::SetStatus( Tools.WorldEditor, LiveCoding.GetStatus(), !bStarted );
 	}
 }
@@ -311,6 +312,7 @@ void CEditorApplication::OnTick( float32 DeltaTime )
 		CompileLiveModule();
 	}
 	bIDEShortcutDown = bShortcutDown;
+	Play.Tick( Tools.WorldEditor );
 	LiveCoding.Tick( Tools.WorldEditor, DeltaTime );
 	Overlay.Tick();
 }
@@ -322,6 +324,7 @@ void CEditorApplication::OnDraw()
 
 void CEditorApplication::OnTerm()
 {
+	Play.Stop();
 	LiveCoding.Shutdown();
 	NDebugUI::ShutdownAssetTools( Tools );
 	Overlay.Term();

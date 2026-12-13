@@ -2,6 +2,7 @@
 #include "Library/DebugUI/Common/EditorCulture.h"
 #include "EditorWorkspace.h"
 #include "Source/LiveCoding/EditorLiveCoding.h"
+#include "Source/Play/EditorPlaySession.h"
 #include "Library/DebugUI/Asset/AssetTools.h"
 #include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/DebugUI/Log/ConsoleWindow.h"
@@ -19,7 +20,7 @@ namespace
 		ImGui::DockBuilderDockWindow( "###PlaceActors", Placement );
 	}
 
-	// 配置を決める処理だけが ImGui の内部 API を使う。既存のウィンドウ名で各編集画面を接続する。
+	// 既存のウィンドウ名で各編集画面を接続する。
 	void BuildLayout( ImGuiID Root, const ImGuiViewport& View )
 	{
 		ImGui::DockBuilderRemoveNode( Root );
@@ -64,7 +65,17 @@ namespace
 		}
 	}
 	// 保存や配置の記号を線で描く。画面倍率と現在位置に合わせ、画像ファイルを追加しない。
-	enum class EToolIcon { Save, Folder, Add, Material, Restart, Pause, Stop, Play };
+	enum class EToolIcon
+	{
+		Save, // ワールドを保存。
+		Folder, // コンテンツブラウザの表示を切り替える。
+		Add, // アクターの配置を開く。
+		Material, // マテリアルを編集。
+		Step, // 一時停止中に1フレーム進める。
+		Pause, // ゲームを一時停止。
+		Stop, // ゲームの停止または起動の取り消し。
+		Play // ゲームを開始または再開。
+	};
 
 	// 上部と下部の小型ボタン。文字がない場合もツールチップで対象を示す。
 	bool ToolButton( EToolIcon Icon, const char* Hint, const char* Label = nullptr )
@@ -105,10 +116,9 @@ namespace
 			Draw.AddCircleFilled( P( -1, -1 ), 6.0f, Ink );
 			Draw.AddCircleFilled( P( -3, -3 ), 2.0f, IM_COL32_WHITE );
 			break;
-		case EToolIcon::Restart:
-			Draw.PathArcTo( P( 0, 0 ), 6, -2.5f, 2.0f, 20 );
-			Draw.PathStroke( Ink, 0, 1.6f );
-			Draw.AddTriangleFilled( P( -7, 0 ), P( -7, -8 ), P( 0, -2 ), Ink );
+		case EToolIcon::Step:
+			Draw.AddTriangleFilled( P( -6, -6 ), P( 3, 0 ), P( -6, 6 ), Ink );
+			Draw.AddRectFilled( P( 4, -6 ), P( 7, 6 ), Ink );
 			break;
 		case EToolIcon::Play:
 			Draw.AddTriangleFilled( P( -5, -7 ), P( 7, 0 ), P( -5, 7 ), Green );
@@ -118,7 +128,7 @@ namespace
 			Draw.AddRectFilled( P( 1, -6 ), P( 5, 6 ), Ink );
 			break;
 		case EToolIcon::Stop:
-			Draw.AddRectFilled( P( -6, -6 ), P( 6, 6 ), Ink, 1 );
+			Draw.AddRectFilled( P( -6, -6 ), P( 6, 6 ), ImGui::GetColorU32( ImVec4( 0.95f, 0.31f, 0.29f, 1 ) ), 1 );
 			break;
 		}
 		if ( Label )
@@ -130,8 +140,73 @@ namespace
 		return bPressed;
 	}
 
+	// 編集中のワールドを別ウィンドウで再生する。ボタンとキーで同じ状態を確認し、同時に複数の操作を送らない。
+	void DrawPlayControls( FAssetToolsState& Tools, CEditorPlaySession& Play )
+	{
+		using NEditorCulture::Text;
+		const auto& World = Tools.WorldEditor; // 再生元の編集状態を確認する。
+		const bool bRunning = Play.IsRunning(); // 起動中も二重に開始できない。
+		const bool bStopping = Play.IsStopping(); // ゲームが終了するまで次の起動を待つ。
+		const bool bCanStop = bRunning && !bStopping; // 起動中のキャンセルにも使う。
+		const bool bReady = bCanStop && Play.IsReady(); // ゲームが入力を受け取れる期間。
+		const bool bPaused = bReady && Play.IsPaused(); // 一時停止中だけコマ送りできる。
+		const bool bCanStart = !bRunning && !bStopping && Tools.bShowWorldEditor && !World.Session.IsGizmoDragging(); // 変形途中の状態を複製しない。
+		const bool bEditing = ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ); // 文字入力やメニューの取り消しを優先する。
+		const bool bUseKeys = !bEditing && !ImGui::GetDragDropPayload() && World.MouseMode == FWorldEditorState::EMouseMode::None; // 配置やドラッグ中のキーはビューポートに渡す。
+		const bool bStopKey = bRunning && bUseKeys && ImGui::IsKeyChordPressed( ImGuiKey_Escape ); // 後続のワールド編集で選択が解除されるのを防ぐ。
+		if ( bStopKey )
+		{
+			ImGui::SetKeyOwner( ImGuiKey_Escape, ImGui::GetID( "##PlayStop" ), ImGuiInputFlags_LockUntilRelease );
+		}
+
+		ImGui::PushStyleColor( ImGuiCol_Button, ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) );
+		ImGui::BeginDisabled( !bCanStart && !bReady );
+		const char* Hint = bPaused ? Text( "再開   Pause", "Resume   Pause" ) : Text( "一時停止   Pause", "Pause Game   Pause" ); // 先頭のボタンは状態に合わせて役割が変わる。
+		const bool bPrimary = ToolButton( bRunning && !bPaused ? EToolIcon::Pause : EToolIcon::Play, bRunning ? Hint : Text( "新しいウィンドウでプレイ   Alt+P", "Play in New Window   Alt+P" ) ); // 開始、一時停止、再開。
+		ImGui::EndDisabled();
+		ImGui::SameLine( 0, 1 );
+		ImGui::BeginDisabled( !bPaused );
+		const bool bStep = ToolButton( EToolIcon::Step, Text( "1 フレーム進める", "Advance One Frame" ) ); // 進めた後も停止を維持する。
+		ImGui::EndDisabled();
+		ImGui::SameLine( 0, 1 );
+		ImGui::BeginDisabled( !bCanStop );
+		const bool bStop = ToolButton( EToolIcon::Stop, bCanStop && !bReady ? Text( "起動をキャンセル   Esc", "Cancel Launch   Esc" ) : Text( "停止   Esc", "Stop   Esc" ) ); // 編集パネルを閉じても停止できる。
+		ImGui::EndDisabled();
+		ImGui::PopStyleColor();
+		if ( bStopping || ( bRunning && !bReady ) )
+		{
+			ImGui::SameLine( 0, 8 );
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled( "%s", bStopping ? Text( "停止中…", "Stopping…" ) : Text( "起動中…", "Starting…" ) );
+		}
+
+		if ( bCanStop && ( bStop || bStopKey ) )
+		{
+			Play.Stop();
+		}
+		else if ( bPaused && bStep )
+		{
+			Play.Step();
+		}
+		else if ( bReady && ( bPrimary || ( bUseKeys && ImGui::IsKeyChordPressed( ImGuiKey_Pause ) ) ) )
+		{
+			if ( bPaused )
+			{
+				Play.Resume();
+			}
+			else
+			{
+				Play.Pause();
+			}
+		}
+		else if ( bCanStart && ( bPrimary || ( bUseKeys && ImGui::IsKeyChordPressed( ImGuiMod_Alt | ImGuiKey_P ) ) ) )
+		{
+			Play.Start( Tools.WorldEditor );
+		}
+	}
+
 	// ワールドの名前と、編集対象に直接作用する操作を上端に置く。
-	void DrawMainToolbar( FAssetToolsState& Tools, ImGuiViewport* View, ImGuiWindowFlags Flags )
+	void DrawMainToolbar( FAssetToolsState& Tools, ImGuiViewport* View, ImGuiWindowFlags Flags, CEditorPlaySession& Play )
 	{
 		using NEditorCulture::Text;
 		auto& World = Tools.WorldEditor; // 階層や詳細と同じ文書を操作する。
@@ -204,31 +279,7 @@ namespace
 			}
 			ImGui::PopStyleColor();
 			ImGui::SameLine( 0, 14 );
-			ImGui::BeginDisabled( !Tools.bShowWorldEditor );
-			ImGui::PushStyleColor( ImGuiCol_Button, ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) );
-			if ( ToolButton( EToolIcon::Play, Text( "エフェクトを再生", "Play effects" ) ) )
-			{
-				World.bPlayEffects = true;
-				World.bPauseEffects = false;
-				++World.EffectRestartSerial;
-			}
-			ImGui::SameLine( 0, 1 );
-			if ( ToolButton( EToolIcon::Pause, Text( "エフェクトの一時停止・再開", "Pause or resume effects" ) ) )
-			{
-				World.bPauseEffects = World.bPlayEffects && !World.bPauseEffects;
-			}
-			ImGui::SameLine( 0, 1 );
-			if ( ToolButton( EToolIcon::Stop, Text( "エフェクトを停止", "Stop effects" ) ) )
-			{
-				World.bPlayEffects = false;
-				World.bPauseEffects = false;
-				++World.EffectRestartSerial;
-			}
-			ImGui::PopStyleColor();
-			ImGui::EndDisabled();
-			ImGui::SameLine( 0, 14 );
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextDisabled( "%s", Text( "エフェクト", "Effects" ) );
+			DrawPlayControls( Tools, Play );
 		}
 		ImGui::End();
 		ImGui::PopStyleColor();
@@ -273,7 +324,7 @@ void NEditorWorkspace::ApplyStyle()
 	Colors[ImGuiCol_HeaderActive] = Colors[ImGuiCol_ButtonActive] = Accent;
 }
 
-bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindowState& Console, bool& bShowLog, CEditorLiveCoding& LiveCoding )
+bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindowState& Console, bool& bShowLog, CEditorLiveCoding& LiveCoding, CEditorPlaySession& Play )
 {
 	bool bToggleConsole = false; // 常に既存のコンソールと同じ履歴と入力欄を使う。
 	auto* View = ImGui::GetMainViewport(); // メニュー、操作欄、編集領域を同じ画面で分ける。
@@ -285,7 +336,7 @@ bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindo
 	const ImGuiWindowFlags Flags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoDocking; // 操作欄を画面下に固定する。
 	using NEditorCulture::Text;
 	ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( 6, 2 ) );
-	DrawMainToolbar( Tools, View, Flags );
+	DrawMainToolbar( Tools, View, Flags, Play );
 	if ( ImGui::BeginViewportSideBar( "##EditorStatus", View, ImGuiDir_Down, ImGui::GetFrameHeight() + 8, Flags ) )
 	{
 		ImGui::PushStyleColor( ImGuiCol_Button, ImVec4( 0, 0, 0, 0 ) );

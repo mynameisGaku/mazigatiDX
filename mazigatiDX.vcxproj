@@ -544,6 +544,9 @@
     <ClCompile Include="Library\Framework\World\Runtime\WorldCollision.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldModelMaterialEffect.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldRender.cpp" />
+    <ClCompile Include="Library\Framework\World\Runtime\WorldView.cpp" />
+    <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySnapshot.cpp" />
+    <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySubsystem.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldSpawner.cpp" />
     <ClCompile Include="Library\Json\JsonObject.cpp" />
     <ClCompile Include="Library\Math\Color.cpp" />
@@ -697,6 +700,7 @@
     <ClCompile Include="Library\Framework\LiveCoding\LiveGameClassSubsystem.cpp" />
     <ClCompile Include="Library\Framework\LiveCoding\LiveModuleBuild.cpp" />
     <ClCompile Include="Library\Platform\System\LiveModule.cpp" />
+    <ClCompile Include="Library\Platform\System\PlayProcess.cpp" />
     <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.cpp" />
     <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.cpp" />
     <ClCompile Include="Library\Platform\System\FileSystem.cpp" />
@@ -1484,6 +1488,7 @@
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.h" />
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.inl" />
     <ClInclude Include="Library\Platform\System\LiveModule.h" />
+    <ClInclude Include="Library\Platform\System\PlayProcess.h" />
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.h" />
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinitionJson.h" />
@@ -1507,6 +1512,9 @@
     <ClInclude Include="Library\Framework\World\Runtime\WorldCollision.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldModelMaterialEffect.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldRender.h" />
+    <ClInclude Include="Library\Framework\World\Runtime\WorldView.h" />
+    <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySnapshot.h" />
+    <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySubsystem.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldSpawner.h" />
     <ClInclude Include="Library\Json\JsonHelpers.h" />
     <ClInclude Include="Library\Json\JsonObject.h" />

@@ -78,7 +78,7 @@ void CEditorLiveCoding::SetEnabled( bool bValue )
 	SavePreferences();
 }
 
-bool CEditorLiveCoding::Compile( const FString& ProjectRoot )
+bool CEditorLiveCoding::Compile( const FString& ProjectRoot, const FString& PlayKey )
 {
 	if ( !CanCompile() )
 	{
@@ -89,7 +89,9 @@ bool CEditorLiveCoding::Compile( const FString& ProjectRoot )
 	LogSize = -1;
 	LogDelay = 0.0f;
 	LogText.Empty();
-	GameRequest = NLiveModule::OpenGameSession( ProjectRoot, false, &bGameBuild );
+	GameRequest = NLiveModule::OpenGameSession( PlayKey.IsEmpty() ? ProjectRoot : PlayKey, false, &bGameBuild );
+	// 再生中のゲームが応答しない場合に、別のゲームやエディターのコードを変更しない。
+	bGameBuild |= !PlayKey.IsEmpty();
 	GameLog.Empty();
 	GameResult = 0;
 	GameWait = 0.0f;

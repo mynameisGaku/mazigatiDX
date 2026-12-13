@@ -1237,6 +1237,15 @@
     <ClCompile Include="Library\Framework\World\Runtime\WorldRender.cpp">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\World\Runtime\WorldView.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySnapshot.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySubsystem.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\World\Runtime\WorldSpawner.cpp">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
@@ -1700,6 +1709,9 @@
       <Filter>Library\Framework\LiveCoding</Filter>
     </ClCompile>
     <ClCompile Include="Library\Platform\System\LiveModule.cpp">
+      <Filter>Library\Platform\System</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Platform\System\PlayProcess.cpp">
       <Filter>Library\Platform\System</Filter>
     </ClCompile>
     <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.cpp">
@@ -4068,6 +4080,9 @@
     <ClInclude Include="Library\Platform\System\LiveModule.h">
       <Filter>Library\Platform\System</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Platform\System\PlayProcess.h">
+      <Filter>Library\Platform\System</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveGameSession.h">
       <Filter>Library\Platform\Windows\LiveCoding</Filter>
     </ClInclude>
@@ -4135,6 +4150,15 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Runtime\WorldRender.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\World\Runtime\WorldView.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySnapshot.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySubsystem.h">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Runtime\WorldSpawner.h">

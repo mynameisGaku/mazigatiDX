@@ -8,6 +8,8 @@
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/LiveCoding/LiveGameClassSubsystem.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
+#include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
+#include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Physics/DebugDraw/PhysicsDebugView.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Library/Platform/System/FileSystem.h"
@@ -33,6 +35,13 @@ namespace
 
 void CGameScene::OnEnter()
 {
+	if ( auto* Play = GetGameInstanceSubsystem<CWorldPlaySubsystem>() )
+	{
+		FWorldBindings Bindings; // ワールドのタグからゲームのクラスを作る場合はここに登録する。
+		bWorldPlay = Play->SpawnWorld( *this, Bindings );
+		return;
+	}
+
 	// クラスだけを使うプロジェクトでは専用モジュールを要求しない。
 	bLiveCoding = NCommandLine::HasFlag( "live-coding" ) && NFileSystem::FileExists( NFileSystem::GetExecutableDirectory() / "../../LiveCoding/GameModule.cpp" );
 	if ( bLiveCoding )
@@ -87,6 +96,10 @@ void CGameScene::OnExit()
 
 void CGameScene::OnTick( float32 DeltaTime )
 {
+	if ( bWorldPlay )
+	{
+		return;
+	}
 	bool bSpawn = false;
 	bool bBackToTitle = false;
 
@@ -142,6 +155,10 @@ void CGameScene::OnTick( float32 DeltaTime )
 
 void CGameScene::OnDraw()
 {
+	if ( bWorldPlay )
+	{
+		return;
+	}
 	FImmediateDraw Draw( GetDrawExecutor() );
 	Draw.Text( 16, 40, *FString::Printf( "GAME   [Space] Spawn ball   [Esc] Title   Objects: %d", GetNumObjects() ), FColor32::White );
 	if ( bLiveCoding )

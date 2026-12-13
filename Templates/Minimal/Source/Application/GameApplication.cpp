@@ -2,6 +2,7 @@
 
 #include "Library/Core/Log/Log.h"
 #include "Library/Framework/Scene/SceneManager.h"
+#include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 #include "Source/Scene/PlayScene.h"
 #include "Source/Scene/TitleScene.h"
 
@@ -13,7 +14,7 @@ void CGameApplication::OnInit()
 	CSceneManager& Scenes = GetSceneManager();
 	Scenes.RegisterScene<CTitleScene>( "Title" );
 	Scenes.RegisterScene<CPlayScene>( "Play" );
-	Scenes.ChangeScene( "Title" );
+	Scenes.ChangeScene( GetSubsystem<CWorldPlaySubsystem>() ? "Play" : "Title" );
 
 	LOG( LogGame, Log, "Game started" );
 }

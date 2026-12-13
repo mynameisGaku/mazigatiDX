@@ -9,6 +9,7 @@
 #include "Library/Core/Time/PlatformTime.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Framework/Subsystem/AppSubsystem.h"
+#include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 #include "Library/Platform/System/CommandLine.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogEngine, Log )
@@ -199,11 +200,13 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 		LOG( LogEngine, Log, "Ran %d game thread task(s) left at the end of the main loop", NumLateTasks );
 	}
 
+	const auto* Play = GameInstance->GetSubsystem<CWorldPlaySubsystem>(); // 読み込めなかった起動はコマンドラインでも検出できる。
+	const bool bFailed = Play && Play->HasFailed(); // ゲームの終了時に再生状態も破棄される。
 	GameInstance->Term();
 	GameInstance.Reset();
 
 	Subsystems.Deinitialize();
 	LOG( LogEngine, Log, "Stopped" );
 	RunningEngine = nullptr;
-	return 0;
+	return bFailed ? -1 : 0;
 }

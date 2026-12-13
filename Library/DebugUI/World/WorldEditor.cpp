@@ -372,6 +372,22 @@ namespace
 		}
 	}
 
+	// メインメニューとビューポートで、編集中のエフェクトだけを操作する。
+	void DrawEffectPreviewMenu( FWorldEditorState& S )
+	{
+		using NEditorCulture::Text;
+		if ( ImGui::MenuItem( Text( "エフェクト再生", "Play effects" ), nullptr, &S.bPlayEffects ) )
+		{
+			S.bPauseEffects = false;
+		}
+		ImGui::MenuItem( Text( "エフェクトを一時停止", "Pause effects" ), nullptr, &S.bPauseEffects, S.bPlayEffects );
+		if ( ImGui::MenuItem( Text( "エフェクトを最初から再生", "Restart effects" ), nullptr, false, S.bPlayEffects ) )
+		{
+			S.bPauseEffects = false;
+			++S.EffectRestartSerial;
+		}
+	}
+
 	// ツールバーとキー操作のどちらからも選択専用モードを解除する。
 	void SetTransformMode( FWorldEditorState& S, EEditorGizmoMode Mode )
 	{
@@ -532,11 +548,7 @@ void NWorldEditorUI::DrawWorldMenus( FWorldEditorState& S )
 		ImGui::MenuItem( NEditorCulture::Text( "グリッド", "Grid" ), nullptr, &S.bShowGrid );
 		ImGui::MenuItem( NEditorCulture::Text( "名前", "Names" ), nullptr, &S.bShowNames );
 		ImGui::MenuItem( NEditorCulture::Text( "ギズモ", "Gizmo" ), nullptr, &S.bShowGizmo );
-		ImGui::MenuItem( NEditorCulture::Text( "エフェクト再生", "Play effects" ), nullptr, &S.bPlayEffects );
-		if ( ImGui::MenuItem( NEditorCulture::Text( "エフェクト再開", "Restart effects" ), nullptr, false, S.bPlayEffects ) )
-		{
-			++S.EffectRestartSerial;
-		}
+		DrawEffectPreviewMenu( S );
 		if ( ImGui::BeginMenu( NEditorCulture::Text( "当たり判定", "Colliders" ) ) )
 		{
 			if ( ImGui::MenuItem( NEditorCulture::Text( "なし", "Off" ), nullptr, S.ColliderView == FWorldEditorState::EColliderView::Off ) )
@@ -784,7 +796,7 @@ namespace
 			}
 			ImGui::MenuItem( NEditorCulture::Text( "グリッド", "Grid" ), nullptr, &S.bShowGrid );
 			ImGui::MenuItem( NEditorCulture::Text( "名前", "Names" ), nullptr, &S.bShowNames );
-			ImGui::MenuItem( NEditorCulture::Text( "エフェクト再生", "Play effects" ), nullptr, &S.bPlayEffects );
+			DrawEffectPreviewMenu( S );
 			ImGui::SeparatorText( NEditorCulture::Text( "当たり判定", "Colliders" ) );
 			using EView = FWorldEditorState::EColliderView; // 「表示」メニューと同じ判定範囲を変更する。
 			const char* Choices[] = { NEditorCulture::Text( "なし", "Off" ), NEditorCulture::Text( "選択のみ", "Selected only" ), NEditorCulture::Text( "すべて", "All" ) }; // 衝突表示の選択肢。

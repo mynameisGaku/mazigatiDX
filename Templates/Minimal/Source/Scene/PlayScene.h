@@ -18,4 +18,7 @@ protected:
 	void OnTick( float32 DeltaTime ) override;
 	// シーン内の物体より手前に案内を描く。
 	void OnDraw() override;
+
+private:
+	bool bWorldPlay = false; // ワールドを指定した場合は見本専用の表示と入力を省く。
 };

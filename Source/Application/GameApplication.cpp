@@ -6,6 +6,7 @@
 #include "Library/Core/Types/CString.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Physics/WorldPhysics.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -34,7 +35,13 @@ void CGameApplication::OnInit()
 	Scenes.RegisterScene<CTitleScene>( "Title" );
 	Scenes.RegisterScene<CGameScene>( "Game" );
 	// 起動時の窓口（自己確認など、別のリポジトリのものが差し込む）。--selftest=ecs / assets / world で起動したときは、そのシーンから始まる
-	if ( !NStartupHook::Run( Scenes ) )
+	if ( GetSubsystem<CWorldPlaySubsystem>() )
+	{
+		// 単体起動も編集中のワールドも同じ Game シーンに渡す。
+		Overlay.SetDebugWindowVisible( false );
+		Scenes.ChangeScene( "Game" );
+	}
+	else if ( !NStartupHook::Run( Scenes ) )
 	{
 		// 明示的に C++ の更新を試すときだけ、タイトルを経由せずサンプルに入る。
 		const bool bLiveGame = NCommandLine::HasFlag( "live-coding" ) && NCString::Find( *NCommandLine::Get(), "--export-models" ) == nullptr; // 出力処理ではビルドしない。

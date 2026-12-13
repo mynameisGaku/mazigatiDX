@@ -7,6 +7,9 @@
     <ClCompile Include="Source\LiveCoding\EditorLiveCoding.cpp">
       <Filter>Source\LiveCoding</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Play\EditorPlaySession.cpp">
+      <Filter>Source\Play</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\EditorApplication.cpp">
       <Filter>Source\Application</Filter>
     </ClCompile>
@@ -20,6 +23,9 @@
   <ItemGroup>
     <ClInclude Include="Source\LiveCoding\EditorLiveCoding.h">
       <Filter>Source\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Play\EditorPlaySession.h">
+      <Filter>Source\Play</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\EditorApplication.h">
       <Filter>Source\Application</Filter>
@@ -35,6 +41,7 @@
     <Filter Include="Source">
       <UniqueIdentifier>{D1BD1BF3-E8B3-CC5B-D652-680E16935819}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source\Play"><UniqueIdentifier>{B84419F4-0139-4AAA-B592-0398F545860D}</UniqueIdentifier></Filter>
     <Filter Include="Source\LiveCoding">
       <UniqueIdentifier>{63FE5381-0A5E-49A4-9CB8-931A56A92B7D}</UniqueIdentifier>
     </Filter>

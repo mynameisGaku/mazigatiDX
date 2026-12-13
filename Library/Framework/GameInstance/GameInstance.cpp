@@ -7,6 +7,7 @@
 #include "Library/Framework/Render/Scene/Model/ModelSceneRenderer.h"
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Framework/Subsystem/GameInstanceSubsystem.h"
+#include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogGameInstance, Log )
 
@@ -57,17 +58,26 @@ void CGameInstance::Init( CEngine* InEngine )
 
 void CGameInstance::Tick( float32 DeltaTime )
 {
+	auto* Play = GetSubsystem<CWorldPlaySubsystem>(); // 再生中も Live Coding などは一時停止の対象外。
+	const bool bAdvance = !Play || Play->BeginFrame( DeltaTime ); // 経過時間がゼロでも進むゲーム処理を止める。
 	{
 		PROFILE_SCOPE_OWNER( NProfileCategory::GameInstance, "GameInstance", "Subsystems.PreUpdate" );
 		Subsystems.Tick( DeltaTime, ETickGroup::PreUpdate );
 	}
+	if ( bAdvance )
 	{
-		PROFILE_SCOPE_OWNER( NProfileCategory::GameInstance, "GameInstance", "OnTick" );
-		OnTick( DeltaTime );
-	}
-	{
-		PROFILE_SCOPE_OWNER( NProfileCategory::GameInstance, "GameInstance", "SceneManager.Tick" );
-		SceneManager.Tick( DeltaTime );
+		{
+			PROFILE_SCOPE_OWNER( NProfileCategory::GameInstance, "GameInstance", "OnTick" );
+			OnTick( DeltaTime );
+		}
+		{
+			PROFILE_SCOPE_OWNER( NProfileCategory::GameInstance, "GameInstance", "SceneManager.Tick" );
+			SceneManager.Tick( DeltaTime );
+		}
+		if ( Play )
+		{
+			Play->EndFrame();
+		}
 	}
 	{
 		PROFILE_SCOPE_OWNER( NProfileCategory::GameInstance, "GameInstance", "Subsystems.PostUpdate" );
