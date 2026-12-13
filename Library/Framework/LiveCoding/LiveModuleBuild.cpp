@@ -34,7 +34,7 @@ namespace
 		return false;
 	}
 
-	// ゲーム側は本体に登録した cpp と、版を検査するゲームヘッダーだけが対象。
+	// 登録済みの実装に加え、自動選択では本体ビルド後に増えた通常の実装の保存と削除も拾う。
 	bool IsGameClassSource( const FString& Path )
 	{
 		if ( Path.StartsWith( "SelfTest/", ESearchCase::IgnoreCase ) || !IsModuleSource( Path ) )
@@ -46,7 +46,24 @@ namespace
 			return true;
 		}
 		const FString Suffix = "/Source/" + Path; // コンパイラーが絶対・相対どちらでファイル名を渡しても照合する。
-		return ContainsSource( FLiveGameClass::Head(), Suffix ) || ContainsSource( FLiveGameSource::Head(), Suffix );
+		if ( ContainsSource( FLiveGameClass::Head(), Suffix ) || ContainsSource( FLiveGameSource::Head(), Suffix ) )
+		{
+			return true;
+		}
+		if ( !FLiveGameSource::ExcludedSources || Path.StartsWith( "Application/", ESearchCase::IgnoreCase ) || Path.Equals( "main.cpp", ESearchCase::IgnoreCase ) )
+		{
+			return false;
+		}
+		for ( const char* const* File = FLiveGameSource::ExcludedSources; *File; ++File )
+		{
+			if ( Path.Equals( *File, ESearchCase::IgnoreCase ) )
+			{
+				return false;
+			}
+		}
+		// ソースだけの書きかけやプロジェクト外の単独ファイルでは世代を進めない。
+		const FString Stem = NFileSystem::GetExecutableDirectory() / "../../Source" / Path.LeftChop( 4 ); // .cpp と同じ場所にある宣言。
+		return NFileSystem::FileExists( Stem + ".h" ) || NFileSystem::FileExists( Stem + ".hpp" ) || NFileSystem::FileExists( Stem + ".hxx" );
 	}
 }
 

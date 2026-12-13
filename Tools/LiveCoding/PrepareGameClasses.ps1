@@ -108,13 +108,18 @@ if (!$automatic) {
 $sources = [Collections.Generic.List[string]]::new() # ビルドに参加しているファイルだけが候補。
 $owner = '' # 監視一覧を一度だけ組み込む登録クラスの実装ファイル。
 $selected = [Collections.Generic.List[string]]::new() # 自分で登録していない通常のゲームソース。
+$excludedSources = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase) # 未登録の既存ファイルと、構成ごとに外した実装。
 $objects = [Collections.Generic.List[string]]::new() # 対応するオブジェクトファイル。
 foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt'))) {
     $path, $output, $excluded = $inputLine.Split('|')
     $path = [IO.Path]::GetFullPath($path)
-    if ($excluded -eq 'true' -or !$path.StartsWith($source + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+    if (!$path.StartsWith($source + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
     $relative = $path.Substring($root.Length).Replace('\','/')
-    if ($relative -like 'Source/SelfTest/*' -or $relative -notlike '*.cpp' -or ![IO.File]::Exists($path)) { continue }
+    if ($relative -like 'Source/SelfTest/*' -or $relative -notlike '*.cpp') { continue }
+    if ($excluded -eq 'true' -or ![IO.File]::Exists($path)) {
+        [void]$excludedSources.Add($relative)
+        continue
+    }
     # コメントと文字列を除き、行頭から始まる登録だけを対象とする。
     $code = [regex]::Replace([IO.File]::ReadAllText($path), '(?s:/\*.*?\*/)|//[^\r\n]*|"(?:\\.|[^"\\])*"', ' ')
     if ($code -cmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_CLASS[ \t]*\([ \t]*[a-zA-Z_]\w*(?:::\w+)*[ \t]*\)[ \t]*;?[ \t]*\r?$') {
@@ -137,25 +142,12 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
     if ($output.EndsWith('\') -or $output.EndsWith('/')) { $output = Join-Path $output ([IO.Path]::GetFileNameWithoutExtension($path) + '.obj') }
     $objects.Add([IO.Path]::GetFullPath($output))
 }
-if (!$owner) { $sources.Clear() }
-Write-LiveFile 'Sources.txt' ($sources -join [Environment]::NewLine)
-# 既存の FLiveGameSource を使い、登録マクロのない実装も本体と同じ一覧で監視する。
-if ($owner -and $selected.Count) {
-    $lines = [Collections.Generic.List[string]]::new()
-    $lines.Add('// SPDX-License-Identifier: MIT')
-    $lines.Add('#pragma once')
-    $lines.Add('#include "Library/Framework/LiveCoding/LiveGameSource.h"')
-    $lines.Add('// このゲームのビルド対象から選んだ保存監視用のファイル。')
-    for ($i = 0; $i -lt $selected.Count; ++$i) {
-        $lines.Add(('static const FLiveGameSource GSelectedLiveSource{0}( "{1}" );' -f $i, $selected[$i]))
-    }
-    Write-LiveFile 'WatchSources.h' (($lines -join [Environment]::NewLine) + [Environment]::NewLine) ([Text.UTF8Encoding]::new($true))
-    Write-LiveFile 'WatchOwner.txt' $owner
-}
-else {
+if (!$owner) {
+    Write-LiveFile 'Sources.txt' ''
     Write-LiveFile 'WatchOwner.txt' ''
+    return
 }
-if (!$sources.Count) { return }
+Write-LiveFile 'Sources.txt' ($sources -join [Environment]::NewLine)
 Write-LiveFile 'Objects.txt' ($objects -join [Environment]::NewLine)
 
 # コンパイル前のヘッダーの内容を記録する。別管理の自己検査ディレクトリには入らない。
@@ -166,6 +158,8 @@ while ($directories.Count) {
     foreach ($item in Get-ChildItem -LiteralPath $directories.Pop() -Force) {
         if ($item.PSIsContainer) {
             if ($item.FullName -ne "$source\SelfTest" -and !$item.LinkType) { $directories.Push($item.FullName) }
+        } elseif ($automatic -and $item.Extension -eq '.cpp') {
+            [void]$excludedSources.Add($item.FullName.Substring($root.Length).Replace('\','/'))
         } elseif ($item.Extension -in '.h','.hpp','.inl','.hxx') {
             $relative = $item.FullName.Substring($root.Length).Replace('\','/')
             $algorithm = [Security.Cryptography.SHA256]::Create()
@@ -175,12 +169,38 @@ while ($directories.Count) {
         }
     }
 }
+$relativeSources = @($sources | ForEach-Object { $_.Substring($root.Length).Replace('\','/') })
+foreach ($relative in $relativeSources) { [void]$excludedSources.Remove($relative) }
+
+# 監視側と DLL の両方に同じ除外一覧を渡す。空の一覧でも自動選択の有無を区別する。
+if ($automatic -or $selected.Count) {
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('// SPDX-License-Identifier: MIT')
+    $lines.Add('#pragma once')
+    $lines.Add('#include "Library/Framework/LiveCoding/LiveGameSource.h"')
+    $lines.Add('// このゲームのビルド対象から選んだ保存監視用のファイル。')
+    for ($i = 0; $i -lt $selected.Count; ++$i) {
+        $lines.Add(('static const FLiveGameSource GSelectedLiveSource{0}( "{1}" );' -f $i, $selected[$i]))
+    }
+    if ($automatic) {
+        $names = @($excludedSources | ForEach-Object { '"' + $_.Substring('Source/'.Length) + '"' }) + 'nullptr'
+        $lines.Add('// 本体をビルドした時点で対象外だった実装は、新しく保存しても取り込まない。')
+        $lines.Add(('static const char* const GExcludedLiveSources[] = {{ {0} }};' -f ($names -join ', ')))
+        $lines.Add('static const bool GWatchNewLiveSources = FLiveGameSource::WatchNewSources( GExcludedLiveSources );')
+    }
+    Write-LiveFile 'WatchSources.h' (($lines -join [Environment]::NewLine) + [Environment]::NewLine) ([Text.UTF8Encoding]::new($true))
+    Write-LiveFile 'WatchOwner.txt' $owner
+}
+else {
+    Write-LiveFile 'WatchOwner.txt' ''
+}
 $manifest = [ordered]@{
     Configuration = $Configuration
     SourceSelectionHash = $selectionHash
-    Sources = @($sources | ForEach-Object { $_.Substring($root.Length).Replace('\','/') })
+    Sources = $relativeSources
     Headers = $headers
     FrameworkRoot = (Get-Item -LiteralPath $FrameworkRoot).FullName
     ProjectRoot = $root.TrimEnd('\')
 }
+if ($automatic) { $manifest['ExcludedSources'] = @($excludedSources) }
 Write-LiveFile 'Host.json' ($manifest | ConvertTo-Json -Depth 4)

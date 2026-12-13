@@ -19,6 +19,15 @@ struct FLiveGameSource
 		static const FLiveGameSource* First = nullptr; // 最後に登録したファイル。
 		return First;
 	}
+
+	// 自動選択時だけ、生成した監視一覧から本体ビルド時に対象外だった相対パスを受け取る。
+	static bool WatchNewSources( const char* const* Excluded )
+	{
+		ExcludedSources = Excluded;
+		return true;
+	}
+
+	inline static const char* const* ExcludedSources = nullptr; // 末尾は空ポインター。表がなければ従来の登録分だけを監視する。
 };
 
 // クラス以外の処理を分けた cpp の先頭に一度置く。DLL は本体の登録内容を使う。
