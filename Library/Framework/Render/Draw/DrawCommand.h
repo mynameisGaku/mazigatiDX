@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Render/SceneBloom.h"
+#include "Library/Core/Render/SceneExposure.h"
 #include "Library/Core/Render/DrawVertex3D.h"
 
 #include "Library/Core/Collection/Array.h"
@@ -93,7 +94,7 @@ enum class EDrawCommand : uint8
 	PopClip,          // FDrawPopClipData。1 つ前のクリップ範囲に戻す
 	Transform2D,      // FDrawMatrixData。2D の描画に掛かる変換（SetTransformTo2D）
 	// 描画先の追加（上のコマンドの形式は変えていない。描画先は、実行の終わりで元に戻る）
-	PushTarget,       // FDrawTargetData、共有深度の FDrawTargetWithDepthData、光のにじみを指定する FDrawTargetWithBloomData。描画先を、描き込める画像（レンダーターゲット）に替える（SetDrawScreen）。替えた先は、クリップなし・2D の変換なしから始まる
+	PushTarget,       // FDrawTargetData、共有深度の FDrawTargetWithDepthData、光のにじみや露出を指定する FDrawTargetWithBloomData・FDrawTargetWithExposureData。描画先を、描き込める画像（レンダーターゲット）に替える（SetDrawScreen）。替えた先は、クリップなし・2D の変換なしから始まる
 	PopTarget,        // FDrawPopTargetData。1 つ前の描画先に戻す（クリップ・2D の変換も、替える前に戻る）
 	Clear,            // FDrawClearData。いまの描画先の全体を、色（アルファつき）で塗りつぶす（ClearDrawScreen。クリップ範囲に関係なく全体）
 	CopyScreen,       // FDrawCopyScreenData。いまの描画先の矩形を、画像（矩形と同じ大きさ）へ写す（GetDrawScreenGraph）
@@ -457,6 +458,20 @@ struct FDrawTargetWithBloomData
 	int32 bEnabled = 0; // 1 ならブルームを適用する。
 	float32 Intensity = 0.0f; // 足し戻す光の倍率。
 	float32 Threshold = 0.0f; // 抽出を始める線形輝度。
+};
+
+// 描画先ごとの露出と任意のブルーム。列挙値は未使用のバイトが生じないよう 1 ワードで渡す。
+struct FDrawTargetWithExposureData
+{
+	static constexpr uint8 Flag = 4; // ブルームを同時に指定する場合はその印も付ける。
+	FDrawTargetWithBloomData Target; // 色の描画先と、同時に指定した場合のブルーム。
+	uint32 ViewId = 0; // 同じ画像を使う視点を区別する。
+	uint32 Mode = 0; // 固定か自動かを表す ESceneExposureMode の値。
+	float32 Ev = 0.0f; // HDR の露出補正。
+	float32 AutoMinEv = 0.0f; // 自動で選ぶ段数の下限。
+	float32 AutoMaxEv = 0.0f; // 自動で選ぶ段数の上限。
+	float32 AutoKey = 0.0f; // 目標の明るさ。
+	float32 AutoSpeed = 0.0f; // 明るさの変化に追従する速さ。
 };
 
 // 色の描画先と、既存の別の描画先が所有する深度を組み合わせる。
@@ -879,6 +894,7 @@ DRAW_DATA_CHECK( FDrawClipData );
 DRAW_DATA_CHECK( FDrawPopClipData );
 DRAW_DATA_CHECK( FDrawTargetData );
 DRAW_DATA_CHECK( FDrawTargetWithBloomData );
+DRAW_DATA_CHECK( FDrawTargetWithExposureData );
 DRAW_DATA_CHECK( FDrawTargetWithDepthData );
 DRAW_DATA_CHECK( FDrawPopTargetData );
 DRAW_DATA_CHECK( FDrawClearData );
@@ -1004,21 +1020,57 @@ struct FDrawCommandView
 	FORCEINLINE const char* GetStyledTextChars() const { return reinterpret_cast<const char*>( Data + sizeof( FDrawTextStyledData ) / 4 ); }
 };
 
-// 描画先の形式、長さと値を確認する。ブルームを受け取らない実行先も同じ形式を検査する。
-inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithDepthData& Out, FSceneBloom* OutBloom = nullptr )
+// 描画先の形式、長さと値を確認する。設定を使わない実行先も検査し、失敗時は出力を変更しない。
+inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithDepthData& Out, FSceneBloom* OutBloom = nullptr, FSceneExposure* OutExposure = nullptr, uint32* OutViewId = nullptr )
 {
-	if ( Command.Flags == FDrawTargetWithBloomData::Flag && Command.NumDataWords == sizeof( FDrawTargetWithBloomData ) / 4 )
+	const bool bExposure = ( Command.Flags & FDrawTargetWithExposureData::Flag ) != 0; // ブルームとの組み合わせも同じ長さ。
+	const bool bBloom = ( Command.Flags & FDrawTargetWithBloomData::Flag ) != 0; // 露出だけなら既定のブルームを変えない。
+	if ( bExposure || bBloom )
 	{
-		const auto Data = Command.Read<FDrawTargetWithBloomData>(); // 不正な値で別の描画先を変更しない。
+		const int32 Size = bExposure ? sizeof( FDrawTargetWithExposureData ) : sizeof( FDrawTargetWithBloomData ); // 印と長さの両方を照合する。
+		if ( ( Command.Flags & ~( FDrawTargetWithBloomData::Flag | FDrawTargetWithExposureData::Flag ) ) != 0 || Command.NumDataWords != Size / 4 )
+		{
+			return false;
+		}
+		FDrawTargetWithBloomData Data; // 画像とブルームを共通の手順で調べる。
+		FSceneExposure Exposure; // すべてを調べてから呼び出し元に渡す。
+		uint32 ViewId = 0; // 同じ画像に描く別の視点を区別する。
+		if ( bExposure )
+		{
+			const auto Packet = Command.Read<FDrawTargetWithExposureData>(); // 記録時点の露出と描画先。
+			if ( Packet.Mode != static_cast<uint32>( ESceneExposureMode::Fixed ) && Packet.Mode != static_cast<uint32>( ESceneExposureMode::Auto ) )
+			{
+				return false;
+			}
+			Exposure = { static_cast<ESceneExposureMode>( Packet.Mode ), Packet.Ev, Packet.AutoMinEv, Packet.AutoMaxEv, Packet.AutoKey, Packet.AutoSpeed };
+			if ( !Exposure.IsValid() )
+			{
+				return false;
+			}
+			ViewId = Packet.ViewId;
+			Data = Packet.Target;
+		}
+		else
+		{
+			Data = Command.Read<FDrawTargetWithBloomData>();
+		}
 		const FSceneBloom Bloom{ Data.bEnabled == 1, Data.Intensity, Data.Threshold }; // プロセス共通の設定には書き込まない。
 		if ( Data.Handle < 0 || ( Data.bEnabled != 0 && Data.bEnabled != 1 ) || !Bloom.IsValid() )
 		{
 			return false;
 		}
 		Out = { Data.Handle, -1 };
-		if ( OutBloom )
+		if ( bBloom && OutBloom )
 		{
 			*OutBloom = Bloom;
+		}
+		if ( bExposure && OutExposure )
+		{
+			*OutExposure = Exposure;
+		}
+		if ( bExposure && OutViewId )
+		{
+			*OutViewId = ViewId;
 		}
 		return true;
 	}

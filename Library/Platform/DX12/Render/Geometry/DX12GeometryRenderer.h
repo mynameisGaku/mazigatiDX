@@ -83,7 +83,8 @@ class CDX12GeometryRenderer : public IRenderGeometry3D
 	// 3D の描画を、線形の光の HDR の画像へ描く。nullptr（既定）なら使わない。描画先が 1 枚の RGBA8 でなければ、使わない。EndFrame で外れる
 	void SetSceneLinearTarget( ID3D12Resource *Color ) { SceneLinearTarget = Color; }
 	// 3D の区間を書き戻すときの露出（既定は 0 段 = 1 倍）。DeltaSeconds は、自動露出が近づける時間（次の書き戻しで使い、使ったら 0）
-	void SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds );
+	// 描画先と視点の組で履歴を選ぶ。フレーム番号 0 では呼び出し側で時間の重複を防ぐ。
+	void SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds, uint64 TargetId = 0, uint32 ViewId = 0, uint64 FrameId = 0 );
 	// 3D の区間を書き戻すときの bloom（既定はにじませない）。次の書き戻しから効く
 	void SetSceneBloom( const FSceneBloom &Bloom ) { SceneBloom = Bloom; }
 	// このフレームの 3D 区間で使う FXAA の値を受け取る。

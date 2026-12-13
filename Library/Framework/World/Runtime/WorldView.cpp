@@ -110,10 +110,10 @@ namespace
 		}
 
 		// 太陽や天空光の設定を保持し、現在の視点に届く画面効果だけを合成する。
-		FWorldEnvironment GetViewEnvironment( bool bIncludeObserver, FCamera& OutCamera ) const
+		FWorldEnvironment GetViewEnvironment( bool bIncludeObserver, FCamera& OutCamera, uint32* OutViewId = nullptr ) const
 		{
 			const FWorldCamera* Active = nullptr; // 自由視点と代わりの視点には、配置カメラの効果を重ねない。
-			OutCamera = GetViewCamera( bIncludeObserver, &Active );
+			OutCamera = GetViewCamera( bIncludeObserver, &Active, OutViewId );
 			FWorldEnvironment Result = PostProcess.Resolve( Environment, OutCamera.Position ); // 先に位置に応じた領域を合成する。
 			if ( Active )
 			{
@@ -142,6 +142,7 @@ namespace
 				if ( Transform && Object.Camera->MakeCamera( Transform->GetWorldTransform() ).IsValid() )
 				{
 					PlayerCamera = Placed;
+					PlayerViewId = static_cast<uint32>( Object.Id );
 					Lens = Object.Camera.GetValue();
 					return;
 				}
@@ -149,8 +150,12 @@ namespace
 		}
 
 		// ゲームのカメラは上書きせず、自由カメラを操作中の表示にだけ別の視点を選ぶ。
-		FCamera GetViewCamera( bool bIncludeObserver, const FWorldCamera** OutLens = nullptr ) const
+		FCamera GetViewCamera( bool bIncludeObserver, const FWorldCamera** OutLens = nullptr, uint32* OutViewId = nullptr ) const
 		{
+			if ( OutViewId )
+			{
+				*OutViewId = 0; // 代わりの開始視点。
+			}
 			if ( OutLens )
 			{
 				*OutLens = nullptr;
@@ -161,6 +166,10 @@ namespace
 				const auto* Play = Instance ? Instance->GetSubsystem<CWorldPlaySubsystem>() : nullptr; // 通常起動では存在しない。
 				if ( Play && Play->IsObserver() )
 				{
+					if ( OutViewId )
+					{
+						*OutViewId = static_cast<uint32>( INDEX_NONE ); // F8 の自由視点は配置カメラと履歴を共有しない。
+					}
 					return Play->GetObserverCamera();
 				}
 			}
@@ -175,6 +184,10 @@ namespace
 						{
 							*OutLens = &Lens;
 						}
+						if ( OutViewId )
+						{
+							*OutViewId = PlayerViewId;
+						}
 						return Current;
 					}
 				}
@@ -186,10 +199,11 @@ namespace
 		void Draw( FDrawContext& Draw ) override
 		{
 			FCamera ViewCamera; // 空と物体に同じ向きと投影を使う。
-			const FWorldEnvironment Post = GetViewEnvironment( true, ViewCamera ); // 実際に表示する視点とその効果を一緒に選ぶ。
-			const bool bUsePost = Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
+			uint32 ViewId = 0; // 描画先が同じでも視点ごとに明るさを追う。
+			const FWorldEnvironment Post = GetViewEnvironment( true, ViewCamera, &ViewId ); // 実際に表示する視点とその効果を一緒に選ぶ。
+			const bool bUsePost = Post.bOverrideExposure || Post.Exposure.Mode == ESceneExposureMode::Auto || Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
 			PrepareTarget( bUsePost ); // 一時停止中の画面サイズ変更も描画前に反映する。
-			const bool bOffscreen = bUsePost && Target && ( Post.bOverrideBloom ? Draw.PushTargetWithBloom( Target, Post.Bloom ) : Draw.PushTarget( Target ) ); // 色補正の前に全体を合成する。
+			const bool bOffscreen = bUsePost && Target && NWorld::PushViewTarget( Draw, Target, Post, ViewId ); // 色補正の前に全体を合成する。
 			if ( bOffscreen )
 			{
 				Draw.Clear( FColor32::Black );
@@ -307,6 +321,7 @@ namespace
 		CWorldPostProcess PostProcess; // 現在のワールド内の領域。
 		FCamera Camera; // 追跡相手がいないときの視点と投影。
 		TWeakPtr<CGameObject> PlayerCamera; // カメラの寿命を延ばさず配置物の現在位置を追う。
+		uint32 PlayerViewId = 0; // プレイヤーに割り当てたカメラの物体番号。
 		FWorldCamera Lens; // 起動時のカメラ設定。位置と向きだけは配置物から毎回読む。
 		FWorldEnvironment Environment; // 親ワールドの太陽光と色補正。
 		int32 Width = 0; // 画面の横幅。

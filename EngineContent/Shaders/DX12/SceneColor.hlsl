@@ -193,12 +193,14 @@ float4 AdaptLuminance(float2 measured, float previous, bool bReset, float rate, 
 	bool bFresh = bReset || !(previous > 0.0) || !(previous < 1.0e30);
 	if (measured.y < 1.0e-3)
 	{
-		return float4(bFresh ? 1.0 : previous, 0.0, 0.0, 0.0); // the 3D touched nothing: keep the exposure
+		// 測光できない間も範囲の変更は反映し、次のフレームに範囲外の履歴を渡さない。
+		return float4(clamp(bFresh ? 1.0 : previous, settings.y, settings.z), 0.0, 0.0, 0.0);
 	}
 	float average = exp2(measured.x / measured.y);
 	float target = clamp(settings.x / average, settings.y, settings.z);
 	float adapted = bFresh ? target : exp2(lerp(log2(previous), log2(target), rate));
-	return float4(adapted, 0.0, 0.0, 0.0);
+	// 領域の移動で許容範囲が狭まったら、順応中でも新しい上下限を守る。
+	return float4(clamp(adapted, settings.y, settings.z), 0.0, 0.0, 0.0);
 }
 
 float4 MeasurePS(FullScreen i) : SV_Target

@@ -31,6 +31,9 @@ namespace NWorld
 	// 縦の視野角とカメラの前方の高さから空を描く。幅か高さが正でなければ描かない。
 	void DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, int32 Width, int32 Height, float32 ForwardY, float32 FovY );
 
+	// 視点ごとの HDR 設定と描画先をまとめて記録する。失敗したら PopTarget は不要。
+	bool PushViewTarget( FDrawContext& Draw, const TSharedPtr<IImage>& Target, const FWorldEnvironment& Environment, uint32 ViewId = 0 );
+
 	// ワールド全域の画面効果を別の描画先へ記録する。無効・準備失敗時は false を返し、呼び出し側は元の画像を使う。
 	bool DrawWorldPostProcess( FDrawContext& Draw, const FWorldEnvironment& Environment, const TSharedPtr<IImage>& Scene, TSharedPtr<CMaterial>& InOutMaterial, int32 Width, int32 Height );
 

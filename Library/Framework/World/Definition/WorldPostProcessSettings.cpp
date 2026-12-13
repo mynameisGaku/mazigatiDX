@@ -10,10 +10,19 @@ bool FWorldPostProcessSettings::IsValid() const
 	{
 		return NMath::IsFinite( Value ) && Value >= Min && Value <= Max;
 	};
+	// 片側だけを上書きする場合、もう片側は各視点で既に合成した値を使う。
+	if ( bOverrideAutoMinEv && bOverrideAutoMaxEv && AutoMinEv > AutoMaxEv )
+	{
+		return false;
+	}
+	if ( !InRange( AutoMinEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) || !InRange( AutoMaxEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) || !InRange( AutoKey, MinAutoKey, MaxAutoKey ) || !InRange( AutoSpeed, MinAutoSpeed, MaxAutoSpeed ) )
+	{
+		return false;
+	}
 	return InRange( BlendWeight, 0.0f, 1.0f ) && InRange( ExposureEV, -4.0f, 4.0f ) && InRange( Vignette, 0.0f, 1.0f ) && InRange( Desaturation, 0.0f, 1.0f ) && InRange( BloomIntensity, 0.0f, 8.0f ) && InRange( BloomThreshold, 0.0f, 64.0f );
 }
 
 bool FWorldPostProcessSettings::HasOverrides() const
 {
-	return bOverrideExposure || bOverrideVignette || bOverrideDesaturation || bOverrideBloomIntensity || bOverrideBloomThreshold;
+	return bOverrideExposure || bOverrideVignette || bOverrideDesaturation || bOverrideBloomIntensity || bOverrideBloomThreshold || bOverrideAutoExposure || bOverrideAutoMinEv || bOverrideAutoMaxEv || bOverrideAutoKey || bOverrideAutoSpeed;
 }

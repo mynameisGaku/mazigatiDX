@@ -438,7 +438,7 @@ namespace
 	}
 
 	// 主画面と選択カメラの描画を共通にし、色補正前後の画像だけ別々に保持する。
-	void RenderScene( FState& S, const FCamera& ViewCamera, const FWorldCamera* PreviewLens )
+	void RenderScene( FState& S, const FCamera& ViewCamera, const FWorldCamera* PreviewLens, uint32 ViewId )
 	{
 		const bool bPreview = PreviewLens != nullptr; // 選択カメラの調整を中央の自由視点に反映しない。
 		auto& Target = bPreview ? S.CameraPreview : S.ViewTarget; // 深度と色の描画先。
@@ -458,7 +458,7 @@ namespace
 		{
 			S.FrameTransforms = NWorld::ComputeAllWorldTransforms( World );
 		}
-		FWorldEnvironment PostSettings = NWorld::ResolvePostProcess( World, S.FrameTransforms, ViewCamera.Position ); // 描画先を開く前にブルームを決める。
+		FWorldEnvironment PostSettings = NWorld::ResolvePostProcess( World, S.FrameTransforms, ViewCamera.Position ); // 描画先を開く前に露出とブルームを決める。
 		if ( PreviewLens )
 		{
 			NWorld::BlendCameraPostProcess( PostSettings, PreviewLens->PostProcess );
@@ -471,7 +471,7 @@ namespace
 		const auto RecordInView = [&]( FDrawBuffer& Buffer, bool bClear, bool bWriteDepth, const auto& Record )
 		{
 			FDrawContext Draw( Buffer );
-			const bool bPushed = PostSettings.bOverrideBloom ? Draw.PushTargetWithBloom( Target, PostSettings.Bloom ) : Draw.PushTarget( Target ); // この表示の 3D 区間だけ変更する。
+			const bool bPushed = NWorld::PushViewTarget( Draw, Target, PostSettings, ViewId ); // この表示の 3D 区間だけ変更する。
 			if ( !bPushed )
 			{
 				return;
@@ -834,7 +834,7 @@ namespace
 		{
 			return;
 		}
-		RenderScene( S, Camera, &Selected->Camera.GetValue() );
+		RenderScene( S, Camera, &Selected->Camera.GetValue(), static_cast<uint32>( Selected->Id ) );
 		const auto& Display = S.bShowCameraPost ? S.CameraPost : S.CameraPreview; // 色補正のないワールドでは元の画像を使う。
 		Draw->AddRectFilled( ImVec2( Start.x - 2, Start.y - Line ), ImVec2( End.x + 2, End.y + 2 ), IM_COL32( 15, 15, 15, 245 ), 3.0f );
 		Draw->PushClipRect( ImVec2( Start.x, Start.y - Line ), End, true );
@@ -1149,7 +1149,7 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	FCamera ViewCamera = FCamera::MakePerspective( Camera.GetEye(), Camera.Target, S.View.FovY ); // ギズモや選択と共通の視点。
 	ViewCamera.Near = S.View.Near;
 	ViewCamera.Far = S.View.Far;
-	RenderScene( S, ViewCamera, nullptr );
+	RenderScene( S, ViewCamera, nullptr, 0 );
 
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	if ( S.ViewTarget.IsValid() )

@@ -93,6 +93,9 @@ bool CCanvasTargetScopes::EnterTarget( const FRenderTargetDrawView& Target, cons
 		Desc.DepthTarget = Target.Depth;
 		Desc.bOverrideSceneBloom = Target.bOverrideSceneBloom;
 		Desc.SceneBloom = Target.SceneBloom;
+		Desc.bOverrideSceneExposure = Target.bOverrideSceneExposure;
+		Desc.SceneExposure = Target.SceneExposure;
+		Desc.ExposureViewId = Target.ExposureViewId;
 		Desc.bClearColor = ClearColor != nullptr;
 		if ( ClearColor )
 		{
@@ -225,9 +228,14 @@ bool CCanvasTargetScopes::ExecuteScope( const FDrawCommandView& View )
 		FRenderTargetDrawView Next; // 替える先の色と、そのパスで使う深度。
 		FDrawTargetWithDepthData Data; // 通常の変更では色の番号だけを読む。
 		FSceneBloom Bloom; // 描画先を入れ替えても親側の効果と混ざらないようにする。
-		const bool bHasTarget = TryReadDrawTarget( View, Data, &Bloom ); // 形式と長さを確認してから画像を解決する。
+		FSceneExposure Exposure; // 画像を取得するときに設定が上書きされないよう一時的に受け取る。
+		uint32 ViewId = 0; // 視点を切り替えても別のカメラの明るさを使わない。
+		const bool bHasTarget = TryReadDrawTarget( View, Data, &Bloom, &Exposure, &ViewId ); // 形式と長さを確認してから画像を解決する。
 		bool bReady = SkipTargetDepth == 0 && SkipShadowDepth == 0 && Targets && bHasTarget && Targets->GetRenderTargetDrawView( Data.Handle, Next );
-		Next.bOverrideSceneBloom = View.Flags == FDrawTargetWithBloomData::Flag;
+		Next.bOverrideSceneExposure = ( View.Flags & FDrawTargetWithExposureData::Flag ) != 0;
+		Next.SceneExposure = Exposure;
+		Next.ExposureViewId = ViewId;
+		Next.bOverrideSceneBloom = ( View.Flags & FDrawTargetWithBloomData::Flag ) != 0;
 		Next.SceneBloom = Bloom;
 		if ( bReady && Data.DepthOwner >= 0 )
 		{

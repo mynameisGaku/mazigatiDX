@@ -41,6 +41,16 @@ public:
 		return PushTargetWithBloom( ToHandle( Target ), Bloom );
 	}
 
+	// HDR の露出を視点ごとに指定する。ブルームを省くとゲームの値を使う。画像か設定が無効なら記録しない。
+	bool PushTargetWithExposure( FImageHandle Target, const FSceneExposure& Exposure, uint32 ViewId = 0, const FSceneBloom* Bloom = nullptr );
+
+	// 画像を番号に変換し、露出とブルームを値として記録する。
+	template<typename TImage>
+	FORCEINLINE bool PushTargetWithExposure( const TImage& Target, const FSceneExposure& Exposure, uint32 ViewId = 0, const FSceneBloom* Bloom = nullptr )
+	{
+		return PushTargetWithExposure( ToHandle( Target ), Exposure, ViewId, Bloom );
+	}
+
 	// 色を書き込む画像と、同じ寸法の別の描画先が持つ深度を束縛する。深度の内容を保持して始める。ClearColor を指定した場合は色だけを消去する。
 	// 無効な番号や同じ画像は記録しない。実行先が共有に対応しない場合や深度が無い場合は、対の PopTarget まで描画を飛ばす。
 	bool PushTargetWithDepth( FImageHandle Target, FImageHandle DepthOwner, TOptional<FColor32> ClearColor = NullOpt );

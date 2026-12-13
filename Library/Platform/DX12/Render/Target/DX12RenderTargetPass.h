@@ -157,7 +157,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	bool bHealthy = false; // GPU異常後の再利用を防ぐ印。
 	ERenderLook Look = ERenderLook::Compat; // 標準見た目なら、RGBA8 の描画先 1 枚のパスでも、3D を線形の光の HDR で描く（Docs/R7_COLOR_SPACE.md）。
 	FSceneExposure Exposure = MakeNeutralSceneExposure(); // 主画面と同じ露出。
-	float32 ExposureSeconds = 0.0f; // 自動露出が、次に近づける時間（秒）。
+	float32 ExposureSeconds = 0.0f; // 今のフレームで各視点の露出を進める時間（秒）。
+	uint64 ExposureFrame = 0; // 同じ視点を複数のパスで描いても時間を二重に加えない。
 	bool bSceneFxaaEnabled = false; // 主画面と同じ 3D の輪郭補正設定。
 	FSceneBloom Bloom = MakeNeutralSceneBloom(); // 主画面と同じ bloom。
 	bool bClosing = false; // 終了処理中の印。

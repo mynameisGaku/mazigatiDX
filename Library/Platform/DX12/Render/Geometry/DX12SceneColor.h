@@ -40,6 +40,8 @@ class CDX12SceneColor
 	// 選んだ組の HDR の画像を、描画先（ColorRtv。RGBA8）へ書き戻す。トーンマップの前に、3D の光に露出を掛ける。自動露出なら、先に測って、DeltaSeconds（秒）の分だけ近づける。
 	// Bloom が有効なら、露出を掛けた光のしきい値を超える分を、にじませて足す（初めて使うときに、にじませる画像を作る。作れなければ、にじませない）。終わると、HDR の画像は読む状態
 	bool Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DESCRIPTOR_HANDLE ColorRtv, const FSceneExposure &Exposure, float32 DeltaSeconds, const FSceneBloom &Bloom, bool bEnableFxaa );
+	// 描画先と視点を指定する。3D を書き戻すまで履歴も時間も消費しない。
+	void SetExposureView( uint64 TargetId, uint32 ViewId, uint64 FrameId );
 	// bloom の段の数（半分の大きさから、2 x 2 の平均で縮める）
 	static constexpr int32 BloomLevels = 5;
 	// 3D の区間で描く先（選んだ組の HDR の画像の RTV）
@@ -98,7 +100,9 @@ class CDX12SceneColor
 	static int32 GetBloomSrvIndex( int32 Set, int32 Level );
 	D3D12_CPU_DESCRIPTOR_HANDLE GetBloomRtv( int32 Set, int32 Level ) const;
 	// 自動露出の画像と記述子（SRV は 3 * MaxSizes から、RTV は MaxSizes から）を作る
-	bool CreateExposureTextures();
+	bool CreateExposureTextures( int32 First = 0, int32 End = 4 );
+	// 視点に対応する履歴を探し、必要なら最も長く使っていない組を再利用する。
+	bool SelectExposureHistory( bool bAuto, float32& InOutSeconds );
 	D3D12_CPU_DESCRIPTOR_HANDLE GetExposureRtv( int32 Index ) const;
 	// 自動露出: 選んだ組の HDR の画像を測り、いまの露出を目標へ近づける
 	void Adapt( ID3D12GraphicsCommandList *Commands, const FSceneExposure &Exposure, float32 DeltaSeconds );
@@ -116,10 +120,28 @@ class CDX12SceneColor
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> BloomBrightPipeline; // bloom: しきい値を超える光を、半分の大きさへ（HDR）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> BloomDownPipeline;   // bloom: 2 x 2 の平均で縮める（HDR）
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> BloomUpPipeline;     // bloom: 下の段を足し戻す（HDR。加算の合成）
-	static constexpr int32 NumExposureTextures = 4;              // 測る画像・足した画像・いまの露出 2 枚（交互に書く）
+	// 画面の大きさに関係なく、同じ画像へ描く同じ視点だけが前回の明るさを引き継ぐ。
+	struct FExposureHistory
+	{
+		uint64 TargetId = 0; // 描画先の資源番号。主画面では 0。
+		uint32 ViewId = 0; // 同じ描画先に映すカメラの番号。
+		float32 MinEv = 0.0f; // 直前に適用した下限。
+		uint64 LastUse = 0; // 0 は空き。それ以外では使用順を記録する。
+		uint64 Frame = 0; // 最後に時間を進めたフレーム。
+		int32 Texture = 0; // 交互に書く 2 枚のうち前回の結果が入っている方。
+		float32 MaxEv = 0.0f; // 直前に適用した上限。
+	};
+	static constexpr int32 MaxExposureViews = 8; // 視点数が増えても履歴は上限内で再利用する。
+	static constexpr int32 NumExposureTextures = 2 + 2 * MaxExposureViews; // 共通の測光用 2 枚と視点ごとの履歴。
+	FExposureHistory Histories[MaxExposureViews]; // 各視点の直近の明るさ。
+	uint64 ExposureUse = 0; // 使用順の通し番号。
+	uint64 ExposureTargetId = 0; // 今回の描画先。
+	uint32 ExposureViewId = 0; // 今回の視点。
+	uint64 ExposureFrameId = 0; // パスをまたぐフレーム番号。
+	int32 ExposureSlot = 0; // 今回選んだ組の番号。
 	Microsoft::WRL::ComPtr<ID3D12Resource> ExposureTextures[NumExposureTextures];
 	D3D12_RESOURCE_STATES ExposureStates[NumExposureTextures] = {};
-	int32 CurrentExposure = 2;                                   // いまの露出を持つ画像（2 か 3）
+	int32 CurrentExposure = 2;                                   // 今の露出を持つ画像の番号。
 	bool bExposureHistory = false;                               // いまの露出があるか（無ければ、最初の測りで目標へ直接）
 	FSized Sets[MaxSizes];                                       // 大きさごとの組
 	int32 Selected = -1;                                         // いま使う組

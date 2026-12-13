@@ -322,7 +322,7 @@ namespace
 		}
 
 		// 共通項目の範囲は、どちらの部品に設定しても同じ。
-		constexpr const char* InvalidPostProcess = "画面効果の混合比・周辺減光・彩度低下は 0～1、露出は -4～4、光のにじみの強さは 0～8、明るさのしきい値は 0～64 にしてください";
+		constexpr const char* InvalidPostProcess = "画面効果の混合比・周辺減光・彩度低下は 0～1、露出補正は -4～4、ブルーム強度は 0～8、しきい値は 0～64、自動露出は -16～16（下限≦上限）、目標輝度は 0.001～4、速さは 0～20 にしてください";
 		if ( Object.Camera.IsSet() && !Object.Camera->IsValid() )
 		{
 			Report.Error( EWorldIssueCode::BadCamera, Id, Object.Camera->PostProcess.IsValid() ? "カメラの縦画角は 1～179 度、手前の距離は 0.001 以上、奥の距離は手前より大きくしてください" : InvalidPostProcess );

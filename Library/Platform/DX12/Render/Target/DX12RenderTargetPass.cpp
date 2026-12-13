@@ -430,6 +430,10 @@ bool CDX12RenderTargetPass::ClearColorAttachment( const FDX12TextureBinding &Tar
 
 bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 {
+	if ( Desc.bOverrideSceneExposure && ( !Desc.SceneExposure.IsValid() || ( Desc.SceneExposure.Mode != ESceneExposureMode::Fixed && Desc.SceneExposure.Mode != ESceneExposureMode::Auto ) ) )
+	{
+		return false;
+	}
 	if ( Desc.bOverrideSceneBloom && !Desc.SceneBloom.IsValid() )
 	{
 		return false;
@@ -593,8 +597,7 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 	Renderer->SetSceneBloom( bScenePass && Desc.bOverrideSceneBloom ? Desc.SceneBloom : Bloom );
 	Renderer->SetSceneFxaaEnabled( bSceneFxaaEnabled );
 	Renderer->SetGpuSegmentTimer( SegmentTimer );
-	Renderer->SetSceneExposure( Exposure, ExposureSeconds );
-	ExposureSeconds = 0.0f;
+	Renderer->SetSceneExposure( bScenePass && Desc.bOverrideSceneExposure ? Desc.SceneExposure : Exposure, ExposureSeconds, Handles[0].Value, Desc.ExposureViewId, ExposureFrame );
 	if ( !Renderer->BeginFrame( CurrentCommands.Get(), TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE>( ColorRtvs.GetData(), ColorRtvs.Num() ), ImageHeap, Desc.Scale, bFastDepthClear, ClearDepthValue, TArrayView<const uint64>( ForbiddenBindings.GetData(), ForbiddenBindings.Num() ), TArrayView<const ERenderTargetColorFormat>( ColorFormats.GetData(), ColorFormats.Num() ) ) )
 	{
 		CurrentCommands.Reset();
@@ -844,4 +847,5 @@ void CDX12RenderTargetPass::SetSceneExposure( const FSceneExposure &InExposure, 
 {
 	Exposure = InExposure;
 	ExposureSeconds = DeltaSeconds;
+	++ExposureFrame;
 }

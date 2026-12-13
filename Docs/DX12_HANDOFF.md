@@ -19,6 +19,12 @@
 - `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
 - [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
+## カメラとボリュームの自動露出（2026-12-14）
+
+- [自動露出の使い方](EDITOR_WORKSPACE.md#自動露出)と[描画先ごとの履歴](R7_COLOR_SPACE.md#視点別の自動露出)を参照。測光方式は [Epic の基本測光](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine)、項目の合成順は UE 5.9 の `SceneView.cpp` と `PostProcessEyeAdaptation.cpp` を参照した。
+- カメラは `Camera.PostProcess`、領域は `PostProcessVolume` に `AutoExposure`、`AutoMinEv`、`AutoMaxEv`、`AutoKey`、`AutoSpeed` と、それぞれに `Override` を付けた真偽値を持つ。古いワールドは既定のまま読める。領域とカメラを重ねてもゲーム全体の HDR 補正と出力色の露出補正は個別に維持する。
+- エディターと再生時は配置カメラの物体番号を履歴の識別に使う。F8 の自由視点と開始視点を区別する。自動露出は標準表示でのみ反映される。UI、空や画面全体の色補正は測光に含めない。
+
 ## カメラ別の補正とブルーム（2026-12-14）
 
 - [カメラ](https://dev.epicgames.com/documentation/en-us/unreal-engine/cameras-in-unreal-engine)の設定は UE 5.9 の `CameraComponent.cpp`、`LocalPlayer.cpp` と `SceneView.cpp` の合成順を参照した。共通の `FWorldPostProcessSettings` を使い、領域は従来の形式、カメラは `Camera.PostProcess` に保存する。設定のないカメラは従来通り。独自の描画では領域の計算後に `NWorld::BlendCameraPostProcess` を呼ぶ。F8 の自由視点やカメラを失ったときには適用しない。

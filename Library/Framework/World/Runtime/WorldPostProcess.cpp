@@ -8,19 +8,76 @@
 
 namespace
 {
-	// 一部だけ上書きした場合はゲームの強度やしきい値を引き継ぐ。エンジンの起動前には定義の既定値を使う。
+	// 露出とブルームは別々にゲーム設定を引き継ぐ。起動前は定義の既定値を使う。
 	FWorldEnvironment BeginView( FWorldEnvironment Base )
 	{
-		if ( const auto* Look = GetAppSubsystem<IRenderLookSettings>(); Look && !Base.bOverrideBloom )
+		if ( const auto* Look = GetAppSubsystem<IRenderLookSettings>() )
 		{
-			Base.Bloom = Look->GetSceneBloom();
+			if ( !Base.bOverrideBloom )
+			{
+				Base.Bloom = Look->GetSceneBloom();
+			}
+			if ( !Base.bOverrideExposure )
+			{
+				Base.Exposure = Look->GetSceneExposure();
+			}
 		}
 		return Base;
+	}
+
+	// 露出の方式は重みが正の領域で切り替え、数値は個別に混ぜる。ゲームが設定した補正の段数は保つ。
+	void BlendAutoExposure( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings, float32 Weight )
+	{
+		if ( !( Settings.bOverrideAutoExposure || Settings.bOverrideAutoMinEv || Settings.bOverrideAutoMaxEv || Settings.bOverrideAutoKey || Settings.bOverrideAutoSpeed ) )
+		{
+			return;
+		}
+		InOut.bOverrideExposure = true;
+		FSceneExposure& Exposure = InOut.Exposure; // この視点だけに反映し、アプリの設定は変更しない。
+		if ( Settings.bOverrideAutoExposure )
+		{
+			Exposure.Mode = Settings.bAutoExposure ? ESceneExposureMode::Auto : ESceneExposureMode::Fixed;
+		}
+		// 重みが 1 のときは、元の値が大きくても指定した小さな目標輝度を失わない。
+		const auto Blend = [Weight]( float32 Current, float32 Target ) { return Current * ( 1.0f - Weight ) + Target * Weight; };
+		if ( Settings.bOverrideAutoMinEv )
+		{
+			Exposure.AutoMinEv = Blend( Exposure.AutoMinEv, Settings.AutoMinEv );
+		}
+		if ( Settings.bOverrideAutoMaxEv )
+		{
+			Exposure.AutoMaxEv = Blend( Exposure.AutoMaxEv, Settings.AutoMaxEv );
+		}
+		// 片側の補間結果が既存の範囲を越えたら、指定した側にもう片方を合わせる。
+		if ( Exposure.AutoMinEv > Exposure.AutoMaxEv )
+		{
+			if ( Settings.bOverrideAutoMinEv )
+			{
+				Exposure.AutoMaxEv = Exposure.AutoMinEv;
+			}
+			else
+			{
+				Exposure.AutoMinEv = Exposure.AutoMaxEv;
+			}
+		}
+		if ( Settings.bOverrideAutoKey )
+		{
+			Exposure.AutoKey = Blend( Exposure.AutoKey, Settings.AutoKey );
+		}
+		if ( Settings.bOverrideAutoSpeed )
+		{
+			Exposure.AutoSpeed = Blend( Exposure.AutoSpeed, Settings.AutoSpeed );
+		}
 	}
 
 	// カメラも領域も同じ式で、チェックを入れた項目だけを重ねる。
 	void BlendSettings( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings, float32 Weight )
 	{
+		if ( Weight <= 0.0f )
+		{
+			return;
+		}
+		BlendAutoExposure( InOut, Settings, Weight );
 		if ( Settings.bOverrideBloomIntensity )
 		{
 			InOut.Bloom.Intensity = NMath::Lerp( InOut.Bloom.Intensity, Settings.BloomIntensity, Weight );

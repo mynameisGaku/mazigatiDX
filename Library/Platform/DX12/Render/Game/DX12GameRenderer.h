@@ -52,7 +52,8 @@ class CDX12GameRenderer
 	// 次の BeginFrame の前に呼ぶ: 標準見た目の 3D の区間（Docs/R7_COLOR_SPACE.md）で使う描画先の色の実体（RGBA8、状態は RENDER_TARGET）。nullptr なら使わない
 	void SetSceneLinearTarget( ID3D12Resource *Color );
 	// 標準見た目の 3D の区間を書き戻すときの露出（既定は 1 倍）。DeltaSeconds は、自動露出が近づける時間。次の書き戻しから効く
-	void SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds );
+	// 描画先と視点の組で履歴を選ぶ。フレーム番号 0 では呼び出し側で時間の重複を防ぐ。
+	void SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds, uint64 TargetId = 0, uint32 ViewId = 0, uint64 FrameId = 0 );
 	// 標準見た目の 3D の区間を書き戻すときの bloom（既定はにじませない）。次の書き戻しから効く
 	void SetSceneBloom( const FSceneBloom &Bloom );
 	// 次の描画区間に適用する FXAA 設定を渡す。

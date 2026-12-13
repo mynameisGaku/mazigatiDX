@@ -670,7 +670,14 @@ namespace
 		const bool bDesaturation = bAll || MatchesSection( S, "画面効果 上書き 彩度低下 override desaturation" ); // 彩度低下の行。
 		const bool bBloomIntensity = bAll || MatchesSection( S, "画面効果 上書き ブルーム強度 にじみ override bloom intensity bloomintensity" ); // 光のにじみの強さ。
 		const bool bBloomThreshold = bAll || MatchesSection( S, "画面効果 上書き ブルームしきい値 閾値 にじみ override bloom threshold bloomthreshold" ); // 光がにじみ始める明るさ。
-		if ( !bPriority && !bRadius && !bWeight && !bEnabled && !bUnbound && !bExtent && !bExposure && !bVignette && !bDesaturation && !bBloomIntensity && !bBloomThreshold )
+		const bool bAutoGroup = bAll || MatchesSection( S, "画面効果 上書き 自動露出 順応 override auto exposure autoexposure eye adaptation" ); // 自動露出を検索したら全項目を表示する。
+		const bool bMetering = bAutoGroup || MatchesSection( S, "測光モード 固定 自動（基本） metering mode fixed auto (basic) auto basic" ); // 明るさの測り方。
+		const bool bMinEv = bAutoGroup || MatchesSection( S, "最小 EV 最小EV 下限 min ev minev autominev" ); // 暗くできる下限。
+		const bool bMaxEv = bAutoGroup || MatchesSection( S, "最大 EV 最大EV 上限 max ev maxev automaxev" ); // 明るくできる上限。
+		const bool bKey = bAutoGroup || MatchesSection( S, "目標輝度 中間灰色 target luminance middle gray autokey" ); // 明るさの目標。
+		const bool bSpeed = bAutoGroup || MatchesSection( S, "順応速度 速さ adaptation speed autospeed" ); // 目標への追従速度。
+		const bool bShowAuto = bMetering || bMinEv || bMaxEv || bKey || bSpeed; // 検索結果がないときは小見出しも隠す。
+		if ( !bPriority && !bRadius && !bWeight && !bEnabled && !bUnbound && !bExtent && !bExposure && !bVignette && !bDesaturation && !bBloomIntensity && !bBloomThreshold && !bShowAuto )
 		{
 			return;
 		}
@@ -694,10 +701,24 @@ namespace
 		const float32 Gap = ImGui::GetStyle().ItemSpacing.x; // 値とリセットの間隔。
 		const float32 Button = ImGui::GetFrameHeight(); // チェックとリセットの幅。
 		const float32 Width = ImGui::GetContentRegionAvail().x; // 詳細の現在幅。
-		const float32 Indent = NMath::Max( ImGui::CalcTextSize( Text( "ブレンドウェイト", "Blend Weight" ) ).x, ImGui::CalcTextSize( Text( "ブルームしきい値", "Bloom Threshold" ) ).x + Button + Gap ) + Gap; // 上書き用のチェックを置いても数値欄がずれない幅。
+		const float32 ExposureLabelWidth = NMath::Max( ImGui::CalcTextSize( Text( "目標輝度", "Target Luminance" ) ).x, ImGui::CalcTextSize( Text( "順応速度", "Adaptation Speed" ) ).x ); // 英語表示で長い自動露出のラベル。
+		const float32 LabelWidth = NMath::Max( ImGui::CalcTextSize( Text( "ブルームしきい値", "Bloom Threshold" ) ).x, ExposureLabelWidth ); // 日英それぞれで最も長い見出しの幅。
+		const float32 Indent = NMath::Max( ImGui::CalcTextSize( Text( "ブレンドウェイト", "Blend Weight" ) ).x, LabelWidth + Button + Gap ) + Gap; // 上書き用のチェックを置いても数値欄がずれない幅。
 		// 設定の切り替えとリセットは独立した履歴にする。数値のドラッグ中は同じ項目をまとめる。
-		const auto Commit = [&]( const TSettings& Edited, const char* Key )
+		const auto Commit = [&]( TSettings Edited, const char* Key )
 		{
+			// 両端を指定したときだけ、今動かした側を優先してもう一方を同じ履歴内でそろえる。
+			if ( Edited.bOverrideAutoMinEv && Edited.bOverrideAutoMaxEv && Edited.AutoMinEv > Edited.AutoMaxEv )
+			{
+				if ( !Settings.bOverrideAutoMinEv || Edited.AutoMinEv != Settings.AutoMinEv )
+				{
+					Edited.AutoMaxEv = Edited.AutoMinEv;
+				}
+				else
+				{
+					Edited.AutoMinEv = Edited.AutoMaxEv;
+				}
+			}
 			if ( Edited.IsValid() )
 			{
 				Settings = Edited;
@@ -722,6 +743,16 @@ namespace
 			}
 			ImGui::SetNextItemWidth( NMath::Max( 8.0f, ImGui::GetContentRegionAvail().x - Button - Gap ) );
 		};
+		// 数値と測光モードで同じ上書き操作を使う。解除した項目の入力値も保持する。
+		const auto DrawOverride = [&]( const char* Label, bool TSettings::* Override )
+		{
+			TSettings Edited = Settings; // 値の編集と上書きの切り替えは別操作。
+			if ( ImGui::Checkbox( Label, &( Edited.*Override ) ) )
+			{
+				Commit( Edited, nullptr );
+			}
+			ImGui::SetItemTooltip( "%s", Text( "この項目を上書き", "Override this property" ) );
+		};
 		// チェックした効果だけを上書きする。共通の合成条件は常に直接編集する。
 		const auto DrawValue = [&]( const char* Key, const char* Label, bool bShow, float32 TSettings::* Field, float32 Step, float32 Min, float32 Max, const char* Format, bool TSettings::* Override = nullptr )
 		{
@@ -733,12 +764,7 @@ namespace
 			const float32 Left = ImGui::GetCursorPosX(); // ラベルと値を同じ位置から配置する。
 			if ( Override )
 			{
-				TSettings Edited = Settings; // 値の編集と上書きの切り替えは別操作。
-				if ( ImGui::Checkbox( Label, &( Edited.*Override ) ) )
-				{
-					Commit( Edited, nullptr );
-				}
-				ImGui::SetItemTooltip( "%s", Text( "この項目を上書き", "Override this property" ) );
+				DrawOverride( Label, Override );
 			}
 			else
 			{
@@ -825,6 +851,50 @@ namespace
 		DrawValue( bVolume ? "Inspector.Volume.Exposure" : "Inspector.Camera.Exposure", Text( "露出補正", "Exposure" ), bExposure, &TSettings::ExposureEV, 0.02f, -4.0f, 4.0f, "%+.2f EV", &TSettings::bOverrideExposure );
 		DrawValue( bVolume ? "Inspector.Volume.Vignette" : "Inspector.Camera.Vignette", Text( "周辺減光", "Vignette" ), bVignette, &TSettings::Vignette, 0.01f, 0.0f, 1.0f, "%.2f", &TSettings::bOverrideVignette );
 		DrawValue( bVolume ? "Inspector.Volume.Desaturation" : "Inspector.Camera.Desaturation", Text( "彩度低下", "Desaturation" ), bDesaturation, &TSettings::Desaturation, 0.01f, 0.0f, 1.0f, "%.2f", &TSettings::bOverrideDesaturation );
+
+		if ( !bShowAuto )
+		{
+			return;
+		}
+		if ( !S.InspectorFilter.IsEmpty() )
+		{
+			ImGui::SetNextItemOpen( true );
+		}
+		const bool bExpanded = ImGui::TreeNodeEx( "##AutoExposure", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen, "%s", Text( "自動露出", "Auto Exposure" ) ); // 折りたたんでも他の効果と同じ列を使う。
+		ImGui::SetItemTooltip( "%s", Text( "DX12 の標準表示で有効", "Requires DX12 Standard" ) );
+		if ( !bExpanded )
+		{
+			return;
+		}
+		if ( bMetering )
+		{
+			ImGui::PushID( bVolume ? "Inspector.Volume.AutoExposure" : "Inspector.Camera.AutoExposure" );
+			const float32 Left = ImGui::GetCursorPosX(); // 数値と同じ左位置にそろえる。
+			DrawOverride( Text( "測光モード", "Metering Mode" ), &TSettings::bOverrideAutoExposure );
+			const char* const Modes[] = { Text( "固定", "Fixed" ), Text( "自動（基本）", "Auto (Basic)" ) }; // 3D の明るさの対数平均を使う方式。
+			int32 Mode = Settings.bAutoExposure ? 1 : 0; // 上書きしないときも直前の選択を表示する。
+			ImGui::BeginDisabled( !Settings.bOverrideAutoExposure );
+			BeginValue( Left, ImGui::CalcTextSize( Modes[1] ).x + Button + Gap );
+			const bool bChanged = ImGui::Combo( "##value", &Mode, Modes, IM_ARRAYSIZE( Modes ) ); // 選択の確定後に一度だけ記録する。
+			ImGui::EndDisabled();
+			bool bReset = false; // 数値と同様に上書きの有無を変えずモードだけ戻す。
+			if ( Settings.bAutoExposure != Defaults.bAutoExposure )
+			{
+				ImGui::SameLine( 0, Gap );
+				bReset = TransformButton( false, false );
+			}
+			if ( bChanged || bReset )
+			{
+				TSettings Edited = Settings; // ほかの領域から継承する値には触れない。
+				Edited.bAutoExposure = bReset ? Defaults.bAutoExposure : Mode != 0;
+				Commit( Edited, nullptr );
+			}
+			ImGui::PopID();
+		}
+		DrawValue( bVolume ? "Inspector.Volume.AutoMinEv" : "Inspector.Camera.AutoMinEv", Text( "最小 EV", "Min EV" ), bMinEv, &TSettings::AutoMinEv, 0.05f, FSceneExposure::MinEv, FSceneExposure::MaxEv, "%+.2f", &TSettings::bOverrideAutoMinEv );
+		DrawValue( bVolume ? "Inspector.Volume.AutoMaxEv" : "Inspector.Camera.AutoMaxEv", Text( "最大 EV", "Max EV" ), bMaxEv, &TSettings::AutoMaxEv, 0.05f, FSceneExposure::MinEv, FSceneExposure::MaxEv, "%+.2f", &TSettings::bOverrideAutoMaxEv );
+		DrawValue( bVolume ? "Inspector.Volume.AutoKey" : "Inspector.Camera.AutoKey", Text( "目標輝度", "Target Luminance" ), bKey, &TSettings::AutoKey, 0.001f, TSettings::MinAutoKey, TSettings::MaxAutoKey, "%.3f", &TSettings::bOverrideAutoKey );
+		DrawValue( bVolume ? "Inspector.Volume.AutoSpeed" : "Inspector.Camera.AutoSpeed", Text( "順応速度", "Adaptation Speed" ), bSpeed, &TSettings::AutoSpeed, 0.05f, TSettings::MinAutoSpeed, TSettings::MaxAutoSpeed, "%.2f", &TSettings::bOverrideAutoSpeed );
 	}
 
 	void DrawComponents( FState& S, const FWorldObject& Object )

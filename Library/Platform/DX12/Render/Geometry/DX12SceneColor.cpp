@@ -193,23 +193,26 @@ bool CDX12SceneColor::EnsureFxaaPipeline()
 	return true;
 }
 
-bool CDX12SceneColor::CreateExposureTextures()
+bool CDX12SceneColor::CreateExposureTextures( int32 First, int32 End )
 {
-	// [0] 測る画像（ブロックごとの、輝度の対数の和と、触れた割合の和）・[1] 1 画素に足したもの・[2][3] いまの露出（交互に書く）
-	const DXGI_FORMAT Formats[NumExposureTextures] = { DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT };
-	const int32 Sizes[NumExposureTextures] = { MeasureSize, 1, 1, 1 };
+	// 最初の 2 枚は測光用。以降は必要になった視点の分だけ画像を確保し、記述子を作り直さない。
 	D3D12_HEAP_PROPERTIES Heap = {};
 	Heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-	for ( int32 Index = 0; Index < NumExposureTextures; ++Index )
+	for ( int32 Index = First; Index < End; ++Index )
 	{
+		if ( ExposureTextures[Index] )
+		{
+			continue;
+		}
+		const int32 Size = Index == 0 ? MeasureSize : 1; // 集計結果と履歴は各 1 画素。
 		D3D12_RESOURCE_DESC Desc = {};
 		Desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-		Desc.Width = static_cast<UINT64>( Sizes[Index] );
-		Desc.Height = static_cast<UINT>( Sizes[Index] );
+		Desc.Width = static_cast<UINT64>( Size );
+		Desc.Height = static_cast<UINT>( Size );
 		Desc.DepthOrArraySize = 1;
 		Desc.MipLevels = 1;
 		Desc.SampleDesc.Count = 1;
-		Desc.Format = Formats[Index];
+		Desc.Format = Index < 2 ? DXGI_FORMAT_R32G32_FLOAT : DXGI_FORMAT_R32_FLOAT;
 		Desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
 		D3D12_CLEAR_VALUE Clear = {};
 		Clear.Format = Desc.Format;
@@ -223,12 +226,63 @@ bool CDX12SceneColor::CreateExposureTextures()
 		View.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
 		View.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 		View.Texture2D.MipLevels = 1;
-		View.Format = Formats[Index];
+		View.Format = Desc.Format;
 		D3D12_CPU_DESCRIPTOR_HANDLE Slot = SrvHeap->GetCPUDescriptorHandleForHeapStart();
 		Slot.ptr += static_cast<SIZE_T>( 3 * MaxSizes + Index ) * SrvStride;
 		Device->CreateShaderResourceView( ExposureTextures[Index].Get(), &View, Slot );
 	}
-	CurrentExposure = 2;
+	return true;
+}
+
+void CDX12SceneColor::SetExposureView( uint64 TargetId, uint32 ViewId, uint64 FrameId )
+{
+	ExposureTargetId = TargetId;
+	ExposureViewId = ViewId;
+	ExposureFrameId = FrameId;
+}
+
+bool CDX12SceneColor::SelectExposureHistory( bool bAuto, float32& InOutSeconds )
+{
+	if ( !bAuto && ExposureUse == 0 )
+	{
+		return false;
+	}
+	int32 Oldest = 0; // 空きを優先し、満杯なら最後に使った順で選ぶ。
+	for ( int32 Index = 0; Index < MaxExposureViews; ++Index )
+	{
+		FExposureHistory& History = Histories[Index]; // 描画先が同じでも別のカメラには渡さない。
+		if ( History.LastUse && History.TargetId == ExposureTargetId && History.ViewId == ExposureViewId )
+		{
+			if ( !bAuto )
+			{
+				History = {}; // 固定から自動に戻したときは現在の明るさから始める。
+				return false;
+			}
+			if ( ExposureFrameId && History.Frame == ExposureFrameId )
+			{
+				InOutSeconds = 0.0f;
+			}
+			ExposureSlot = Index;
+			CurrentExposure = History.Texture;
+			bExposureHistory = true;
+			return true;
+		}
+		if ( History.LastUse < Histories[Oldest].LastUse )
+		{
+			Oldest = Index;
+		}
+	}
+	if ( !bAuto )
+	{
+		return false;
+	}
+	const int32 First = 2 + 2 * Oldest; // 測光用 2 枚の後ろに履歴を置く。
+	if ( !ExposureTextures[First + 1] && !CreateExposureTextures( First, First + 2 ) )
+	{
+		return false; // 画像を用意できない視点は固定露出で描く。
+	}
+	ExposureSlot = Oldest;
+	CurrentExposure = First;
 	bExposureHistory = false;
 	return true;
 }
@@ -531,8 +585,17 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 {
 	const float32 Seconds = NMath::IsFinite( DeltaSeconds ) ? NMath::Clamp( DeltaSeconds, 0.0f, 1.0f ) : 0.0f;
 	const float32 Rate = 1.0f - NMath::Exp( -Seconds * Exposure.AutoSpeed ); // この時間で、目標へ近づく割合（対数で）
-	// [2] = 1 なら、前の露出が無い（目標へ直接）。[3] = 近づく割合。[4] = 目標の明るさ。[5][6] = 自動の倍率の範囲
-	const float32 Values[12] = { 1.0f, 0.0f, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, NMath::Pow( 2.0f, Exposure.AutoMinEv ), NMath::Pow( 2.0f, Exposure.AutoMaxEv ), 0.0f };
+	FExposureHistory& History = Histories[ExposureSlot]; // 同じフレームの後続パスは直前の結果をそのまま読む。
+	if ( bExposureHistory && Rate == 0.0f && History.MinEv == Exposure.AutoMinEv && History.MaxEv == Exposure.AutoMaxEv )
+	{
+		History.LastUse = ++ExposureUse;
+		History.Frame = ExposureFrameId;
+		return;
+	}
+	// 直接設定された極端な段数も倍率に変換できる範囲に収める。
+	const float32 MinScale = NMath::Pow( 2.0f, NMath::Clamp( Exposure.AutoMinEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) );
+	const float32 MaxScale = NMath::Pow( 2.0f, NMath::Clamp( Exposure.AutoMaxEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) );
+	const float32 Values[12] = { 1.0f, 0.0f, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, MinScale, MaxScale, 0.0f }; // 最初の測光では履歴を読まず目標に合わせる。
 	// 測る: HDR の画像を 16 x 16 のブロックに分けて、触れた割合で重み付けした輝度の対数を足す
 	Transition( Commands, ExposureTextures[0].Get(), ExposureStates[0], D3D12_RESOURCE_STATE_RENDER_TARGET );
 	DrawPass( Commands, MeasurePipeline.Get(), GetExposureRtv( 0 ), MeasureSize, MeasureSize, 3 * Selected + 1, Values );
@@ -542,11 +605,12 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	DrawPass( Commands, ReducePipeline.Get(), GetExposureRtv( 1 ), 1, 1, 3 * MaxSizes, Values );
 	// いまの露出（t2）から、目標へ近づけた露出を、もう 1 枚へ書く
 	Transition( Commands, ExposureTextures[1].Get(), ExposureStates[1], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
-	const int32 Next = CurrentExposure == 2 ? 3 : 2;
+	const int32 Next = CurrentExposure ^ 1; // この視点の偶数・奇数の 2 枚だけを交互に使う。
 	Transition( Commands, ExposureTextures[Next].Get(), ExposureStates[Next], D3D12_RESOURCE_STATE_RENDER_TARGET );
 	DrawPass( Commands, AdaptPipeline.Get(), GetExposureRtv( Next ), 1, 1, 3 * MaxSizes + 1, Values );
 	Transition( Commands, ExposureTextures[Next].Get(), ExposureStates[Next], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	CurrentExposure = Next;
+	History = { ExposureTargetId, ExposureViewId, Exposure.AutoMinEv, ++ExposureUse, ExposureFrameId, Next, Exposure.AutoMaxEv };
 	bExposureHistory = true;
 }
 
@@ -558,7 +622,7 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	}
 	FSized &Set = Sets[Selected];
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
-	const bool bAuto = Exposure.Mode == ESceneExposureMode::Auto && Exposure.IsValid() && ExposureTextures[0];
+	const bool bAuto = SelectExposureHistory( Exposure.Mode == ESceneExposureMode::Auto && Exposure.IsValid() && ExposureTextures[0], DeltaSeconds );
 	if ( bAuto )
 	{
 		Adapt( Commands, Exposure, DeltaSeconds );
@@ -645,7 +709,14 @@ void CDX12SceneColor::ResetAfterGPUIdle()
 	{
 		Texture.Reset();
 	}
+	for ( FExposureHistory& History : Histories )
+	{
+		History = {};
+	}
+	ExposureUse = 0;
+	CurrentExposure = 2;
 	bExposureHistory = false;
+	SetExposureView( 0, 0, 0 );
 	SrvHeap.Reset();
 	RtvHeap.Reset();
 	BloomUpPipeline.Reset();

@@ -1,12 +1,13 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Render/SceneExposure.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
 // カメラと領域で共通の画面効果。上書きを外しても編集した値を保存する。
 struct FWorldPostProcessSettings
 {
 	float32 BlendWeight = 1.0f; // 有効な項目すべてに掛ける強さ（0～1）。
-	bool bOverrideExposure = false; // 露出を上書きする。
+	bool bOverrideExposure = false; // 描画後の露出補正を上書きする。
 	bool bOverrideVignette = false; // 周辺減光を上書きする。
 	bool bOverrideDesaturation = false; // 彩度の低下量を上書きする。
 	bool bOverrideBloomIntensity = false; // 光のにじみの強さを上書きする。
@@ -17,7 +18,22 @@ struct FWorldPostProcessSettings
 	float32 BloomIntensity = 0.25f; // 光のにじみの強さ（0～8）。
 	float32 BloomThreshold = 1.0f; // 光がにじみ始める明るさ（0～64）。
 
-	// 上書きを外した項目を含め、すべての数値が有限かつ範囲内なら真。
+	static constexpr float32 MinAutoKey = 0.001f; // 自動露出の目標輝度の下限。
+	static constexpr float32 MaxAutoKey = 4.0f; // 自動露出の目標輝度の上限。
+	static constexpr float32 MinAutoSpeed = 0.0f; // 速さ 0 では最初に測った露出を保つ。
+	static constexpr float32 MaxAutoSpeed = 20.0f; // 明るさの変化に追従する速さの上限。
+	bool bOverrideAutoExposure = false; // 露出を自動で調整するかを上書きする。
+	bool bAutoExposure = false; // 3D の明るさを測って露出を調整する。
+	bool bOverrideAutoMinEv = false; // 自動露出の下限を上書きする。
+	bool bOverrideAutoMaxEv = false; // 自動露出の上限を上書きする。
+	bool bOverrideAutoKey = false; // 目標の明るさを上書きする。
+	bool bOverrideAutoSpeed = false; // 明るさの変化に追従する速さを上書きする。
+	float32 AutoMinEv = FSceneExposure{}.AutoMinEv; // 補正を足す前の露出の下限（段）。
+	float32 AutoMaxEv = FSceneExposure{}.AutoMaxEv; // 補正を足す前の露出の上限（段）。
+	float32 AutoKey = FSceneExposure{}.AutoKey; // 3D の平均の明るさをこの輝度に近づける。
+	float32 AutoSpeed = FSceneExposure{}.AutoSpeed; // 目標の露出に近づく速さ（毎秒）。
+
+	// 全数値が有限かつ範囲内で、上下限をともに上書きするなら下限が上限以下のときに真。
 	bool IsValid() const;
 
 	// 強さにかかわらず、一つ以上の項目で上書きを指定していれば真。

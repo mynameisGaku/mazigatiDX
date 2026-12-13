@@ -281,6 +281,16 @@ void NWorld::DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, 
 	}
 }
 
+bool NWorld::PushViewTarget( FDrawContext& Draw, const TSharedPtr<IImage>& Target, const FWorldEnvironment& Environment, uint32 ViewId )
+{
+	// 固定に戻ったときも視点を伝えて、このカメラの順応だけをリセットする。
+	if ( ViewId != 0 || Environment.bOverrideExposure || Environment.Exposure.Mode == ESceneExposureMode::Auto )
+	{
+		return Draw.PushTargetWithExposure( Target, Environment.Exposure, ViewId, Environment.bOverrideBloom ? &Environment.Bloom : nullptr );
+	}
+	return Environment.bOverrideBloom ? Draw.PushTargetWithBloom( Target, Environment.Bloom ) : Draw.PushTarget( Target );
+}
+
 bool NWorld::DrawWorldPostProcess( FDrawContext& Draw, const FWorldEnvironment& Environment, const TSharedPtr<IImage>& Scene, TSharedPtr<CMaterial>& InOutMaterial, int32 Width, int32 Height )
 {
 	if ( !HasPostProcess( Environment ) || !Scene || Width <= 0 || Height <= 0 )

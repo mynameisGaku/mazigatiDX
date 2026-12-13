@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Render/SceneBloom.h"
+#include "Library/Core/Render/SceneExposure.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
 // ワールド固有の太陽光と空の明るさ、描画後の色の調整。未指定のワールドは従来の表示を使う。
@@ -17,4 +18,6 @@ struct FWorldEnvironment
 	float32 Desaturation = 0.0f; // 彩度の低下量（1で白黒）。
 	bool bOverrideBloom = false; // この視点に光のにじみを変更する領域かカメラがある。
 	FSceneBloom Bloom; // 合成後の描画設定。ワールドのファイルには各領域とカメラの値を保存する。
+	bool bOverrideExposure = false; // この視点で 3D の明るさを調整する設定がある。
+	FSceneExposure Exposure; // 描画後の露出補正とは別に、HDR の 3D に適用する合成結果。
 };

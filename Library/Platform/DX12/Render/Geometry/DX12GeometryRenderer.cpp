@@ -779,8 +779,9 @@ bool CDX12GeometryRenderer::DrawGraphicsPipeline( const FGraphicsPipelineDraw &D
 	return GraphicsDrawer.Record( Draw, Target, Ledger );
 }
 
-void CDX12GeometryRenderer::SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds )
+void CDX12GeometryRenderer::SetSceneExposure( const FSceneExposure &Exposure, float32 DeltaSeconds, uint64 TargetId, uint32 ViewId, uint64 FrameId )
 {
 	SceneExposure = Exposure;
 	SceneExposureSeconds = DeltaSeconds;
+	SceneColor.SetExposureView( TargetId, ViewId, FrameId );
 }

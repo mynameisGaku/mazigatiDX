@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Core/Render/SceneBloom.h"
+#include "Library/Core/Render/SceneExposure.h"
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Types/TypeDefinition.h"
 #include "Library/Core/Render/RenderTargetFormat.h"
@@ -34,4 +35,7 @@ struct FRenderTargetPassDesc
 	bool bUseHierarchicalDepth = false;
 	bool bOverrideSceneBloom = false; // この描画先だけで光のにじみを変更する。
 	FSceneBloom SceneBloom; // 3D の描画区間を表示色に戻すときの設定。
+	bool bOverrideSceneExposure = false; // この描画先だけで HDR の露出を変更する。
+	FSceneExposure SceneExposure; // ブルームや表示色への変換より先に適用する露出。
+	uint32 ExposureViewId = 0; // 同じ画像に複数のカメラで描くときに自動露出の履歴を区別する番号。
 };

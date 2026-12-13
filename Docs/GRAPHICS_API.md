@@ -38,7 +38,7 @@
 }
 ```
 
-`Rendering.Look` の省略時は `compat`。既存の見た目を保つ。`standard` では HDR 描画を使い、[カメラや領域ごとのブルーム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)が有効になる。`--dx12-look=compat` または `--dx12-look=standard` を明示すると起動引数が優先される。エディターへ明示した引数はそこから再生するゲームにも渡す。DxLib と Null の描画は変わらない。
+`Rendering.Look` の省略時は `compat`。既存の見た目を保つ。`standard` では HDR 描画を使い、[カメラや領域ごとのブルーム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)や[自動露出](EDITOR_WORKSPACE.md#自動露出)を設定できる。`--dx12-look=compat` または `--dx12-look=standard` を明示すると起動引数が優先される。エディターへ明示した引数はそこから再生するゲームにも渡す。DxLib と Null の描画は変わらない。
 
 ## 起動の優先順位
 
