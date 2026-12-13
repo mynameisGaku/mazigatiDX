@@ -1168,6 +1168,9 @@
     <ClCompile Include="Library\Framework\World\Definition\WorldCamera.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\World\Definition\WorldPostProcessSettings.cpp">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\World\Definition\WorldPostProcessVolume.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
@@ -4069,6 +4072,9 @@
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Definition\WorldCamera.h">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\World\Definition\WorldPostProcessSettings.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Definition\WorldPostProcessVolume.h">

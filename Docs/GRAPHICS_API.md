@@ -25,6 +25,21 @@
 
 選択名は大文字小文字を区別しない。`Forward`、`Forward+`、`Deferred`、`Deferred+` は [シーンの描画方式](R3_DEFERRED.md) であり、API とは別の設定。Vulkan、D3D11、Metal はまだ実行先として登録していない。
 
+## DX12 の見た目
+
+「プロジェクト」メニューの「DX12 の見た目」で「互換（Compat）」か「標準（Standard）」を選ぶ。DX12 を使うエディターとゲームがそれぞれ次の起動時に読み込む。プレビューとゲームの条件をそろえるには設定を保存してからエディターも再起動する。エディターは `--assets` で開いたプロジェクトからこの設定を読み、ウィンドウのサイズはエディター側の設定を保つ。
+
+```json
+{
+  "Rendering": {
+    "GraphicsAPI": "DX12",
+    "Look": "standard"
+  }
+}
+```
+
+`Rendering.Look` の省略時は `compat`。既存の見た目を保つ。`standard` では HDR 描画を使い、[カメラや領域ごとのブルーム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)が有効になる。`--dx12-look=compat` または `--dx12-look=standard` を明示すると起動引数が優先される。エディターへ明示した引数はそこから再生するゲームにも渡す。DxLib と Null の描画は変わらない。
+
 ## 起動の優先順位
 
 1. `/p:MazigatiBackend=dx12` などで固定したビルド。ゲームの設定と引数を無視する。

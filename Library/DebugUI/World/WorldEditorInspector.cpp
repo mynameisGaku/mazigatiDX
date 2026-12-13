@@ -1,6 +1,7 @@
 ﻿#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/Core/Types/TypeTraits.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Asset/AssetBrowser.h"
 #include "Library/DebugUI/Common/ImGuiTexture.h"
@@ -650,47 +651,65 @@ namespace
 		}
 	}
 
-	// 領域の合成条件と画面効果を編集する。各効果のチェックを外しても入力済みの値は残す。
-	void DrawVolumeSettings( FState& S, int32 Id, FWorldPostProcessVolume Volume )
+	// カメラと領域の画面効果を編集する。各効果のチェックを外しても入力済みの値は残す。
+	template<typename TSettings>
+	void DrawPostProcessSettings( FState& S, int32 Id, TSettings Settings )
 	{
-		using FVolume = FWorldPostProcessVolume;
 		using NEditorCulture::Text;
-		const FVolume Defaults; // 各数値を個別に戻す初期値。
-		const bool bAll = MatchesSection( S, "ポストプロセスボリューム 設定 post process volume postprocessvolume settings" ); // 種類名で検索した場合は全項目を表示する。
-		const bool bPriority = bAll || MatchesSection( S, "優先度 priority" ); // 優先度の行。
-		const bool bRadius = bAll || MatchesSection( S, "ブレンド半径 blend radius blendradius" ); // 範囲外の移行距離。
-		const bool bWeight = bAll || MatchesSection( S, "ブレンドウェイト 強さ blend weight blendweight" ); // 範囲内の効果の強さ。
-		const bool bEnabled = bAll || MatchesSection( S, "有効 enabled" ); // 部品の有効状態。
-		const bool bUnbound = bAll || MatchesSection( S, "無限範囲 全域 infinite extent unbound" ); // 影響範囲の制限。
-		const bool bExtent = bAll || MatchesSection( S, "範囲の半径 サイズ 箱 half extent halfextent box size" ); // 箱の寸法。
+		constexpr bool bVolume = bIsSame<TSettings, FWorldPostProcessVolume>; // 領域のときだけ範囲と優先度を編集する。
+		const TSettings Defaults; // 各数値を個別に戻す初期値。
+		const bool bAll = MatchesSection( S, bVolume ? "ポストプロセスボリューム 設定 post process volume postprocessvolume settings" : "カメラのポストプロセス カメラ設定 camera post process camera settings postprocess" ); // 種類名で検索した場合は全項目を表示する。
+		const bool bPriority = bVolume && ( bAll || MatchesSection( S, "優先度 priority" ) ); // 優先度の行。
+		const bool bRadius = bVolume && ( bAll || MatchesSection( S, "ブレンド半径 blend radius blendradius" ) ); // 範囲外の移行距離。
+		const bool bWeight = bAll || MatchesSection( S, "ポストプロセスブレンドウェイト 強さ post process blend weight postprocessblendweight" ); // 各効果に掛ける強さ。
+		const bool bEnabled = bVolume && ( bAll || MatchesSection( S, "有効 enabled" ) ); // 部品の有効状態。
+		const bool bUnbound = bVolume && ( bAll || MatchesSection( S, "無限範囲 全域 infinite extent unbound" ) ); // 影響範囲の制限。
+		const bool bExtent = bVolume && ( bAll || MatchesSection( S, "範囲の半径 サイズ 箱 half extent halfextent box size" ) ); // 箱の寸法。
 		const bool bExposure = bAll || MatchesSection( S, "画面効果 上書き 露出補正 override exposure compensation ev exposureev" ); // 露出補正の行。
 		const bool bVignette = bAll || MatchesSection( S, "画面効果 上書き 周辺減光 override vignette" ); // 周辺減光の行。
 		const bool bDesaturation = bAll || MatchesSection( S, "画面効果 上書き 彩度低下 override desaturation" ); // 彩度低下の行。
-		if ( !bPriority && !bRadius && !bWeight && !bEnabled && !bUnbound && !bExtent && !bExposure && !bVignette && !bDesaturation )
+		const bool bBloomIntensity = bAll || MatchesSection( S, "画面効果 上書き ブルーム強度 にじみ override bloom intensity bloomintensity" ); // 光のにじみの強さ。
+		const bool bBloomThreshold = bAll || MatchesSection( S, "画面効果 上書き ブルームしきい値 閾値 にじみ override bloom threshold bloomthreshold" ); // 光がにじみ始める明るさ。
+		if ( !bPriority && !bRadius && !bWeight && !bEnabled && !bUnbound && !bExtent && !bExposure && !bVignette && !bDesaturation && !bBloomIntensity && !bBloomThreshold )
 		{
 			return;
 		}
-		bool bRemove = false; // 折りたたみ中も部品の取り外しは受け付ける。
-		if ( !ComponentHeader( Text( "ポストプロセス", "Post Process" ), bRemove ) || bRemove )
+		if constexpr ( bVolume )
 		{
-			if ( bRemove )
+			bool bRemove = false; // 折りたたみ中も部品の取り外しは受け付ける。
+			if ( !ComponentHeader( Text( "ポストプロセス", "Post Process" ), bRemove ) || bRemove )
 			{
-				NWorldEdit::EditObject( S.Session.Document, Id )->PostProcessVolume.Reset();
-				S.InspectorComponent.Empty();
+				if ( bRemove )
+				{
+					NWorldEdit::EditObject( S.Session.Document, Id )->PostProcessVolume.Reset();
+					S.InspectorComponent.Empty();
+				}
+				return;
 			}
+		}
+		else if ( !ImGui::CollapsingHeader( Text( "カメラのポストプロセス", "Camera Post Process" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
 			return;
 		}
 		const float32 Gap = ImGui::GetStyle().ItemSpacing.x; // 値とリセットの間隔。
 		const float32 Button = ImGui::GetFrameHeight(); // チェックとリセットの幅。
 		const float32 Width = ImGui::GetContentRegionAvail().x; // 詳細の現在幅。
-		const float32 Indent = NMath::Max( ImGui::CalcTextSize( Text( "ブレンドウェイト", "Blend Weight" ) ).x, ImGui::CalcTextSize( Text( "彩度低下", "Desaturation" ) ).x + Button + Gap ) + Gap; // 上書き用のチェックを置いても数値欄がずれない幅。
+		const float32 Indent = NMath::Max( ImGui::CalcTextSize( Text( "ブレンドウェイト", "Blend Weight" ) ).x, ImGui::CalcTextSize( Text( "ブルームしきい値", "Bloom Threshold" ) ).x + Button + Gap ) + Gap; // 上書き用のチェックを置いても数値欄がずれない幅。
 		// 設定の切り替えとリセットは独立した履歴にする。数値のドラッグ中は同じ項目をまとめる。
-		const auto Commit = [&]( const FVolume& Edited, const char* Key )
+		const auto Commit = [&]( const TSettings& Edited, const char* Key )
 		{
 			if ( Edited.IsValid() )
 			{
-				Volume = Edited;
-				NWorldEdit::EditObject( S.Session.Document, Id, Key )->PostProcessVolume = Volume;
+				Settings = Edited;
+				FWorldObject& Actor = *NWorldEdit::EditObject( S.Session.Document, Id, Key ); // 同じアクターに両方あっても編集した側だけを反映する。
+				if constexpr ( bVolume )
+				{
+					Actor.PostProcessVolume = Settings;
+				}
+				else
+				{
+					Actor.Camera->PostProcess = Settings;
+				}
 			}
 		};
 		// 狭いパネルでは数値欄をラベルの下に移す。
@@ -704,7 +723,7 @@ namespace
 			ImGui::SetNextItemWidth( NMath::Max( 8.0f, ImGui::GetContentRegionAvail().x - Button - Gap ) );
 		};
 		// チェックした効果だけを上書きする。共通の合成条件は常に直接編集する。
-		const auto DrawValue = [&]( const char* Key, const char* Label, bool bShow, float32 FVolume::* Field, float32 Step, float32 Min, float32 Max, const char* Format, bool FVolume::* Override = nullptr )
+		const auto DrawValue = [&]( const char* Key, const char* Label, bool bShow, float32 TSettings::* Field, float32 Step, float32 Min, float32 Max, const char* Format, bool TSettings::* Override = nullptr )
 		{
 			if ( !bShow )
 			{
@@ -714,7 +733,7 @@ namespace
 			const float32 Left = ImGui::GetCursorPosX(); // ラベルと値を同じ位置から配置する。
 			if ( Override )
 			{
-				FVolume Edited = Volume; // 値の編集と上書きの切り替えは別操作。
+				TSettings Edited = Settings; // 値の編集と上書きの切り替えは別操作。
 				if ( ImGui::Checkbox( Label, &( Edited.*Override ) ) )
 				{
 					Commit( Edited, nullptr );
@@ -726,13 +745,14 @@ namespace
 				ImGui::AlignTextToFramePadding();
 				ImGui::TextUnformatted( Label );
 			}
-			ImGui::BeginDisabled( Override && !( Volume.*Override ) );
+			ImGui::BeginDisabled( Override && !( Settings.*Override ) );
 			BeginValue( Left, 64.0f );
-			FVolume Edited = Volume; // 手入力による無効な数値を文書に残さない。
+			TSettings Edited = Settings; // 手入力による無効な数値を文書に残さない。
 			const ImGuiSliderFlags Flags = ImGuiSliderFlags_NoRoundToFormat | ( Min < Max ? ImGuiSliderFlags_AlwaysClamp : 0 ); // 優先度は有限なら負数も許す。
 			const bool bChanged = ImGui::DragFloat( "##value", &( Edited.*Field ), Step, Min, Max, Format, Flags ); // クリックによる直接入力も同じ範囲に制限。
+			ImGui::EndDisabled();
 			bool bReset = false; // 初期値と違うときだけ矢印を表示する。
-			if ( Volume.*Field != Defaults.*Field )
+			if ( Settings.*Field != Defaults.*Field )
 			{
 				ImGui::SameLine( 0, Gap );
 				bReset = TransformButton( false, false );
@@ -741,63 +761,70 @@ namespace
 					Edited.*Field = Defaults.*Field;
 				}
 			}
-			if ( ( bChanged || bReset ) && Edited.*Field != Volume.*Field )
+			if ( ( bChanged || bReset ) && Edited.*Field != Settings.*Field )
 			{
 				Commit( Edited, bReset ? nullptr : Key );
 			}
-			ImGui::EndDisabled();
 			ImGui::PopID();
 		};
-		DrawValue( "Inspector.Volume.Priority", Text( "優先度", "Priority" ), bPriority, &FVolume::Priority, 0.1f, 0.0f, 0.0f, "%.5g" );
-		ImGui::BeginDisabled( Volume.bUnbound );
-		DrawValue( "Inspector.Volume.Radius", Text( "ブレンド半径", "Blend Radius" ), bRadius, &FVolume::BlendRadius, 0.05f, 0.0f, TNumericLimits<float32>::Max(), "%.5g" );
-		ImGui::EndDisabled();
-		DrawValue( "Inspector.Volume.Weight", Text( "ブレンドウェイト", "Blend Weight" ), bWeight, &FVolume::BlendWeight, 0.01f, 0.0f, 1.0f, "%.2f" );
-		if ( bEnabled )
+		if constexpr ( bVolume )
 		{
-			FVolume Edited = Volume; // アクターの有効状態とは別に領域だけを切り替える。
-			if ( ImGui::Checkbox( Text( "有効", "Enabled" ), &Edited.bEnabled ) )
-			{
-				Commit( Edited, nullptr );
-			}
+			DrawValue( "Inspector.Volume.Priority", Text( "優先度", "Priority" ), bPriority, &TSettings::Priority, 0.1f, 0.0f, 0.0f, "%.5g" );
+			ImGui::BeginDisabled( Settings.bUnbound );
+			DrawValue( "Inspector.Volume.Radius", Text( "ブレンド半径", "Blend Radius" ), bRadius, &TSettings::BlendRadius, 0.05f, 0.0f, TNumericLimits<float32>::Max(), "%.5g" );
+			ImGui::EndDisabled();
 		}
-		if ( bUnbound )
+		DrawValue( bVolume ? "Inspector.Volume.Weight" : "Inspector.Camera.Weight", Text( "ブレンドウェイト", "Blend Weight" ), bWeight, &TSettings::BlendWeight, 0.01f, 0.0f, 1.0f, "%.2f" );
+		if constexpr ( bVolume )
 		{
-			FVolume Edited = Volume; // 全域を選んでも箱の大きさとブレンド半径を残す。
-			if ( ImGui::Checkbox( Text( "無限範囲", "Infinite Extent (Unbound)" ), &Edited.bUnbound ) )
+			if ( bEnabled )
 			{
-				Commit( Edited, nullptr );
-			}
-		}
-		if ( bExtent )
-		{
-			ImGui::PushID( "Inspector.Volume.HalfExtent" );
-			ImGui::BeginDisabled( Volume.bUnbound );
-			const float32 Left = ImGui::GetCursorPosX(); // 横並びのときはほかの数値欄に合わせる。
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextUnformatted( Text( "範囲の半径", "Half Extent" ) );
-			ImGui::SetItemTooltip( "%s", Text( "箱の中心から各面までの距離", "Distance from the box center to each face" ) );
-			BeginValue( Left, 112.0f );
-			FVolume Edited = Volume; // スケールを掛ける前のローカル座標で扱う。
-			if ( ImGui::DragFloat3( "##size", &Edited.HalfExtent.x, 0.05f, TNumericLimits<float32>::Min(), TNumericLimits<float32>::Max(), "%.4g", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp ) )
-			{
-				Commit( Edited, "Inspector.Volume.HalfExtent" );
-			}
-			if ( !( Volume.HalfExtent == Defaults.HalfExtent ) )
-			{
-				ImGui::SameLine( 0, Gap );
-				if ( TransformButton( false, false ) )
+				TSettings Edited = Settings; // アクターの有効状態とは別に領域だけを切り替える。
+				if ( ImGui::Checkbox( Text( "有効", "Enabled" ), &Edited.bEnabled ) )
 				{
-					Edited.HalfExtent = Defaults.HalfExtent;
 					Commit( Edited, nullptr );
 				}
 			}
-			ImGui::EndDisabled();
-			ImGui::PopID();
+			if ( bUnbound )
+			{
+				TSettings Edited = Settings; // 全域を選んでも箱の大きさとブレンド半径を残す。
+				if ( ImGui::Checkbox( Text( "無限範囲", "Infinite Extent (Unbound)" ), &Edited.bUnbound ) )
+				{
+					Commit( Edited, nullptr );
+				}
+			}
+			if ( bExtent )
+			{
+				ImGui::PushID( "Inspector.Volume.HalfExtent" );
+				ImGui::BeginDisabled( Settings.bUnbound );
+				const float32 Left = ImGui::GetCursorPosX(); // 横並びのときはほかの数値欄に合わせる。
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted( Text( "範囲の半径", "Half Extent" ) );
+				ImGui::SetItemTooltip( "%s", Text( "箱の中心から各面までの距離", "Distance from the box center to each face" ) );
+				BeginValue( Left, 112.0f );
+				TSettings Edited = Settings; // スケールを掛ける前のローカル座標で扱う。
+				if ( ImGui::DragFloat3( "##size", &Edited.HalfExtent.x, 0.05f, TNumericLimits<float32>::Min(), TNumericLimits<float32>::Max(), "%.4g", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp ) )
+				{
+					Commit( Edited, "Inspector.Volume.HalfExtent" );
+				}
+				if ( !( Settings.HalfExtent == Defaults.HalfExtent ) )
+				{
+					ImGui::SameLine( 0, Gap );
+					if ( TransformButton( false, false ) )
+					{
+						Edited.HalfExtent = Defaults.HalfExtent;
+						Commit( Edited, nullptr );
+					}
+				}
+				ImGui::EndDisabled();
+				ImGui::PopID();
+			}
 		}
-		DrawValue( "Inspector.Volume.Exposure", Text( "露出補正", "Exposure" ), bExposure, &FVolume::ExposureEV, 0.02f, -4.0f, 4.0f, "%+.2f EV", &FVolume::bOverrideExposure );
-		DrawValue( "Inspector.Volume.Vignette", Text( "周辺減光", "Vignette" ), bVignette, &FVolume::Vignette, 0.01f, 0.0f, 1.0f, "%.2f", &FVolume::bOverrideVignette );
-		DrawValue( "Inspector.Volume.Desaturation", Text( "彩度低下", "Desaturation" ), bDesaturation, &FVolume::Desaturation, 0.01f, 0.0f, 1.0f, "%.2f", &FVolume::bOverrideDesaturation );
+		DrawValue( bVolume ? "Inspector.Volume.BloomIntensity" : "Inspector.Camera.BloomIntensity", Text( "ブルーム強度", "Bloom Intensity" ), bBloomIntensity, &TSettings::BloomIntensity, 0.01f, 0.0f, 8.0f, "%.2f", &TSettings::bOverrideBloomIntensity );
+		DrawValue( bVolume ? "Inspector.Volume.BloomThreshold" : "Inspector.Camera.BloomThreshold", Text( "ブルームしきい値", "Bloom Threshold" ), bBloomThreshold, &TSettings::BloomThreshold, 0.01f, 0.0f, 64.0f, "%.2f", &TSettings::bOverrideBloomThreshold );
+		DrawValue( bVolume ? "Inspector.Volume.Exposure" : "Inspector.Camera.Exposure", Text( "露出補正", "Exposure" ), bExposure, &TSettings::ExposureEV, 0.02f, -4.0f, 4.0f, "%+.2f EV", &TSettings::bOverrideExposure );
+		DrawValue( bVolume ? "Inspector.Volume.Vignette" : "Inspector.Camera.Vignette", Text( "周辺減光", "Vignette" ), bVignette, &TSettings::Vignette, 0.01f, 0.0f, 1.0f, "%.2f", &TSettings::bOverrideVignette );
+		DrawValue( bVolume ? "Inspector.Volume.Desaturation" : "Inspector.Camera.Desaturation", Text( "彩度低下", "Desaturation" ), bDesaturation, &TSettings::Desaturation, 0.01f, 0.0f, 1.0f, "%.2f", &TSettings::bOverrideDesaturation );
 	}
 
 	void DrawComponents( FState& S, const FWorldObject& Object )
@@ -869,10 +896,17 @@ namespace
 			ImGui::PopID();
 		}
 
+		if ( Object.Camera.IsSet() && ( S.InspectorComponent.IsEmpty() || S.InspectorComponent == "Camera" ) )
+		{
+			ImGui::PushID( "Camera.PostProcess" );
+			DrawPostProcessSettings( S, Id, Object.Camera->PostProcess );
+			ImGui::PopID();
+		}
+
 		if ( Object.PostProcessVolume.IsSet() && ( S.InspectorComponent.IsEmpty() || S.InspectorComponent == "PostProcessVolume" ) )
 		{
 			ImGui::PushID( "PostProcessVolume" );
-			DrawVolumeSettings( S, Id, Object.PostProcessVolume.GetValue() );
+			DrawPostProcessSettings( S, Id, Object.PostProcessVolume.GetValue() );
 			ImGui::PopID();
 		}
 

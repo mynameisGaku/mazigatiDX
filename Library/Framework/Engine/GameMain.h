@@ -32,6 +32,9 @@ namespace NGameMain
 
 		// ウィンドウの設定ファイル
 		FString ScreenConfigFile = "Config/ScreenConfig.json";
+
+		// 編集対象が別のプロジェクトなら、描画品質だけこのファイルから読む。空なら画面と同じ設定を使う。
+		FString RenderLookConfigFile;
 	};
 
 	// 準備 -> RunEngine -> 後片付けの本体。RunEngine には、設定ファイルを反映したウィンドウの設定が渡され、終了コードを返す。

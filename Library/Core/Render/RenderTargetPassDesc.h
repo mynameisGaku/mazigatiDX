@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Render/SceneBloom.h"
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Types/TypeDefinition.h"
 #include "Library/Core/Render/RenderTargetFormat.h"
@@ -31,4 +32,6 @@ struct FRenderTargetPassDesc
 	TArrayView<const FRenderTargetColorAttachment> ColorTargets;
 	// 同フレームに初期化して保持した明示深度を、まとまり単位の遮蔽判定に使う。
 	bool bUseHierarchicalDepth = false;
+	bool bOverrideSceneBloom = false; // この描画先だけで光のにじみを変更する。
+	FSceneBloom SceneBloom; // 3D の描画区間を表示色に戻すときの設定。
 };

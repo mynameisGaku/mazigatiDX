@@ -4,11 +4,13 @@
 #include "EditorWorkspace.h"
 
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Render/RenderLook.h"
 #include "Library/Framework/Console/BuiltinCommands.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Engine/GraphicsSettings.h"
 #include "Library/Framework/Engine/ScreenConfig.h"
+#include "Library/Json/JsonObject.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
 #include "Library/Framework/Scene/SceneManager.h"
@@ -263,56 +265,84 @@ void CEditorApplication::DrawMenuBar()
 
 void CEditorApplication::DrawGraphicsMenu()
 {
-	if ( !ImGui::BeginMenu( NEditorCulture::Text( "プロジェクト", "Project" ) ) )
+	using NEditorCulture::Text;
+	if ( !ImGui::BeginMenu( Text( "プロジェクト", "Project" ) ) )
 	{
 		GraphicsConfigPath = FString();
 		return;
 	}
 
-	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // --assets で選んだゲームのフォルダーを基準にする。
-	if ( Assets && GraphicsConfigPath.IsEmpty() )
+	if ( GraphicsConfigPath.IsEmpty() )
 	{
-		const FString Root = Assets->GetRootDirectory(); // 設定を見つけられない場合でも他のプロジェクトへ遡らない。
-		GraphicsConfigPath = NFileSystem::GetFullPath( Root / "../Config/ScreenConfig.json" );
-		if ( !NFileSystem::DirectoryExists( Root ) || !NFileSystem::FileExists( GraphicsConfigPath ) || !NGraphicsSettings::Load( GraphicsConfigPath, ProjectGraphicsAPI ) )
+		ProjectGraphicsAPI.Empty();
+		ProjectRenderLook.Empty();
+		bSaveFailed = false;
+		if ( const auto* Assets = GetAppSubsystem<CAssetSubsystem>() )
 		{
-			ProjectGraphicsAPI = FString();
+			const FString Root = Assets->GetRootDirectory(); // --assets で選んだゲームのフォルダーだけを基準にする。
+			GraphicsConfigPath = NFileSystem::GetFullPath( Root / "../Config/ScreenConfig.json" );
+			NJson::CJsonObject Config; // 同じファイルから二つの項目を一度に読む。
+			if ( NFileSystem::DirectoryExists( Root ) && NFileSystem::FileExists( GraphicsConfigPath ) && Config.LoadFromFile( GraphicsConfigPath ) )
+			{
+				ProjectGraphicsAPI = NGraphicsSettings::Read( Config );
+				ProjectRenderLook = NGraphicsSettings::ReadLook( Config );
+			}
 		}
 	}
-	ImGui::TextDisabled( NEditorCulture::Text( "描画 API   /   次回起動時", "Graphics API   /   Next game launch" ) );
+
+	// 設定ごとの保存が成功したときだけチェックを移す。起動中のエディターには反映しない。
+	const auto DrawChoice = [this]( FString& Current, const FString& Name, auto Save, const char* Label = nullptr )
+	{
+		const bool bSelected = Current.Equals( Name, ESearchCase::IgnoreCase ); // ファイルの表記ゆれも選択済みとして扱う。
+		if ( ImGui::MenuItem( Label ? Label : *Name, nullptr, bSelected ) && !bSelected )
+		{
+			bSaveFailed = !Save( GraphicsConfigPath, Name );
+			if ( !bSaveFailed )
+			{
+				Current = Name;
+			}
+		}
+	};
+	ImGui::TextDisabled( Text( "描画 API   /   次回起動時", "Graphics API   /   Next launch" ) );
 	ImGui::SetItemTooltip( "%s", *GraphicsConfigPath );
 	ImGui::Separator();
+	ImGui::PushItemFlag( ImGuiItemFlags_AutoClosePopups, false ); // そのまま両方選べて、保存の失敗も確認できる。
 	if ( ProjectGraphicsAPI.IsEmpty() )
 	{
-		ImGui::TextDisabled( NEditorCulture::Text( "設定を開けません", "Settings unavailable" ) );
+		ImGui::TextDisabled( Text( "設定を開けません", "Settings unavailable" ) );
 	}
 	else
 	{
-		const auto DrawChoice = [this]( const FString& Name )
-		{
-			const bool bSelected = ProjectGraphicsAPI.Equals( Name, ESearchCase::IgnoreCase ); // 起動中のエディターとは別に表示する。
-			if ( ImGui::MenuItem( *Name, nullptr, bSelected ) && !bSelected )
-			{
-				bSaveFailed = !NGraphicsSettings::Save( GraphicsConfigPath, Name );
-				if ( !bSaveFailed )
-				{
-					ProjectGraphicsAPI = Name;
-				}
-			}
-		};
-		DrawChoice( "Auto" );
+		DrawChoice( ProjectGraphicsAPI, "Auto", NGraphicsSettings::Save );
 		for ( const auto Backend : NBackendInfo::GetAvailable() )
 		{
 			// 画面を開かない検査用の Null は起動引数やファイルで明示する。
 			if ( Backend != EPlatformBackend::Null )
 			{
-				DrawChoice( NBackendInfo::GetName( Backend ) );
+				DrawChoice( ProjectGraphicsAPI, NBackendInfo::GetName( Backend ), NGraphicsSettings::Save );
 			}
 		}
-		if ( bSaveFailed )
+	}
+	if ( !ProjectGraphicsAPI.IsEmpty() || !ProjectRenderLook.IsEmpty() )
+	{
+		ImGui::Separator();
+		ImGui::TextDisabled( Text( "DX12 の見た目   /   次回起動時", "DX12 Look   /   Next launch" ) );
+		ImGui::Separator();
+		if ( ProjectRenderLook.IsEmpty() )
 		{
-			ImGui::TextUnformatted( NEditorCulture::Text( "保存できません", "Save failed" ) );
+			ImGui::TextDisabled( Text( "Rendering.Look が不正です", "Invalid Rendering.Look" ) );
 		}
+		else
+		{
+			DrawChoice( ProjectRenderLook, NRenderLook::ToString( ERenderLook::Compat ), NGraphicsSettings::SaveLook, Text( "互換（Compat）", "Compat" ) );
+			DrawChoice( ProjectRenderLook, NRenderLook::ToString( ERenderLook::Standard ), NGraphicsSettings::SaveLook, Text( "標準（Standard）", "Standard" ) );
+			ImGui::SetItemTooltip( "%s", Text( "ブルームに対応", "Supports bloom" ) );
+		}
+	}
+	ImGui::PopItemFlag();
+	if ( bSaveFailed )
+	{
+		ImGui::TextUnformatted( Text( "保存できません", "Save failed" ) );
 	}
 	ImGui::EndMenu();
 }

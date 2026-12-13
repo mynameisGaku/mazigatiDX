@@ -110,9 +110,16 @@ namespace
 		}
 
 		// 太陽や天空光の設定を保持し、現在の視点に届く画面効果だけを合成する。
-		FWorldEnvironment GetViewEnvironment( const FVector3& Eye ) const
+		FWorldEnvironment GetViewEnvironment( bool bIncludeObserver, FCamera& OutCamera ) const
 		{
-			return PostProcess.Resolve( Environment, Eye );
+			const FWorldCamera* Active = nullptr; // 自由視点と代わりの視点には、配置カメラの効果を重ねない。
+			OutCamera = GetViewCamera( bIncludeObserver, &Active );
+			FWorldEnvironment Result = PostProcess.Resolve( Environment, OutCamera.Position ); // 先に位置に応じた領域を合成する。
+			if ( Active )
+			{
+				NWorld::BlendCameraPostProcess( Result, Active->PostProcess );
+			}
+			return Result;
 		}
 
 		// 起動時とワールドを置き直したときに追跡する領域を決める。
@@ -142,8 +149,12 @@ namespace
 		}
 
 		// ゲームのカメラは上書きせず、自由カメラを操作中の表示にだけ別の視点を選ぶ。
-		FCamera GetViewCamera( bool bIncludeObserver ) const
+		FCamera GetViewCamera( bool bIncludeObserver, const FWorldCamera** OutLens = nullptr ) const
 		{
+			if ( OutLens )
+			{
+				*OutLens = nullptr;
+			}
 			if ( bIncludeObserver )
 			{
 				const auto* Instance = GetScene()->GetGameInstance(); // ワールドを実行しているゲーム。
@@ -160,6 +171,10 @@ namespace
 					const FCamera Current = Lens.MakeCamera( Transform->GetWorldTransform() ); // 移動や親の回転が済んだ姿勢で映す。
 					if ( Current.IsValid() )
 					{
+						if ( OutLens )
+						{
+							*OutLens = &Lens;
+						}
 						return Current;
 					}
 				}
@@ -170,11 +185,11 @@ namespace
 		// 空、形状、粒子、色補正の順に記録する。中間画像を使えない場合は直接描く。
 		void Draw( FDrawContext& Draw ) override
 		{
-			const FCamera ViewCamera = GetViewCamera( true ); // 空と物体に同じ向きと投影を使う。
-			const FWorldEnvironment Post = GetViewEnvironment( ViewCamera.Position ); // 自由視点ではその位置を使う。
-			const bool bUsePost = NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
+			FCamera ViewCamera; // 空と物体に同じ向きと投影を使う。
+			const FWorldEnvironment Post = GetViewEnvironment( true, ViewCamera ); // 実際に表示する視点とその効果を一緒に選ぶ。
+			const bool bUsePost = Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
 			PrepareTarget( bUsePost ); // 一時停止中の画面サイズ変更も描画前に反映する。
-			const bool bOffscreen = bUsePost && Target && Draw.PushTarget( Target ); // 色補正の前に全体を合成する。
+			const bool bOffscreen = bUsePost && Target && ( Post.bOverrideBloom ? Draw.PushTargetWithBloom( Target, Post.Bloom ) : Draw.PushTarget( Target ) ); // 色補正の前に全体を合成する。
 			if ( bOffscreen )
 			{
 				Draw.Clear( FColor32::Black );
@@ -347,7 +362,8 @@ bool NWorld::GetViewEnvironment( CScene& Scene, FWorldEnvironment& Out, bool bIn
 	{
 		return false;
 	}
-	Out = View->GetViewEnvironment( View->GetViewCamera( bIncludeObserver ).Position );
+	FCamera Camera; // 描画時と同じ視点を選ぶ。
+	Out = View->GetViewEnvironment( bIncludeObserver, Camera );
 	return true;
 }
 

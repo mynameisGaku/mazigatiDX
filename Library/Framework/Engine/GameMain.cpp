@@ -95,6 +95,7 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 
 	// 作業ディレクトリ -> exe のフォルダ -> その親 の順に探す（VS 実行・exe 直接起動・配布のどれでも見つかる）
 	FWindowSettings Settings = Options.DefaultWindow; // 読み込めない項目にはゲームの初期値を使う。
+	FString LookName = "compat"; // 画面効果の設定がないプロジェクトは従来の見た目を保つ。
 	FString ProjectAPI = "Auto"; // 古いプロジェクトは従来の起動設定を引き継ぐ。
 	const TOptional<FString> ScreenConfigPath = NFileSystem::FindFile( Options.ScreenConfigFile );
 	if ( ScreenConfigPath.IsSet() )
@@ -103,10 +104,21 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 		const FScreenConfig Config( ScreenConfigPath.GetValue() ); // 画面と描画 API は同じファイルから一度だけ読む。
 		Settings = Config.ToWindowSettings( Options.DefaultWindow );
 		ProjectAPI = NGraphicsSettings::Read( Config );
+		LookName = NGraphicsSettings::ReadLook( Config );
 	}
 	else
 	{
 		LOG( LogMain, Warning, "%s not found. Using default window settings.", *Options.ScreenConfigFile );
+	}
+
+	if ( !Options.RenderLookConfigFile.IsEmpty() && !NGraphicsSettings::LoadLook( Options.RenderLookConfigFile, LookName ) )
+	{
+		LookName = "compat";
+	}
+	ERenderLook ProjectLook = ERenderLook::Compat; // 手作業で不正な値を入れても画面を開けるようにする。
+	if ( !NRenderLook::TryParse( *LookName, ProjectLook ) )
+	{
+		LOG( LogMain, Warning, "Invalid Rendering.Look, using compat" );
 	}
 
 	if ( NCommandLine::GetValue( "play-session" ).IsSet() )
@@ -131,7 +143,7 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 	CStartupBackend Startup; // エンジンの起動前に確定し、終了処理が終わるまで保持する。
 	FString Reason; // 選べなかった指定と利用できる候補。
 	int32 ExitCode = -1; // 初期化を始めなかった場合も共通のログ終了処理を行う。
-	if ( Startup.Select( CommandLine, ProjectAPI, Reason ) )
+	if ( Startup.Select( CommandLine, ProjectAPI, Reason, ProjectLook ) )
 	{
 		LOG( LogMain, Log, "Backend: %s (%s)", *NBackendInfo::GetName(), Startup.GetSource() );
 		ExitCode = RunEngine( Settings );

@@ -1573,11 +1573,11 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 				}
 				break;
 			}
-			if ( !Command.CanRead<FDrawTargetData>() )
+			FDrawTargetWithDepthData Data; // ブルームの指定は読み飛ばし、従来の色と専用深度で描く。
+			if ( !TryReadDrawTarget( Command, Data ) )
 			{
-				break; // 壊れた旧形式は範囲を開始せず、続きは現在の描画先へ描く。
+				break; // 壊れた形式は範囲を開始せず、続きは現在の描画先へ描く。
 			}
-			const FDrawTargetData Data = Command.Read<FDrawTargetData>(); // 従来の色と専用深度の指定。
 			if ( NumInvalidTargets > 0 || Data.Handle < 0 )
 			{
 				++NumInvalidTargets;

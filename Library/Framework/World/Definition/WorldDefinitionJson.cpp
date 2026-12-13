@@ -1,6 +1,5 @@
 ﻿#include "WorldDefinitionJson.h"
 
-#include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Math/MathUtils.h"
 
@@ -170,12 +169,7 @@ namespace NWorldDefinitionJson
 		}
 		if ( Object.Camera.IsSet() )
 		{
-			const FWorldCamera& Camera = Object.Camera.GetValue(); // ファイルは詳細パネルと同じ縦の角度で保存する。
-			auto& Lens = Components["Camera"]; // 親との相対姿勢は他の部品と共通。
-			Lens["FieldOfViewY"] = NMath::ToDegrees( Camera.FovY );
-			Lens["Near"] = Camera.Near;
-			Lens["Far"] = Camera.Far;
-			Lens["AutoActivate"] = Camera.bAutoActivate;
+			Components["Camera"] = CameraToJson( Object.Camera.GetValue() );
 		}
 		if ( Object.PostProcessVolume.IsSet() )
 		{
@@ -280,34 +274,29 @@ namespace NWorldDefinitionJson
 				{
 					Object.Billboard = BillboardFromJson( Value, Warnings, Where );
 				}
-				else if ( Key == "Camera" && Value.is_object() )
+				else if ( Key == "Camera" || Key == "PostProcessVolume" )
 				{
-					FWorldCamera Camera; // 欠落は既定値、型違いは検証時に拒否する。
-					constexpr float32 Invalid = TNumericLimits<float32>::QuietNaN(); // 破損した値が有効なカメラに変わるのを防ぐ。
-					if ( Value.contains( "FieldOfViewY" ) )
+					if ( Key == "Camera" )
 					{
-						Camera.FovY = NMath::ToRadians( NJson::GetOr<float32>( Value, "FieldOfViewY", Invalid ) );
+						Object.Camera = CameraFromJson( Value );
+						if ( Object.Camera.IsSet() )
+						{
+							continue;
+						}
 					}
-					Camera.Near = NJson::GetOr<float32>( Value, "Near", Value.contains( "Near" ) ? Invalid : Camera.Near );
-					Camera.Far = NJson::GetOr<float32>( Value, "Far", Value.contains( "Far" ) ? Invalid : Camera.Far );
-					Camera.bAutoActivate = NJson::GetOr<bool>( Value, "AutoActivate", false );
-					if ( Value.contains( "AutoActivate" ) && !Value["AutoActivate"].is_boolean() )
+					else
 					{
-						Warn( Warnings, Where + ": Camera.AutoActivate must be a boolean" );
+						Object.PostProcessVolume = PostProcessVolumeFromJson( Value );
+						if ( Object.PostProcessVolume.IsSet() )
+						{
+							continue;
+						}
 					}
-					Object.Camera = Camera;
-				}
-				else if ( Key == "PostProcessVolume" && Value.is_object() )
-				{
-					Object.PostProcessVolume = PostProcessVolumeFromJson( Value );
-					if ( !Object.PostProcessVolume.IsSet() )
-					{
-						FWorldRawComponent Raw; // 型を直すまで元の設定を失わず、実行時には使わない。
-						Raw.Type = "PostProcessVolume";
-						Raw.Data = Value;
-						Object.RawComponents.Add( MoveTemp( Raw ) );
-						Warn( Warnings, Where + ": PostProcessVolume の設定の型が不正です。元の内容を保持します" );
-					}
+					FWorldRawComponent Raw; // 型を直すまで元の設定を失わず、実行時には使わない。
+					Raw.Type = NJson::FromJsonString( Key );
+					Raw.Data = Value;
+					Warn( Warnings, Where + ": " + Raw.Type + " の設定の型か数値が不正です。元の内容を保持します" );
+					Object.RawComponents.Add( MoveTemp( Raw ) );
 				}
 				else if ( Key == "Sound" && Value.is_object() )
 				{

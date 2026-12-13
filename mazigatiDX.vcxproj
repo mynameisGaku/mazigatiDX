@@ -521,6 +521,7 @@
     <ClCompile Include="Library\Framework\World\Definition\WorldAssetUse.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldComponentJson.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldCamera.cpp" />
+    <ClCompile Include="Library\Framework\World\Definition\WorldPostProcessSettings.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldPostProcessVolume.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinition.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinitionJson.cpp" />
@@ -1485,6 +1486,7 @@
     <ClInclude Include="Library\Framework\UI\Widgets\UITextBox.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldAssetUse.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldCamera.h" />
+    <ClInclude Include="Library\Framework\World\Definition\WorldPostProcessSettings.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldPostProcessVolume.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h" />

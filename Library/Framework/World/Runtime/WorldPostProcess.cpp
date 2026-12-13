@@ -1,8 +1,63 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "WorldPostProcess.h"
+#include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
+#include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Component/TransformComponent.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
+
+namespace
+{
+	// 一部だけ上書きした場合はゲームの強度やしきい値を引き継ぐ。エンジンの起動前には定義の既定値を使う。
+	FWorldEnvironment BeginView( FWorldEnvironment Base )
+	{
+		if ( const auto* Look = GetAppSubsystem<IRenderLookSettings>(); Look && !Base.bOverrideBloom )
+		{
+			Base.Bloom = Look->GetSceneBloom();
+		}
+		return Base;
+	}
+
+	// カメラも領域も同じ式で、チェックを入れた項目だけを重ねる。
+	void BlendSettings( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings, float32 Weight )
+	{
+		if ( Settings.bOverrideBloomIntensity )
+		{
+			InOut.Bloom.Intensity = NMath::Lerp( InOut.Bloom.Intensity, Settings.BloomIntensity, Weight );
+			InOut.bOverrideBloom = true;
+		}
+		if ( Settings.bOverrideBloomThreshold )
+		{
+			InOut.Bloom.Threshold = NMath::Lerp( InOut.Bloom.Threshold, Settings.BloomThreshold, Weight );
+			InOut.bOverrideBloom = true;
+		}
+		if ( !( Settings.bOverrideExposure || Settings.bOverrideVignette || Settings.bOverrideDesaturation ) )
+		{
+			return;
+		}
+		if ( !InOut.bEnabled || !InOut.bPostProcess )
+		{
+			// 従来の全域補正が無効なら未指定の項目は何も変えない。照明には元の環境を使う。
+			InOut.bEnabled = true;
+			InOut.bPostProcess = true;
+			InOut.ExposureEV = 0.0f;
+			InOut.Vignette = 0.0f;
+			InOut.Desaturation = 0.0f;
+		}
+		if ( Settings.bOverrideExposure )
+		{
+			InOut.ExposureEV += ( Settings.ExposureEV - InOut.ExposureEV ) * Weight;
+		}
+		if ( Settings.bOverrideVignette )
+		{
+			InOut.Vignette += ( Settings.Vignette - InOut.Vignette ) * Weight;
+		}
+		if ( Settings.bOverrideDesaturation )
+		{
+			InOut.Desaturation += ( Settings.Desaturation - InOut.Desaturation ) * Weight;
+		}
+	}
+}
 
 // 有効な親を持つ領域だけを配置時に並べる。同順位ならワールド内で後の設定を優先する。
 void CWorldPostProcess::Bind( const FWorldInstance& World, const FWorldDefinition& Definition )
@@ -25,7 +80,7 @@ void CWorldPostProcess::Bind( const FWorldInstance& World, const FWorldDefinitio
 // 追跡中の領域が移動しても、描画する時点の位置とカメラで合成する。
 FWorldEnvironment CWorldPostProcess::Resolve( const FWorldEnvironment& Environment, const FVector3& Eye ) const
 {
-	FWorldEnvironment Result = Environment; // 照明や元の環境設定を変更しない。
+	FWorldEnvironment Result = BeginView( Environment ); // 照明や元の環境設定を変更しない。
 	for ( const FVolume& Volume : Volumes )
 	{
 		if ( const auto Object = Volume.Owner.Pin(); Object && Object->IsAlive() )
@@ -85,7 +140,7 @@ void NWorld::AddDefaultEnvironment( FWorldDefinition& World )
 
 void NWorld::BlendPostProcess( FWorldEnvironment& InOut, const FWorldPostProcessVolume& Volume, const FTransform& Pose, const FVector3& Eye )
 {
-	if ( !Volume.bEnabled || !Volume.IsValid() || Volume.BlendWeight <= 0.0f || !( Volume.bOverrideExposure || Volume.bOverrideVignette || Volume.bOverrideDesaturation ) )
+	if ( !Volume.bEnabled || !Volume.IsValid() || Volume.BlendWeight <= 0.0f || !Volume.HasOverrides() )
 	{
 		return;
 	}
@@ -102,32 +157,20 @@ void NWorld::BlendPostProcess( FWorldEnvironment& InOut, const FWorldPostProcess
 			Weight *= 1.0f - Distance / Volume.BlendRadius;
 		}
 	}
-	if ( !InOut.bEnabled || !InOut.bPostProcess )
+	BlendSettings( InOut, Volume, Weight );
+}
+
+void NWorld::BlendCameraPostProcess( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings )
+{
+	if ( Settings.BlendWeight > 0.0f && Settings.IsValid() && Settings.HasOverrides() )
 	{
-		// 従来の全域補正が無効なら未指定の項目は何も変えない。照明には元の環境を使う。
-		InOut.bEnabled = true;
-		InOut.bPostProcess = true;
-		InOut.ExposureEV = 0.0f;
-		InOut.Vignette = 0.0f;
-		InOut.Desaturation = 0.0f;
-	}
-	if ( Volume.bOverrideExposure )
-	{
-		InOut.ExposureEV += ( Volume.ExposureEV - InOut.ExposureEV ) * Weight;
-	}
-	if ( Volume.bOverrideVignette )
-	{
-		InOut.Vignette += ( Volume.Vignette - InOut.Vignette ) * Weight;
-	}
-	if ( Volume.bOverrideDesaturation )
-	{
-		InOut.Desaturation += ( Volume.Desaturation - InOut.Desaturation ) * Weight;
+		BlendSettings( InOut, Settings, Settings.BlendWeight );
 	}
 }
 
 FWorldEnvironment NWorld::ResolvePostProcess( const FWorldDefinition& World, const TArray<FTransform>& Transforms, const FVector3& Eye )
 {
-	FWorldEnvironment Result = World.Settings.Environment; // 既存ワールドの全域設定を下地にする。
+	FWorldEnvironment Result = BeginView( World.Settings.Environment ); // 既存ワールドの全域設定を下地にする。
 	TArray<int32> Order; // 優先度の低い領域から合成し、同順位では定義の順を保つ。
 	for ( int32 Index = 0; Index < World.Objects.Num() && Index < Transforms.Num(); ++Index )
 	{

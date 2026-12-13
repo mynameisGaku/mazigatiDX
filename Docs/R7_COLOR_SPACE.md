@@ -168,6 +168,12 @@ PBR Neutral の足元（暗い部分を最大 0.04 引き下げる）は使わ�
 - 見本の画像の検査: 既定の露出で、明るい白は 241 でなく約 245 になる。Geometry3D のトーンマップされた画素は約 4300（しきい値 600）。Lighting は、236〜244 の窓で数える ToneMapped から、Differ（81051。しきい値 40000）へ替えた。主画面の露出は、Geometry3D のトーンマップされた白でいちばん多い明るさ（露出なしは 241、+0.25 段で 244）が 243 以上かで見る。`RenderTargetContract` は、描画先のパスでも露出が掛かること（2 倍は 1 倍より明るい）を見る。
 - 変異（`Docs/AI_WORKFLOW/tools/scene_exposure_mutation_run.ps1`、E01〜E09）: 書き戻しで露出を掛けない・描画器が露出を渡さない・撮影・描画先のパス・主画面へ露出を渡さない・有限でない段を 1 倍にしない・設定の範囲の外を収めない・正しくない設定を断らない・既定の段を 0 にする・自動露出で時間の割合を使わない・範囲に収めない・補正を掛けない・輝度の対数でなく輝度を足す・自動露出の設定の確かめを外す。**14 個すべて検出**（E01〜E14）。
 
+## カメラとボリュームによるブルームの調整（2026-12-14）
+
+[DX12 の標準表示](GRAPHICS_API.md#dx12-の見た目)では、`FDrawContextTargets::PushTargetWithBloom` で単一の RGBA8 描画先に限って `FSceneBloom` を指定できる。命令に値をコピーし、その描画先を閉じると親の設定に戻る。深度共有と同時には指定しない。互換表示と DxLib は通常通り描き、Null は命令形式を検査する。
+
+ワールドではゲーム側の強度・しきい値から始め、優先度順に領域を重ねた後でカメラの指定を適用する。強度 0 ではにじみの計算を省く。明るさの判定は下記の HDR 描画の露出を使う。出力色を調整するワールドの露出補正はこの判定より後にかかる。[編集手順](EDITOR_WORKSPACE.md#ポストプロセスボリューム)と [Epic のブルームの解説](https://dev.epicgames.com/documentation/en-us/unreal-engine/bloom-in-unreal-engine)も参照。
+
 ## 段階 C2 の実装（2026-12-01）: bloom
 
 - `FSceneBloom`（`Library/Core/Render/SceneBloom.h`）: `bEnabled`（既定 true）・`Intensity`（既定 0.25）・`Threshold`（既定 1）。`IsValid`（有限・0 以上）。描画器の既定は、にじませない（`MakeNeutralSceneBloom`）。アプリの既定は、`IRenderLookSettings`（`SetSceneBloom`・`GetSceneBloom`）から来る。

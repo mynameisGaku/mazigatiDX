@@ -91,6 +91,8 @@ bool CCanvasTargetScopes::EnterTarget( const FRenderTargetDrawView& Target, cons
 		FRenderTargetPassDesc Desc; // すでに描いてある内容を保って、続きを描く。
 		Desc.ColorTarget = Target.Color;
 		Desc.DepthTarget = Target.Depth;
+		Desc.bOverrideSceneBloom = Target.bOverrideSceneBloom;
+		Desc.SceneBloom = Target.SceneBloom;
 		Desc.bClearColor = ClearColor != nullptr;
 		if ( ClearColor )
 		{
@@ -222,13 +224,11 @@ bool CCanvasTargetScopes::ExecuteScope( const FDrawCommandView& View )
 	{
 		FRenderTargetDrawView Next; // 替える先の色と、そのパスで使う深度。
 		FDrawTargetWithDepthData Data; // 通常の変更では色の番号だけを読む。
-		const bool bShared = View.Flags == FDrawTargetWithDepthData::Flag; // 共有深度形式だけを厳密に検査する。
-		const bool bHasTarget = bShared ? TryReadDrawTarget( View, Data ) : View.CanRead<FDrawTargetData>();
-		if ( bHasTarget && !bShared )
-		{
-			Data.Handle = View.Read<FDrawTargetData>().Handle;
-		}
+		FSceneBloom Bloom; // 描画先を入れ替えても親側の効果と混ざらないようにする。
+		const bool bHasTarget = TryReadDrawTarget( View, Data, &Bloom ); // 形式と長さを確認してから画像を解決する。
 		bool bReady = SkipTargetDepth == 0 && SkipShadowDepth == 0 && Targets && bHasTarget && Targets->GetRenderTargetDrawView( Data.Handle, Next );
+		Next.bOverrideSceneBloom = View.Flags == FDrawTargetWithBloomData::Flag;
+		Next.SceneBloom = Bloom;
 		if ( bReady && Data.DepthOwner >= 0 )
 		{
 			FRenderTargetDrawView Owner; // 深度だけを借りる。色はこのパスに束縛しない。

@@ -21,7 +21,7 @@ private:
 	void CompileLiveModule();
 	// プロジェクト設定と各編集ツールの入口を表示する。
 	void DrawMenuBar();
-	// 編集対象の Assets と同じ場所にあるプロジェクトの設定を変更する。
+	// 編集対象の Assets と同じプロジェクトに、次回起動時の描画 API と描画品質を保存する。
 	void DrawGraphicsMenu();
 
 	// 開発用と配布用のエディターで同じコマンド入力を開閉する。
@@ -34,6 +34,7 @@ private:
 #endif
 	FString GraphicsConfigPath; // メニューを開いたときに読み込んだ対象ファイル。
 	FString ProjectGraphicsAPI; // 次回起動時の設定。読めない場合は空。
+	FString ProjectRenderLook; // 次回 DX12 起動時の見た目。読めない場合は空。
 	bool bSaveFailed = false; // ファイル更新に失敗した場合は現在値を維持して知らせる。
 
 	bool bShowOutputLog = false; // コンソールとは別に出力ログを開く。

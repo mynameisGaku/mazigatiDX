@@ -137,43 +137,160 @@ namespace NWorldDefinitionJson
 
 	namespace
 	{
-		// 切り替えの名前と保存先。読み書きで同じ対応を使う。
-		struct FVolumeFlag
+		// ファイルの項目名と共通設定の対応を、カメラと領域の両方で使う。
+		template<typename T>
+		struct TPostProcessField
 		{
 			const char* Key; // ファイルの項目名。
-			bool FWorldPostProcessVolume::*Member; // 有効、全域、各効果の上書き。
+			T FWorldPostProcessSettings::*Member; // 共通設定の保存先。
 		};
 
-		// 数値の名前と保存先。範囲外の値も読み込み、検証時に指摘する。
-		struct FVolumeNumber
-		{
-			const char* Key; // ファイルの項目名。
-			float32 FWorldPostProcessVolume::*Member; // 優先度、混合の範囲や強さ、各効果の値。
-		};
-
-		// 未指定の切り替えは構造体の既定値を使う。
-		constexpr FVolumeFlag VolumeFlags[] = { { "Enabled", &FWorldPostProcessVolume::bEnabled }, { "Unbound", &FWorldPostProcessVolume::bUnbound }, { "OverrideExposure", &FWorldPostProcessVolume::bOverrideExposure }, { "OverrideVignette", &FWorldPostProcessVolume::bOverrideVignette }, { "OverrideDesaturation", &FWorldPostProcessVolume::bOverrideDesaturation } };
 		// 上書きの有無と設定値は独立して保持する。
-		constexpr FVolumeNumber VolumeNumbers[] = { { "Priority", &FWorldPostProcessVolume::Priority }, { "BlendRadius", &FWorldPostProcessVolume::BlendRadius }, { "BlendWeight", &FWorldPostProcessVolume::BlendWeight }, { "ExposureEV", &FWorldPostProcessVolume::ExposureEV }, { "Vignette", &FWorldPostProcessVolume::Vignette }, { "Desaturation", &FWorldPostProcessVolume::Desaturation } };
+		constexpr TPostProcessField<bool> PostProcessFlags[] = { { "OverrideExposure", &FWorldPostProcessSettings::bOverrideExposure }, { "OverrideVignette", &FWorldPostProcessSettings::bOverrideVignette }, { "OverrideDesaturation", &FWorldPostProcessSettings::bOverrideDesaturation }, { "OverrideBloomIntensity", &FWorldPostProcessSettings::bOverrideBloomIntensity }, { "OverrideBloomThreshold", &FWorldPostProcessSettings::bOverrideBloomThreshold } };
+		// 共通の混合比と個々の効果の値。未指定の項目は構造体の既定値を使う。
+		constexpr TPostProcessField<float32> PostProcessNumbers[] = { { "BlendWeight", &FWorldPostProcessSettings::BlendWeight }, { "ExposureEV", &FWorldPostProcessSettings::ExposureEV }, { "Vignette", &FWorldPostProcessSettings::Vignette }, { "Desaturation", &FWorldPostProcessSettings::Desaturation }, { "BloomIntensity", &FWorldPostProcessSettings::BloomIntensity }, { "BloomThreshold", &FWorldPostProcessSettings::BloomThreshold } };
+
+		// 省略は既定値のまま残し、数値や文字列から真偽値には変換しない。
+		bool ReadFlag( const NlohmannJson& Json, const char* Key, bool& InOutValue )
+		{
+			if ( const auto It = Json.find( Key ); It != Json.end() )
+			{
+				if ( !It->is_boolean() )
+				{
+					return false;
+				}
+				InOutValue = It->get<bool>();
+			}
+			return true;
+		}
+
+		// 型違いと単精度で表せない数値は元の JSON を保持する。各項目の範囲はワールドの検証で調べる。
+		bool ReadNumber( const NlohmannJson& Json, const char* Key, float32& InOutValue )
+		{
+			if ( const auto It = Json.find( Key ); It != Json.end() )
+			{
+				if ( !It->is_number() )
+				{
+					return false;
+				}
+				const float64 Value = It->get<float64>(); // 単精度に変換する前の値。
+				if ( !NMath::IsFinite( Value ) || NMath::Abs( Value ) > TNumericLimits<float32>::Max() )
+				{
+					return false;
+				}
+				InOutValue = static_cast<float32>( Value );
+				if ( InOutValue == 0.0f && Value != 0.0 )
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		// 既定値と異なる項目だけを保存する。上書きを外した数値も保持する。
+		NlohmannJson PostProcessToJson( const FWorldPostProcessSettings& Settings )
+		{
+			const FWorldPostProcessSettings Default; // 保存と読み込みで共通の初期値。
+			NlohmannJson Json = NlohmannJson::object(); // 領域では同じ階層に箱の設定を追記する。
+			for ( const auto& Field : PostProcessFlags )
+			{
+				if ( Settings.*Field.Member != Default.*Field.Member )
+				{
+					Json[Field.Key] = Settings.*Field.Member;
+				}
+			}
+			for ( const auto& Field : PostProcessNumbers )
+			{
+				if ( Settings.*Field.Member != Default.*Field.Member )
+				{
+					Json[Field.Key] = Settings.*Field.Member;
+				}
+			}
+			return Json;
+		}
+
+		// 型が合わなければ呼び出し元で部品全体の JSON を保持する。
+		bool ReadPostProcess( const NlohmannJson& Json, FWorldPostProcessSettings& Settings )
+		{
+			if ( !Json.is_object() )
+			{
+				return false;
+			}
+			for ( const auto& Field : PostProcessFlags )
+			{
+				if ( !ReadFlag( Json, Field.Key, Settings.*Field.Member ) )
+				{
+					return false;
+				}
+			}
+			for ( const auto& Field : PostProcessNumbers )
+			{
+				if ( !ReadNumber( Json, Field.Key, Settings.*Field.Member ) )
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+	}
+
+	NlohmannJson CameraToJson( const FWorldCamera& Camera )
+	{
+		NlohmannJson Json = NlohmannJson::object(); // 親との相対姿勢は配置物の設定を使う。
+		Json["FieldOfViewY"] = NMath::ToDegrees( Camera.FovY );
+		Json["Near"] = Camera.Near;
+		Json["Far"] = Camera.Far;
+		Json["AutoActivate"] = Camera.bAutoActivate;
+		NlohmannJson PostProcess = PostProcessToJson( Camera.PostProcess ); // 空なら従来のカメラと同じ書式を保つ。
+		if ( !PostProcess.empty() )
+		{
+			Json["PostProcess"] = MoveTemp( PostProcess );
+		}
+		return Json;
+	}
+
+	TOptional<FWorldCamera> CameraFromJson( const NlohmannJson& Json )
+	{
+		FWorldCamera Camera; // 省略した項目だけ既定値で補う。
+		if ( !Json.is_object() || !ReadFlag( Json, "AutoActivate", Camera.bAutoActivate ) || !ReadNumber( Json, "Near", Camera.Near ) || !ReadNumber( Json, "Far", Camera.Far ) )
+		{
+			return NullOpt;
+		}
+		if ( Json.contains( "FieldOfViewY" ) )
+		{
+			float32 Degrees = 0.0f; // ファイルは詳細パネルと同じ度数で保存する。
+			if ( !ReadNumber( Json, "FieldOfViewY", Degrees ) )
+			{
+				return NullOpt;
+			}
+			Camera.FovY = NMath::ToRadians( Degrees );
+		}
+		if ( Json.contains( "PostProcess" ) && !ReadPostProcess( Json["PostProcess"], Camera.PostProcess ) )
+		{
+			return NullOpt;
+		}
+		return Camera;
 	}
 
 	NlohmannJson PostProcessVolumeToJson( const FWorldPostProcessVolume& Volume )
 	{
 		const FWorldPostProcessVolume Default; // 既定値を省いても空の部品は残す。
-		NlohmannJson Json = NlohmannJson::object(); // 形状の位置や角度は配置物側に保存する。
-		for ( const FVolumeFlag& Field : VolumeFlags )
+		NlohmannJson Json = PostProcessToJson( Volume ); // 従来どおり画面効果は領域の直下へ置く。
+		if ( Volume.bEnabled != Default.bEnabled )
 		{
-			if ( Volume.*Field.Member != Default.*Field.Member )
-			{
-				Json[Field.Key] = Volume.*Field.Member;
-			}
+			Json["Enabled"] = Volume.bEnabled;
 		}
-		for ( const FVolumeNumber& Field : VolumeNumbers )
+		if ( Volume.bUnbound != Default.bUnbound )
 		{
-			if ( Volume.*Field.Member != Default.*Field.Member )
-			{
-				Json[Field.Key] = Volume.*Field.Member;
-			}
+			Json["Unbound"] = Volume.bUnbound;
+		}
+		if ( Volume.Priority != Default.Priority )
+		{
+			Json["Priority"] = Volume.Priority;
+		}
+		if ( Volume.BlendRadius != Default.BlendRadius )
+		{
+			Json["BlendRadius"] = Volume.BlendRadius;
 		}
 		if ( !IsNearlyEqual( Volume.HalfExtent, Default.HalfExtent ) )
 		{
@@ -185,32 +302,10 @@ namespace NWorldDefinitionJson
 
 	TOptional<FWorldPostProcessVolume> PostProcessVolumeFromJson( const NlohmannJson& Json )
 	{
-		if ( !Json.is_object() )
+		FWorldPostProcessVolume Volume; // 省略された項目だけ既定値を残す。
+		if ( !ReadPostProcess( Json, Volume ) || !ReadFlag( Json, "Enabled", Volume.bEnabled ) || !ReadFlag( Json, "Unbound", Volume.bUnbound ) || !ReadNumber( Json, "Priority", Volume.Priority ) || !ReadNumber( Json, "BlendRadius", Volume.BlendRadius ) )
 		{
 			return NullOpt;
-		}
-		FWorldPostProcessVolume Volume; // 省略された項目だけ既定値を残す。
-		for ( const FVolumeFlag& Field : VolumeFlags )
-		{
-			if ( const auto It = Json.find( Field.Key ); It != Json.end() )
-			{
-				if ( !It->is_boolean() )
-				{
-					return NullOpt;
-				}
-				Volume.*Field.Member = It->get<bool>();
-			}
-		}
-		for ( const FVolumeNumber& Field : VolumeNumbers )
-		{
-			if ( const auto It = Json.find( Field.Key ); It != Json.end() )
-			{
-				if ( !It->is_number() )
-				{
-					return NullOpt;
-				}
-				Volume.*Field.Member = It->get<float32>();
-			}
 		}
 		if ( Json.contains( "HalfExtent" ) )
 		{

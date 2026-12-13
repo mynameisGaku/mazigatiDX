@@ -268,7 +268,8 @@ void CNullDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 			return;
 		}
 
-		if ( Command.Type == EDrawCommand::PushTarget && Command.Flags == FDrawTargetWithDepthData::Flag )
+		// 従来の命令は上の最小長検査を使う。追加の指定があれば、形式と値も照合する。
+		if ( Command.Type == EDrawCommand::PushTarget && Command.Flags != 0 )
 		{
 			FDrawTargetWithDepthData Target; // Null では書式だけを確認して描画しない。
 			if ( !TryReadDrawTarget( Command, Target ) )

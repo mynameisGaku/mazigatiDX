@@ -1,5 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "PlayProcess.h"
+#include "Library/Core/Render/RenderLook.h"
+#include "Library/Platform/System/CommandLine.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Core/Memory/Memory.h"
 
@@ -41,7 +43,13 @@ namespace
 			Startup.StartupInfo.wShowWindow = SW_HIDE;
 		}
 		HANDLE Allowed[] = { Mapping, Parent }; // 無名の共有領域と起動元の生存確認用。
-		const FString Args = ViewportBackend ? FString::Printf( " --play-viewport --backend=%s", bHeadless ? "null" : ViewportBackend ) : FString( bHeadless ? " --backend=null" : "" ); // 中央へ表示する場合だけ編集側の描画実装に合わせる。
+		FString Args = ViewportBackend ? FString::Printf( " --play-viewport --backend=%s", bHeadless ? "null" : ViewportBackend ) : FString( bHeadless ? " --backend=null" : "" ); // 中央へ表示する場合だけ編集側の描画実装に合わせる。
+		if ( const auto Look = NCommandLine::GetValue( "dx12-look" ); !bHeadless && Look.IsSet() )
+		{
+			ERenderLook Mode = ERenderLook::Compat; // 明示した見た目は再生時にも優先する。入力そのものは渡さない。
+			NRenderLook::TryParse( *Look.GetValue(), Mode );
+			Args += FString::Printf( " --dx12-look=%s", NRenderLook::ToString( Mode ) );
+		}
 		const FString Command = FString::Printf( "\"%s\" --play-session=%llu%s", *Exe, static_cast<unsigned long long>( reinterpret_cast<uintptr>( Mapping ) ), *Args ); // ワールドの内容はコマンド行に含めない。
 		auto Buffer = Command.ToWide(); // CreateProcessW が書き換えられる文字列。
 		PROCESS_INFORMATION Child{}; // 起動失敗時は空のまま。

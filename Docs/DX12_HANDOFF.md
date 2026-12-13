@@ -19,6 +19,12 @@
 - `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
 - [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
+## カメラ別の補正とブルーム（2026-12-14）
+
+- [カメラ](https://dev.epicgames.com/documentation/en-us/unreal-engine/cameras-in-unreal-engine)の設定は UE 5.9 の `CameraComponent.cpp`、`LocalPlayer.cpp` と `SceneView.cpp` の合成順を参照した。共通の `FWorldPostProcessSettings` を使い、領域は従来の形式、カメラは `Camera.PostProcess` に保存する。設定のないカメラは従来通り。独自の描画では領域の計算後に `NWorld::BlendCameraPostProcess` を呼ぶ。F8 の自由視点やカメラを失ったときには適用しない。
+- [ブルームの設定](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は単一の RGBA8 描画先に `PushTargetWithBloom` で渡す。DX12 標準表示の既存の 5 段の処理を使い、アプリ全体の設定は変更しない。[起動時の設定](GRAPHICS_API.md#dx12-の見た目)はゲームとエディターで共通。
+- `RunRenderTargetTests.ps1` で GPU と WARP の画素、`RunEditorViewportSmokeTests.ps1` でプレビューと F8 往復の明るさ、`RunEditorPlayTests.ps1` で再生時の設定を検査する。エディターの検査には隔離デスクトップを使う。
+
 ## ゲームとエディターの C++ の差し替え
 
 [通常のゲームクラスの反映手順](EDITOR_LIVE_CODING.md#別の-cpp-に書いた計算クラスや関数を変更する) を追加。Minimal の `CPlayer::Tick` が直接呼ぶ `CPlayerMovement::Move` は基底クラスも登録マクロも不要。ゲームのビルド対象から `Source` 内の実装を自動選択する。Minimal から `LiveCoding.json` は削除した。既存の明示設定は優先し、自動に移行するときは退避して本体をリビルドする。入口のシーン・物体・部品には従来の登録が必要。本体の仮想関数呼び出しや初期化処理は置き換えない。設定や既存ヘッダーの変更後は本体をリビルドし、再起動する。

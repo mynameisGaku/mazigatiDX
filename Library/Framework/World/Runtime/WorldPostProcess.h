@@ -45,6 +45,9 @@ namespace NWorld
 	// 指定の視点で一つの領域を合成する。無効な値や範囲外の領域は無視する。
 	void BlendPostProcess( FWorldEnvironment& InOut, const FWorldPostProcessVolume& Volume, const FTransform& Pose, const FVector3& Eye );
 
+	// 領域を合成した後で、そのカメラが指定した効果だけをブレンドする。
+	void BlendCameraPostProcess( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings );
+
 	// 配置定義と同じ順序の姿勢を使い、カメラ位置に応じた画面効果を返す。姿勢がない物体は除く。
 	FWorldEnvironment ResolvePostProcess( const FWorldDefinition& World, const TArray<FTransform>& Transforms, const FVector3& Eye );
 

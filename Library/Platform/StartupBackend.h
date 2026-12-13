@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 #include "Library/Platform/BackendSelection.h"
+#include "Library/Core/Render/RenderLook.h"
 
 // ゲーム開始前に一つの実装を選び、エンジンが終了するまで全スレッドに同じ選択を公開する。
 class CStartupBackend
@@ -15,7 +16,9 @@ public:
 	// 公開中の選択をほかの所有者に移さない。
 	CStartupBackend& operator=( const CStartupBackend& ) = delete;
 	// 引数とプロジェクト設定から起動先を確定する。同一スレッドの入れ子では親と同じ選択だけを許可する。
-	bool Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError );
+	bool Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError, ERenderLook ProjectLook = ERenderLook::Compat );
+	// 起動中のプロジェクトが選んだ描画品質を返す。起動前と終了後は互換設定。
+	static ERenderLook GetProjectLook();
 	// 確定後にログに表示する選択元。選択前は空文字列。
 	const char* GetSource() const { return Source; }
 

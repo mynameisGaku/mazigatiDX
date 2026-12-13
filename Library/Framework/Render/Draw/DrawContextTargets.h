@@ -31,6 +31,16 @@ public:
 		return PushTarget( ToHandle( Target ) );
 	}
 
+	// この描画先の 3D 区間だけ光のにじみを指定する。無効な画像や値なら記録しない。非対応の実行先では通常の描画先として扱う。
+	bool PushTargetWithBloom( FImageHandle Target, const FSceneBloom& Bloom );
+
+	// 画像を番号に変換し、描画開始時点の設定を命令に記録する。
+	template<typename TImage>
+	FORCEINLINE bool PushTargetWithBloom( const TImage& Target, const FSceneBloom& Bloom )
+	{
+		return PushTargetWithBloom( ToHandle( Target ), Bloom );
+	}
+
 	// 色を書き込む画像と、同じ寸法の別の描画先が持つ深度を束縛する。深度の内容を保持して始める。ClearColor を指定した場合は色だけを消去する。
 	// 無効な番号や同じ画像は記録しない。実行先が共有に対応しない場合や深度が無い場合は、対の PopTarget まで描画を飛ばす。
 	bool PushTargetWithDepth( FImageHandle Target, FImageHandle DepthOwner, TOptional<FColor32> ClearColor = NullOpt );

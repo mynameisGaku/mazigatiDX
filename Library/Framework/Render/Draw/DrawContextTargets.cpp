@@ -39,6 +39,17 @@ bool FDrawContextTargets::PushTarget( FImageHandle Target )
 	return true;
 }
 
+bool FDrawContextTargets::PushTargetWithBloom( FImageHandle Target, const FSceneBloom& Bloom )
+{
+	if ( !Target.IsValid() || !Bloom.IsValid() )
+	{
+		return false;
+	}
+	const FDrawTargetWithBloomData Data{ Target.Value, Bloom.bEnabled ? 1 : 0, Bloom.Intensity, Bloom.Threshold }; // 後からゲームが変更しても描画スレッドには影響しない。
+	Push( EDrawCommand::PushTarget, FDrawTargetWithBloomData::Flag, Data );
+	return true;
+}
+
 bool FDrawContextTargets::PushTargetWithDepth( FImageHandle Target, FImageHandle DepthOwner, TOptional<FColor32> ClearColor )
 {
 	if ( !Target.IsValid() || !DepthOwner.IsValid() || Target.Value == DepthOwner.Value )

@@ -47,6 +47,10 @@ namespace NWorldDefinitionJson
 	FWorldPrefab PrefabFromJson( const NlohmannJson& Json );
 	NlohmannJson BillboardToJson( const FWorldBillboard& Board );
 	FWorldBillboard BillboardFromJson( const NlohmannJson& Json, TArray<FString>* Warnings, const FString& Where );
+	// カメラの画面効果は、編集した項目がある場合だけ保存する。
+	NlohmannJson CameraToJson( const FWorldCamera& Camera );
+	// レンズと画面効果を読み、型が違う場合は元の JSON を残すために空を返す。
+	TOptional<FWorldCamera> CameraFromJson( const NlohmannJson& Json );
 	// 既定値を除き、上書きを外した項目の数値も保存する。
 	NlohmannJson PostProcessVolumeToJson( const FWorldPostProcessVolume& Volume );
 	// 型が違う場合は元の JSON を残すために空を返す。数値の範囲はワールドの検証で調べる。

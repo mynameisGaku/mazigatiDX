@@ -430,6 +430,10 @@ bool CDX12RenderTargetPass::ClearColorAttachment( const FDX12TextureBinding &Tar
 
 bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 {
+	if ( Desc.bOverrideSceneBloom && !Desc.SceneBloom.IsValid() )
+	{
+		return false;
+	}
 	if ( bActive || bClosing || !bHealthy || !Device || !Textures || !Text || !CollectCompleted() || Pending.Num() >= MaxPending || NextFenceValue >= TNumericLimits<uint64>::Max() - 1 || !NMath::IsFinite( Desc.Scale ) || Desc.Scale <= 0.0f || Desc.Scale > 16384.0f || ( Desc.bClearDepth && ( !NMath::IsFinite( Desc.ClearDepth ) || Desc.ClearDepth < 0.0f || Desc.ClearDepth > 1.0f ) ) )
 	{
 		return false;
@@ -586,7 +590,7 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 	// 標準見た目では、RGBA8 の描画先 1 枚のパスも、主画面と同じく、3D を線形の光の HDR で描く（MRT・浮動小数点の描画先は、従来どおり）
 	const bool bScenePass = Look == ERenderLook::Standard && ColorBindings.Num() == 1 && ColorFormats[0] == ERenderTargetColorFormat::RGBA8;
 	Renderer->SetSceneLinearTarget( bScenePass ? ColorBindings[0].Resource.Get() : nullptr );
-	Renderer->SetSceneBloom( Bloom );
+	Renderer->SetSceneBloom( bScenePass && Desc.bOverrideSceneBloom ? Desc.SceneBloom : Bloom );
 	Renderer->SetSceneFxaaEnabled( bSceneFxaaEnabled );
 	Renderer->SetGpuSegmentTimer( SegmentTimer );
 	Renderer->SetSceneExposure( Exposure, ExposureSeconds );

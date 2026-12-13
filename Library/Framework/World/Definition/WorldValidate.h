@@ -52,7 +52,7 @@ enum class EWorldIssueCode : uint8
 	BadPrefab,
 	CollisionWithoutCollider,
 	UnsupportedComponent,
-	BadCamera, // カメラの画角か描画距離が無効。
+	BadCamera, // カメラの画角、描画距離、または画面効果が無効。
 	BadPostProcessVolume, // 画面効果を上書きする領域の大きさか設定値が無効。
 };
 

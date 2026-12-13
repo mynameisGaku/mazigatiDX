@@ -7,7 +7,10 @@
 namespace
 {
 	thread_local const CStartupBackend* Owner = nullptr; // 同じ起動スレッドの入れ子だけが公開中の選択を借りられる。
-	TAtomic<int32> ActiveBackend{ INDEX_NONE }; // ゲームの起動中だけ選択した番号を公開する。
+	// 描画実装と描画品質はともに uint8。起動中の一組を一回の読み取りで公開する。
+	constexpr int32 LookShift = 8; // 下位 8 ビットを実装の番号に使う。
+	constexpr int32 BackendMask = ( 1 << LookShift ) - 1; // 描画品質を除く部分。
+	TAtomic<int32> ActiveBackend{ INDEX_NONE }; // 起動していないときは両方とも未指定。
 
 #if !MAZIGATI_BACKEND_IS_FIXED
 	// 同じ引数の重複と値なしの指定を区別する。先頭の実行ファイル名は対象外。
@@ -38,13 +41,19 @@ EPlatformBackend NBackendSelection::GetRequested()
 	const int32 Active = ActiveBackend.Load(); // 全サブシステムが同じ起動先を使う。
 	if ( Active != INDEX_NONE )
 	{
-		return static_cast<EPlatformBackend>( Active );
+		return static_cast<EPlatformBackend>( Active & BackendMask );
 	}
 #if MAZIGATI_BACKEND_IS_FIXED
 	return GetAvailable()[0];
 #else
 	return GetRequested( NCommandLine::Get() );
 #endif
+}
+
+ERenderLook CStartupBackend::GetProjectLook()
+{
+	const int32 Active = ActiveBackend.Load(); // エンジンの終了時に公開も終わる。
+	return Active == INDEX_NONE ? ERenderLook::Compat : static_cast<ERenderLook>( Active >> LookShift );
 }
 
 CStartupBackend::~CStartupBackend()
@@ -56,7 +65,7 @@ CStartupBackend::~CStartupBackend()
 	}
 }
 
-bool CStartupBackend::Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError )
+bool CStartupBackend::Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError, ERenderLook ProjectLook )
 {
 	OutError = FString();
 	if ( Source[0] )
@@ -106,11 +115,12 @@ bool CStartupBackend::Select( const FString& CommandLine, const FString& Project
 		return false;
 	}
 #endif
+	const int32 Choice = static_cast<int32>( Selected ) | ( static_cast<int32>( ProjectLook ) << LookShift ); // 初期化する全サービスが同じ一組を読む。
 	int32 Previous = INDEX_NONE; // 別のゲームが起動中なら公開中の値を変えない。
-	if ( !ActiveBackend.CompareExchangeStrong( Previous, static_cast<int32>( Selected ), EMemoryOrder::SequentiallyConsistent, EMemoryOrder::SequentiallyConsistent ) )
+	if ( !ActiveBackend.CompareExchangeStrong( Previous, Choice, EMemoryOrder::SequentiallyConsistent, EMemoryOrder::SequentiallyConsistent ) )
 	{
 		// 設定読み込みなどで Run のコールバックが入れ子になっても、親と同じ実装なら再利用できる。
-		if ( Owner && Previous == static_cast<int32>( Selected ) )
+		if ( Owner && ( Previous & BackendMask ) == static_cast<int32>( Selected ) )
 		{
 			Source = Origin;
 			return true;

@@ -270,7 +270,6 @@ namespace
 		if ( !bPreview )
 		{
 			S.bMeshWireTruncated = false;
-			S.FrameTransforms = NWorld::ComputeAllWorldTransforms( World );
 			S.FrameShapes.Reset();
 			S.FrameShapes.Reserve( World.Objects.Num() );
 		}
@@ -439,8 +438,9 @@ namespace
 	}
 
 	// 主画面と選択カメラの描画を共通にし、色補正前後の画像だけ別々に保持する。
-	void RenderScene( FState& S, const FCamera& ViewCamera, bool bPreview )
+	void RenderScene( FState& S, const FCamera& ViewCamera, const FWorldCamera* PreviewLens )
 	{
+		const bool bPreview = PreviewLens != nullptr; // 選択カメラの調整を中央の自由視点に反映しない。
 		auto& Target = bPreview ? S.CameraPreview : S.ViewTarget; // 深度と色の描画先。
 		auto& ColorTarget = bPreview ? S.CameraPost : S.PostTarget; // 色補正後の画像。
 		auto& Material = bPreview ? S.CameraColor : S.PostMaterial; // 色補正で参照する画像を表示ごとに分ける。
@@ -453,7 +453,17 @@ namespace
 		}
 		const int32 Width = Target->GetDesc().Width; // 実際の描画幅。
 		const int32 Height = Target->GetDesc().Height; // 実際の描画高さ。
-		const FWorldEnvironment& Environment = S.Session.Document.Get().Settings.Environment; // 親ワールドが持つ太陽と画面効果。
+		const auto& World = S.Session.Document.Get(); // 姿勢と画面効果は同じ編集状態から決める。
+		if ( !bPreview )
+		{
+			S.FrameTransforms = NWorld::ComputeAllWorldTransforms( World );
+		}
+		FWorldEnvironment PostSettings = NWorld::ResolvePostProcess( World, S.FrameTransforms, ViewCamera.Position ); // 描画先を開く前にブルームを決める。
+		if ( PreviewLens )
+		{
+			NWorld::BlendCameraPostProcess( PostSettings, PreviewLens->PostProcess );
+		}
+		const FWorldEnvironment& Environment = World.Settings.Environment; // 太陽と空は画面効果から独立させる。
 		const FLight Light = NWorld::MakeSunLight( Environment ); // カメラを動かしても光の向きを変えない。
 		const FLight Sky = NWorld::MakeSkyLight( Environment ); // 陰側を照らす拡散光。
 
@@ -461,7 +471,8 @@ namespace
 		const auto RecordInView = [&]( FDrawBuffer& Buffer, bool bClear, bool bWriteDepth, const auto& Record )
 		{
 			FDrawContext Draw( Buffer );
-			if ( !Draw.PushTarget( Target ) )
+			const bool bPushed = PostSettings.bOverrideBloom ? Draw.PushTargetWithBloom( Target, PostSettings.Bloom ) : Draw.PushTarget( Target ); // この表示の 3D 区間だけ変更する。
+			if ( !bPushed )
 			{
 				return;
 			}
@@ -523,7 +534,6 @@ namespace
 		Executor->Execute( FDrawSpan { EffectBuffer.Words.GetData(), EffectBuffer.Words.Num() } );
 
 		// 光と粒子の合成が終わった時点で、選択枠や操作軸を含めずに色を補正する。
-		const FWorldEnvironment PostSettings = NWorld::ResolvePostProcess( S.Session.Document.Get(), S.FrameTransforms, ViewCamera.Position ); // 選択カメラはその位置で別に計算する。
 		if ( !NWorld::HasPostProcess( PostSettings ) )
 		{
 			// 境界を往復しても毎回画像を作り直さず、表示は補正前に戻す。
@@ -824,7 +834,7 @@ namespace
 		{
 			return;
 		}
-		RenderScene( S, Camera, true );
+		RenderScene( S, Camera, &Selected->Camera.GetValue() );
 		const auto& Display = S.bShowCameraPost ? S.CameraPost : S.CameraPreview; // 色補正のないワールドでは元の画像を使う。
 		Draw->AddRectFilled( ImVec2( Start.x - 2, Start.y - Line ), ImVec2( End.x + 2, End.y + 2 ), IM_COL32( 15, 15, 15, 245 ), 3.0f );
 		Draw->PushClipRect( ImVec2( Start.x, Start.y - Line ), End, true );
@@ -1109,6 +1119,8 @@ namespace
 
 void NWorldEditorUI::RecordWorldScene( FWorldEditorState& S, FDrawContext& Draw )
 {
+	// ビューポートを経由しない記録でも、親の移動を含めた最新の姿勢を使う。
+	S.FrameTransforms = NWorld::ComputeAllWorldTransforms( S.Session.Document.Get() );
 	RecordScene( Draw, S );
 }
 
@@ -1137,7 +1149,7 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	FCamera ViewCamera = FCamera::MakePerspective( Camera.GetEye(), Camera.Target, S.View.FovY ); // ギズモや選択と共通の視点。
 	ViewCamera.Near = S.View.Near;
 	ViewCamera.Far = S.View.Far;
-	RenderScene( S, ViewCamera, false );
+	RenderScene( S, ViewCamera, nullptr );
 
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	if ( S.ViewTarget.IsValid() )

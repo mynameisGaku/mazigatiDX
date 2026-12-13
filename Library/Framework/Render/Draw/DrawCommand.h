@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "Library/Core/Render/SceneBloom.h"
 #include "Library/Core/Render/DrawVertex3D.h"
 
 #include "Library/Core/Collection/Array.h"
@@ -92,7 +93,7 @@ enum class EDrawCommand : uint8
 	PopClip,          // FDrawPopClipData。1 つ前のクリップ範囲に戻す
 	Transform2D,      // FDrawMatrixData。2D の描画に掛かる変換（SetTransformTo2D）
 	// 描画先の追加（上のコマンドの形式は変えていない。描画先は、実行の終わりで元に戻る）
-	PushTarget,       // FDrawTargetData、または共有深度を持つ FDrawTargetWithDepthData。描画先を、描き込める画像（レンダーターゲット）に替える（SetDrawScreen）。替えた先は、クリップなし・2D の変換なしから始まる
+	PushTarget,       // FDrawTargetData、共有深度の FDrawTargetWithDepthData、光のにじみを指定する FDrawTargetWithBloomData。描画先を、描き込める画像（レンダーターゲット）に替える（SetDrawScreen）。替えた先は、クリップなし・2D の変換なしから始まる
 	PopTarget,        // FDrawPopTargetData。1 つ前の描画先に戻す（クリップ・2D の変換も、替える前に戻る）
 	Clear,            // FDrawClearData。いまの描画先の全体を、色（アルファつき）で塗りつぶす（ClearDrawScreen。クリップ範囲に関係なく全体）
 	CopyScreen,       // FDrawCopyScreenData。いまの描画先の矩形を、画像（矩形と同じ大きさ）へ写す（GetDrawScreenGraph）
@@ -447,6 +448,16 @@ struct FDrawClipData { int32 X0 = 0, Y0 = 0, X1 = 0, Y1 = 0; };
 struct FDrawPopClipData { int32 Unused = 0; };
 // 描画先。Handle は、描画先にできる画像（CRenderTarget）のハンドル
 struct FDrawTargetData { int32 Handle = -1; };
+
+// 一つの描画先内でだけ使うブルーム。命令の全バイトを検査できるよう真偽値も 1 ワードで渡す。
+struct FDrawTargetWithBloomData
+{
+	static constexpr uint8 Flag = 2; // PushTarget のブルーム指定。
+	int32 Handle = -1; // 専用深度を持つ色画像の番号。
+	int32 bEnabled = 0; // 1 ならブルームを適用する。
+	float32 Intensity = 0.0f; // 足し戻す光の倍率。
+	float32 Threshold = 0.0f; // 抽出を始める線形輝度。
+};
 
 // 色の描画先と、既存の別の描画先が所有する深度を組み合わせる。
 struct FDrawTargetWithDepthData
@@ -867,6 +878,7 @@ DRAW_DATA_CHECK( FDrawFilterData );
 DRAW_DATA_CHECK( FDrawClipData );
 DRAW_DATA_CHECK( FDrawPopClipData );
 DRAW_DATA_CHECK( FDrawTargetData );
+DRAW_DATA_CHECK( FDrawTargetWithBloomData );
 DRAW_DATA_CHECK( FDrawTargetWithDepthData );
 DRAW_DATA_CHECK( FDrawPopTargetData );
 DRAW_DATA_CHECK( FDrawClearData );
@@ -992,9 +1004,24 @@ struct FDrawCommandView
 	FORCEINLINE const char* GetStyledTextChars() const { return reinterpret_cast<const char*>( Data + sizeof( FDrawTextStyledData ) / 4 ); }
 };
 
-// PushTarget の通常形式と共有深度形式を、長さとフラグを照合して読み取る。
-inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithDepthData& Out )
+// 描画先の形式、長さと値を確認する。ブルームを受け取らない実行先も同じ形式を検査する。
+inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithDepthData& Out, FSceneBloom* OutBloom = nullptr )
 {
+	if ( Command.Flags == FDrawTargetWithBloomData::Flag && Command.NumDataWords == sizeof( FDrawTargetWithBloomData ) / 4 )
+	{
+		const auto Data = Command.Read<FDrawTargetWithBloomData>(); // 不正な値で別の描画先を変更しない。
+		const FSceneBloom Bloom{ Data.bEnabled == 1, Data.Intensity, Data.Threshold }; // プロセス共通の設定には書き込まない。
+		if ( Data.Handle < 0 || ( Data.bEnabled != 0 && Data.bEnabled != 1 ) || !Bloom.IsValid() )
+		{
+			return false;
+		}
+		Out = { Data.Handle, -1 };
+		if ( OutBloom )
+		{
+			*OutBloom = Bloom;
+		}
+		return true;
+	}
 	if ( Command.Flags == 0 && Command.NumDataWords == sizeof( FDrawTargetData ) / 4 )
 	{
 		Out = { Command.Read<FDrawTargetData>().Handle, -1 };

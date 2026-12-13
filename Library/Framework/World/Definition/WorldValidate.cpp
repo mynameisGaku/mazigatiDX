@@ -321,14 +321,17 @@ namespace
 			}
 		}
 
-		if ( Object.Camera.IsSet() && !Object.Camera.GetValue().IsValid() )
+		// 共通項目の範囲は、どちらの部品に設定しても同じ。
+		constexpr const char* InvalidPostProcess = "画面効果の混合比・周辺減光・彩度低下は 0～1、露出は -4～4、光のにじみの強さは 0～8、明るさのしきい値は 0～64 にしてください";
+		if ( Object.Camera.IsSet() && !Object.Camera->IsValid() )
 		{
-			Report.Error( EWorldIssueCode::BadCamera, Id, "カメラの縦画角は 1～179 度、手前の距離は 0.001 以上、奥の距離は手前より大きくしてください" );
+			Report.Error( EWorldIssueCode::BadCamera, Id, Object.Camera->PostProcess.IsValid() ? "カメラの縦画角は 1～179 度、手前の距離は 0.001 以上、奥の距離は手前より大きくしてください" : InvalidPostProcess );
 		}
 
 		if ( Object.PostProcessVolume.IsSet() && !Object.PostProcessVolume->IsValid() )
 		{
-			Report.Error( EWorldIssueCode::BadPostProcessVolume, Id, "ポストプロセスボリュームは有限の値で、各軸の半幅は正、半径は 0 以上、露出は -4～4、強さ・周辺減光・彩度低下は 0～1 にしてください" );
+			const FWorldPostProcessSettings& Settings = Object.PostProcessVolume.GetValue(); // 箱の大きさや優先度と画面効果の誤りを区別する。
+			Report.Error( EWorldIssueCode::BadPostProcessVolume, Id, Settings.IsValid() ? "ポストプロセスボリュームは有限の値で、各軸の半幅は正、半径は 0 以上にしてください" : InvalidPostProcess );
 		}
 
 		// 環境音
@@ -545,9 +548,10 @@ namespace
 		// 知らない部品
 		for ( const FWorldRawComponent& Raw : Object.RawComponents )
 		{
-			if ( Raw.Type == "PostProcessVolume" )
+			if ( Raw.Type == "Camera" || Raw.Type == "PostProcessVolume" )
 			{
-				Report.Error( EWorldIssueCode::BadPostProcessVolume, Id, "ポストプロセスボリュームはオブジェクトで指定し、切り替えは真偽値、半幅は数値 3 個の配列、その他は数値にしてください" );
+				const EWorldIssueCode Code = Raw.Type == "Camera" ? EWorldIssueCode::BadCamera : EWorldIssueCode::BadPostProcessVolume; // 読めなかった部品を特定する。
+				Report.Error( Code, Id, Raw.Type + " の設定を読み込めません。画面効果はオブジェクトで指定し、切り替えは真偽値、半幅は数値 3 個の配列、その他は有限の数値にしてください" );
 				continue;
 			}
 			Report.Warning( EWorldIssueCode::UnsupportedComponent, Id, "the component '" + Raw.Type + "' is not supported by this version (it is kept as it is, and not placed)" );

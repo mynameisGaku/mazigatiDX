@@ -11,9 +11,5 @@ bool FWorldPostProcessVolume::IsValid() const
 	{
 		return false;
 	}
-	if ( !NMath::IsFinite( BlendWeight ) || !NMath::IsFinite( ExposureEV ) || !NMath::IsFinite( Vignette ) || !NMath::IsFinite( Desaturation ) )
-	{
-		return false;
-	}
-	return BlendWeight >= 0.0f && BlendWeight <= 1.0f && ExposureEV >= -4.0f && ExposureEV <= 4.0f && Vignette >= 0.0f && Vignette <= 1.0f && Desaturation >= 0.0f && Desaturation <= 1.0f;
+	return FWorldPostProcessSettings::IsValid();
 }
