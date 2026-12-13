@@ -7,9 +7,6 @@
     <ClCompile Include="Source\LiveCoding\EditorLiveCoding.cpp">
       <Filter>Source\LiveCoding</Filter>
     </ClCompile>
-    <ClCompile Include="Source\LiveCoding\Windows\WindowsLiveModule.cpp">
-      <Filter>Source\LiveCoding</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Application\EditorApplication.cpp">
       <Filter>Source\Application</Filter>
     </ClCompile>
@@ -22,9 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\LiveCoding\EditorLiveCoding.h">
-      <Filter>Source\LiveCoding</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\LiveCoding\Windows\WindowsLiveModule.h">
       <Filter>Source\LiveCoding</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\EditorApplication.h">

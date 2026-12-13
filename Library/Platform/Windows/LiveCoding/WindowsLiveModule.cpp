@@ -38,6 +38,10 @@ namespace
 
 CWindowsLiveModule::~CWindowsLiveModule()
 {
+	if ( Notification )
+	{
+		FindCloseChangeNotification( Notification );
+	}
 	if ( Process )
 	{
 		CloseHandle( Process );
@@ -162,4 +166,46 @@ void CWindowsLiveModule::Unload()
 		FreeLibrary( static_cast<HMODULE>( Module ) );
 		Module = nullptr;
 	}
+}
+
+bool CWindowsLiveModule::Watch( const FString& Directory )
+{
+	if ( Notification || !IsAbsoluteArgument( Directory ) )
+	{
+		LastErrorCode = Notification ? ERROR_BUSY : ERROR_BAD_PATHNAME;
+		return false;
+	}
+	const FString NativePath = Directory.Replace( "/", "\\" ); // 監視先は Windows 形式の絶対パス。
+	constexpr DWORD Changes = FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE; // 一時ファイルを置き換える保存も検出する。
+	Notification = FindFirstChangeNotificationW( NativePath.ToWide().GetData(), TRUE, Changes );
+	if ( Notification == INVALID_HANDLE_VALUE )
+	{
+		LastErrorCode = GetLastError();
+		Notification = nullptr;
+		return false;
+	}
+	LastErrorCode = 0;
+	return true;
+}
+
+bool CWindowsLiveModule::PollChange()
+{
+	if ( !Notification )
+	{
+		return false;
+	}
+	const DWORD Status = WaitForSingleObject( Notification, 0 ); // ゲームの更新を止めずに調べる。
+	if ( Status == WAIT_TIMEOUT )
+	{
+		return false;
+	}
+	if ( Status == WAIT_OBJECT_0 && FindNextChangeNotification( Notification ) )
+	{
+		LastErrorCode = 0;
+		return true;
+	}
+	LastErrorCode = GetLastError();
+	FindCloseChangeNotification( Notification );
+	Notification = nullptr;
+	return Status == WAIT_OBJECT_0;
 }

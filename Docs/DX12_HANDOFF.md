@@ -10,6 +10,12 @@
 
 [UE 5.9 との比較手順](EDITOR_UE_PARITY.md) に沿って、画面構成と実際の操作を公式資料・手元の実装・隔離した検証画面で照合する。使用者からの追加画像を前提にしない。選択状態・未保存データ・再起動後の履歴も確認する。操作は [ワークスペース](EDITOR_WORKSPACE.md)、C++ の差し替えは [LiveCoding](EDITOR_LIVE_CODING.md) を参照。
 
+## ゲームとエディターの C++ の差し替え
+
+`project.exe --backend=dx12 --live-coding --live-coding-watch` で Game シーンに直接入り、`LiveCoding/GameModule.cpp` の保存で反映する。手動は Ctrl+Alt+F11。モジュールの版と状態の移行は `TLiveModuleHost`、ビルドと監視は `CLiveModuleBuild`、OS 固有の処理は `ILiveModule` の Windows 実装が担当する。エディターの関数表は従来の第 1 版を維持した。手順と制約は [C++ の差し替え](EDITOR_LIVE_CODING.md) にまとめた。
+
+隔離した DX12 のゲームで速度の正転から反転、コンパイル失敗、規約不一致、状態の変換を続けて確認した。再検査は `Source/SelfTest/RunGameLiveModuleTests.ps1` と `RunEditorLiveModuleTests.ps1`、準備と解放の順序は assets の `live-module` を使う。実行ファイルに組み込んだ任意のクラスを動的に置き換える機能は未対応。
+
 ## エディターと描画 API の選択
 
 [プロジェクト設定](GRAPHICS_API.md) と [エディターの画面](EDITOR_WORKSPACE.md) を追加した。描画 API はエンジン起動前に確定し、ゲームコードを編集せずに選べる。`--backend` は明示的な上書き、`--backend-default` は自動選択時の指定。Visual Studio の個人引数に前者が残っていないか確認する。

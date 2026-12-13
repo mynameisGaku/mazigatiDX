@@ -118,10 +118,12 @@ void CDebugOverlay::Tick()
 
 void CDebugOverlay::HandleKeys( const IKeyboardInput& Keys, IProfiler* Profiler, IPlatform* Platform )
 {
-	// F11 でフルスクリーン切り替え
-	if ( Keys.IsKeyPressed( EKey::F11 ) )
+	// Ctrl+Alt+F11 は C++ の再コンパイル専用。全画面表示は切り替えない。
+	if ( Platform != nullptr && Keys.IsKeyPressed( EKey::F11 ) )
 	{
-		if ( Platform != nullptr )
+		const bool bControl = Keys.IsKeyDown( EKey::LeftControl ) || Keys.IsKeyDown( EKey::RightControl ); // 左右どちらの Ctrl も対象。
+		const bool bAlt = Keys.IsKeyDown( EKey::LeftAlt ) || Keys.IsKeyDown( EKey::RightAlt ); // Alt も左右を区別しない。
+		if ( !( bControl && bAlt ) )
 		{
 			Platform->ToggleFullscreen();
 		}

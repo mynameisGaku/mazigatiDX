@@ -1693,6 +1693,15 @@
     <ClCompile Include="Library\Platform\System\DisplayLayout.cpp">
       <Filter>Library\Platform\System</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\LiveCoding\LiveModuleBuild.cpp">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Platform\System\LiveModule.cpp">
+      <Filter>Library\Platform\System</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.cpp">
+      <Filter>Library\Platform\Windows\LiveCoding</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Platform\System\FileSystem.cpp">
       <Filter>Library\Platform\System</Filter>
     </ClCompile>
@@ -4019,6 +4028,24 @@
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h">
       <Filter>Library\Framework\World\Definition</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Interfaces\Platform\ILiveModule.h">
+      <Filter>Library\Core\Interfaces\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleBuild.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.h">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\LiveCoding\LiveModuleHost.inl">
+      <Filter>Library\Framework\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\System\LiveModule.h">
+      <Filter>Library\Platform\System</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Platform\Windows\LiveCoding\WindowsLiveModule.h">
+      <Filter>Library\Platform\Windows\LiveCoding</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\LiveCoding\LiveModuleAPI.h">
       <Filter>Library\Framework\LiveCoding</Filter>
@@ -6634,6 +6661,9 @@
     </Filter>
     <Filter Include="Library\Platform\System">
       <UniqueIdentifier>{99AE29AE-4656-AB5F-AEF1-248A133899D5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library\Platform\Windows\LiveCoding">
+      <UniqueIdentifier>{702E4376-C661-49C5-A535-B9135FA28F3D}</UniqueIdentifier>
     </Filter>
     <Filter Include="Library\Platform\Windows">
       <UniqueIdentifier>{FBD14D2B-5D0F-DFFE-6E69-7F18B3BA4B9B}</UniqueIdentifier>

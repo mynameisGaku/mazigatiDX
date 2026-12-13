@@ -1,5 +1,5 @@
 ﻿# SPDX-License-Identifier: MIT
-# 指定したゲームの LiveCoding 以下だけを、エディターが読み込んでいない世代へビルドする。
+# 指定したゲームの LiveCoding 以下だけを、ゲームやエディターが読み込んでいない世代へビルドする。
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $ProjectRoot,

@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|418|9|1|205|202|0|1|
+|API|426|9|1|205|210|0|1|
 |Draw|109|0|0|65|40|4|0|
 |Sample|36|27|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -132,6 +132,14 @@
 |[API.IKeyboardInput.IsKeyDown](../Library/Core/Interfaces/Input/IKeyboardInput.h#L13)|Partial|R8|押下・保持・解放、focus喪失、座標拡大、wheel、連続frameでDxLibと比較|Windows入力へ接続。テンキーEnterの独立判定と実機の入力比較は未完了||
 |[API.IKeyboardInput.IsKeyPressed](../Library/Core/Interfaces/Input/IKeyboardInput.h#L15)|Partial|R8|押下・保持・解放、focus喪失、座標拡大、wheel、連続frameでDxLibと比較|Windows入力へ接続。テンキーEnterの独立判定と実機の入力比較は未完了||
 |[API.IKeyboardInput.IsKeyReleased](../Library/Core/Interfaces/Input/IKeyboardInput.h#L17)|Partial|R8|押下・保持・解放、focus喪失、座標拡大、wheel、連続frameでDxLibと比較|Windows入力へ接続。テンキーEnterの独立判定と実機の入力比較は未完了||
+|[API.ILiveModule.FindExport](../Library/Core/Interfaces/Platform/ILiveModule.h#L20)|Implemented|R8|エディター用とゲーム用の関数を別の名前で取得し欠落時に拒む|関数表は候補の DLL の寿命内に限定する|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.GetLastErrorCode](../Library/Core/Interfaces/Platform/ILiveModule.h#L28)|Implemented|R8|読み込みと変更監視の失敗時に OS のエラー番号を調べる|利用できない場合は直近のエラーを記録する|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.Load](../Library/Core/Interfaces/Platform/ILiveModule.h#L18)|Implemented|R8|新しい絶対パスだけを開き不適合な版で旧世代が残ることを確認する|別の世代の DLL に読み込む|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.PollBuild](../Library/Core/Interfaces/Platform/ILiveModule.h#L16)|Implemented|R8|成功とコンパイル失敗で終了コードと旧版の継続を確認する|ゲームスレッドでは子プロセスを待たない|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.PollChange](../Library/Core/Interfaces/Platform/ILiveModule.h#L26)|Implemented|R8|編集中の保存をまとめて次のビルドで反映する|変更通知を待たずに受け取り連続する通知をまとめる|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.StartBuild](../Library/Core/Interfaces/Platform/ILiveModule.h#L14)|Implemented|R8|ゲームとエディターから重複せずにビルドできるか確認する|明示した C++ コードを別プロセスでビルドする|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.Unload](../Library/Core/Interfaces/Platform/ILiveModule.h#L22)|Implemented|R8|差し替えと終了で関数表が破棄前に切り離されることを確認する|終了処理の後に参照を一度だけ解放する|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
+|[API.ILiveModule.Watch](../Library/Core/Interfaces/Platform/ILiveModule.h#L24)|Implemented|R8|保存監視が明示された場合のみ開始してシーン退出時に閉じる|ゲームの LiveCoding 以下だけを監視する|Library/Platform/Windows/LiveCoding/WindowsLiveModule.cpp; Library/Framework/LiveCoding/LiveModuleBuild.cpp; Library/Framework/LiveCoding/LiveModuleHost.inl; Source/SelfTest/AssetSelfTestDebugOverlay.cpp|
 |[API.IModelBackend.AttachModelAnim](../Library/Core/Interfaces/Asset/ModelBackend.h#L38)|Partial|R5|作成、入出力、時系列、骨の階層・混合・上書き・表示、無効な番号、失敗を、合成した骨組みで比較|CPUスキニングの骨組み（ModelRig / CStaticModelStore）。合成した骨組みで契約検査（RunModelRigTests）。実際のアニメーションつきFBXでの描画（DxLibとの画の比較）は未完了。割合の混ぜ方は、フレームワークの割合の計算に合わせた仮定（DxLibで未確認）||
 |[API.IModelBackend.CanLoadModelSource](../Library/Core/Interfaces/Asset/ModelBackend.h#L22)|Partial|R5|入出力の値・保存物、無効／解放済みhandle、複製・共有・失敗・終了時の寿命を比較|静的モデルの処理あり。スキン・モーフ・動的pose等の互換は未完了。MV1形式はv1.0.0対象外||
 |[API.IModelBackend.ClearModelFrameLocalMatrixOverride](../Library/Core/Interfaces/Asset/ModelBackend.h#L98)|Partial|R5|作成、入出力、時系列、骨の階層・混合・上書き・表示、無効な番号、失敗を、合成した骨組みで比較|CPUスキニングの骨組み（ModelRig / CStaticModelStore）。合成した骨組みで契約検査（RunModelRigTests）。実際のアニメーションつきFBXでの描画（DxLibとの画の比較）は未完了。割合の混ぜ方は、フレームワークの割合の計算に合わせた仮定（DxLibで未確認）||

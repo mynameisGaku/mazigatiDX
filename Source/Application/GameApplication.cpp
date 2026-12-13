@@ -36,7 +36,14 @@ void CGameApplication::OnInit()
 	// 起動時の窓口（自己確認など、別のリポジトリのものが差し込む）。--selftest=ecs / assets / world で起動したときは、そのシーンから始まる
 	if ( !NStartupHook::Run( Scenes ) )
 	{
-		Scenes.ChangeScene( "Title" );
+		// 明示的に C++ の更新を試すときだけ、タイトルを経由せずサンプルに入る。
+		const bool bLiveGame = NCommandLine::HasFlag( "live-coding" ) && NCString::Find( *NCommandLine::Get(), "--export-models" ) == nullptr; // 出力処理ではビルドしない。
+		if ( bLiveGame )
+		{
+			// 周回中の物体とビルド状況を隠さない。ログは F1 でいつでも開ける。
+			Overlay.SetDebugWindowVisible( false );
+		}
+		Scenes.ChangeScene( bLiveGame ? "Game" : "Title" );
 	}
 
 	// --export-models（.mv1 が無い・古いものだけ）/ --export-models=force（すべて作り直す）: アセットのルートフォルダの下の

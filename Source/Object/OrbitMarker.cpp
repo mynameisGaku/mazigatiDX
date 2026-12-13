@@ -1,4 +1,5 @@
-﻿#include "OrbitMarker.h"
+﻿// SPDX-License-Identifier: MIT
+#include "OrbitMarker.h"
 
 #include "Library/Core/Interfaces/Inspector/IPropertyInspector.h"
 #include "Library/Framework/Component/TransformComponent.h"
@@ -41,4 +42,9 @@ void COrbitMarker::InspectProperties( IPropertyInspector& Inspector )
 {
 	CGameObject::InspectProperties( Inspector );
 	Inspector.Float( "Spin (deg/s)", SpinDegreesPerSecond );
+}
+
+void COrbitMarker::SetSpinDegreesPerSecond( float32 NewSpeed )
+{
+	SpinDegreesPerSecond = NewSpeed;
 }

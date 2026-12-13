@@ -6,6 +6,8 @@ $library = [IO.Path]::GetFullPath((Join-Path $Root 'Library')) + [IO.Path]::Dire
 $excludedBackends = '^(Library/)?Platform/|(^|/)(d3d\w*|dxgi\w*|windows|dxlib|imgui)\.h$|(^|/)(vulkan|Metal|MetalKit|Jolt|SDL3)/' # 共通の窓口で直接扱わない実装と SDK。
 $rules = @(
     @{ Entry = 'Core/Interfaces/Platform/IFileLookup.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Core/Interfaces/Platform/ILiveModule.h'; Exclude = $excludedBackends },
+    @{ Entry = 'Framework/LiveCoding/LiveModuleHost.h'; Exclude = $excludedBackends },
     @{ Entry = 'Core/Interfaces/Platform/IPlatformFileSystem.h'; Exclude = $excludedBackends },
     @{ Entry = 'Core/Interfaces/Render/IRenderBufferResources.h'; Exclude = $excludedBackends },
     @{ Entry = 'Core/Interfaces/Render/IComputeQueue.h'; Exclude = $excludedBackends },
