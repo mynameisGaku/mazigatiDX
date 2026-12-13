@@ -14,6 +14,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/World/Editor/EditorPicking.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
+#include "Library/Framework/World/Runtime/WorldPostProcess.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "VendorModules/ImGui/imgui_internal.h"   // NavMoveRequestCancel（Tab で、ImGui が入力欄へ移るのを止める）
@@ -169,6 +170,19 @@ void NWorldEditorUI::CreateCameraAtView( FWorldEditorState& S )
 	}
 }
 
+// 範囲と画面効果の設定をアクターと同じ履歴にまとめ、初期状態では既存の見た目を保つ。
+int32 NWorldEditorUI::CreatePostProcessVolumeAt( FWorldEditorState& S, const FVector3& Position )
+{
+	auto& Document = S.Session.Document; // 通常の配置と同じ選択と履歴を使う。
+	const TWorldDocument::FBatch Batch( Document ); // 取り消すと部品とアクターが一緒に消える。
+	const int32 Id = S.Session.CreateEmpty( Position, "PostProcessVolume" ); // ドロップ位置を範囲の中心とする。
+	if ( FWorldObject* Object = NWorldEdit::EditObject( Document, Id ) )
+	{
+		Object->PostProcessVolume = FWorldPostProcessVolume();
+	}
+	return Id;
+}
+
 void NWorldEditorUI::CreateEmptyAtView( FWorldEditorState& S )
 {
 	S.Session.CreateEmpty( GetViewCenterPlacement( S ) );
@@ -252,7 +266,7 @@ bool NDebugUI::OpenWorldFile( FWorldEditorState& S, const FString& AssetPath )
 void NDebugUI::NewWorld( FWorldEditorState& S )
 {
 	FWorldDefinition World; // 新規のワールドには太陽と全域に効く画面効果を用意する。
-	World.Settings.Environment.bEnabled = true;
+	NWorld::AddDefaultEnvironment( World );
 	S.Session.Reset( World, FString() );
 	S.MeshViews.Empty();   // 新しいworldへ前のpreview clockとbufferを持ち込まない
 	S.ModelPreviews.Empty(); // 新しいworldへ前のmodel instanceと効果資源を持ち込まない

@@ -1,0 +1,151 @@
+﻿// SPDX-License-Identifier: MIT
+#include "WorldPostProcess.h"
+#include "Library/Framework/Component/TransformComponent.h"
+#include "Library/Framework/World/Runtime/WorldSpawner.h"
+#include "Library/Framework/World/Definition/WorldDefinition.h"
+
+// 有効な親を持つ領域だけを配置時に並べる。同順位ならワールド内で後の設定を優先する。
+void CWorldPostProcess::Bind( const FWorldInstance& World, const FWorldDefinition& Definition )
+{
+	Volumes.Reset();
+	for ( const FWorldObject& Object : Definition.Objects )
+	{
+		if ( !Object.bEnabled || !Object.PostProcessVolume.IsSet() || !Object.PostProcessVolume->bEnabled || !Object.PostProcessVolume->IsValid() )
+		{
+			continue;
+		}
+		if ( const auto Placed = World.FindById( Object.Id ) )
+		{
+			Volumes.Add( FVolume{ Placed, Object.PostProcessVolume.GetValue() } );
+		}
+	}
+	Volumes.StableSort( []( const FVolume& A, const FVolume& B ) { return A.Settings.Priority < B.Settings.Priority; } );
+}
+
+// 追跡中の領域が移動しても、描画する時点の位置とカメラで合成する。
+FWorldEnvironment CWorldPostProcess::Resolve( const FWorldEnvironment& Environment, const FVector3& Eye ) const
+{
+	FWorldEnvironment Result = Environment; // 照明や元の環境設定を変更しない。
+	for ( const FVolume& Volume : Volumes )
+	{
+		if ( const auto Object = Volume.Owner.Pin(); Object && Object->IsAlive() )
+		{
+			if ( const auto* Transform = Object->GetComponent<CTransformComponent>() )
+			{
+				NWorld::BlendPostProcess( Result, Volume.Settings, Transform->GetWorldTransform(), Eye );
+			}
+		}
+	}
+	return Result;
+}
+
+namespace
+{
+	// 親を含めて有効な領域だけを対象にする。循環する親は配置されない。
+	bool IsPlaced( const FWorldDefinition& World, const FWorldObject& Object )
+	{
+		const FWorldObject* Current = &Object; // 対象から最上位まで順に確認する。
+		for ( int32 Count = 0; Current && Count < World.Objects.Num(); ++Count )
+		{
+			if ( !Current->bEnabled )
+			{
+				return false;
+			}
+			Current = Current->Parent == WorldNoId ? nullptr : World.FindObject( Current->Parent );
+		}
+		return !Current;
+	}
+
+	// 回転だけを取り除き、各面の外に出た長さをワールド単位で測る。辺や隅では最短距離になる。
+	float32 DistanceToBox( const FWorldPostProcessVolume& Volume, const FTransform& Pose, const FVector3& Eye )
+	{
+		const FVector3 Offset = Pose.InverseTransformDirection( Eye - Pose.Position ); // 箱の軸に沿った距離。
+		const FVector3 Extent = Volume.HalfExtent * Pose.Scale; // 反転した軸でも両面までの距離は等しい。
+		const auto Outside = []( float32 Position, float32 Edge ) { return NMath::Max( NMath::Abs( Position ) - NMath::Abs( Edge ), 0.0f ); };
+		return FVector3( Outside( Offset.x, Extent.x ), Outside( Offset.y, Extent.y ), Outside( Offset.z, Extent.z ) ).Length();
+	}
+}
+
+void NWorld::AddDefaultEnvironment( FWorldDefinition& World )
+{
+	World.Settings.Environment.bEnabled = true;
+	World.Settings.Environment.bPostProcess = false; // 削除した後に同じ補正を二重に残さない。
+	FWorldObject Object; // アウトライナーで通常の配置物と同じように選べる全域設定。
+	Object.Id = World.AllocateId();
+	Object.Name = "PostProcessVolume";
+	FWorldPostProcessVolume Settings; // 後から置く領域は既定の優先度 0 でも上書きできる。
+	Settings.bUnbound = true;
+	Settings.Priority = -1.0f;
+	Settings.bOverrideExposure = true;
+	Settings.bOverrideVignette = true;
+	Settings.bOverrideDesaturation = true;
+	Object.PostProcessVolume = Settings;
+	World.Objects.Add( MoveTemp( Object ) );
+}
+
+void NWorld::BlendPostProcess( FWorldEnvironment& InOut, const FWorldPostProcessVolume& Volume, const FTransform& Pose, const FVector3& Eye )
+{
+	if ( !Volume.bEnabled || !Volume.IsValid() || Volume.BlendWeight <= 0.0f || !( Volume.bOverrideExposure || Volume.bOverrideVignette || Volume.bOverrideDesaturation ) )
+	{
+		return;
+	}
+	float32 Weight = Volume.BlendWeight; // 箱の中では指定の強さをそのまま使う。
+	if ( !Volume.bUnbound )
+	{
+		const float32 Distance = DistanceToBox( Volume, Pose, Eye ); // 表面から外側だけで効果を弱める。
+		if ( !NMath::IsFinite( Distance ) || ( Distance > 0.0f && Distance >= Volume.BlendRadius ) )
+		{
+			return;
+		}
+		if ( Distance > 0.0f )
+		{
+			Weight *= 1.0f - Distance / Volume.BlendRadius;
+		}
+	}
+	if ( !InOut.bEnabled || !InOut.bPostProcess )
+	{
+		// 従来の全域補正が無効なら未指定の項目は何も変えない。照明には元の環境を使う。
+		InOut.bEnabled = true;
+		InOut.bPostProcess = true;
+		InOut.ExposureEV = 0.0f;
+		InOut.Vignette = 0.0f;
+		InOut.Desaturation = 0.0f;
+	}
+	if ( Volume.bOverrideExposure )
+	{
+		InOut.ExposureEV += ( Volume.ExposureEV - InOut.ExposureEV ) * Weight;
+	}
+	if ( Volume.bOverrideVignette )
+	{
+		InOut.Vignette += ( Volume.Vignette - InOut.Vignette ) * Weight;
+	}
+	if ( Volume.bOverrideDesaturation )
+	{
+		InOut.Desaturation += ( Volume.Desaturation - InOut.Desaturation ) * Weight;
+	}
+}
+
+FWorldEnvironment NWorld::ResolvePostProcess( const FWorldDefinition& World, const TArray<FTransform>& Transforms, const FVector3& Eye )
+{
+	FWorldEnvironment Result = World.Settings.Environment; // 既存ワールドの全域設定を下地にする。
+	TArray<int32> Order; // 優先度の低い領域から合成し、同順位では定義の順を保つ。
+	for ( int32 Index = 0; Index < World.Objects.Num() && Index < Transforms.Num(); ++Index )
+	{
+		const FWorldObject& Object = World.Objects[Index]; // 画面効果を持たない物体では親を調べない。
+		if ( Object.PostProcessVolume.IsSet() && Object.PostProcessVolume->bEnabled && Object.PostProcessVolume->IsValid() && IsPlaced( World, Object ) )
+		{
+			Order.Add( Index );
+		}
+	}
+	Order.StableSort( [&]( int32 A, int32 B ) { return World.Objects[A].PostProcessVolume->Priority < World.Objects[B].PostProcessVolume->Priority; } );
+	for ( const int32 Index : Order )
+	{
+		BlendPostProcess( Result, World.Objects[Index].PostProcessVolume.GetValue(), Transforms[Index], Eye );
+	}
+	return Result;
+}
+
+bool NWorld::HasPostProcess( const FWorldEnvironment& Environment )
+{
+	return Environment.bEnabled && Environment.bPostProcess && ( Environment.ExposureEV != 0.0f || Environment.Vignette != 0.0f || Environment.Desaturation != 0.0f );
+}

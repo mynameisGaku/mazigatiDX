@@ -1,4 +1,5 @@
 ﻿#include "WorldRender.h"
+#include "WorldPostProcess.h"
 
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/MaterialSubsystem.h"
@@ -282,7 +283,7 @@ void NWorld::DrawSky( FDrawContext& Draw, const FWorldEnvironment& Environment, 
 
 bool NWorld::DrawWorldPostProcess( FDrawContext& Draw, const FWorldEnvironment& Environment, const TSharedPtr<IImage>& Scene, TSharedPtr<CMaterial>& InOutMaterial, int32 Width, int32 Height )
 {
-	if ( !Environment.bEnabled || !Environment.bPostProcess || !Scene || Width <= 0 || Height <= 0 || ( Environment.ExposureEV == 0.0f && Environment.Desaturation == 0.0f && Environment.Vignette == 0.0f ) )
+	if ( !HasPostProcess( Environment ) || !Scene || Width <= 0 || Height <= 0 )
 	{
 		return false;
 	}

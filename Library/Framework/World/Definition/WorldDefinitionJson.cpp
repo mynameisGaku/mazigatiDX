@@ -177,6 +177,10 @@ namespace NWorldDefinitionJson
 			Lens["Far"] = Camera.Far;
 			Lens["AutoActivate"] = Camera.bAutoActivate;
 		}
+		if ( Object.PostProcessVolume.IsSet() )
+		{
+			Components["PostProcessVolume"] = PostProcessVolumeToJson( Object.PostProcessVolume.GetValue() );
+		}
 		if ( Object.Sound.IsSet() )
 		{
 			Components["Sound"] = SoundToJson( Object.Sound.GetValue() );
@@ -292,6 +296,18 @@ namespace NWorldDefinitionJson
 						Warn( Warnings, Where + ": Camera.AutoActivate must be a boolean" );
 					}
 					Object.Camera = Camera;
+				}
+				else if ( Key == "PostProcessVolume" && Value.is_object() )
+				{
+					Object.PostProcessVolume = PostProcessVolumeFromJson( Value );
+					if ( !Object.PostProcessVolume.IsSet() )
+					{
+						FWorldRawComponent Raw; // 型を直すまで元の設定を失わず、実行時には使わない。
+						Raw.Type = "PostProcessVolume";
+						Raw.Data = Value;
+						Object.RawComponents.Add( MoveTemp( Raw ) );
+						Warn( Warnings, Where + ": PostProcessVolume の設定の型が不正です。元の内容を保持します" );
+					}
 				}
 				else if ( Key == "Sound" && Value.is_object() )
 				{

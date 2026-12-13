@@ -53,6 +53,7 @@ enum class EWorldIssueCode : uint8
 	CollisionWithoutCollider,
 	UnsupportedComponent,
 	BadCamera, // カメラの画角か描画距離が無効。
+	BadPostProcessVolume, // 画面効果を上書きする領域の大きさか設定値が無効。
 };
 
 const char* ToString( EWorldIssueSeverity Severity );

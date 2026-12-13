@@ -35,6 +35,7 @@
 //           "Model": { "Path": "Models/Torch.mv1", "Animations": "Models/Torch.gxmodelanim", "Clip": "Burn", "Speed": 1 },
 //           "Billboard": { "Texture": "Sprites/Glow.png", "Size": [1, 1], "Pivot": [0.5, 0.5], "Mode": "CameraY", "Tint": "#FFFFFF80",
 //                          "Rect": [0, 0, 64, 64], "FlipX": false, "FlipY": false },
+//           "PostProcessVolume": { "Unbound": false, "HalfExtent": [2, 3, 4], "Priority": 1, "BlendRadius": 2, "BlendWeight": 0.8, "OverrideExposure": true, "ExposureEV": 1 },
 //           "Sound": { "Path": "Sounds/Fire.wav", "Bus": "Ambient", "Volume": 1, "Pitch": 1, "Loop": true, "AutoPlay": true, "MinDistance": 1, "MaxDistance": 25 },
 //           "Effect": { "Path": "Effects/Fire.gxeffect", "AutoPlay": true, "Scale": 1, "Speed": 1, "Seed": 0, "Loop": true },   // Loop を省略すると、エフェクトの指定のまま
 //           "Collider": { "Shape": "Box", "Size": [1, 2, 1], "Radius": 0.5, "Height": 2, "Offset": [0, 1, 0], "Trigger": false,
@@ -465,6 +466,10 @@ TArray<FString> FWorldObject::GetComponentNames() const
 	if ( Camera.IsSet() )
 	{
 		Names.Add( "Camera" );
+	}
+	if ( PostProcessVolume.IsSet() )
+	{
+		Names.Add( "PostProcessVolume" );
 	}
 	if ( Sound.IsSet() )
 	{

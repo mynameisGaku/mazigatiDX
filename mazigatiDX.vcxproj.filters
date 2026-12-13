@@ -1168,6 +1168,9 @@
     <ClCompile Include="Library\Framework\World\Definition\WorldCamera.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\World\Definition\WorldPostProcessVolume.cpp">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinition.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
@@ -1241,6 +1244,9 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
     <ClCompile Include="Library\Framework\World\Runtime\WorldView.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Framework\World\Runtime\WorldPostProcess.cpp">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
     <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySnapshot.cpp">
@@ -4065,6 +4071,9 @@
     <ClInclude Include="Library\Framework\World\Definition\WorldCamera.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Framework\World\Definition\WorldPostProcessVolume.h">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
@@ -4177,6 +4186,9 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Runtime\WorldView.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\World\Runtime\WorldPostProcess.h">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySnapshot.h">

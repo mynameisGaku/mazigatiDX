@@ -46,7 +46,8 @@ void CWorldSampleView::RecordLitObjects( FDrawContext& CommandList )
 void CWorldSampleView::Draw( FDrawContext& CommandList )
 {
 	const FWorldEnvironment& Environment = State->Environment; // 編集画面と同じ設定を使う。
-	const bool bOffscreen = Environment.bEnabled && Environment.bPostProcess && State->SceneTarget.IsValid() && CommandList.PushTarget( State->SceneTarget ); // 後処理を行えるときだけ絵を分ける。
+	const FWorldEnvironment Post = State->PostProcess.Resolve( Environment, State->Camera.Position ); // 主人公を追うカメラが入った領域を使う。
+	const bool bOffscreen = NWorld::HasPostProcess( Post ) && State->SceneTarget.IsValid() && CommandList.PushTarget( State->SceneTarget ); // 後処理を行えるときだけ絵を分ける。
 	if ( bOffscreen )
 	{
 		CommandList.Clear( SkyBottom );
@@ -124,7 +125,7 @@ void CWorldSampleView::Draw( FDrawContext& CommandList )
 		CommandList.Depth( NoDepth );
 		CommandList.Blend( EDrawBlend::Opaque );
 		CommandList.Tint( FColor32::White );
-		if ( !NWorld::DrawWorldPostProcess( CommandList, Environment, State->SceneTarget, State->PostMaterial, FWorldSampleState::ScreenWidth, FWorldSampleState::ScreenHeight ) )
+		if ( !NWorld::DrawWorldPostProcess( CommandList, Post, State->SceneTarget, State->PostMaterial, FWorldSampleState::ScreenWidth, FWorldSampleState::ScreenHeight ) )
 		{
 			CommandList.Image( 0.0f, 0.0f, State->SceneTarget );
 		}

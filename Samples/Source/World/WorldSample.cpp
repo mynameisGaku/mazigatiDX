@@ -63,9 +63,11 @@ void CWorldSample::SpawnStage()
 		return TSharedPtr<CGameObject>( Context.Scene.SpawnObject<CWorldCrystal>( Speed != nullptr ? static_cast<float32>( Speed->FloatValue != 0.0 ? Speed->FloatValue : static_cast<float64>( Speed->IntValue ) ) : 45.0f ) );
 	} );
 
+	State->Stage = NWorld::Spawn( *this, Level->GetDefinitionShared(), Bindings );
+	State->PostProcess.Bind( State->Stage, Level->GetDefinition() );
 	// 絵を加工するワールドだけに描画先を用意する。確保できなければ画面に直接描く。
 	State->Environment = Level->GetDefinition().Settings.Environment;
-	if ( State->Environment.bEnabled && State->Environment.bPostProcess )
+	if ( NWorld::HasPostProcess( State->Environment ) || !State->PostProcess.IsEmpty() )
 	{
 		if ( !State->SceneTarget.IsValid() )
 		{
@@ -83,7 +85,6 @@ void CWorldSample::SpawnStage()
 		State->SceneTarget.Reset();
 	}
 
-	State->Stage = NWorld::Spawn( *this, Level->GetDefinitionShared(), Bindings );
 	++State->NumLoads;
 
 	// 見た目を持つ置き物（タグ "Scenery"）: メッシュとエフェクトの自動描画を切って、CWorldSampleView が、カメラの中で描く

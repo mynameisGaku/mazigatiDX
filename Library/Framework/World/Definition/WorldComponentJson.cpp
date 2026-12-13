@@ -135,6 +135,94 @@ namespace NWorldDefinitionJson
 		return Board;
 	}
 
+	namespace
+	{
+		// 切り替えの名前と保存先。読み書きで同じ対応を使う。
+		struct FVolumeFlag
+		{
+			const char* Key; // ファイルの項目名。
+			bool FWorldPostProcessVolume::*Member; // 有効、全域、各効果の上書き。
+		};
+
+		// 数値の名前と保存先。範囲外の値も読み込み、検証時に指摘する。
+		struct FVolumeNumber
+		{
+			const char* Key; // ファイルの項目名。
+			float32 FWorldPostProcessVolume::*Member; // 優先度、混合の範囲や強さ、各効果の値。
+		};
+
+		// 未指定の切り替えは構造体の既定値を使う。
+		constexpr FVolumeFlag VolumeFlags[] = { { "Enabled", &FWorldPostProcessVolume::bEnabled }, { "Unbound", &FWorldPostProcessVolume::bUnbound }, { "OverrideExposure", &FWorldPostProcessVolume::bOverrideExposure }, { "OverrideVignette", &FWorldPostProcessVolume::bOverrideVignette }, { "OverrideDesaturation", &FWorldPostProcessVolume::bOverrideDesaturation } };
+		// 上書きの有無と設定値は独立して保持する。
+		constexpr FVolumeNumber VolumeNumbers[] = { { "Priority", &FWorldPostProcessVolume::Priority }, { "BlendRadius", &FWorldPostProcessVolume::BlendRadius }, { "BlendWeight", &FWorldPostProcessVolume::BlendWeight }, { "ExposureEV", &FWorldPostProcessVolume::ExposureEV }, { "Vignette", &FWorldPostProcessVolume::Vignette }, { "Desaturation", &FWorldPostProcessVolume::Desaturation } };
+	}
+
+	NlohmannJson PostProcessVolumeToJson( const FWorldPostProcessVolume& Volume )
+	{
+		const FWorldPostProcessVolume Default; // 既定値を省いても空の部品は残す。
+		NlohmannJson Json = NlohmannJson::object(); // 形状の位置や角度は配置物側に保存する。
+		for ( const FVolumeFlag& Field : VolumeFlags )
+		{
+			if ( Volume.*Field.Member != Default.*Field.Member )
+			{
+				Json[Field.Key] = Volume.*Field.Member;
+			}
+		}
+		for ( const FVolumeNumber& Field : VolumeNumbers )
+		{
+			if ( Volume.*Field.Member != Default.*Field.Member )
+			{
+				Json[Field.Key] = Volume.*Field.Member;
+			}
+		}
+		if ( !IsNearlyEqual( Volume.HalfExtent, Default.HalfExtent ) )
+		{
+			// 小さな箱の半幅を保存時の丸めでゼロにしない。
+			Json["HalfExtent"] = NlohmannJson::array( { Volume.HalfExtent.x, Volume.HalfExtent.y, Volume.HalfExtent.z } );
+		}
+		return Json;
+	}
+
+	TOptional<FWorldPostProcessVolume> PostProcessVolumeFromJson( const NlohmannJson& Json )
+	{
+		if ( !Json.is_object() )
+		{
+			return NullOpt;
+		}
+		FWorldPostProcessVolume Volume; // 省略された項目だけ既定値を残す。
+		for ( const FVolumeFlag& Field : VolumeFlags )
+		{
+			if ( const auto It = Json.find( Field.Key ); It != Json.end() )
+			{
+				if ( !It->is_boolean() )
+				{
+					return NullOpt;
+				}
+				Volume.*Field.Member = It->get<bool>();
+			}
+		}
+		for ( const FVolumeNumber& Field : VolumeNumbers )
+		{
+			if ( const auto It = Json.find( Field.Key ); It != Json.end() )
+			{
+				if ( !It->is_number() )
+				{
+					return NullOpt;
+				}
+				Volume.*Field.Member = It->get<float32>();
+			}
+		}
+		if ( Json.contains( "HalfExtent" ) )
+		{
+			if ( !IsNumberArray( Json["HalfExtent"], 3 ) )
+			{
+				return NullOpt;
+			}
+			Volume.HalfExtent = NJson::ReadVector3( Json, "HalfExtent", FVector3::Zero );
+		}
+		return Volume;
+	}
+
 	NlohmannJson SoundToJson( const FWorldSound& Sound )
 	{
 		const FWorldSound Default;

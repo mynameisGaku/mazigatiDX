@@ -8,6 +8,7 @@
 #include "Library/Framework/Asset/Model/ModelAnimationAsset.h"
 #include "Library/Framework/Effect/Particle/ParticleEffect.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
+#include "Library/Framework/World/Runtime/WorldPostProcess.h"
 #include "Library/Framework/World/Mesh/EditMeshPrimitives.h"
 #include "Library/Json/JsonObject.h"
 
@@ -19,12 +20,12 @@ bool NAssetTemplates::Build( EAssetBrowserKind Kind, FString& OutText )
 	case EAssetBrowserKind::World:
 	{
 		FWorldDefinition World; // 新しいワールド内で有効な番号を割り当てる。
-		World.Settings.Environment.bEnabled = true;
 		FWorldObject Floor; // 外部モデルがなくても配置の目安になる編集可能な床。
 		Floor.Id = World.AllocateId();
 		Floor.Name = "Floor";
 		Floor.Mesh = NEditMesh::MakePlane( 8.0f, 8.0f );
 		World.Objects.Add( Floor );
+		NWorld::AddDefaultEnvironment( World );
 		Root = World.ToJson();
 		break;
 	}

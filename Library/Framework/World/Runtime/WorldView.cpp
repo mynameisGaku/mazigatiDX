@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "WorldView.h"
+#include "WorldPostProcess.h"
 
 #include "Library/Core/Interfaces/Platform/IPlatform.h"
 #include "Library/Core/Render/Scene/SceneDrawClass.h"
@@ -87,6 +88,7 @@ namespace
 			ReleaseObjects();
 			Camera = InCamera;
 			PlayerCamera.Reset();
+			PostProcess.Reset();
 			Environment = InEnvironment;
 			bTargetChecked = false;
 			for ( const auto& Object : GetScene()->GetObjects() )
@@ -105,7 +107,18 @@ namespace
 				}
 				Effects.Collect( Object );
 			}
-			PrepareTarget();
+		}
+
+		// 太陽や天空光の設定を保持し、現在の視点に届く画面効果だけを合成する。
+		FWorldEnvironment GetViewEnvironment( const FVector3& Eye ) const
+		{
+			return PostProcess.Resolve( Environment, Eye );
+		}
+
+		// 起動時とワールドを置き直したときに追跡する領域を決める。
+		void FollowPostProcess( const FWorldInstance& World, const FWorldDefinition& Definition )
+		{
+			PostProcess.Bind( World, Definition );
 		}
 
 		// 置かなかった親の子や、無効なカメラを飛ばし、最初に使えるカメラ一つだけを弱い参照で追う。
@@ -157,15 +170,17 @@ namespace
 		// 空、形状、粒子、色補正の順に記録する。中間画像を使えない場合は直接描く。
 		void Draw( FDrawContext& Draw ) override
 		{
-			PrepareTarget(); // 一時停止中の画面サイズ変更も描画前に反映する。
-			const bool bOffscreen = Target && Draw.PushTarget( Target ); // 色補正の前に全体を合成する。
+			const FCamera ViewCamera = GetViewCamera( true ); // 空と物体に同じ向きと投影を使う。
+			const FWorldEnvironment Post = GetViewEnvironment( ViewCamera.Position ); // 自由視点ではその位置を使う。
+			const bool bUsePost = NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
+			PrepareTarget( bUsePost ); // 一時停止中の画面サイズ変更も描画前に反映する。
+			const bool bOffscreen = bUsePost && Target && Draw.PushTarget( Target ); // 色補正の前に全体を合成する。
 			if ( bOffscreen )
 			{
 				Draw.Clear( FColor32::Black );
 			}
 			Draw.ClearDepth();
 			Draw.Depth( FDepthState::Disabled() );
-			const FCamera ViewCamera = GetViewCamera( true ); // 空と物体に同じ向きと投影を使う。
 			NWorld::DrawSky( Draw, Environment, Width, Height, ViewCamera );
 			RecordObjects( Draw, ViewCamera );
 			if ( bOffscreen )
@@ -174,7 +189,7 @@ namespace
 				Draw.Depth( FDepthState::Disabled() );
 				Draw.Blend( EDrawBlend::Opaque );
 				Draw.Tint( FColor32::White );
-				if ( !NWorld::DrawWorldPostProcess( Draw, Environment, Target, PostMaterial, Width, Height ) )
+				if ( !NWorld::DrawWorldPostProcess( Draw, Post, Target, PostMaterial, Width, Height ) )
 				{
 					Draw.Image( 0.0f, 0.0f, Target );
 				}
@@ -230,7 +245,7 @@ namespace
 		}
 
 		// 無効な色補正や何も変えない設定では中間画像への描画を省く。
-		void PrepareTarget()
+		void PrepareTarget( bool bUsePost )
 		{
 			const auto* Platform = GetAppSubsystem<IPlatform>(); // ゲームが実際に描く解像度。
 			const int32 NewWidth = Platform ? Platform->GetScreenWidth() : 0; // 描画先の幅。
@@ -241,11 +256,14 @@ namespace
 			}
 			Width = NewWidth;
 			Height = NewHeight;
-			bTargetChecked = true;
-			if ( !Environment.bEnabled || !Environment.bPostProcess || ( Environment.ExposureEV == 0.0f && Environment.Vignette == 0.0f && Environment.Desaturation == 0.0f ) )
+			bTargetChecked = bUsePost;
+			if ( !bUsePost )
 			{
-				PostMaterial.Reset();
-				Target.Reset();
+				// 同じ画面サイズで領域に出入りしたときは作成済みの画像を使い回す。
+				if ( Target && ( Target->GetDesc().Width != Width || Target->GetDesc().Height != Height ) )
+				{
+					Target.Reset();
+				}
 				return;
 			}
 			if ( Target && Target->GetDesc().Width == Width && Target->GetDesc().Height == Height )
@@ -271,6 +289,7 @@ namespace
 			Effects.Release();
 		}
 
+		CWorldPostProcess PostProcess; // 現在のワールド内の領域。
 		FCamera Camera; // 追跡相手がいないときの視点と投影。
 		TWeakPtr<CGameObject> PlayerCamera; // カメラの寿命を延ばさず配置物の現在位置を追う。
 		FWorldCamera Lens; // 起動時のカメラ設定。位置と向きだけは配置物から毎回読む。
@@ -316,7 +335,20 @@ void NWorld::AttachPlayView( CScene& Scene, const FWorldInstance& World, const F
 		const auto View = FindOrCreateView( Scene ); // 配置物の描画とカメラの追跡を同じ表示に結び付ける。
 		View->Configure( Fallback, Definition.Settings.Environment );
 		View->FollowPlayerCamera( World, Definition );
+		View->FollowPostProcess( World, Definition );
 	}
+}
+
+bool NWorld::GetViewEnvironment( CScene& Scene, FWorldEnvironment& Out, bool bIncludeObserver )
+{
+	GAME_THREAD_ONLY( false );
+	const auto View = Scene.FindObject<CWorldView>(); // カメラと同じ表示から現在の画面効果を取得する。
+	if ( !View )
+	{
+		return false;
+	}
+	Out = View->GetViewEnvironment( View->GetViewCamera( bIncludeObserver ).Position );
+	return true;
 }
 
 bool NWorld::GetViewCamera( CScene& Scene, FCamera& Out, bool bIncludeObserver )

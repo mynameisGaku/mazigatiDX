@@ -16,7 +16,8 @@
 
 - DX12 の中央表示ではゲームの主画面を GPU 上の共有画像 3 枚で受け渡す。`ISharedViewport` が描画側の窓口、`IViewportExchange` が書き込みと表示の順序を管理する。ゲームは GPU の書き込み完了後に公開し、エディターは前の画像の使用完了後に最新画像を取得する。参照は Microsoft の [共有ヒープ](https://learn.microsoft.com/en-us/windows/win32/direct3d12/shared-heaps)、[CreateSharedHandle](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device-createsharedhandle)、[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle)、[OpenSharedHandle](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device-opensharedhandle)。
 - [配置カメラ](EDITOR_WORKSPACE.md#カメラを置く)は `NWorld::AttachPlayView` が親ワールドから一台選ぶ。自由カメラは表示時にだけ優先し、F8 で戻ると現在のプレイヤー視点になる。実行中の物体の選択と変更の書き戻しは今後の課題。
-- `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。GPU での表示とカメラのプレビューは[別途比較](EDITOR_UE_PARITY.md)する。
+- `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
+- [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
 ## ゲームとエディターの C++ の差し替え
 

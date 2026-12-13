@@ -521,6 +521,7 @@
     <ClCompile Include="Library\Framework\World\Definition\WorldAssetUse.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldComponentJson.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldCamera.cpp" />
+    <ClCompile Include="Library\Framework\World\Definition\WorldPostProcessVolume.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinition.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldDefinitionJson.cpp" />
     <ClCompile Include="Library\Framework\World\Definition\WorldEdit.cpp" />
@@ -546,6 +547,7 @@
     <ClCompile Include="Library\Framework\World\Runtime\WorldModelMaterialEffect.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldRender.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldView.cpp" />
+    <ClCompile Include="Library\Framework\World\Runtime\WorldPostProcess.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySnapshot.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySubsystem.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldSpawner.cpp" />
@@ -1483,6 +1485,7 @@
     <ClInclude Include="Library\Framework\UI\Widgets\UITextBox.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldAssetUse.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldCamera.h" />
+    <ClInclude Include="Library\Framework\World\Definition\WorldPostProcessVolume.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldDefinition.h" />
     <ClInclude Include="Library\Framework\World\Definition\WorldEnvironment.h" />
     <ClInclude Include="Library\Core\Interfaces\Platform\ILiveGameSession.h" />
@@ -1521,6 +1524,7 @@
     <ClInclude Include="Library\Framework\World\Runtime\WorldModelMaterialEffect.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldRender.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldView.h" />
+    <ClInclude Include="Library\Framework\World\Runtime\WorldPostProcess.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySnapshot.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySubsystem.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldSpawner.h" />

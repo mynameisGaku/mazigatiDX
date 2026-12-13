@@ -12,6 +12,7 @@
 #include "Library/Framework/World/Runtime/WorldCollision.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
 #include "Library/Framework/World/Runtime/WorldRender.h"
+#include "Library/Framework/World/Runtime/WorldPostProcess.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
 #include "Library/Framework/Render/Camera/Camera.h"
@@ -522,9 +523,10 @@ namespace
 		Executor->Execute( FDrawSpan { EffectBuffer.Words.GetData(), EffectBuffer.Words.Num() } );
 
 		// 光と粒子の合成が終わった時点で、選択枠や操作軸を含めずに色を補正する。
-		if ( !Environment.bEnabled || !Environment.bPostProcess )
+		const FWorldEnvironment PostSettings = NWorld::ResolvePostProcess( S.Session.Document.Get(), S.FrameTransforms, ViewCamera.Position ); // 選択カメラはその位置で別に計算する。
+		if ( !NWorld::HasPostProcess( PostSettings ) )
 		{
-			ColorTarget.Reset();
+			// 境界を往復しても毎回画像を作り直さず、表示は補正前に戻す。
 			return;
 		}
 		if ( !ColorTarget )
@@ -545,7 +547,7 @@ namespace
 		FDrawContext Post( PostBuffer ); // ワールド以外の描画先に影響させない。
 		if ( ColorTarget && Post.PushTarget( ColorTarget ) )
 		{
-			bPost = NWorld::DrawWorldPostProcess( Post, Environment, Target, Material, Width, Height );
+			bPost = NWorld::DrawWorldPostProcess( Post, PostSettings, Target, Material, Width, Height );
 			Post.PopTarget();
 			if ( bPost )
 			{
@@ -831,6 +833,29 @@ namespace
 		Draw->PopClipRect();
 	}
 
+	// 箱は編集画面だけに重ねる。内部の物体をクリックできるよう、面は選択判定に使わない。
+	void DrawVolumeFrame( const FOverlay& Overlay, const FTransform& Pose, const FWorldPostProcessVolume& Volume, bool bSelected )
+	{
+		if ( Volume.bUnbound || !Volume.IsValid() )
+		{
+			return;
+		}
+		const ImU32 Color = bSelected ? NWorldEditorUI::ColorPrimary : IM_COL32( 177, 132, 225, 158 ); // 非選択時は細い紫色で示す。
+		const FVector3& Half = Volume.HalfExtent; // 拡大前の各面までの距離。
+		FVector3 Corners[8]; // 各ビットで X、Y、Z の正負を表す。
+		for ( int32 Index = 0; Index < 8; ++Index )
+		{
+			Corners[Index] = Pose.TransformPoint( FVector3( ( Index & 1 ) ? Half.x : -Half.x, ( Index & 2 ) ? Half.y : -Half.y, ( Index & 4 ) ? Half.z : -Half.z ) );
+			for ( int32 Bit = 1; Bit <= 4; Bit *= 2 )
+			{
+				if ( Index & Bit )
+				{
+					Overlay.Line( Corners[Index], Corners[Index - Bit], Color, bSelected ? 1.8f : 1.0f );
+				}
+			}
+		}
+	}
+
 	// 親の回転とレンズに合わせ、短い四角すいでカメラの向きと撮影範囲を示す。
 	void DrawCameraFrame( const FOverlay& Overlay, const FTransform& Pose, const FWorldCamera& Lens, bool bSelected )
 	{
@@ -869,6 +894,10 @@ namespace
 				continue;
 			}
 			const bool bSelected = S.Session.IsSelected( Object.Id );
+			if ( Object.PostProcessVolume.IsSet() && Index < S.FrameTransforms.Num() )
+			{
+				DrawVolumeFrame( O, S.FrameTransforms[Index], Object.PostProcessVolume.GetValue(), bSelected );
+			}
 			if ( Object.Camera.IsSet() && Index < S.FrameTransforms.Num() )
 			{
 				DrawCameraFrame( O, S.FrameTransforms[Index], Object.Camera.GetValue(), bSelected );

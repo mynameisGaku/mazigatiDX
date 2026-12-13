@@ -75,6 +75,8 @@ namespace NWorldEditorUI
 	int32 CreateCameraAt( FWorldEditorState& S, const FVector3& Position );
 	// 指定したカメラを編集中の視点に合わせる。対象がなければ変更しない。
 	void AlignCameraToView( FWorldEditorState& S, int32 ObjectId );
+	// 指定位置に画面効果の範囲を作り、選択したアクターの番号を返す。失敗時は WorldNoId。
+	int32 CreatePostProcessVolumeAt( FWorldEditorState& S, const FVector3& Position );
 	void CreateEmptyAtView( FWorldEditorState& S );
 	void CreateColliderAtView( FWorldEditorState& S, EWorldColliderShape Shape, bool bTrigger );
 	void CreateAssetAtView( FWorldEditorState& S, const FString& AssetPath );

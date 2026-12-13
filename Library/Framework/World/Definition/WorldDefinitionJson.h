@@ -11,7 +11,7 @@ namespace NWorldDefinitionJson
 {
 	inline constexpr const char* KnownWorldKeys[] = { "Version", "Name", "NextId", "Settings", "Objects" };
 	inline constexpr const char* KnownObjectKeys[] = { "Id", "Name", "Parent", "Enabled", "Tags", "Props", "Transform", "Collision", "Components" };
-	inline constexpr const char* KnownComponentTypes[] = { "Model", "Billboard", "Camera", "Sound", "Effect", "Collider", "Mesh", "Prefab" };
+	inline constexpr const char* KnownComponentTypes[] = { "Model", "Billboard", "Camera", "PostProcessVolume", "Sound", "Effect", "Collider", "Mesh", "Prefab" };
 
 	template<size_t N>
 	bool IsKnownKey( const char* const ( &Keys )[N], const NJson::FJsonString& Key )
@@ -47,6 +47,10 @@ namespace NWorldDefinitionJson
 	FWorldPrefab PrefabFromJson( const NlohmannJson& Json );
 	NlohmannJson BillboardToJson( const FWorldBillboard& Board );
 	FWorldBillboard BillboardFromJson( const NlohmannJson& Json, TArray<FString>* Warnings, const FString& Where );
+	// 既定値を除き、上書きを外した項目の数値も保存する。
+	NlohmannJson PostProcessVolumeToJson( const FWorldPostProcessVolume& Volume );
+	// 型が違う場合は元の JSON を残すために空を返す。数値の範囲はワールドの検証で調べる。
+	TOptional<FWorldPostProcessVolume> PostProcessVolumeFromJson( const NlohmannJson& Json );
 	NlohmannJson SoundToJson( const FWorldSound& Sound );
 	NlohmannJson EffectToJson( const FWorldEffect& Effect );
 	FWorldEffect EffectFromJson( const NlohmannJson& Json );

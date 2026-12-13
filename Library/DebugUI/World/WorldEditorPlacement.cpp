@@ -93,7 +93,7 @@ namespace
 	}
 
 	// 編集可能な種類だけを登録する。保存用のキーと選択中の言語での名前は分ける。
-	enum class EGroup : int32 { Favorites, Recent, Basic, Shapes, All };
+	enum class EGroup : int32 { Favorites, Recent, Basic, Shapes, Volumes, All };
 
 	struct FPlaceable
 	{
@@ -115,6 +115,7 @@ namespace
 		{ "Cylinder", "円柱", EGroup::Shapes, EEditMeshPrimitive::Cylinder },
 		{ "Cone", "円錐", EGroup::Shapes, EEditMeshPrimitive::Cone },
 		{ "Plane", "平面", EGroup::Shapes, EEditMeshPrimitive::Plane },
+		{ "Post Process Volume", "ポストプロセスボリューム", EGroup::Volumes, EEditMeshPrimitive::Box },
 		{ "Ramp", "斜面", EGroup::All, EEditMeshPrimitive::Ramp },
 		{ "Stairs", "階段", EGroup::All, EEditMeshPrimitive::Stairs },
 	};
@@ -161,6 +162,12 @@ namespace
 			Draw.AddRectFilled( P( -9, 1 ), P( -1, 9 ), Color );
 			Draw.AddCircleFilled( P( 5, 5 ), 3, Color );
 			break;
+		case EGroup::Volumes:
+			Draw.AddRect( P( -9, -5 ), P( 5, 9 ), Color, 0.0f, 1.2f );
+			Draw.AddRect( P( -5, -9 ), P( 9, 5 ), Color, 0.0f, 1.2f );
+			Draw.AddLine( P( -9, -5 ), P( -5, -9 ), Color );
+			Draw.AddLine( P( 5, 9 ), P( 9, 5 ), Color );
+			break;
 		case EGroup::All:
 			for ( float Y = -6.0f; Y <= 6.0f; Y += 6.0f )
 			{
@@ -175,7 +182,7 @@ namespace
 	EGroup DrawCategories( FState& S )
 	{
 		using NEditorCulture::Text;
-		const char* Names[] = { Text( "お気に入り", "Favorites" ), Text( "最近", "Recent" ), Text( "基本", "Basic" ), Text( "シェイプ", "Shapes" ), Text( "すべて", "All" ) }; // 横一列の分類。
+		const char* Names[] = { Text( "お気に入り", "Favorites" ), Text( "最近", "Recent" ), Text( "基本", "Basic" ), Text( "シェイプ", "Shapes" ), Text( "ボリューム", "Volumes" ), Text( "すべて", "All" ) }; // 横一列の分類。
 		const bool bLabels = S.PlacementHistory.ShowLabels(); // 選択中の分類名だけを中央に出す。
 		const float Available = ImGui::GetContentRegionAvail().x; // ドッキングの幅に追従する。
 		const float Gap = 3.0f; // アイコン間の隙間。
@@ -239,7 +246,22 @@ namespace
 		Draw.AddCircleFilled( P( -6, -1 ), 1.0f, IM_COL32( 112, 193, 240, 255 ) );
 	}
 
-	// カメラをクリックしたら真を返す。ドラッグ中は配置先で座標が決まるまで何も作らない。
+	// 画面効果の範囲を、色の重なる箱で表す。
+	void DrawVolumeIcon( ImDrawList& Draw, ImVec2 Center )
+	{
+		const auto P = [Center]( float X, float Y ) { return ImVec2( Center.x + X, Center.y + Y ); }; // 小さい箱の頂点を配置する。
+		const ImU32 Edge = IM_COL32( 182, 196, 222, 255 ); // 外枠の色。
+		Draw.AddQuadFilled( P( -10, -6 ), P( 0, -11 ), P( 10, -6 ), P( 0, -1 ), IM_COL32( 128, 162, 198, 165 ) );
+		Draw.AddQuadFilled( P( -10, -6 ), P( 0, -1 ), P( 0, 11 ), P( -10, 6 ), IM_COL32( 147, 109, 181, 130 ) );
+		Draw.AddQuadFilled( P( 0, -1 ), P( 10, -6 ), P( 10, 6 ), P( 0, 11 ), IM_COL32( 86, 134, 168, 118 ) );
+		Draw.AddQuad( P( -10, -6 ), P( 0, -11 ), P( 10, -6 ), P( 0, -1 ), Edge );
+		Draw.AddQuad( P( -10, 6 ), P( 0, 1 ), P( 10, 6 ), P( 0, 11 ), Edge );
+		Draw.AddLine( P( -10, -6 ), P( -10, 6 ), Edge );
+		Draw.AddLine( P( 10, -6 ), P( 10, 6 ), Edge );
+		Draw.AddLine( P( 0, -1 ), P( 0, 11 ), Edge );
+	}
+
+	// クリックで置ける項目を選んだら真を返す。ドラッグ中は配置先で座標が決まるまで何も作らない。
 	bool DrawEntry( FState& S, const FPlaceable& Actor )
 	{
 		using NEditorCulture::Text;
@@ -249,7 +271,9 @@ namespace
 		const ImVec2 Start = ImGui::GetCursorScreenPos(); // 行の描画基準。
 		const float Height = NMath::Max( ImGui::GetFontSize() + 10.0f, 34.0f ); // アイコンが収まる行高。
 		const bool bCamera = Actor.Group == EGroup::Basic && FString( Actor.Key ) == "Camera"; // カメラはクリックでも現在の視点へ置ける。
-		const bool bPressed = ImGui::InvisibleButton( "##place", ImVec2( Width, Height ), bCamera ? ImGuiButtonFlags_EnableNav : 0 ); // ドラッグと区別して離したときだけ反応する。
+		const bool bVolume = Actor.Group == EGroup::Volumes; // 画面効果の領域を形状のメッシュと区別する。
+		const bool bCanClick = bCamera || bVolume; // カメラは編集視点、ボリュームは画面中央の指す位置に置く。
+		const bool bPressed = ImGui::InvisibleButton( "##place", ImVec2( Width, Height ), bCanClick ? ImGuiButtonFlags_EnableNav : 0 ); // ドラッグと区別して離したときだけ反応する。
 		const bool bHover = ImGui::IsItemHovered(); // つかめる項目を明示する。
 		auto& Draw = *ImGui::GetWindowDrawList(); // 左に縮小図、右に名前と説明の印を描く。
 		Draw.AddRectFilled( Start, ImGui::GetItemRectMax(), bHover ? IM_COL32( 72, 77, 82, 255 ) : IM_COL32( 55, 55, 55, 255 ), 4 );
@@ -260,6 +284,10 @@ namespace
 		if ( bCamera )
 		{
 			DrawCameraIcon( Draw, Center );
+		}
+		else if ( bVolume )
+		{
+			DrawVolumeIcon( Draw, Center );
 		}
 		else if ( Actor.Group == EGroup::Basic )
 		{
@@ -272,7 +300,7 @@ namespace
 				Draw.AddEllipse( ImVec2( Center.x, Center.y + 6 ), ImVec2( 12, 5 ), IM_COL32( 160, 160, 160, 255 ) );
 			}
 		}
-		if ( !bCamera )
+		if ( !bCamera && !bVolume )
 		{
 			DrawPrimitiveIcon( Draw, ImVec2( Center.x, Center.y - ( Actor.Group == EGroup::Basic ? 2.0f : 0.0f ) ), bEmpty ? EEditMeshPrimitive::Sphere : Actor.Shape );
 		}
@@ -289,7 +317,19 @@ namespace
 			Draw.AddText( ImGui::GetFont(), 11, ImVec2( Help.x - 2.5f, Help.y - 5.5f ), Ink, "?" );
 			if ( bHelp )
 			{
-				const char* Detail = bCamera ? Text( "クリックで現在の視点に配置", "Click to place at current view" ) : bEmpty ? Text( "空のオブジェクト", "Empty object" ) : Actor.Group == EGroup::Basic ? Text( "重なりを検出する領域", "Overlap trigger" ) : Text( "編集可能なメッシュ", "Editable mesh" ); // 種類の役割。
+				const char* Detail = Text( "編集可能なメッシュ", "Editable mesh" ); // 種類に合わせて操作を案内する。
+				if ( bCamera )
+				{
+					Detail = Text( "クリックで現在の視点に配置", "Click to place at current view" );
+				}
+				else if ( bVolume )
+				{
+					Detail = Text( "画面効果がかかる範囲", "Post process region" );
+				}
+				else if ( Actor.Group == EGroup::Basic )
+				{
+					Detail = bEmpty ? Text( "空のオブジェクト", "Empty object" ) : Text( "重なりを検出する領域", "Overlap trigger" );
+				}
 				ImGui::SetTooltip( "%s  /  %s", Name, Detail );
 			}
 			else if ( bHover && ImGui::CalcTextSize( Name ).x > Width - 67 )
@@ -318,7 +358,7 @@ namespace
 			ImGui::EndPopup();
 		}
 		ImGui::PopID();
-		return bCamera && bPressed && !bHelp && !ImGui::GetDragDropPayload();
+		return bCanClick && bPressed && !bHelp && !ImGui::GetDragDropPayload();
 	}
 }
 
@@ -340,7 +380,11 @@ bool NWorldEditorUI::PlaceActor( FWorldEditorState& S, const FString& Key, const
 		S.Session.EndMeshEdit();
 	}
 	int32 Id = WorldNoId; // 選択と元に戻す操作は既存の編集セッションが受け持つ。
-	if ( Actor->Group != EGroup::Basic )
+	if ( Actor->Group == EGroup::Volumes )
+	{
+		Id = CreatePostProcessVolumeAt( S, Position );
+	}
+	else if ( Actor->Group != EGroup::Basic )
 	{
 		Id = S.Session.CreateMesh( Actor->Shape, Position );
 	}
@@ -385,7 +429,8 @@ void NWorldEditorUI::DrawPlacement( FWorldEditorState& S )
 	ImGui::PopStyleColor();
 	ImGui::PopStyleVar( 2 );
 	const EGroup Group = DrawCategories( S ); // 検索入力中はすべての種類が対象になる。
-	bool bPlaceCamera = false; // 「最近」の走査を終えてから配置履歴を更新する。
+	const FPlaceable* Clicked = nullptr; // 「最近」の走査を終えてから配置履歴を更新する。
+	const FString Search = S.PlacementSearch.Replace( " ", "" ); // アクターの表示名とクラス名を同じ検索で扱う。
 	if ( ImGui::BeginChild( "##classeslist" ) )
 	{
 		if ( Group == EGroup::Recent && S.PlacementSearch.IsEmpty() )
@@ -394,7 +439,10 @@ void NWorldEditorUI::DrawPlacement( FWorldEditorState& S )
 			{
 				if ( const auto* Actor = FindActor( Key ) )
 				{
-					bPlaceCamera |= DrawEntry( S, *Actor );
+					if ( DrawEntry( S, *Actor ) )
+					{
+						Clicked = Actor;
+					}
 				}
 			}
 		}
@@ -402,17 +450,21 @@ void NWorldEditorUI::DrawPlacement( FWorldEditorState& S )
 		{
 			for ( const auto& Actor : Actors )
 			{
-				const bool bMatches = S.PlacementSearch.IsEmpty() ? ( Group == EGroup::All || Group == Actor.Group || ( Group == EGroup::Favorites && S.PlacementHistory.IsFavorite( Actor.Key ) ) ) : ( FString( Actor.Key ).Contains( S.PlacementSearch, ESearchCase::IgnoreCase ) || FString( Actor.Japanese ).Contains( S.PlacementSearch ) ); // 表示言語によらず日英どちらでも絞り込める。
-				if ( bMatches )
+				const bool bMatches = S.PlacementSearch.IsEmpty() ? ( Group == EGroup::All || Group == Actor.Group || ( Group == EGroup::Favorites && S.PlacementHistory.IsFavorite( Actor.Key ) ) ) : ( FString( Actor.Key ).Replace( " ", "" ).Contains( Search, ESearchCase::IgnoreCase ) || FString( Actor.Japanese ).Contains( Search ) ); // 表示言語によらず日英どちらでも絞り込める。
+				if ( bMatches && DrawEntry( S, Actor ) )
 				{
-					bPlaceCamera |= DrawEntry( S, Actor );
+					Clicked = &Actor;
 				}
 			}
 		}
 	}
 	ImGui::EndChild();
 	ImGui::End();
-	if ( bPlaceCamera )
+	if ( Clicked && Clicked->Group == EGroup::Volumes )
+	{
+		PlaceActor( S, Clicked->Key, GetViewCenterPlacement( S ) );
+	}
+	else if ( Clicked )
 	{
 		CreateCameraAtView( S );
 	}

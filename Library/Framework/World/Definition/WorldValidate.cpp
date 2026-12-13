@@ -37,6 +37,7 @@ const char* ToString( EWorldIssueCode Code )
 	case EWorldIssueCode::EmptyAssetPath: return "EmptyAssetPath";
 	case EWorldIssueCode::MissingAsset: return "MissingAsset";
 	case EWorldIssueCode::BadCamera: return "BadCamera";
+	case EWorldIssueCode::BadPostProcessVolume: return "BadPostProcessVolume";
 	case EWorldIssueCode::BadBillboard: return "BadBillboard";
 	case EWorldIssueCode::BadSound: return "BadSound";
 	case EWorldIssueCode::BadEffect: return "BadEffect";
@@ -325,6 +326,11 @@ namespace
 			Report.Error( EWorldIssueCode::BadCamera, Id, "カメラの縦画角は 1～179 度、手前の距離は 0.001 以上、奥の距離は手前より大きくしてください" );
 		}
 
+		if ( Object.PostProcessVolume.IsSet() && !Object.PostProcessVolume->IsValid() )
+		{
+			Report.Error( EWorldIssueCode::BadPostProcessVolume, Id, "ポストプロセスボリュームは有限の値で、各軸の半幅は正、半径は 0 以上、露出は -4～4、強さ・周辺減光・彩度低下は 0～1 にしてください" );
+		}
+
 		// 環境音
 		if ( Object.Sound.IsSet() )
 		{
@@ -539,6 +545,11 @@ namespace
 		// 知らない部品
 		for ( const FWorldRawComponent& Raw : Object.RawComponents )
 		{
+			if ( Raw.Type == "PostProcessVolume" )
+			{
+				Report.Error( EWorldIssueCode::BadPostProcessVolume, Id, "ポストプロセスボリュームはオブジェクトで指定し、切り替えは真偽値、半幅は数値 3 個の配列、その他は数値にしてください" );
+				continue;
+			}
 			Report.Warning( EWorldIssueCode::UnsupportedComponent, Id, "the component '" + Raw.Type + "' is not supported by this version (it is kept as it is, and not placed)" );
 		}
 	}

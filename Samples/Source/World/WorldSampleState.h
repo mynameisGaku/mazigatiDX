@@ -7,7 +7,7 @@
 #include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Object/GameObject.h"
 #include "Library/Framework/Render/Camera/Camera.h"
-#include "Library/Framework/World/Definition/WorldEnvironment.h"
+#include "Library/Framework/World/Runtime/WorldPostProcess.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Math/Math.h"
 
@@ -23,6 +23,7 @@ struct FWorldSampleState
 
 	// 置いた結果（タグで探す窓口）。読み直すとき、Despawn する
 	FWorldInstance Stage;
+	CWorldPostProcess PostProcess; // 最上位のワールドの画面効果をカメラ位置で合成する。
 	FWorldEnvironment Environment; // 親ワールドの空と照明。子のワールドでは上書きしない。
 	TSharedPtr<CRenderTarget> SceneTarget; // 後処理に渡す、操作表示を含まない場面の絵。
 	TSharedPtr<CMaterial> PostMaterial; // 後処理のマテリアルをフレーム間で共有する。
