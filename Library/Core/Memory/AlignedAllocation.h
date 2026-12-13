@@ -76,7 +76,25 @@ namespace NPortableAlignedAllocation
 	}
 }
 
-#if defined( _MSC_VER )
+#if defined( MAZIGATI_HOST_ALLOCATOR )
+// 実行中の本体と配列や文字列を共有する DLL では、三つの操作をすべて本体に戻す。
+namespace NAlignedAllocation
+{
+	// 本体で確保する。容量不足や不正な境界では空を返す。
+	extern "C" MAZIGATI_HOST_ALLOCATOR void* MazigatiHostMalloc( usize Size, usize Alignment );
+	// 本体で確保した領域を伸縮する。失敗しても元の領域を残す。
+	extern "C" MAZIGATI_HOST_ALLOCATOR void* MazigatiHostRealloc( void* Ptr, usize Size, usize Alignment );
+	// 世代をまたいで使用した領域も、確保した本体で解放する。
+	extern "C" MAZIGATI_HOST_ALLOCATOR void MazigatiHostFree( void* Ptr );
+
+	// 通常のコンテナと同じ確保・再確保・解放の入口を使う。
+	FORCEINLINE void* Malloc( usize Size, usize Alignment ) { return MazigatiHostMalloc( Size, Alignment ); }
+	// 本体と同じ境界を指定して長さを変える。
+	FORCEINLINE void* Realloc( void* Ptr, usize Size, usize Alignment ) { return MazigatiHostRealloc( Ptr, Size, Alignment ); }
+	// 空の場合も本体の解放規則に従う。
+	FORCEINLINE void Free( void* Ptr ) { MazigatiHostFree( Ptr ); }
+}
+#elif defined( _MSC_VER )
 // Microsoft のランタイムでは同じ領域のまま伸縮できる既存の処理を使う。
 namespace NAlignedAllocation
 {

@@ -1,9 +1,13 @@
-﻿#include "PlayScene.h"
+﻿// SPDX-License-Identifier: MIT
+#include "PlayScene.h"
 
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Source/Object/Player.h"
+
+REGISTER_LIVE_GAME_CLASS( CPlayScene )
 
 void CPlayScene::OnEnter()
 {

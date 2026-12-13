@@ -34,6 +34,40 @@ REGISTER_LIVE_GAME_CLASS( CPlayer )
 .\x64\Debug\MyGame.exe --live-coding --live-coding-watch "--live-framework=C:\dev\framework"
 ```
 
+### シーンを開いたまま入力と表示を変更する
+
+付属ゲームでは [GameScene.cpp](../Source/Scene/GameScene.cpp) の `OnDraw` で `"GAME   [Space]` の先頭を `"PLAY   [Space]` に変えて保存する。左上の表示が変わってもボールと惑星は動き続ける。次に `OnTick` のボール生成キーを `EKey::Space` から `EKey::Enter` に変更する。反映後は Enter でボールが増える。生成数とそれまでに経過した時間は引き継がれる。
+
+Minimal の [タイトル](../Templates/Minimal/Source/Scene/TitleScene.cpp) と [プレイ画面](../Templates/Minimal/Source/Scene/PlayScene.cpp) も登録済み。タイトルを表示したまま `PlayScene.cpp` の案内を編集して保存し、ビルド後に Enter を押すと、最初のフレームから新しい案内が出る。
+
+自分のシーンでは、ヘッダーのクラス内に次のように書く。`friend` により `protected` のまま関数を登録できる。
+
+```cpp
+class CStageScene : public CScene
+{
+    friend struct ::FLiveGameClass; // 更新と描画の登録を許可する。
+
+protected:
+    // 物体の更新前に入力を処理する。
+    void OnTick( float32 DeltaTime ) override;
+    // 物体を描いた後に画面上の表示を描く。
+    void OnDraw() override;
+};
+```
+
+この二つのメソッドを実装する `.cpp` に次を追加する。
+
+```cpp
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
+
+REGISTER_LIVE_GAME_CLASS( CStageScene )
+```
+
+- `OnEnter`、`OnExit`、`OnPause`、`OnResume` は本体で実行する。差し替えのたびに入場処理をやり直すことはない。シーンの描画順や、被写体だけの撮影で画面上の表示を省く条件も変わらない。
+- 登録した実装からの `SpawnObject<T>` と `AddComponent<T>` は本体で生成する。引数の値や呼ぶタイミングは変更できる。本体ビルド時の登録ソースで使っていない型や引数の組み合わせを追加するとリンクに失敗するので、本体をビルドし直す。参照や `const` の違いも組み合わせに含む。
+- シーンの切り替えは従来どおり `GetSceneManager()->ChangeScene( "Play" )` で予約する。DLL 内で作ったラムダや独自の所有ポインターをシーンに残さない。
+- ECS の型番号や保管場所は本体だけが持つ。`SpawnEntity`、`AddData`、`GetData`、型を指定する `ForEach` は、登録しない別の `.cpp` の関数にまとめ、初回の本体ビルド時からその関数を呼ぶ。DLL から型番号を直接使うと `NEcs::TypeId` または `TypeKey` のリンクエラーになり、直前の処理が継続する。
+
 ### コンポーネントの処理を変更する
 
 `CComponent` と `ITickable` を継承した部品も同じマクロで登録できる。所有者を登録していなくてもよい。例えば `Source/Component/StaminaComponent.cpp` に次のように書く。
@@ -55,7 +89,7 @@ void CStaminaComponent::Tick( float32 DeltaTime )
 
 - 公開 `GetTickGroup() const`、`IsTickable() const`、`Tick(float32)` を一緒に切り替える。前の二つを省略すれば `ITickable` の既定値を使う。変更する関数の定義は `.cpp` に置く。
 - `PreUpdate` なら所有者の前、`PostUpdate` なら所有者の後に更新する。更新が無効な部品や破棄予約済みの部品には `Tick` を呼ばない。
-- 部品はゲーム本体の `OnSpawn` で `AddComponent` しておく。DLL の中で生成した部品を所有者に残すと、世代を切り替えた後に使えなくなる。`OnAttach` や `OnDetach` などの寿命管理は本体が担当する。
+- 最初から必要な部品は `OnSpawn` で付ける。更新中の `AddComponent` でも生成と `OnAttach`、`OnDetach` は本体が担当する。
 
 ### 別の cpp に書いた計算クラスや関数を変更する
 
@@ -84,7 +118,7 @@ float32 CStaminaRule::RecoveryRate()
 - [本体のビルド](../Build/LiveGameClasses.targets) で登録した翻訳単位の外部参照を調べ、実行ファイルの隣に `.live.lib` と `.live.json` を生成する。[クラスのビルド](../Tools/LiveCoding/BuildGameClasses.ps1) はその関数を使い、ゲーム本体のエンジンを共有する。新しく呼ぶ外部関数が公開されていないとリンクに失敗するので、本体を再ビルドする。共有データは実行中のエンジンへの入口に限定する。通常の `GetAppSubsystem<IInput>()` は本体の入力を参照する。
 - `Source` 内のヘッダー（`.h`、`.hpp`、`.hxx`、`.inl`）は本体のビルド時と内容を照合する。追加、削除、同じサイズの型への変更も再起動が必要。エンジンや外部ヘッダーの内容、コンパイル設定を変えたときも本体を再ビルドする。
 - 保存監視は登録済みの `.cpp` と上記ヘッダーを対象とする。350 ミリ秒の間の変更をまとめ、進行中のビルドと重なった保存は次回に回す。失敗しても前の世代があればそのまま動く。初回の失敗では本体側の処理を使う。診断は `Saved/LiveClasses/<世代>/Build.log` とゲームのログに残る。ビルド終了時にソースのコピーと中間ファイルを片付ける。成功した世代には `GameClasses.dll` も残る。
-- 本体のメモリを DLL で解放しない。DLL の関数、ジョブ、コールバック、ポインターをフレームをまたいで本体に残さない。DLL 内のアクセス違反は隔離できない。ビルド用の情報と DLL は配布物に含めない。
+- `FMemory` を使う配列や文字列の確保・再確保・解放は、DLL からも本体に依頼する。通常の `new` や `malloc`、ファイル、外部ライブラリの資源は生成した側で解放する。DLL の関数、ジョブ、コールバック、ポインターをフレームをまたいで本体に残さない。DLL 内のアクセス違反は隔離できない。ビルド用の情報と DLL は配布物に含めない。
 
 ## 専用モジュールを変更する
 
@@ -149,6 +183,7 @@ extern "C" __declspec( dllexport ) bool MigrateLiveGameState( unsigned PreviousV
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunLiveGameClassTests.ps1 -Configuration Debug
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunLiveGameComponentTests.ps1 -Configuration Debug
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunLiveGameSceneTests.ps1 -Configuration Debug
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunEditorLiveModuleTests.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source/SelfTest/RunGameLiveModuleTests.ps1 -Configuration Debug
 ```

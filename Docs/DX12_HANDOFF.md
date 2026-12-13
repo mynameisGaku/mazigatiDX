@@ -1,6 +1,6 @@
 # DX12開発の引き継ぎ
 
-最終更新: 2026-12-13（日本時間）。この文書は作業中も更新します。実装済み、未接続、検証済みを分け、予定を完了扱いにしません。
+最終更新: 2026-12-14（日本時間）。この文書は作業中も更新します。実装済み、未接続、検証済みを分け、予定を完了扱いにしません。
 
 **未対応・未確認の事項の一覧は [DX12_KNOWN_GAPS.md](DX12_KNOWN_GAPS.md)。push は ChatGPT（Codex）の `framework-dx12` の作業が行います（Claude は push しません）。**
 
@@ -11,6 +11,10 @@
 [UE 5.9 との比較手順](EDITOR_UE_PARITY.md) に沿って、画面構成と実際の操作を公式資料・手元の実装・隔離した検証画面で照合する。使用者からの追加画像を前提にしない。選択状態・未保存データ・再起動後の履歴も確認する。操作は [ワークスペース](EDITOR_WORKSPACE.md)、C++ の差し替えは [LiveCoding](EDITOR_LIVE_CODING.md) を参照。
 
 ## ゲームとエディターの C++ の差し替え
+
+`FLiveGameClass` 第 3 版でシーンの `OnTick` と `OnDraw` を追加。付属ゲームの Game と Title、Minimal の Play と Title が対象。ヘッダーに `friend struct ::FLiveGameClass;`、実装に `REGISTER_LIVE_GAME_CLASS` を置く。生成時に使う関数は登録した実装ファイルを本体でビルドする際に [MSVC の dllexport](https://learn.microsoft.com/en-us/cpp/cpp/dllexport-dllimport?view=msvc-170) で公開し、DLL から呼ぶ。これで差し替え前に生成した物体や部品の仮想関数と解放処理が残る。`FMemory` は登録クラスの DLL からも本体の確保元を使う。更新時に新たな型や引数の種類を使う場合は本体のビルドが必要。`RunLiveGameSceneTests.ps1` はシーンの初期化回数、得点の配列、生成した物体と部品、リンク先、失敗後の復帰、遷移先の初回描画を検査する。
+
+隔離した DX12 の Debug・Release で、同じゲームシーンに 4 回反映し、物理ボールの累計生成数が 6 → 7 → 8 → 9 と続くことを確認。外部 Minimal でも更新中に作った物体と部品が次の世代に残った。ECS の型番号とデータの保管場所は本体に限定し、DLL からの直接参照はリンク時に拒否する。使い方と制約は [シーンの更新と描画](EDITOR_LIVE_CODING.md#シーンを開いたまま入力と表示を変更する) を参照。
 
 通常のゲームクラスは `Source` 内の実装ファイルで `REGISTER_LIVE_GAME_CLASS` を使う。`COrbitMarker` と新規ゲーム用の `CPlayer` は登録済み。`CLiveGameClassSubsystem` はゲームインスタンスの更新前にクラスの関数表を一括交換する。`Source/SelfTest/RunLiveGameClassTests.ps1` は専用モジュールがない状態で同一の物体・コンポーネント・メンバー値、コンパイルエラー、同サイズの型変更と復旧を確認する。`.live.lib` と `.live.json` を本体と同時に生成するため、最初に本体をビルドする。外部プロジェクトは `--live-framework` でフレームワークのルートを渡す。
 

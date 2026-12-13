@@ -1,4 +1,5 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: MIT
+#pragma once
 #include "Library/Core/Types/CompilerMacros.h"
 
 #include "Library/Core/Collection/Array.h"
@@ -100,7 +101,16 @@ public:
 	// コンポーネント
 	//-------------------------------------------------------------------------
 	template<typename T, typename... Args>
-	FORCEINLINE T* AddComponent( Args&&... args )
+#if defined( MAZIGATI_LIVE_IMPORT )
+	// 生成後の仮想関数と破棄処理が DLL の解放後も有効になるよう、本体で生成する。
+	MAZIGATI_LIVE_IMPORT T* AddComponent( Args&&... args );
+#else
+#if defined( MAZIGATI_LIVE_FACTORY )
+	MAZIGATI_LIVE_FACTORY
+#else
+	FORCEINLINE
+#endif
+	T* AddComponent( Args&&... args )
 	{
 		static_assert( bIsBaseOf<CComponent, T>, "AddComponent<T>: T must derive from CComponent" );
 		TUniquePtr<T> Component = MakeUnique<T>( Forward<Args>( args )... );
@@ -108,6 +118,7 @@ public:
 		AddComponentInternal( TUniquePtr<CComponent>( MoveTemp( Component ) ) );
 		return Raw;
 	}
+#endif
 
 	// 最初に見つかった T（クラスでもインターフェースでもよい。取り外し予約済みは除く）
 	template<typename T>

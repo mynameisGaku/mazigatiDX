@@ -11,6 +11,8 @@ class COrbitMarker;
 // 物理のボールと親子の軌道を表示するシーン。開発時は軌道の C++ を実行中に更新できる。
 class CGameScene : public CScene, public IPhysicsScene
 {
+	friend struct ::FLiveGameClass; // 更新と描画だけを実行中に差し替える。
+
 protected:
 	// 床と物体を作り、明示した場合のみゲーム用の DLL を準備する。
 	void OnEnter() override;

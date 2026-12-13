@@ -25,6 +25,8 @@
     <ItemGroup Condition="'@(_RegisteredGameSource)' != ''">
       <ClCompile Condition="$([System.String]::new('$(_LivePaths)').Contains('|%(ClCompile.FullPath)|'))">
         <WholeProgramOptimization>false</WholeProgramOptimization>
+        <!-- 登録したゲームコードから使う物体と部品の生成関数を本体に残す。 -->
+        <PreprocessorDefinitions>MAZIGATI_LIVE_FACTORY=__declspec(dllexport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       </ClCompile>
     </ItemGroup>
   </Target>

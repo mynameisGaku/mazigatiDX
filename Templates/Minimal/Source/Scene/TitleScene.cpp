@@ -1,8 +1,12 @@
-﻿#include "TitleScene.h"
+﻿// SPDX-License-Identifier: MIT
+#include "TitleScene.h"
 
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
+
+REGISTER_LIVE_GAME_CLASS( CTitleScene )
 
 void CTitleScene::OnTick( float32 DeltaTime )
 {

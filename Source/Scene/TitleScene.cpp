@@ -1,13 +1,17 @@
-﻿#include "TitleScene.h"
+﻿// SPDX-License-Identifier: MIT
+#include "TitleScene.h"
 
 #include "Library/Core/Interfaces/Input/IGamepadInput.h"
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Library/Math/Math.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogTitleScene, Log )
+
+REGISTER_LIVE_GAME_CLASS( CTitleScene )
 
 void CTitleScene::OnTick( float32 DeltaTime )
 {

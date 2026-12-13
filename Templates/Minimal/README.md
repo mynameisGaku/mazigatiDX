@@ -14,15 +14,17 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 2. x64 の Debug か Release を選んでビルドします。フレームワーク本体の静的ライブラリ（`mazigatiDX`）が先にビルドされます。
 3. 実行します。作業フォルダーは、このフォルダーです（`Config` と `Assets` を使います）。
 
-## 実行中にプレイヤーを変更する
+## 実行中にシーンとプレイヤーを変更する
 
-`Source/Object/Player.cpp` は登録済みです。プロジェクトのルートで次を実行し、Enter でゲームに進みます。
+`Source/Scene/TitleScene.cpp`、`Source/Scene/PlayScene.cpp`、`Source/Object/Player.cpp` は登録済みです。プロジェクトのルートで次を実行します。
 
 ```powershell
 .\x64\Debug\__NAME__.exe --live-coding --live-coding-watch "--live-framework=__FRAMEWORK_RELPATH__"
 ```
 
-`Tick` の移動処理や `Draw` の色を変えて保存すると、同じプレイヤーに反映されます。手動で再ビルドする場合は Ctrl+Alt+F11 を押します。メンバーやヘッダーを変更した場合は、ゲームを閉じて本体をビルドし直してください。
+タイトル画面で `TitleScene.cpp` の `OnDraw` にある `"TITLE"` を変更して保存すると、表示が変わります。Enter でゲームに進み、`PlayScene.cpp` の `OnTick` の入力や `OnDraw` の案内、プレイヤーの移動処理や色も試せます。差し替えてもプレイヤーは今の位置に残ります。
+
+手動で再ビルドする場合は Ctrl+Alt+F11 を押します。メンバーやヘッダー、登録するクラス、`SpawnObject` や `AddComponent` で使う型や引数の種類を変えた場合は、ゲームを閉じて本体をビルドし直してください。
 
 更新するコンポーネントには `REGISTER_LIVE_GAME_CLASS( CMyComponent )` を使えます。別の `.cpp` にある計算処理も一緒に変更するには、そのファイルで `Library/Framework/LiveCoding/LiveGameSource.h` を読み込み、`REGISTER_LIVE_GAME_SOURCE()` を一度書きます。初回と登録変更時はゲーム本体のビルドが必要です。詳しくはフレームワークの `Docs/EDITOR_LIVE_CODING.md` を参照してください。
 

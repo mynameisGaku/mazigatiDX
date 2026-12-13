@@ -36,7 +36,9 @@ if ($PSCmdlet.ParameterSetName -eq 'Export') {
                 [void]$symbols.Add($Matches[1] + ' DATA')
                 continue
             }
-            if ($line -cmatch '\b(UNDEF|SECT[0-9A-F]+)\s+notype\s+\(\)\s+External\s+\|\s+(\?(?:[a-zA-Z_]|\?[01])\S+)') {
+            # MSVC の名前で通常の関数、構築・破棄、演算子（FString の /= など）を拾う。
+            # new、delete、コンパイラが加える削除用関数は公開しない。
+            if ($line -cmatch '\b(UNDEF|SECT[0-9A-F]+)\s+notype\s+\(\)\s+External\s+\|\s+(\?(?:[a-zA-Z_]|\?(?:[014-9A-Z]|_[0-6]))\S+)') {
                 $symbol = $Matches[2]
                 if ($Matches[1] -ne 'UNDEF') {
                     [void]$defined.Add($symbol)
@@ -49,7 +51,10 @@ if ($PSCmdlet.ParameterSetName -eq 'Export') {
     }
     # 別の登録ソースが定義する関数を公開すると、定義を削除した際に本体の旧版でリンクできてしまう。
     $symbols.ExceptWith($defined)
-    # 公開関数が 0 個でも、空の EXPORTS から同じ手順でインポートライブラリを生成できる。
+    # DLL 内で展開される配列と文字列の操作も、本体と同じ確保元を使う。
+    foreach ($name in 'MazigatiHostMalloc', 'MazigatiHostRealloc', 'MazigatiHostFree') {
+        [void]$symbols.Add($name)
+    }
     Write-LiveFile 'Host.def' ("EXPORTS" + [Environment]::NewLine + ($symbols -join [Environment]::NewLine) + [Environment]::NewLine)
     return
 }

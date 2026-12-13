@@ -7,6 +7,7 @@
 
 class CComponent;
 class CGameObject;
+class CScene;
 struct FLiveGameClass;
 
 // ゲームインスタンスが全シーンの登録クラスを一括して差し替える。物体に DLL の参照を残さない。
@@ -25,6 +26,8 @@ public:
 	bool Compile();
 	// 描画と更新の呼び出し時だけ参照できる。未登録の型と他のゲームの物体なら空。
 	static const FLiveGameClass* Find( const CGameObject& Owner, const CComponent* Component = nullptr );
+	// このゲームに属し、実際の型が登録と一致するシーンの関数表を返す。対象外なら空。
+	static const FLiveGameClass* Find( const CScene& Scene );
 	// 開発中の画面に表示するビルド結果。
 	FString GetStatus() const;
 

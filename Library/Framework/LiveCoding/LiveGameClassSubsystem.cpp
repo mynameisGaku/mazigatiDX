@@ -3,6 +3,7 @@
 
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Memory/AlignedAllocation.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Types/CString.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -13,6 +14,24 @@
 
 DEFINE_LOG_CATEGORY_STATIC( LogLiveClasses, Log )
 REGISTER_SUBSYSTEM( CLiveGameClassSubsystem )
+
+// 本体と DLL が別のランタイムを使っても、フレームワークの配列は本体で確保する。
+extern "C" void* MazigatiHostMalloc( usize Size, usize Alignment )
+{
+	return NAlignedAllocation::Malloc( Size, Alignment );
+}
+
+// 前の世代から残っている配列も本体で伸縮する。失敗時は元の領域を残す。
+extern "C" void* MazigatiHostRealloc( void* Ptr, usize Size, usize Alignment )
+{
+	return NAlignedAllocation::Realloc( Ptr, Size, Alignment );
+}
+
+// DLL で文字列や描画バッファの寿命が終わった場合も本体の確保元へ返す。
+extern "C" void MazigatiHostFree( void* Ptr )
+{
+	NAlignedAllocation::Free( Ptr );
+}
 
 // ゲームの更新と描画を行うスレッドでだけ設定する。
 thread_local CLiveGameClassSubsystem* CLiveGameClassSubsystem::Current = nullptr;
@@ -85,7 +104,7 @@ bool CLiveGameClassSubsystem::TryAdopt( TUniquePtr<ILiveModule> Candidate )
 	}
 	for ( const FLiveGameClass* Entry = First; Entry; Entry = Entry->Next )
 	{
-		if ( !Entry->Type || !Entry->Tick || ( ( Entry->Draw != nullptr ) == ( Entry->CanTick != nullptr ) ) || Pending.Num() >= Expected )
+		if ( !Entry->Type || !Entry->Tick || Pending.Num() >= Expected )
 		{
 			return false;
 		}
@@ -94,9 +113,15 @@ bool CLiveGameClassSubsystem::TryAdopt( TUniquePtr<ILiveModule> Candidate )
 		{
 			Host = Host->Next;
 		}
-		if ( !Host || ( Host->CanTick != nullptr ) != ( Entry->CanTick != nullptr ) || Host->BaseSize != Entry->BaseSize || Host->Size != Entry->Size || Host->Alignment != Entry->Alignment || Pending.Contains( Host->Type ) )
+		if ( !Host || Host->BaseSize != Entry->BaseSize || Host->Size != Entry->Size || Host->Alignment != Entry->Alignment || Pending.Contains( Host->Type ) )
 		{
 			LOG( LogLiveClasses, Warning, "Class layout or registration changed. Rebuild the game." );
+			return false;
+		}
+		// 登録の種類に応じた必須の処理と、使ってはいけない処理の両方を照合する。
+		if ( ( Host->Draw != nullptr ) != ( Entry->Draw != nullptr ) || ( Host->CanTick != nullptr ) != ( Entry->CanTick != nullptr ) || ( Host->DrawScene != nullptr ) != ( Entry->DrawScene != nullptr ) )
+		{
+			LOG( LogLiveClasses, Warning, "Class callbacks changed. Rebuild the game." );
 			return false;
 		}
 		Pending.Add( Host->Type, Entry );
@@ -120,6 +145,16 @@ const FLiveGameClass* CLiveGameClassSubsystem::Find( const CGameObject& Owner, c
 		return nullptr;
 	}
 	const auto* Entry = Current->Classes.Find( Component ? &typeid( *Component ) : &typeid( Owner ) ); // 未登録の派生型は従来の仮想関数を使う。
+	return Entry ? *Entry : nullptr;
+}
+
+const FLiveGameClass* CLiveGameClassSubsystem::Find( const CScene& Scene )
+{
+	if ( !Current || Scene.GetGameInstance() != Current->GetGameInstance() )
+	{
+		return nullptr;
+	}
+	const auto* Entry = Current->Classes.Find( &typeid( Scene ) ); // 派生型への誤適用を防ぐ。
 	return Entry ? *Entry : nullptr;
 }
 

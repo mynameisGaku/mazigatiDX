@@ -35,6 +35,8 @@
     <ClCompile>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <ConformanceMode>true</ConformanceMode>
+      <!-- 本体と同じ確保元でフレームワークの配列と文字列を扱う。 -->
+      <PreprocessorDefinitions>MAZIGATI_HOST_ALLOCATOR=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(LiveStage);$(MSBuildProjectDirectory)\..\..;$(MSBuildProjectDirectory)\..\..\VendorModules;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>

@@ -1,4 +1,5 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: MIT
+#pragma once
 
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/CollectionCommon.h"
@@ -14,6 +15,16 @@ struct FTransformNode;
 
 namespace NEcs
 {
+#if defined( MAZIGATI_LIVE_CLASS_DLL )
+	// 型の番号と保管場所は本体だけが持つ。DLL で別の番号を振ると、別の型のデータを壊してしまう。
+	// 直接使った場合はリンク時に拒否し、前の世代を保つ。ECS の操作は本体側の関数にまとめる。
+	template<typename T>
+	const void* TypeKey();
+
+	// 本体だけが型ごとに番号を割り当てる。
+	template<typename T>
+	int32 TypeId();
+#else
 	// 型ごとに一意なキー。システムが「何を読み書きするか」の衝突判定に使う
 	template<typename T>
 	FORCEINLINE const void* TypeKey()
@@ -35,6 +46,7 @@ namespace NEcs
 		static const int32 Id = AllocateTypeId();
 		return Id;
 	}
+#endif
 
 	// 最初の 64 個のコンポーネント型は 1 命令のビットマスクで有無を判定できる
 	template<typename T>

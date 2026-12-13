@@ -5,6 +5,7 @@
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/LiveCoding/LiveGameClassSubsystem.h"
 #include "Library/Framework/Render/Draw/ImmediateDraw.h"
 #include "Library/Physics/DebugDraw/PhysicsDebugView.h"
@@ -14,6 +15,7 @@
 #include "Source/Object/PhysicsObjects.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogGameScene, Log )
+REGISTER_LIVE_GAME_CLASS( CGameScene )
 
 namespace
 {

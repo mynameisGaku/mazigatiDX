@@ -12,6 +12,8 @@
 #include "Library/Framework/Scene/Rendering/SceneObjectDrawPass.h"
 #include "Library/Framework/Ecs/BuiltinSystems.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
+#include "Library/Framework/LiveCoding/LiveGameClassSubsystem.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Scene/Model/ModelSceneView.h"
 #include "Library/Framework/Scene/SceneManager.h"
@@ -222,7 +224,14 @@ void CScene::TickScene( float32 DeltaTime )
 	}
 	{
 		PROFILE_SCOPE_LAZY( OnTickScope, FProfileScope( NProfileCategory::Scene, ProfilerOwnerId, "OnTick" ) );
-		OnTick( DeltaTime );
+		if ( const FLiveGameClass* Live = CLiveGameClassSubsystem::Find( *this ) )
+		{
+			Live->Tick( *this, DeltaTime );
+		}
+		else
+		{
+			OnTick( DeltaTime );
+		}
 	}
 
 	// このフレーム中に生成されたものは次のフレームから Tick する（システムも同じ範囲を対象にする）
@@ -485,7 +494,14 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 		}
 
 		PROFILE_SCOPE_LAZY( OnDrawScope, FProfileScope( NProfileCategory::Scene, ProfilerOwnerId, "OnDraw" ) );
-		OnDraw();
+		if ( const FLiveGameClass* Live = CLiveGameClassSubsystem::Find( *this ) )
+		{
+			Live->DrawScene( *this );
+		}
+		else
+		{
+			OnDraw();
+		}
 	}
 }
 

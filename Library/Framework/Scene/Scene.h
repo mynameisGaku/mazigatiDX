@@ -23,6 +23,7 @@
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
 
 class CGameInstance;
+struct FLiveGameClass;
 struct FCamera;
 enum class ESceneRenderPath : uint8;
 class CSceneObjectDrawPass;
@@ -55,6 +56,7 @@ class CScene : public CObject
 {
 	friend class CSceneManager;
 	friend class CGameObject;
+	friend struct FLiveGameClass; // 派生側が上書きしなかった更新や描画には既定の処理を使う。
 
 public:
 	CScene();
@@ -65,13 +67,23 @@ public:
 	//-------------------------------------------------------------------------
 	// T を生成してシーンに追加する。戻り値を保持し続けるなら TWeakPtr にする
 	template<typename T, typename... Args>
-	FORCEINLINE TSharedPtr<T> SpawnObject( Args&&... args )
+#if defined( MAZIGATI_LIVE_IMPORT )
+	// 生成後の仮想関数と破棄処理が DLL の解放後も有効になるよう、本体で生成する。
+	MAZIGATI_LIVE_IMPORT TSharedPtr<T> SpawnObject( Args&&... args );
+#else
+#if defined( MAZIGATI_LIVE_FACTORY )
+	MAZIGATI_LIVE_FACTORY
+#else
+	FORCEINLINE
+#endif
+	TSharedPtr<T> SpawnObject( Args&&... args )
 	{
 		static_assert( bIsBaseOf<CGameObject, T>, "SpawnObject<T>: T must derive from CGameObject" );
 		TSharedPtr<T> Object = MakeShared<T>( Forward<Args>( args )... );
 		AddObject( Object );
 		return Object;
 	}
+#endif
 
 	// 派生クラスを作らずに、CTransformComponent と任意個数のデータコンポーネント（ECS）を付けたオブジェクトを 1 行で生成する
 	//   SpawnEntity( FAngularMotion{ FVector3::Up, 2.0f }, FHealth{ 100 } );
