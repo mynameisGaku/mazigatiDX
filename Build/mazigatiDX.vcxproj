@@ -1488,6 +1488,7 @@
     <ClInclude Include="..\Library\Framework\Render\MaterialEffect\ModelMaterialEffectResources.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshGeometryChunk.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshRender.h" />
+    <ClInclude Include="..\Library\Framework\Render\Mesh\MeshSurface.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\ModelMaterialGeometry.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\ModelPoseSnapshot.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\ShaderMeshSnapshot.h" />

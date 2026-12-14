@@ -28,6 +28,8 @@ FrameworkからDxLibやImGuiの実装へ依存を追加せず、`IDrawExecutor`�
 
 メッシュ粒子は`FEffectMeshDefinition`と、再生開始時に作る`FEffectMeshGeometry`を使います。`FDrawContext::MaterialMesh3D`が96バイトの設定、ワールド座標の`FMeshVertex`、32bitの三角形indexを命令へ複写します。上限は1024頂点・3072 indexで、全長と全要素を検査してから追記します。描画時に呼出側のWorld行列を重ねません。`IDrawExecutor::SupportsEffectMaterialMesh()`の既定はfalseです。材質無効時も同じメッシュ形状を自己発光1・消失なし・UV移動なしで描きます。現在は照明を使わず、半透明・加算合成に対応します。GPU資源は既存の材質描画実装が所有します。
 
+配置物の表面は `FEditMeshMaterial::MaterialAsset` または `FWorldModel::MaterialAssets` に相対パスを保存します。静的モデルの配列の添字は元の材質番号です。空の要素は元の材質を使うために残します。`NWorld::MakeMeshSurface` はその範囲の頂点だけを集めて `FShaderMeshSnapshot` に変換し、`FMeshDrawBatch` から共有します。個体ごとの割り当てが変わったときだけ準備し、カメラと太陽はビューごとに `NWorld::MakeSurfaceScene` で更新します。記録に失敗した範囲は `TryRecord` で命令を取り消し、元の材質を描きます。
+
 編集メッシュの材質効果は`FEditMeshMaterial::Effect`の`FMeshMaterialEffectDefinition`を使い、既存の`FMeshRenderer`が材質ごとの再生時計を所有します。画像と準備状態、分割済みの形状は生成時に固定して共有し、時計はコピーごとに独立します。`Update`で時間を進め、`Record`は状態を更新せず用意した資源だけを読みます。必要な画像がない効果はその材質全体を省略します。既定の効果は従来のJSONとハッシュに含めず、停止・無効時は通常のMesh3D命令へ戻します。
 
 `MaterialMesh3D`の末尾引数`bUseRegularCulling`は既定falseで、従来の呼出元の描画状態を保ちます。編集メッシュの材質効果だけtrueを指定し、`UseRegularCulling` flagで通常メッシュの裏面除去設定を使います。命令番号・96バイトの設定形式は維持し、両面指定はどちらの方法でも裏面を描きます。GPUの状態は描画後に復帰します。

@@ -12,6 +12,7 @@
 #include "Library/Framework/Component/TransformComponent.h"
 #include "Library/Framework/Effect/EffectComponent.h"
 #include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawScopes.h"
 #include "Library/Framework/Scene/Scene.h"
@@ -247,8 +248,9 @@ namespace
 			{
 				FLightScope Sun( Draw, NWorld::MakeSunLight( Environment ) ); // 太陽光。
 				FLightScope Sky( Draw, NWorld::MakeSkyLight( Environment ) ); // 空の明るさ。
-				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform() ); } );
-				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix() ); } );
+				const FMaterialSceneState SurfaceScene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( GetScene()->GetElapsedTime() ) ); // 物体ごとに照明と投影を計算し直さない。
+				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform(), &SurfaceScene ); } );
+				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix(), &SurfaceScene ); } );
 				if ( !Boards.IsEmpty() )
 				{
 					const FVector3 Forward = ViewCamera.GetForward(); // 画像の重なりは、視線方向の奥から手前へ合成する。

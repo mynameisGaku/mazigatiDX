@@ -19,6 +19,8 @@ class FTransformView;
 class CModelAnimationSampler;
 class IDrawExecutor;
 struct FAnimationBlendResult;
+struct FMeshRenderer;
+struct FMaterialSceneState;
 
 //=============================================================================
 // FModelAnimator
@@ -75,6 +77,8 @@ struct FModelAnimator
 	TSharedPtr<CModelInstance> Instance;
 	// 選択した静的Model材質の共有資源と、このAnimator個体の効果時計。
 	FModelMaterialEffectRenderer MaterialEffect;
+	TSharedPtr<const CModel> SurfaceSource; // 静的な形状が借りている画像を保持し、個体のモデルを替えたら適用を止める。
+	TSharedPtr<const FMeshRenderer> SurfaceRenderer; // 静的モデルで材質を割り当てたときだけ使う不変の描画データ。
 	float32 UnitsPerSecond = 0.0f;      // モデルの時間 1 秒あたりの値を上書きする（0 以下なら、モデルが答える値。無ければ 30。ふつうは 0 のまま）
 	float32 Speed = 1.0f;               // 全体の速さの倍率
 	bool bVisible = true;
@@ -179,8 +183,10 @@ struct FModelAnimator
 	// 描画
 	//-------------------------------------------------------------------------
 	// 付けているアニメーションの時間とブレンド率、モデルの行列を記録する。World はモデルのワールド行列（ModelOffset などは内側に掛かる）
-	void Record( FDrawContext& Draw, const FMatrix4x4& World ) const;
-	void RecordAt( FDrawContext& Draw, const FTransformView& Transform ) const;
+	// Scene が指定されていれば、静的なモデルの材質をその視点と照明で描く。
+	void Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene = nullptr ) const;
+	// ECS の姿勢で記録する。視点がない場合は既定のモデル描画を使う。
+	void RecordAt( FDrawContext& Draw, const FTransformView& Transform, const FMaterialSceneState* Scene = nullptr ) const;
 	// 骨poseを含む通常Model描画を記録する。入力不正・非表示・未対応材質効果ではwordsを変更しない。
 	bool RecordWithFrameOverrides( FDrawContext& Draw, const FMatrix4x4& World, const FDrawModelFrameOverrideData* Overrides, int32 NumOverrides ) const;
 	// Transformのworld姿勢と骨poseを通常Model描画へ記録する。失敗時はwordsを変更しない。

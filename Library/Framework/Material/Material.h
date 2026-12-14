@@ -237,6 +237,8 @@ public:
 	// 固定材質の動的画像には、最後にCPUから反映した画素の版を使う。版作成の失敗時は無効値。
 	FMaterialSurfaceSnapshot CreateSurfaceSnapshotWithCpuImageVersions( const FMaterialSceneState& Scene );
 	bool DrawSurfaceMesh( FDrawContext& Draw, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint );
+	// 分割済みの頂点を使い回す。定数または形状を記録できない場合は false。
+	bool DrawSurfaceMesh( FDrawContext& Draw, const class FShaderMeshSnapshot& Geometry, const FMatrix4x4& World, const FColor32& Tint );
 	// 固定モデルの選択範囲を、ビューの光・色・深度で描く。不透明度は材質出力に一度だけ掛ける。
 	// ゲームスレッドで呼ぶ。非対応のシェーダーや容量不足では false を返す。
 	bool RecordBoundModelSurface( FDrawContext& Draw, const struct FModelSceneSurfaceInputs& Inputs, TArrayView<const class FShaderMeshSnapshot> Meshes, const FMatrix4x4& World, float32 Opacity );

@@ -4251,6 +4251,9 @@
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshGeometryChunk.h">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
+    <ClInclude Include="..\Library\Framework\Render\Mesh\MeshSurface.h">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClInclude>
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshRender.h">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>

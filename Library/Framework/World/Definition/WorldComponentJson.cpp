@@ -26,6 +26,19 @@ namespace NWorldDefinitionJson
 		{
 			Json["Speed"] = NJson::Round4( Model.Speed );
 		}
+		if ( Model.bInvalidMaterialAssets )
+		{
+			Json["MaterialAssets"] = nullptr;
+		}
+		else if ( !Model.MaterialAssets.IsEmpty() )
+		{
+			auto& Slots = Json["MaterialAssets"]; // 欠けた番号を詰めると別の面に適用されるため、空の要素も残す。
+			Slots = NlohmannJson::array();
+			for ( const FString& Path : Model.MaterialAssets )
+			{
+				Slots.push_back( Path );
+			}
+		}
 		if ( Model.MaterialEffect.IsSet() )
 		{
 			Json["MaterialEffect"] = Model.MaterialEffect.GetValue().ToJson();
@@ -40,6 +53,23 @@ namespace NWorldDefinitionJson
 		Model.Animations = NJson::GetOr<FString>( Json, "Animations", FString() );
 		Model.Clip = NJson::GetOr<FString>( Json, "Clip", FString() );
 		Model.Speed = NJson::GetOr<float32>( Json, "Speed", 1.0f );
+		if ( Json.contains( "MaterialAssets" ) )
+		{
+			const auto& Slots = Json["MaterialAssets"]; // 要素は元の材質番号と同じ順に読む。
+			Model.bInvalidMaterialAssets = !Slots.is_array();
+			if ( Slots.is_array() )
+			{
+				for ( const auto& Path : Slots )
+				{
+					if ( !Path.is_string() )
+					{
+						Model.bInvalidMaterialAssets = true;
+						break;
+					}
+					Model.MaterialAssets.Add( Path.get<FString>() );
+				}
+			}
+		}
 		if ( Json.contains( "MaterialEffect" ) )
 		{
 			// nullや配列も設定済みbindingとして残し、Validateへ渡す。

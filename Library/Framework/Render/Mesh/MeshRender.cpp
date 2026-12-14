@@ -1,4 +1,6 @@
 ﻿#include "MeshRender.h"
+#include "MeshSurface.h"
+#include "Library/Framework/Material/Material.h"
 
 
 #include "Library/Framework/Render/Draw/DrawMaterialMesh.h"
@@ -10,6 +12,46 @@
 namespace
 {
 	using EPlaybackState = FMeshDrawBatch::EEffectPlaybackState;
+
+	// 一つのスロットの命令をまとめて記録する。途中で失敗したら設定も戻し、元の描画へ進める。
+	bool RecordSurface( FDrawContext& Draw, const FMeshSurface& Surface, const FMaterialSceneState& Scene, const FMatrix4x4& Matrix, bool bTwoSided )
+	{
+		return Draw.TryRecord( [&]()
+		{
+			const EDrawCulling Previous = Draw.GetCulling(); // 両面指定は現在の範囲だけに適用する。
+			if ( bTwoSided && Previous != EDrawCulling::None )
+			{
+				Draw.Culling( EDrawCulling::None );
+			}
+			if ( !Surface.Material->BeginSurface( Draw, Scene ) || !Surface.Material->DrawSurfaceMesh( Draw, Surface.Geometry, Matrix, FColor32::White ) )
+			{
+				return false;
+			}
+			Surface.Material->EndSurface( Draw );
+			if ( bTwoSided && Previous != EDrawCulling::None )
+			{
+				Draw.Culling( Previous );
+			}
+			return true;
+		} );
+	}
+
+	// 上書きした範囲と元の画像は一方だけを描く。モデル由来の画像の所有権は個体に残す。
+	void RecordMeshBatch( FDrawContext& Draw, const CMeshBuffer& Buffer, const FMeshDrawBatch& Batch, const FMatrix4x4& Matrix )
+	{
+		const int32 Texture = Batch.Texture ? Batch.Texture->GetHandle() : Batch.BorrowedTexture; // 画像がなければ頂点色だけで描く。
+		const FBlendState Blend = Draw.GetBlendState(); // 呼び出し側が合成方法を指定している場合は優先する。
+		const bool bAlpha = Batch.bModelAlpha && Blend.Mode == EDrawBlend::Opaque;
+		if ( bAlpha )
+		{
+			Draw.Blend( EDrawBlend::Alpha, 255 );
+		}
+		Draw.Mesh3D( Buffer.GetVertexBuffer(), Buffer.GetIndexBuffer(), Buffer.GetNumVertices(), Batch.StartIndex, Batch.NumIndices, Texture, Matrix, Batch.bTwoSided );
+		if ( bAlpha )
+		{
+			Draw.SetBlendState( Blend );
+		}
+	}
 
 	// 元法線を逆スケール後に回転し、つぶれた軸を安全に0として扱う。
 	FVector3 TransformMeshNormal( const FVector3& Normal, const FTransform& World )
@@ -218,7 +260,32 @@ bool FMeshRenderer::HasEffectPreparationFailures() const
 	return false;
 }
 
-void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World ) const
+void FMeshRenderer::Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene ) const
+{
+	if ( !bVisible || !IsValid() || Buffer->GetVertexBuffer() < 0 || Buffer->GetIndexBuffer() < 0 )
+	{
+		return;
+	}
+	const EDrawCulling Previous = Draw.GetCulling(); // 負の拡大率で表裏が反転するモデルを扱う。
+	const EDrawCulling Outside = FVector3::Dot( FVector3::Cross( World.GetAxisX(), World.GetAxisY() ), World.GetAxisZ() ) < 0.0f ? EDrawCulling::FrontFaces : EDrawCulling::BackFaces;
+	if ( Previous != Outside )
+	{
+		Draw.Culling( Outside );
+	}
+	for ( const FMeshDrawBatch& Batch : Batches )
+	{
+		if ( Batch.NumIndices >= 3 && !( Batch.Surface && Scene && RecordSurface( Draw, *Batch.Surface, *Scene, World, Batch.bTwoSided ) ) )
+		{
+			RecordMeshBatch( Draw, *Buffer, Batch, World );
+		}
+	}
+	if ( Previous != Outside )
+	{
+		Draw.Culling( Previous );
+	}
+}
+
+void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World, const FMaterialSceneState* Scene ) const
 {
 	if ( !bVisible || !Buffer.IsValid() || Buffer->GetVertexBuffer() < 0 || Buffer->GetIndexBuffer() < 0 )
 	{
@@ -231,10 +298,13 @@ void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World ) const
 		{
 			continue;
 		}
+		if ( Batch.Surface && Scene && RecordSurface( Draw, *Batch.Surface, *Scene, Matrix, Batch.bTwoSided ) )
+		{
+			continue;
+		}
 		if ( !Batch.bEffectRequested || Batch.EffectState == EPlaybackState::Stopped )
 		{
-			const int32 TextureHandle = Batch.Texture.IsValid() ? Batch.Texture->GetHandle() : -1;
-			Draw.Mesh3D( Buffer->GetVertexBuffer(), Buffer->GetIndexBuffer(), Buffer->GetNumVertices(), Batch.StartIndex, Batch.NumIndices, TextureHandle, Matrix, Batch.bTwoSided );
+			RecordMeshBatch( Draw, *Buffer, Batch, Matrix );
 			continue;
 		}
 		if ( !Batch.EffectResources.IsValid() || Batch.EffectResources->Chunks.IsEmpty() )

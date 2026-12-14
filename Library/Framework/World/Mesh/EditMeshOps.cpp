@@ -960,7 +960,7 @@ int32 NEditMesh::TriangulateFaces( FEditMesh& Mesh, const TArray<int32>& Faces )
 //=============================================================================
 bool NEditMesh::IsSameMaterial( const FEditMeshMaterial& A, const FEditMeshMaterial& B )
 {
-	return A.Name == B.Name && A.Color.r == B.Color.r && A.Color.g == B.Color.g && A.Color.b == B.Color.b && A.Texture == B.Texture && A.Tile == B.Tile && A.Offset.x == B.Offset.x && A.Offset.y == B.Offset.y && A.bTwoSided == B.bTwoSided && A.Effect.IsSameAs( B.Effect );
+	return A.Name == B.Name && A.Color.r == B.Color.r && A.Color.g == B.Color.g && A.Color.b == B.Color.b && A.Texture == B.Texture && A.Tile == B.Tile && A.Offset.x == B.Offset.x && A.Offset.y == B.Offset.y && A.bTwoSided == B.bTwoSided && A.MaterialAsset == B.MaterialAsset && A.Effect.IsSameAs( B.Effect );
 }
 
 void NEditMesh::SetFaceMaterial( FEditMesh& Mesh, const TArray<int32>& Faces, int32 Material )
@@ -1031,6 +1031,11 @@ int32 NEditMesh::AppendMesh( FEditMesh& Destination, const FEditMesh& Source, co
 		}
 		else
 		{
+			// 結合前の面や先に処理した面が暗黙の 0 番を使っている場合、追加する材質で塗り替えない。
+			if ( Destination.Materials.IsEmpty() && ( FirstFace > 0 || i > 0 ) )
+			{
+				Destination.Materials.Add( FEditMeshMaterial() );
+			}
 			MaterialMap.Add( AddMaterial( Destination, Material ) );
 		}
 	}

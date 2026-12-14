@@ -142,6 +142,8 @@ struct FWorldModel
 	float32 Speed = 1.0f;         // 再生の速さ
 	// 省略可能な材質効果。無効化中も設定値を保存する。
 	TOptional<FWorldModelMaterialEffect> MaterialEffect;
+	TArray<FString> MaterialAssets; // 元モデルの材質番号に対応する上書き。空の欄は元の材質を使用する。
+	bool bInvalidMaterialAssets = false; // 配列や要素の型違いを検証前に見失わない。
 };
 
 // 画像（板）
@@ -322,6 +324,10 @@ namespace NWorld
 {
 	// ワールドから指定できる C++ の型名かを調べる。名前空間の区切りは :: で、空の名前は認めない。
 	bool IsValidClassName( const FString& Name );
+	// 空の参照、またはプロジェクトと EngineContent 内の相対名だけを受け付ける。
+	bool IsValidAssetPath( const FString& Path );
+	// 空の参照、または材質定義・インスタンスを指す相対名か調べる。
+	bool IsValidMaterialAssetPath( const FString& Path );
 	// 配置ごとに上書きできる項目かを調べる。識別子以外の名前や、数値が有限でない値は認めない。
 	bool IsValidClassProp( const FWorldProp& Prop );
 	// 項目名と未使用の欄を除き、配置に保存する型と値が等しいかを調べる。

@@ -11,14 +11,14 @@ TArray<FWorldAssetUse> NWorld::FindAssetUses( const FWorldDefinition& Definition
 	const FString Target = NormalizeAssetPath( AssetPath );
 	for ( const FWorldObject& Object : Definition.Objects )
 	{
-		const auto Check = [&]( const FString& Path, const FString& Component )
+		const auto Check = [&]( const FString& Path, const FString& Component, int32 Slot = INDEX_NONE )
 		{
 			if ( !Path.IsEmpty() && NormalizeAssetPath( Path ) == Target )
 			{
 				FWorldAssetUse Use;
 				Use.ObjectId = Object.Id;
 				Use.ObjectName = Object.Name;
-				Use.Component = Component;
+				Use.Component = Slot == INDEX_NONE ? Component : FString::Printf( "%s[%d]", *Component, Slot );
 				Uses.Add( Use );
 			}
 		};
@@ -44,6 +44,19 @@ TArray<FWorldAssetUse> NWorld::FindAssetUses( const FWorldDefinition& Definition
 		{
 			Check( Object.Model.GetValue().Path, "Model" );
 			Check( Object.Model.GetValue().Animations, "Model animations" );
+			const auto& Materials = Object.Model->MaterialAssets; // 別個体の同じモデルでも、この配置で指定した材質だけを含める。
+			for ( int32 Slot = 0; Slot < Materials.Num(); ++Slot )
+			{
+				Check( Materials[Slot], "Model.MaterialAssets", Slot );
+			}
+		}
+		if ( Object.Mesh )
+		{
+			const auto& Materials = Object.Mesh->Materials; // 同じ材質を複数の番号で使う場合も各番号を返す。
+			for ( int32 Slot = 0; Slot < Materials.Num(); ++Slot )
+			{
+				Check( Materials[Slot].MaterialAsset, "Mesh.Materials", Slot );
+			}
 		}
 		if ( Object.Billboard.IsSet() )
 		{

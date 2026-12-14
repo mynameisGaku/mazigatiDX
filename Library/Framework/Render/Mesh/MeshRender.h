@@ -13,6 +13,8 @@
 
 class FTransformView;
 struct FMeshMaterialEffectResources;
+struct FMeshSurface;
+struct FMaterialSceneState;
 
 //=============================================================================
 // FMeshRenderer
@@ -33,6 +35,9 @@ struct FMeshDrawBatch : FMeshMaterialEffectPlayback
 	bool bEffectRequested = false;
 	// Make時に完成した、複製間で共有するslot資源。
 	TSharedPtr<const FMeshMaterialEffectResources> EffectResources;
+	TSharedPtr<const FMeshSurface> Surface; // この配置だけで上書きする表面。無効なら元の画像と効果を使う。
+	int32 BorrowedTexture = -1; // 未変更のモデル範囲で、所有元のモデルが保持している画像。
+	bool bModelAlpha = false; // 元の画像か頂点に透過があり、通常モデルと同じアルファ合成が要る範囲。
 };
 
 struct FMeshRenderer
@@ -65,7 +70,9 @@ struct FMeshRenderer
 	bool HasEffectPreparationFailures() const;
 
 	// World（ワールドの位置・向き・拡大）で記録する。バッファが無い・見えない設定なら何も記録しない。画像が読み込み中（ハンドルが負）の材質は、色だけで描く
-	void Record( FDrawContext& Draw, const FTransform& World ) const;
+	void Record( FDrawContext& Draw, const FTransform& World, const FMaterialSceneState* Scene = nullptr ) const;
+	// 静的モデルの行列を分解せずに使う。場面がない場合や表面の準備に失敗した場合は元の材質を描く。
+	void Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene ) const;
 	void RecordAt( FDrawContext& Draw, const FTransformView& Transform ) const;
 };
 

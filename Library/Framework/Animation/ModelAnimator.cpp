@@ -6,6 +6,7 @@
 #include "Library/Framework/Animation/AnimationBlend.h"
 #include "Library/Framework/Animation/RootMotion.h"
 #include "Library/Framework/Render/Draw/DrawModelFramePoseData.h"
+#include "Library/Framework/Render/Mesh/MeshRender.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Core/Types/Callable.h"
@@ -923,7 +924,7 @@ void FModelAnimator::RecordAnimationCommands( FDrawContext& Draw, int32 Handle, 
 	}
 }
 
-void FModelAnimator::Record( FDrawContext& Draw, const FMatrix4x4& World ) const
+void FModelAnimator::Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene ) const
 {
 	if ( !bVisible || !Instance.IsValid() )
 	{
@@ -949,12 +950,18 @@ void FModelAnimator::Record( FDrawContext& Draw, const FMatrix4x4& World ) const
 	{
 		return;
 	}
+	// 静止時の材質を置き換えた形状は、骨アニメーションの開始後には使わない。
+	if ( Scene && SurfaceRenderer && SurfaceSource == Instance->GetSource() && Instance->GetNumAttached() == 0 )
+	{
+		SurfaceRenderer->Record( Draw, ModelWorld, Scene );
+		return;
+	}
 	Draw.Model( Handle, ModelWorld );
 }
 
-void FModelAnimator::RecordAt( FDrawContext& Draw, const FTransformView& Transform ) const
+void FModelAnimator::RecordAt( FDrawContext& Draw, const FTransformView& Transform, const FMaterialSceneState* Scene ) const
 {
-	Record( Draw, Transform.GetWorldMatrix() );
+	Record( Draw, Transform.GetWorldMatrix(), Scene );
 }
 
 bool FModelAnimator::RecordWithFrameOverrides( FDrawContext& Draw, const FMatrix4x4& World, const FDrawModelFrameOverrideData* Overrides, int32 NumOverrides ) const

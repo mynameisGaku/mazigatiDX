@@ -4,6 +4,7 @@
 #include "Library/Framework/Animation/ModelAnimator.h"
 #include "Library/Framework/Asset/Asset.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Model/StaticModelSurface.h"
 #include "Library/Framework/Audio/AudioComponents.h"
 #include "Library/Framework/Audio/AudioTypes.h"
 #include "Library/Framework/Effect/EffectComponent.h"
@@ -109,6 +110,10 @@ namespace
 					Context.Warn( FString::Printf( "モデル材質効果の材質%dは面情報または効果画像を準備できないため、通常描画を使います", Binding.MaterialIndex ) );
 				}
 			}
+		}
+		if ( !Spec.MaterialAssets.IsEmpty() && !NWorld::PrepareStaticModelMaterials( Animator, Spec, Model->CreateStaticSurfaceSnapshot() ) )
+		{
+			Context.Warn( "モデルの表面材質を準備できないため、元の材質で描画します" );
 		}
 		Context.Object.AddData( Animator );
 	}
@@ -240,6 +245,69 @@ namespace
 		Effect->SetParams( Params );
 		Effect->SetAutoPlay( Spec.bAutoPlay );
 	}
+}
+
+bool NWorld::PrepareStaticModelMaterials( FModelAnimator& Animator, const FWorldModel& Model, const TSharedPtr<const FStaticModelSurface>& Surface )
+{
+	Animator.SurfaceRenderer.Reset();
+	Animator.SurfaceSource.Reset();
+	if ( !Surface || !Animator.Instance || Surface->GetSource() != Animator.Instance->GetSource() || Animator.Instance->GetNumAttached() > 0 || !Model.Clip.IsEmpty() || Model.bInvalidMaterialAssets || Model.MaterialAssets.IsEmpty() || ( Model.MaterialEffect && Model.MaterialEffect->Effect.Material.bEnabled ) )
+	{
+		return false;
+	}
+	const auto& Data = Surface->GetData(); // 描画範囲と元の材質番号を同じ時点のスナップショットから取得する。
+	auto Renderer = MakeShared<FMeshRenderer>(); // 全範囲を用意できるまで個体へ登録しない。
+	Renderer->Buffer = CMeshBuffer::Create( Data.Vertices, Data.Indices );
+	if ( !Renderer->Buffer )
+	{
+		return false;
+	}
+	int32 NextIndex = 0; // 頂点番号の列を、飛びや重なりなく元の順序で消費する。
+	bool bApplied = false; // すべてが未指定なら元モデルの描画を保つ。
+	for ( const auto& Section : Data.Sections )
+	{
+		if ( Section.FirstIndex != NextIndex || Section.NumIndices < 3 || Section.NumIndices % 3 != 0 || Section.NumIndices > Data.Indices.Num() - NextIndex || !Data.Materials.IsValidIndex( Section.MaterialIndex ) )
+		{
+			return false;
+		}
+		const auto& Original = Data.Materials[Section.MaterialIndex]; // 未指定の範囲には元の拡散画像と両面指定を残す。
+		FMeshDrawBatch Batch; // 材質が複数範囲に分かれる場合も、面の順序を変えない。
+		Batch.StartIndex = NextIndex;
+		Batch.NumIndices = Section.NumIndices;
+		Batch.BorrowedTexture = Original.BorrowedDiffuseTexture;
+		Batch.bTwoSided = Original.bDoubleSided;
+		// 元のモデル描画は拡散画像があるか、範囲の頂点色が透けるときにアルファ合成を行う。
+		Batch.bModelAlpha = Batch.BorrowedTexture >= 0 || Original.bTranslucent;
+		for ( int32 Offset = 0; Offset < Section.NumIndices && !Batch.bModelAlpha; ++Offset )
+		{
+			const uint32 Index = Data.Indices[NextIndex + Offset]; // バッファ作成時に全添字を検証済み。
+			Batch.bModelAlpha = Data.Vertices[static_cast<int32>( Index )].Color[3] < 255;
+		}
+		if ( Model.MaterialAssets.IsValidIndex( Section.MaterialIndex ) && !Model.MaterialAssets[Section.MaterialIndex].IsEmpty() )
+		{
+			const FString& Path = Model.MaterialAssets[Section.MaterialIndex]; // 同じ番号の全範囲で同じ材質を使う。
+			if ( !IsValidMaterialAssetPath( Path ) )
+			{
+				return false;
+			}
+			const TArrayView<const uint32> Indices( Data.Indices.GetData() + NextIndex, Section.NumIndices ); // 今回置き換える範囲だけを渡す。
+			Batch.Surface = MakeMeshSurface( Data.Vertices, Indices, Path );
+			if ( !Batch.Surface )
+			{
+				return false;
+			}
+			bApplied = true;
+		}
+		Renderer->Batches.Add( MoveTemp( Batch ) );
+		NextIndex += Section.NumIndices;
+	}
+	if ( !bApplied || NextIndex != Data.Indices.Num() )
+	{
+		return false;
+	}
+	Animator.SurfaceSource = Surface->GetSource();
+	Animator.SurfaceRenderer = MoveTemp( Renderer );
+	return true;
 }
 
 void NWorld::RegisterBuiltinSpawners( FWorldSpawnerRegistry& Registry )

@@ -307,6 +307,21 @@ namespace
 			{
 				Report.Warning( EWorldIssueCode::BadModel, Id, "the model plays a clip at speed 0 (it will not move)" );
 			}
+			if ( Model.bInvalidMaterialAssets )
+			{
+				Report.Error( EWorldIssueCode::BadModel, Id, "Model.MaterialAssets must be an array of material paths" );
+			}
+			for ( const FString& Path : Model.MaterialAssets )
+			{
+				if ( !NWorld::IsValidMaterialAssetPath( Path ) )
+				{
+					Report.Error( EWorldIssueCode::BadModel, Id, "Model.MaterialAssets contains an invalid material path" );
+				}
+				else
+				{
+					CheckOptionalAsset( Report, Assets, Id, "the model surface material", Path );
+				}
+			}
 			if ( Model.MaterialEffect.IsSet() )
 			{
 				// disabledでもbinding全体を検証し、項目名を報告へ付ける。
@@ -501,6 +516,7 @@ namespace
 			for ( const FEditMeshMaterial& Material : Mesh.Materials )
 			{
 				CheckOptionalAsset( Report, Assets, Id, "the mesh material's image", Material.Texture );
+				CheckOptionalAsset( Report, Assets, Id, "the mesh surface material", Material.MaterialAsset );
 				if ( !Material.Effect.Material.bEnabled )
 				{
 					continue;

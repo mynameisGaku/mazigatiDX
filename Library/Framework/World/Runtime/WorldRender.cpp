@@ -17,6 +17,8 @@
 #include "Library/Core/Collection/Map.h"
 #include "Library/Framework/Render/Draw/DrawMaterialMesh.h"
 #include "Library/Framework/Render/Mesh/MeshGeometryChunk.h"
+#include "Library/Framework/Render/Mesh/MeshSurface.h"
+#include "Library/Framework/Render/Types/ShaderVertex.h"
 #include "Library/Framework/Render/MaterialEffect/MeshMaterialEffectResources.h"
 
 namespace
@@ -147,7 +149,73 @@ FBillboard NWorld::MakeBillboard( const FWorldBillboard& Spec, const TSharedPtr<
 	return Board;
 }
 
-void NWorld::RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World )
+FMaterialSceneState NWorld::MakeSurfaceScene( const FWorldEnvironment& Environment, const FCamera& Camera, int32 Width, int32 Height, float32 Time )
+{
+	FMaterialSceneState Scene; // ビューポートとプレイで同じカメラと照明の単位を使う。
+	Scene.SetCamera( Camera, FCameraViewport{ Width, Height } );
+	Scene.Time = Time;
+	const FLight Sun = MakeSunLight( Environment ); // 照度からの変換を通常のメッシュと共有する。
+	const FLight Sky = MakeSkyLight( Environment ); // 空からの拡散光と地面からの照り返し。
+	Scene.LightDirection = Sun.Direction;
+	Scene.LightColor = FVector3( Sun.Diffuse.r, Sun.Diffuse.g, Sun.Diffuse.b );
+	Scene.SkyColor = FVector3( Sky.Diffuse.r, Sky.Diffuse.g, Sky.Diffuse.b );
+	Scene.AmbientColor = FVector3( Sky.Ambient.r, Sky.Ambient.g, Sky.Ambient.b );
+	Scene.GroundColor = Scene.AmbientColor * 0.25f;
+	return Scene;
+}
+
+bool NWorld::CanApplyMeshSurface( const CMaterial& Material )
+{
+	const auto& Program = Material.GetProgram(); // 背景の別画像と描画順の制御が必要な材質は対象外。
+	return Material.IsValid() && Material.GetDomain() == EMaterialDomain::Surface && Material.GetDefinition().SurfaceBlend != EMaterialSurfaceBlend::Translucent && !Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission;
+}
+
+TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVertex> Vertices, TArrayView<const uint32> Indices, const FString& Path )
+{
+	if ( Path.IsEmpty() || !IsValidMaterialAssetPath( Path ) || Indices.IsEmpty() || Indices.Num() % 3 != 0 )
+	{
+		return nullptr;
+	}
+	auto* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 読み込みと再利用は既存のマテリアル管理に任せる。
+	auto Material = Materials ? Materials->LoadMaterial( Path ) : TSharedPtr<CMaterial>(); // 同じパスの定義をスロット間で共有する。
+	if ( !Material || !CanApplyMeshSurface( *Material ) || !Material->PrepareShaders() )
+	{
+		return nullptr;
+	}
+
+	// 材質の数だけ全モデルを複製しない。この範囲の三角形が参照した頂点だけを取り出す。
+	TMap<uint32, uint32> LocalIndices; // 元の頂点番号から、この範囲の番号への対応。
+	TArray<FShaderVertex3D> Points; // 位置・法線と UV は元のまま渡す。
+	TArray<uint32> Triangles; // 面の並びは描画と選択で同じ。
+	Triangles.Reserve( Indices.Num() );
+	for ( const uint32 Source : Indices )
+	{
+		if ( Source >= static_cast<uint32>( Vertices.Num() ) )
+		{
+			return nullptr;
+		}
+		if ( const auto* Existing = LocalIndices.Find( Source ) )
+		{
+			Triangles.Add( *Existing );
+			continue;
+		}
+		const auto& V = Vertices[static_cast<int32>( Source )]; // 頂点色を読む材質には元の色も渡す。
+		const uint32 Local = static_cast<uint32>( Points.Num() ); // 初めて使う頂点の格納先。
+		LocalIndices.Add( Source, Local );
+		Triangles.Add( Local );
+		Points.Add( FShaderVertex3D::Make( FVector3( V.Position[0], V.Position[1], V.Position[2] ), FVector3( V.Normal[0], V.Normal[1], V.Normal[2] ), FColor32( V.Color[0], V.Color[1], V.Color[2], V.Color[3] ), V.U, V.V ) );
+	}
+	auto Result = MakeShared<FMeshSurface>(); // 16 ビットの添字や命令長の上限を超えるときは三角形単位で分割する。
+	Result->Geometry = FShaderMeshSnapshot::Create( Points, Triangles );
+	if ( !Result->Geometry.IsValid() )
+	{
+		return nullptr;
+	}
+	Result->Material = MoveTemp( Material );
+	return Result;
+}
+
+void NWorld::RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World, const FMaterialSceneState* Scene )
 {
 	if ( !Mesh.bVisible || !Mesh.IsValid() )
 	{
@@ -179,11 +247,11 @@ void NWorld::RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, co
 		{
 			Surface.Scale.z = Limit( Scale.x, Scale.y );
 		}
-		Mesh.Record( Draw, Surface );
+		Mesh.Record( Draw, Surface, Scene );
 	}
 	else
 	{
-		Mesh.Record( Draw, World );
+		Mesh.Record( Draw, World, Scene );
 	}
 	if ( Previous != Outside )
 	{
@@ -226,6 +294,10 @@ FMeshRenderer NWorld::MakeMeshRenderer( const FEditMesh& Mesh, const TCallable<T
 		Draw.StartIndex = Batch.StartIndex;
 		Draw.NumIndices = Batch.NumIndices;
 		Draw.bTwoSided = Material.bTwoSided;
+		if ( !Material.MaterialAsset.IsEmpty() )
+		{
+			Draw.Surface = MakeMeshSurface( Build.Vertices, TArrayView<const uint32>( Build.Indices.GetData() + Batch.StartIndex, Batch.NumIndices ), Material.MaterialAsset );
+		}
 		if ( !Material.Texture.IsEmpty() && LoadTexture )
 		{
 			Draw.Texture = LoadOnce( Material.Texture );

@@ -22,6 +22,7 @@ struct FEditMeshMaterial
 	bool bTwoSided = false;                             // true なら、裏も描く
 	// 無効が既定の、時間変化する材質効果。
 	FMeshMaterialEffectDefinition Effect;
+	FString MaterialAsset; // この材質を使う面の表面マテリアル。空なら従来の色・画像・効果を使う。
 };
 
 // 面
@@ -84,7 +85,7 @@ struct FEditMesh
 
 	// JSON:
 	//   { "Vertices": [[x, y, z], ...], "Faces": [[i, j, k, ...], ...], "FaceMaterials": [0, 1, ...] (すべて 0 なら出さない),
-	//     "Materials": [{ "Name": "", "Color": "#C8C8C8", "Texture": "", "Tile": 1, "Offset": [0, 0], "TwoSided": false, "Effect": { ... } (既定なら出さない) }], "Smooth": 30 (0 なら出さない) }
+	//     "Materials": [{ "Name": "", "Color": "#C8C8C8", "Texture": "", "MaterialAsset": "Materials/Paint.gxmaterial" (空なら出さない), "Tile": 1, "Offset": [0, 0], "TwoSided": false, "Effect": { ... } (既定なら出さない) }], "Smooth": 30 (0 なら出さない) }
 	NlohmannJson ToJson() const;
 	// 読み込む。オブジェクトでなければ false（Out は変えない）。形の崩れは、読めるところまで読んで、Warnings に理由を足す
 	static bool FromJson( const NlohmannJson& Json, FEditMesh& Out, TArray<FString>* Warnings = nullptr );

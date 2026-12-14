@@ -235,7 +235,7 @@ TSharedPtr<CMaterial> CMaterialSubsystem::LoadMaterial( const FString& Path )
 	FLoaded Entry;
 	Entry.Path = Path;
 	Entry.Text = Text;
-	Entry.bInstance = Path.EndsWith( ".gxmaterialinstance" );
+	Entry.bInstance = Path.EndsWith( ".gxmaterialinstance", ESearchCase::IgnoreCase );
 	FString Error;
 	if ( !Build( Entry, Text, false, &Error ) )
 	{

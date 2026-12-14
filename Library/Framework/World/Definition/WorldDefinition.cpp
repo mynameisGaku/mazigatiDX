@@ -172,6 +172,32 @@ bool NWorld::IsValidClassName( const FString& Name )
 	return !bFirst;
 }
 
+bool NWorld::IsValidAssetPath( const FString& Path )
+{
+	if ( Path.IsEmpty() )
+	{
+		return true;
+	}
+	const FString Relative = Path.StartsWith( "Engine:/", ESearchCase::IgnoreCase ) ? Path.Mid( 8 ) : Path; // 基点を除いた相対名。
+	if ( Relative.IsEmpty() || Relative.Contains( "\\" ) || Relative.Contains( "//" ) || Relative.StartsWith( "/" ) || Relative.EndsWith( "/" ) )
+	{
+		return false;
+	}
+	for ( const FString& Part : Relative.ParseIntoArray( "/", false ) )
+	{
+		if ( !CAssetPathResolver::IsValidName( Part ) )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool NWorld::IsValidMaterialAssetPath( const FString& Path )
+{
+	return Path.IsEmpty() || ( ( Path.EndsWith( ".gxmaterial", ESearchCase::IgnoreCase ) || Path.EndsWith( ".gxmaterialinstance", ESearchCase::IgnoreCase ) ) && IsValidAssetPath( Path ) );
+}
+
 bool NWorld::IsValidClassProp( const FWorldProp& Prop )
 {
 	// 構造体の中はドットで区切る。空の区間や名前空間を含むパスは受け取らない。
@@ -187,27 +213,7 @@ bool NWorld::IsValidClassProp( const FWorldProp& Prop )
 	case EWorldPropType::Float:
 		return NMath::IsFinite( Prop.FloatValue );
 	case EWorldPropType::Asset:
-	{
-		// 空は明示的な「なし」。未指定のときは C++ の既定値が使われる。
-		if ( Prop.StringValue.IsEmpty() )
-		{
-			return true;
-		}
-		const FString& Path = Prop.StringValue; // 保存する参照は Assets または EngineContent 内の相対名に限る。
-		const FString Relative = Path.StartsWith( "Engine:/", ESearchCase::IgnoreCase ) ? Path.Mid( 8 ) : Path;
-		if ( Relative.IsEmpty() || Relative.Contains( "\\" ) || Relative.Contains( "//" ) || Relative.StartsWith( "/" ) || Relative.EndsWith( "/" ) )
-		{
-			return false;
-		}
-		for ( const FString& Part : Relative.ParseIntoArray( "/", false ) )
-		{
-			if ( !CAssetPathResolver::IsValidName( Part ) )
-			{
-				return false;
-			}
-		}
-		return true;
-	}
+		return IsValidAssetPath( Prop.StringValue );
 	case EWorldPropType::Vector3:
 		return NMath::IsFinite( Prop.VectorValue.x ) && NMath::IsFinite( Prop.VectorValue.y ) && NMath::IsFinite( Prop.VectorValue.z );
 	default:

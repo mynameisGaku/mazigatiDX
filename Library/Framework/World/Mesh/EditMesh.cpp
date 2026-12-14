@@ -62,6 +62,10 @@ namespace
 		{
 			Json["Texture"] = Material.Texture;
 		}
+		if ( !Material.MaterialAsset.IsEmpty() )
+		{
+			Json["MaterialAsset"] = Material.MaterialAsset;
+		}
 		if ( Material.Tile != Default.Tile )
 		{
 			Json["Tile"] = NJson::Round4( Material.Tile );
@@ -104,6 +108,11 @@ namespace
 			}
 		}
 		Material.Texture = NJson::GetOr<FString>( Json, "Texture", FString() );
+		if ( Json.contains( "MaterialAsset" ) && !Json["MaterialAsset"].is_string() )
+		{
+			Warn( Warnings, FString::Printf( "Mesh: material %d has a non-string MaterialAsset (using the default)", Index ) );
+		}
+		Material.MaterialAsset = NJson::GetOr<FString>( Json, "MaterialAsset", FString() );
 		Material.Tile = NJson::GetOr<float32>( Json, "Tile", Material.Tile );
 		if ( Json.contains( "Offset" ) && Json["Offset"].is_array() && Json["Offset"].size() >= 2 )
 		{
@@ -318,6 +327,12 @@ uint64 FEditMesh::ComputeHash() const
 		Hasher.Value( Material.Offset.x );
 		Hasher.Value( Material.Offset.y );
 		Hasher.Value( Material.bTwoSided );
+		if ( !Material.MaterialAsset.IsEmpty() )
+		{
+			// 既存のメッシュの識別値を保ち、表面の差し替え時だけ描画用のデータを作り直す。
+			Hasher.String( "MaterialAsset" );
+			Hasher.String( Material.MaterialAsset );
+		}
 		if ( !Material.Effect.IsDefault() )
 		{
 			// 旧材質hashのbyte列を保ち、拡張時だけ固有tagと効果hashを加える。
@@ -378,6 +393,10 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 		if ( !NMath::IsFinite( Material.Offset.x ) || !NMath::IsFinite( Material.Offset.y ) )
 		{
 			Add( true, -1, FString::Printf( "material %d: the offset is not a finite number", i ) );
+		}
+		if ( !NWorld::IsValidMaterialAssetPath( Material.MaterialAsset ) )
+		{
+			Add( true, -1, FString::Printf( "material %d: MaterialAsset must be a relative .gxmaterial or .gxmaterialinstance path", i ) );
 		}
 		// 追加材質効果の検証内容をmesh issueへ渡す。
 		for ( const FString& Issue : Material.Effect.Validate() )

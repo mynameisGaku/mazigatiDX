@@ -943,6 +943,15 @@ bool CMaterial::ConfigureModelSceneSurface( FModelSceneSurfaceDraw& Out ) const
 	return true;
 }
 
+bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderMeshSnapshot& Geometry, const FMatrix4x4& World, const FColor32& Tint )
+{
+	FMaterialObjectConstants Object; // 通常の Surface と同じ定数配置。
+	Object.World = World;
+	Object.Color = ToVector( Tint );
+	Object.Options = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
+	return Draw.ShaderConstants( EShaderStage::Vertex, 5, Object ) && Draw.ShaderConstants( EShaderStage::Pixel, 5, Object ) && Draw.PrimitiveShader3D( Geometry );
+}
+
 bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderVertex3D* Vertices, int32 NumVertices, const uint16* Indices, int32 NumIndices, const FMatrix4x4& World, const FColor32& Tint )
 {
 	FMaterialObjectConstants Object;
