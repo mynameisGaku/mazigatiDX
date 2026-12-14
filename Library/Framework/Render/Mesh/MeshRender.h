@@ -14,7 +14,7 @@
 class FTransformView;
 struct FMeshMaterialEffectResources;
 struct FMeshSurface;
-struct FMaterialSceneState;
+class CMeshSurfacePass;
 
 //=============================================================================
 // FMeshRenderer
@@ -70,9 +70,9 @@ struct FMeshRenderer
 	bool HasEffectPreparationFailures() const;
 
 	// World（ワールドの位置・向き・拡大）で記録する。バッファが無い・見えない設定なら何も記録しない。画像が読み込み中（ハンドルが負）の材質は、色だけで描く
-	void Record( FDrawContext& Draw, const FTransform& World, const FMaterialSceneState* Scene = nullptr ) const;
+	void Record( FDrawContext& Draw, const FTransform& World, CMeshSurfacePass* Scene = nullptr ) const;
 	// 静的モデルの行列を分解せずに使う。場面がない場合や表面の準備に失敗した場合は元の材質を描く。
-	void Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene ) const;
+	void Record( FDrawContext& Draw, const FMatrix4x4& World, CMeshSurfacePass* Scene ) const;
 	void RecordAt( FDrawContext& Draw, const FTransformView& Transform ) const;
 };
 

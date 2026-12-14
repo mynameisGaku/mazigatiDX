@@ -10,6 +10,7 @@
 class FDrawContext;
 struct FCamera;
 class CMaterial;
+struct FMaterialSceneState;
 class FStaticModelSurface;
 struct FModelAnimator;
 class IImage;
@@ -46,12 +47,12 @@ namespace NWorld
 	FBillboard MakeBillboard( const FWorldBillboard& Spec, const TSharedPtr<CTexture>& Texture, bool* OutRectApplied = nullptr );
 
 	// 配置の反転に合わせて外側を描き、次の描画のために面の設定を戻す。無効なメッシュは記録しない。
-	void RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World, const FMaterialSceneState* Scene = nullptr );
+	void RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World, CMeshSurfacePass* Scene = nullptr );
 
 	// この画面のカメラ、太陽、空を表面シェーダーに渡す。時間は秒。
 	FMaterialSceneState MakeSurfaceScene( const FWorldEnvironment& Environment, const FCamera& Camera, int32 Width, int32 Height, float32 Time );
 
-	// 通常の不透明描画で背景の色や深度を読まずに扱える表面だけを受け付ける。
+	// 背景の色や深度の別画像を必要としない表面を受け付ける。
 	bool CanApplyMeshSurface( const CMaterial& Material );
 
 	// 指定したスロットの頂点と材質を用意する。読込・形状検査に失敗したら空を返す。

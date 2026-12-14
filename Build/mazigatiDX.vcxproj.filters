@@ -1093,6 +1093,9 @@
     <ClCompile Include="..\Library\Framework\Render\Mesh\MeshRender.cpp">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\Framework\Render\Mesh\MeshSurfacePass.cpp">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClCompile>
@@ -4252,6 +4255,9 @@
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshSurface.h">
+      <Filter>Library\Framework\Render\Mesh</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\Framework\Render\Mesh\MeshSurfacePass.h">
       <Filter>Library\Framework\Render\Mesh</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshRender.h">

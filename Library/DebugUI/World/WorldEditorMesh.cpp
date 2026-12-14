@@ -59,7 +59,7 @@ namespace
 //=============================================================================
 // 描く（キャッシュつき）
 //=============================================================================
-bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, const FMaterialSceneState* Scene )
+bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, CMeshSurfacePass* Scene )
 {
 	if ( !Object.Mesh.IsSet() || !Object.bEnabled )
 	{

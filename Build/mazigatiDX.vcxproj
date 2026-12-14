@@ -433,6 +433,7 @@
     <ClCompile Include="..\Library\Framework\Render\MaterialEffect\ModelMaterialEffectResources.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Mesh\MeshGeometryChunk.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Mesh\MeshRender.cpp" />
+    <ClCompile Include="..\Library\Framework\Render\Mesh\MeshSurfacePass.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Mesh\ModelMaterialGeometry.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Mesh\ModelPoseSnapshot.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Mesh\ShaderMeshSnapshot.cpp" />
@@ -1489,6 +1490,7 @@
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshGeometryChunk.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshRender.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\MeshSurface.h" />
+    <ClInclude Include="..\Library\Framework\Render\Mesh\MeshSurfacePass.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\ModelMaterialGeometry.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\ModelPoseSnapshot.h" />
     <ClInclude Include="..\Library\Framework\Render\Mesh\ShaderMeshSnapshot.h" />

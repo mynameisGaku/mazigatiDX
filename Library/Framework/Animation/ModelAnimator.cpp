@@ -924,7 +924,7 @@ void FModelAnimator::RecordAnimationCommands( FDrawContext& Draw, int32 Handle, 
 	}
 }
 
-void FModelAnimator::Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene ) const
+void FModelAnimator::Record( FDrawContext& Draw, const FMatrix4x4& World, CMeshSurfacePass* Scene ) const
 {
 	if ( !bVisible || !Instance.IsValid() )
 	{
@@ -959,7 +959,7 @@ void FModelAnimator::Record( FDrawContext& Draw, const FMatrix4x4& World, const 
 	Draw.Model( Handle, ModelWorld );
 }
 
-void FModelAnimator::RecordAt( FDrawContext& Draw, const FTransformView& Transform, const FMaterialSceneState* Scene ) const
+void FModelAnimator::RecordAt( FDrawContext& Draw, const FTransformView& Transform, CMeshSurfacePass* Scene ) const
 {
 	Record( Draw, Transform.GetWorldMatrix(), Scene );
 }

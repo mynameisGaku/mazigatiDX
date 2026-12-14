@@ -226,7 +226,7 @@ void NWorldEditorUI::UpdateModelMaterialPreviews( FWorldEditorState& S, float32 
 	PruneModelPreviews( S, Seen );
 }
 
-bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw, const FMaterialSceneState* Scene )
+bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw, CMeshSurfacePass* Scene )
 {
 	if ( Key.ObjectIds.IsEmpty() )
 	{

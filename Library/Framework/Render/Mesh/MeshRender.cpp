@@ -1,7 +1,5 @@
 ﻿#include "MeshRender.h"
-#include "MeshSurface.h"
-#include "Library/Framework/Material/Material.h"
-
+#include "MeshSurfacePass.h"
 
 #include "Library/Framework/Render/Draw/DrawMaterialMesh.h"
 #include "Library/Core/Types/Numeric.h"
@@ -12,29 +10,6 @@
 namespace
 {
 	using EPlaybackState = FMeshDrawBatch::EEffectPlaybackState;
-
-	// 一つのスロットの命令をまとめて記録する。途中で失敗したら設定も戻し、元の描画へ進める。
-	bool RecordSurface( FDrawContext& Draw, const FMeshSurface& Surface, const FMaterialSceneState& Scene, const FMatrix4x4& Matrix, bool bTwoSided )
-	{
-		return Draw.TryRecord( [&]()
-		{
-			const EDrawCulling Previous = Draw.GetCulling(); // 両面指定は現在の範囲だけに適用する。
-			if ( bTwoSided && Previous != EDrawCulling::None )
-			{
-				Draw.Culling( EDrawCulling::None );
-			}
-			if ( !Surface.Material->BeginSurface( Draw, Scene ) || !Surface.Material->DrawSurfaceMesh( Draw, Surface.Geometry, Matrix, FColor32::White ) )
-			{
-				return false;
-			}
-			Surface.Material->EndSurface( Draw );
-			if ( bTwoSided && Previous != EDrawCulling::None )
-			{
-				Draw.Culling( Previous );
-			}
-			return true;
-		} );
-	}
 
 	// 上書きした範囲と元の画像は一方だけを描く。モデル由来の画像の所有権は個体に残す。
 	void RecordMeshBatch( FDrawContext& Draw, const CMeshBuffer& Buffer, const FMeshDrawBatch& Batch, const FMatrix4x4& Matrix )
@@ -260,7 +235,7 @@ bool FMeshRenderer::HasEffectPreparationFailures() const
 	return false;
 }
 
-void FMeshRenderer::Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene ) const
+void FMeshRenderer::Record( FDrawContext& Draw, const FMatrix4x4& World, CMeshSurfacePass* Scene ) const
 {
 	if ( !bVisible || !IsValid() || Buffer->GetVertexBuffer() < 0 || Buffer->GetIndexBuffer() < 0 )
 	{
@@ -274,7 +249,7 @@ void FMeshRenderer::Record( FDrawContext& Draw, const FMatrix4x4& World, const F
 	}
 	for ( const FMeshDrawBatch& Batch : Batches )
 	{
-		if ( Batch.NumIndices >= 3 && !( Batch.Surface && Scene && RecordSurface( Draw, *Batch.Surface, *Scene, World, Batch.bTwoSided ) ) )
+		if ( Batch.NumIndices >= 3 && !( Batch.Surface && Scene && Scene->RecordSurface( Draw, Batch.Surface, World, Batch.bTwoSided ) ) )
 		{
 			RecordMeshBatch( Draw, *Buffer, Batch, World );
 		}
@@ -285,7 +260,7 @@ void FMeshRenderer::Record( FDrawContext& Draw, const FMatrix4x4& World, const F
 	}
 }
 
-void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World, const FMaterialSceneState* Scene ) const
+void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World, CMeshSurfacePass* Scene ) const
 {
 	if ( !bVisible || !Buffer.IsValid() || Buffer->GetVertexBuffer() < 0 || Buffer->GetIndexBuffer() < 0 )
 	{
@@ -298,7 +273,7 @@ void FMeshRenderer::Record( FDrawContext& Draw, const FTransform& World, const F
 		{
 			continue;
 		}
-		if ( Batch.Surface && Scene && RecordSurface( Draw, *Batch.Surface, *Scene, Matrix, Batch.bTwoSided ) )
+		if ( Batch.Surface && Scene && Scene->RecordSurface( Draw, Batch.Surface, Matrix, Batch.bTwoSided ) )
 		{
 			continue;
 		}

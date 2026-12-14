@@ -9,7 +9,7 @@ class IDrawExecutor;
 //=============================================================================
 // ワールドエディタの画面の中で、ファイルをまたいで使うもの（WorldEditor*.cpp 専用）
 //=============================================================================
-struct FMaterialSceneState;
+class CMeshSurfacePass;
 
 namespace NWorldEditorUI
 {
@@ -143,7 +143,7 @@ namespace NWorldEditorUI
 	// Mesh 部品を持つ、主な選択のオブジェクトの、編集を始める・終わる
 	void ToggleMeshEdit( FWorldEditorState& S );
 	// メッシュを、実行時と同じ FMeshRenderer で描く（内容が変わったときだけ、作り直す）。描けたら true
-	bool RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, const FMaterialSceneState* Scene = nullptr );
+	bool RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, CMeshSurfacePass* Scene = nullptr );
 	// 記録前にmesh材質preview時計を一度だけ進める。
 	void UpdateMeshMaterialPreviews( FWorldEditorState& S, float32 DeltaTime );
 	// このフレームに見えたオブジェクトの Id 以外の、描く形を捨てる
@@ -151,7 +151,7 @@ namespace NWorldEditorUI
 	// 全配置の専用model instanceを更新・準備し、時計を記録前に進める。
 	void UpdateModelMaterialPreviews( FWorldEditorState& S, float32 DeltaTime, const IDrawExecutor* Executor );
 	// 対応する専用previewを記録し、native fallbackも含めて描画を扱えたか返す。
-	bool RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw, const FMaterialSceneState* Scene = nullptr );
+	bool RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw, CMeshSurfacePass* Scene = nullptr );
 	// このフレームに現れなかった個体preview ownerを解放する。
 	void PruneModelPreviews( FWorldEditorState& S, const TSet<FWorldEditorModelPreviewKey>& Seen );
 	// viewportとself-testが共有する、実sceneのcommand記録入口。

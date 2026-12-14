@@ -166,8 +166,8 @@ FMaterialSceneState NWorld::MakeSurfaceScene( const FWorldEnvironment& Environme
 
 bool NWorld::CanApplyMeshSurface( const CMaterial& Material )
 {
-	const auto& Program = Material.GetProgram(); // 背景の別画像と描画順の制御が必要な材質は対象外。
-	return Material.IsValid() && Material.GetDomain() == EMaterialDomain::Surface && Material.GetDefinition().SurfaceBlend != EMaterialSurfaceBlend::Translucent && !Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission;
+	const auto& Program = Material.GetProgram(); // 背景の色や深度を別画像から読む材質は対象外。
+	return Material.IsValid() && Material.GetDomain() == EMaterialDomain::Surface && !Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission;
 }
 
 TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVertex> Vertices, TArrayView<const uint32> Indices, const FString& Path )
@@ -187,6 +187,8 @@ TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVe
 	TMap<uint32, uint32> LocalIndices; // 元の頂点番号から、この範囲の番号への対応。
 	TArray<FShaderVertex3D> Points; // 位置・法線と UV は元のまま渡す。
 	TArray<uint32> Triangles; // 面の並びは描画と選択で同じ。
+	FVector3 MinPoint = FVector3::Zero; // この範囲で最初に参照した頂点から広げる。
+	FVector3 MaxPoint = FVector3::Zero; // 他の材質の頂点は含めない。
 	Triangles.Reserve( Indices.Num() );
 	for ( const uint32 Source : Indices )
 	{
@@ -203,7 +205,10 @@ TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVe
 		const uint32 Local = static_cast<uint32>( Points.Num() ); // 初めて使う頂点の格納先。
 		LocalIndices.Add( Source, Local );
 		Triangles.Add( Local );
-		Points.Add( FShaderVertex3D::Make( FVector3( V.Position[0], V.Position[1], V.Position[2] ), FVector3( V.Normal[0], V.Normal[1], V.Normal[2] ), FColor32( V.Color[0], V.Color[1], V.Color[2], V.Color[3] ), V.U, V.V ) );
+		const FVector3 Position( V.Position[0], V.Position[1], V.Position[2] ); // 配置の行列を掛ける前の位置。
+		MinPoint = Local == 0 ? Position : FVector3::Min( MinPoint, Position );
+		MaxPoint = Local == 0 ? Position : FVector3::Max( MaxPoint, Position );
+		Points.Add( FShaderVertex3D::Make( Position, FVector3( V.Normal[0], V.Normal[1], V.Normal[2] ), FColor32( V.Color[0], V.Color[1], V.Color[2], V.Color[3] ), V.U, V.V ) );
 	}
 	auto Result = MakeShared<FMeshSurface>(); // 16 ビットの添字や命令長の上限を超えるときは三角形単位で分割する。
 	Result->Geometry = FShaderMeshSnapshot::Create( Points, Triangles );
@@ -211,11 +216,12 @@ TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVe
 	{
 		return nullptr;
 	}
+	Result->LocalCenter = MinPoint * 0.5f + MaxPoint * 0.5f;
 	Result->Material = MoveTemp( Material );
 	return Result;
 }
 
-void NWorld::RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World, const FMaterialSceneState* Scene )
+void NWorld::RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World, CMeshSurfacePass* Scene )
 {
 	if ( !Mesh.bVisible || !Mesh.IsValid() )
 	{

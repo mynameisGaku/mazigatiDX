@@ -20,7 +20,7 @@ class CModelAnimationSampler;
 class IDrawExecutor;
 struct FAnimationBlendResult;
 struct FMeshRenderer;
-struct FMaterialSceneState;
+class CMeshSurfacePass;
 
 //=============================================================================
 // FModelAnimator
@@ -184,9 +184,9 @@ struct FModelAnimator
 	//-------------------------------------------------------------------------
 	// 付けているアニメーションの時間とブレンド率、モデルの行列を記録する。World はモデルのワールド行列（ModelOffset などは内側に掛かる）
 	// Scene が指定されていれば、静的なモデルの材質をその視点と照明で描く。
-	void Record( FDrawContext& Draw, const FMatrix4x4& World, const FMaterialSceneState* Scene = nullptr ) const;
+	void Record( FDrawContext& Draw, const FMatrix4x4& World, CMeshSurfacePass* Scene = nullptr ) const;
 	// ECS の姿勢で記録する。視点がない場合は既定のモデル描画を使う。
-	void RecordAt( FDrawContext& Draw, const FTransformView& Transform, const FMaterialSceneState* Scene = nullptr ) const;
+	void RecordAt( FDrawContext& Draw, const FTransformView& Transform, CMeshSurfacePass* Scene = nullptr ) const;
 	// 骨poseを含む通常Model描画を記録する。入力不正・非表示・未対応材質効果ではwordsを変更しない。
 	bool RecordWithFrameOverrides( FDrawContext& Draw, const FMatrix4x4& World, const FDrawModelFrameOverrideData* Overrides, int32 NumOverrides ) const;
 	// Transformのworld姿勢と骨poseを通常Model描画へ記録する。失敗時はwordsを変更しない。

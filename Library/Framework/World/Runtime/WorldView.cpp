@@ -4,7 +4,7 @@
 #include "WorldPostProcess.h"
 
 #include "Library/Core/Interfaces/Platform/IPlatform.h"
-#include "Library/Core/Render/Scene/SceneDrawClass.h"
+#include "Library/Framework/Render/Mesh/MeshSurfacePass.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Animation/ModelAnimator.h"
@@ -249,20 +249,11 @@ namespace
 				FLightScope Sun( Draw, NWorld::MakeSunLight( Environment ) ); // 太陽光。
 				FLightScope Sky( Draw, NWorld::MakeSkyLight( Environment ) ); // 空の明るさ。
 				const FMaterialSceneState SurfaceScene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( GetScene()->GetElapsedTime() ) ); // 物体ごとに照明と投影を計算し直さない。
-				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform(), &SurfaceScene ); } );
-				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix(), &SurfaceScene ); } );
-				if ( !Boards.IsEmpty() )
-				{
-					const FVector3 Forward = ViewCamera.GetForward(); // 画像の重なりは、視線方向の奥から手前へ合成する。
-					Draw.BeginScene3D();
-					Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform )
-					{
-						const FTransform World = Transform.GetWorldTransform(); // 奥行きと描画で同じ位置を使う。
-						Draw.SceneDrawKey3D( ESceneDrawClass::Translucent, FVector3::Dot( Forward, World.Position - ViewCamera.Position ) );
-						Board.Record( Draw, World );
-					} );
-					Draw.EndScene3D();
-				}
+				CMeshSurfacePass Surfaces( SurfaceScene ); // 全ての配置を同じカメラで並べる。
+				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform(), &Surfaces ); } );
+				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix(), &Surfaces ); } );
+				Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform ) { Surfaces.AddBillboard( Board, Transform.GetWorldTransform() ); } );
+				Surfaces.RecordTranslucency( Draw );
 			}
 			Draw.Depth( FDepthState::ReadOnly() );
 			Draw.UseLighting( false );

@@ -7,6 +7,7 @@
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Render/Mesh/MeshSurfacePass.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Framework/World/Editor/EditorPicking.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
@@ -197,7 +198,7 @@ namespace
 	}
 
 	// 入れ子のワールド（Prefab 部品）の中身を描く。HostIds は最上位から現在の親までの配置 Id。
-	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, const TArray<int32>& HostIds, TArray<FString>& Stack, TSet<int32>& SeenMeshes, const FMaterialSceneState* Scene )
+	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, const TArray<int32>& HostIds, TArray<FString>& Stack, TSet<int32>& SeenMeshes, CMeshSurfacePass* Scene )
 	{
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		if ( Info == nullptr || Path.IsEmpty() || Stack.Num() >= WorldMaxPrefabDepth )
@@ -245,7 +246,7 @@ namespace
 			{
 				if ( const TSharedPtr<CTexture> Texture = Info->GetTexture( Object.Billboard.GetValue().Texture ); Texture.IsValid() && Texture->GetHandle() >= 0 )
 				{
-					NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ).Record( Draw, Placed );
+					Scene->AddBillboard( NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ), Placed );
 				}
 			}
 			if ( Object.Prefab.IsSet() )
@@ -260,8 +261,9 @@ namespace
 		return true;
 	}
 
-	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState* Scene )
+	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View )
 	{
+		CMeshSurfacePass Surfaces( View ); // 主画面とカメラの小窓では、それぞれの向きで並べる。
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		const FEditorShapeContext Context = NWorldEditorUI::MakeShapeContext( S );
@@ -298,7 +300,7 @@ namespace
 			if ( Object.Mesh.IsSet() )
 			{
 				SeenMeshes.Add( Object.Id );
-				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id, Scene ) )
+				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id, &Surfaces ) )
 				{
 					bShownModel = true;
 				}
@@ -309,7 +311,7 @@ namespace
 				// 配置元 Prefab を鎖の先頭にして、同一Prefabの複数配置を区別する。
 				TArray<int32> HostIds;
 				HostIds.Add( Object.Id );
-				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, HostIds, Stack, SeenMeshes, Scene ) )
+				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, HostIds, Stack, SeenMeshes, &Surfaces ) )
 				{
 					bShownModel = true;
 				}
@@ -322,7 +324,7 @@ namespace
 					// ルート配置は自身の Id だけで個体を識別する。
 					FWorldEditorModelPreviewKey PreviewKey;
 					PreviewKey.ObjectIds.Add( Object.Id );
-					if ( NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw, Scene ) )
+					if ( NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw, &Surfaces ) )
 					{
 						bShownModel = true;
 					}
@@ -331,7 +333,7 @@ namespace
 				{
 					if ( const TSharedPtr<CTexture> Texture = Info->GetTexture( Object.Billboard.GetValue().Texture ); Texture.IsValid() && Texture->GetHandle() >= 0 )
 					{
-						NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ).Record( Draw, Placed );
+						Surfaces.AddBillboard( NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ), Placed );
 						bShownBoard = true;
 					}
 				}
@@ -431,6 +433,7 @@ namespace
 				RecordWire( Draw, Range, FColor32( 200, 140, 60, 255 ) );
 			}
 		}
+		Surfaces.RecordTranslucency( Draw );
 		if ( !bPreview )
 		{
 			NWorldEditorUI::PruneMeshViews( S, SeenMeshes );
@@ -518,7 +521,7 @@ namespace
 		RecordInView( Buffer, true, true, [&]( FDrawContext& Draw )
 		{
 			const FMaterialSceneState Scene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( ImGui::GetTime() ) ); // 選択したカメラの小窓にも同じ材質を描く。
-			RecordScene( Draw, S, bPreview, &Scene );
+			RecordScene( Draw, S, bPreview, Scene );
 		} );
 		Executor->Execute( FDrawSpan { Buffer.Words.GetData(), Buffer.Words.Num() } );
 
@@ -1170,7 +1173,7 @@ void NWorldEditorUI::RecordWorldScene( FWorldEditorState& S, FDrawContext& Draw 
 	View.Near = S.View.Near;
 	View.Far = S.View.Far;
 	const FMaterialSceneState Scene = NWorld::MakeSurfaceScene( S.Session.Document.Get().Settings.Environment, View, static_cast<int32>( S.ViewSize.x ), static_cast<int32>( S.ViewSize.y ), ImGui::GetCurrentContext() ? static_cast<float32>( ImGui::GetTime() ) : 0.0f ); // 画面なしの記録では時刻を固定。
-	RecordScene( Draw, S, false, &Scene );
+	RecordScene( Draw, S, false, Scene );
 }
 
 void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
