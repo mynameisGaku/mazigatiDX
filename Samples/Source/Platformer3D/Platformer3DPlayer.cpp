@@ -30,6 +30,8 @@ namespace
 	constexpr float32 GroundBrake = 55.0f;
 
 	// ジャンプ。ボタンを押している間は、重力が小さい（高く跳べる）。離すと、すぐに落ち始める
+	constexpr float32 LedgeGrace = 0.08f; // 踏み切りがわずかに遅れたときの猶予（秒）。
+	constexpr float32 JumpBuffer = 0.10f; // 着地前の先行入力を受け取る時間（秒）。
 	constexpr float32 JumpSpeed = 11.5f;
 	constexpr float32 HoldGravity = 28.0f;
 	constexpr float32 FallGravity = 48.0f;
@@ -43,6 +45,10 @@ namespace
 	constexpr float32 CameraDistance = 7.5f;
 	constexpr float32 CameraHeight = 4.2f;
 	constexpr float32 CameraTurnSpeed = 1.8f;
+	constexpr float32 CameraAirFollow = 0.25f; // 空中で注視点に反映する高低差の割合。
+	constexpr float32 CameraResponse = 13.0f; // 高さのずれを毎秒どれだけ速く解消するか。
+	constexpr float32 MaxRise = 2.0f; // 上昇中に基準より上へ許す距離（m）。
+	constexpr float32 MaxDrop = 1.2f; // 下降中も足元を画面内に保つ距離（m）。
 
 	constexpr float32 GoalRadius = 1.8f;
 }
@@ -56,7 +62,7 @@ void CPlatformer3DPlayer::OnSpawn()
 	Position = State->Level.PlayerStart;
 	PreviousFeetY = Position.y;
 	State->PlayerPosition = Position;
-	UpdateCamera();
+	UpdateCamera( 0.0f, true );
 
 	// 最初の姿（--form=big / fire）は、ステートマシンを進めて作る（キノコ・花のイベントを、1 フレームに 1 つ送る）
 	const EPlatformerForm StartForm = State->Status.Form;
@@ -224,6 +230,20 @@ void CPlatformer3DPlayer::Sense( CBlackboard& Blackboard )
 	Blackboard.SetFloat( Blackboard.FindKey( "ItemMoveY" ), ItemMove.y );
 }
 
+bool CPlatformer3DPlayer::ConsumeJump( bool bPressed, float32 DeltaTime )
+{
+	LedgeTimeLeft = bOnGround ? LedgeGrace : NMath::Max( 0.0f, LedgeTimeLeft - DeltaTime );
+	JumpTimeLeft = bPressed ? JumpBuffer : NMath::Max( 0.0f, JumpTimeLeft - DeltaTime );
+	if ( LedgeTimeLeft <= 0.0f || JumpTimeLeft <= 0.0f )
+	{
+		return false;
+	}
+
+	LedgeTimeLeft = 0.0f;
+	JumpTimeLeft = 0.0f;
+	return true;
+}
+
 void CPlatformer3DPlayer::StepAlive( float32 DeltaTime )
 {
 	if ( DeltaTime > 1.0f / 30.0f )
@@ -260,7 +280,7 @@ void CPlatformer3DPlayer::StepAlive( float32 DeltaTime )
 	}
 
 	// ジャンプ（速く走っているほど、少し高く跳べる）と、重力
-	if ( Controls.bJumpPressed && bOnGround )
+	if ( ConsumeJump( Controls.bJumpPressed, DeltaTime ) )
 	{
 		const float32 Flat = NMath::Sqrt( Velocity.x * Velocity.x + Velocity.z * Velocity.z );
 		Velocity.y = JumpSpeed + Flat * 0.12f;
@@ -300,14 +320,22 @@ void CPlatformer3DPlayer::StepAlive( float32 DeltaTime )
 		return;
 	}
 	State->PlayerPosition = Position;
-	UpdateCamera();
+	UpdateCamera( DeltaTime );
 }
 
-void CPlatformer3DPlayer::UpdateCamera()
+void CPlatformer3DPlayer::UpdateCamera( float32 DeltaTime, bool bReset )
 {
+	if ( bReset || bOnGround )
+	{
+		GroundHeight = Position.y;
+	}
+	const float32 TargetY = NMath::Lerp( GroundHeight, Position.y, CameraAirFollow ); // 跳んだ高さを背景と足場の位置から読めるようにする。
+	const float32 Blend = bReset ? 1.0f : 1.0f - NMath::Exp( -CameraResponse * DeltaTime ); // 経過時間に合わせて着地時の段差を吸収する。
+	CameraBaseY = NMath::Clamp( NMath::Lerp( CameraBaseY, TargetY, Blend ), Position.y - MaxRise, Position.y + MaxDrop );
+
 	const float32 Yaw = State->CameraYaw;
 	const FVector3 Forward( NMath::Sin( Yaw ), 0.0f, NMath::Cos( Yaw ) );
-	const FVector3 Look = Position + FVector3( 0.0f, 1.0f, 0.0f );
+	const FVector3 Look( Position.x, CameraBaseY + 1.0f, Position.z ); // 左右の操作とカメラの回転には遅れを入れない。
 	FCamera Camera = FCamera::MakePerspective( Look - Forward * CameraDistance + FVector3( 0.0f, CameraHeight, 0.0f ), Look, NMath::PI / 3.0f );
 	Camera.Near = 0.3f;
 	Camera.Far = 400.0f;
@@ -420,6 +448,10 @@ void CPlatformer3DPlayer::HandleEnemies( bool bJumpHeld )
 		{
 			const bool bWasStill = Enemy->IsStill();
 			Enemy->OnStomped( Position );
+			// 踏みつけの反動と足場からのジャンプを重ねない。
+			bOnGround = false;
+			LedgeTimeLeft = 0.0f;
+			JumpTimeLeft = 0.0f;
 			Velocity.y = bJumpHeld ? StompBounceHeld : StompBounce;
 			Status.AddScore( bWasStill ? 400 : 100 );
 			continue;
@@ -468,7 +500,9 @@ void CPlatformer3DPlayer::EnterAlive()
 	State->CameraYaw = 0.0f;
 	State->PlayerPosition = Position;
 	bOnGround = false;
-	UpdateCamera();
+	LedgeTimeLeft = 0.0f;
+	JumpTimeLeft = 0.0f;
+	UpdateCamera( 0.0f, true );
 }
 
 void CPlatformer3DPlayer::BeginDeath()
@@ -503,7 +537,7 @@ void CPlatformer3DPlayer::StepGoal( float32 DeltaTime )
 {
 	// ゴール: その場で、くるくる回る（カメラは、そのまま）
 	FacingYaw += 6.0f * DeltaTime;
-	UpdateCamera();
+	UpdateCamera( DeltaTime );
 }
 
 void CPlatformer3DPlayer::BeginGameOver()

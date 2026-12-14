@@ -69,7 +69,11 @@ private:
 	void HandleEnemies( bool bJumpHeld );
 	void PostEvent( const char* Name );
 	void ShootFireball();
-	void UpdateCamera();
+	// 足場を離れた直後と着地直前の入力を照合し、跳べるときだけ一度消費する。
+	bool ConsumeJump( bool bPressed, float32 DeltaTime );
+
+	// 足場を基準に注視点を動かす。出現時と再開時は直ちに高さを合わせる。
+	void UpdateCamera( float32 DeltaTime, bool bReset = false );
 
 	TSharedPtr<FPlatformer3DState> State;
 	CStateMachineComponent* Machine = nullptr;
@@ -85,6 +89,10 @@ private:
 	bool bOnGround = false;
 	float32 DeathTime = 0.0f;
 	float32 AirTime = 0.0f;
+	float32 LedgeTimeLeft = 0.0f; // 足場を離れたあとに一度だけ跳べる残り秒数。
+	float32 JumpTimeLeft = 0.0f; // 着地前に押した入力を保持する残り秒数。
+	float32 GroundHeight = 0.0f; // 最後に踏んだ足場の高さ。
+	float32 CameraBaseY = 0.0f; // 段差をまたぐときに滑らかに動かす注視点の基準。
 
 	// やられたあと、続きから始めるか（Alive に入るとき、最初の位置へ戻る）
 	bool bRespawnPending = false;
