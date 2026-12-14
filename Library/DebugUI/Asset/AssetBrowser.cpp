@@ -28,6 +28,7 @@ namespace
 		{ ".gxmodelanim", EAssetBrowserKind::ModelAnimation },
 		{ ".gxworld", EAssetBrowserKind::World },
 		{ ".gxeffect", EAssetBrowserKind::Effect },
+		{ ".gxmaterial", EAssetBrowserKind::Material },
 		{ ".gxblackboard", EAssetBrowserKind::Blackboard },
 		{ ".gxstate", EAssetBrowserKind::StateMachine },
 		{ ".gxbt", EAssetBrowserKind::BehaviorTree },
@@ -56,6 +57,8 @@ namespace
 			return ImVec4( 0.55f, 0.75f, 1.0f, 1.0f );
 		case EAssetBrowserKind::Effect:
 			return ImVec4( 0.95f, 0.6f, 0.9f, 1.0f );
+		case EAssetBrowserKind::Material:
+			return ImVec4( 0.25f, 0.75f, 0.25f, 1.0f );
 		case EAssetBrowserKind::Blackboard:
 			return ImVec4( 0.28f, 0.80f, 0.70f, 1.0f );
 		case EAssetBrowserKind::StateMachine:
@@ -86,6 +89,15 @@ namespace
 		const auto Line = [&]( float X0, float Y0, float X1, float Y1 ) { Draw.AddLine( Point( X0, Y0 ), Point( X1, Y1 ), Color, 2.0f ); }; // 小さな図形でも同じ太さを保つ。
 		switch ( Kind )
 		{
+		case EAssetBrowserKind::Material:
+			// 球の陰影を示す。プレビュー用の材質や GPU 資源は一覧の行ごとに作らない。
+			Draw.AddCircleFilled( Center, 18.0f, Ink );
+			Draw.AddCircleFilled( Center, 18.0f, Dim );
+			Draw.AddCircleFilled( Point( -2, -3 ), 14.0f, Color );
+			Draw.AddCircleFilled( Point( -6, -8 ), 8.0f, ImGui::GetColorU32( IM_COL32( 255, 255, 255, 74 ) ) );
+			Draw.AddCircleFilled( Point( -7, -9 ), 3.0f, ImGui::GetColorU32( IM_COL32( 255, 255, 255, 196 ) ) );
+			Draw.AddCircle( Center, 18.0f, Color );
+			break;
 		case EAssetBrowserKind::Blackboard:
 			Draw.AddRectFilled( Point( -17, -16 ), Point( 17, 16 ), Wash, 3.0f );
 			Draw.AddRect( Point( -17, -16 ), Point( 17, 16 ), Color, 3.0f, 2.0f );
@@ -296,8 +308,12 @@ namespace
 			return Kind == EAssetBrowserKind::Texture;
 		case 8:
 			return Kind == EAssetBrowserKind::Model;
-		default:
+		case 9:
 			return Kind == EAssetBrowserKind::Sound;
+		case 10:
+			return Kind == EAssetBrowserKind::Material;
+		default:
+			return false;
 		}
 	}
 
@@ -492,9 +508,10 @@ namespace
 	void DrawCategories( FAssetBrowserState& State )
 	{
 		using NEditorCulture::Text;
-		const char* Labels[] = { Text( "すべて", "All" ), Text( "編集可能", "Editable" ), Text( "スプライト", "Sprites" ), Text( "アニメーション", "Animations" ), Text( "ワールド", "Worlds" ), Text( "エフェクト", "Effects" ), "AI", Text( "テクスチャ", "Textures" ), Text( "モデル", "Models" ), Text( "サウンド", "Sounds" ) }; // InCategory の分類番号に対応。
-		constexpr EAssetBrowserKind Kinds[] = { EAssetBrowserKind::SpriteSheet, EAssetBrowserKind::ModelAnimation, EAssetBrowserKind::World, EAssetBrowserKind::Effect, EAssetBrowserKind::Blackboard, EAssetBrowserKind::Texture, EAssetBrowserKind::Model, EAssetBrowserKind::Sound }; // タイルと同じ識別色。
-		for ( int32 Index = 0; Index < 10; ++Index )
+		const char* Labels[] = { Text( "すべて", "All" ), Text( "編集可能", "Editable" ), Text( "スプライト", "Sprites" ), Text( "アニメーション", "Animations" ), Text( "ワールド", "Worlds" ), Text( "エフェクト", "Effects" ), "AI", Text( "テクスチャ", "Textures" ), Text( "モデル", "Models" ), Text( "サウンド", "Sounds" ), Text( "マテリアル", "Materials" ) }; // InCategory の分類番号に対応。
+		constexpr EAssetBrowserKind Kinds[] = { EAssetBrowserKind::SpriteSheet, EAssetBrowserKind::ModelAnimation, EAssetBrowserKind::World, EAssetBrowserKind::Effect, EAssetBrowserKind::Blackboard, EAssetBrowserKind::Texture, EAssetBrowserKind::Model, EAssetBrowserKind::Sound, EAssetBrowserKind::Material }; // タイルと同じ識別色。
+		static_assert( IM_COUNTOF( Labels ) == IM_COUNTOF( Kinds ) + 2 );
+		for ( int32 Index = 0; Index < IM_COUNTOF( Labels ); ++Index )
 		{
 			ImGui::PushID( Index );
 			ImGui::PushStyleColor( ImGuiCol_Button, ImGui::GetStyleColorVec4( State.Category == Index ? ImGuiCol_Header : ImGuiCol_Button ) );
@@ -671,7 +688,7 @@ namespace
 		{
 			return;
 		}
-		constexpr EAssetBrowserKind Kinds[] = { EAssetBrowserKind::World, EAssetBrowserKind::Effect, EAssetBrowserKind::SpriteSheet, EAssetBrowserKind::ModelAnimation, EAssetBrowserKind::Blackboard, EAssetBrowserKind::StateMachine, EAssetBrowserKind::BehaviorTree };
+		constexpr EAssetBrowserKind Kinds[] = { EAssetBrowserKind::World, EAssetBrowserKind::Material, EAssetBrowserKind::Effect, EAssetBrowserKind::SpriteSheet, EAssetBrowserKind::ModelAnimation, EAssetBrowserKind::Blackboard, EAssetBrowserKind::StateMachine, EAssetBrowserKind::BehaviorTree };
 		const float CellWidth = NMath::Max( 146.0f, ImGui::GetFontSize() * 9.5f ); // 長い種類名も収める。
 		const int32 Columns = NMath::Clamp( static_cast<int32>( ( ImGui::GetWindowViewport()->WorkSize.x - 40 ) / ( CellWidth + ImGui::GetStyle().ItemSpacing.x ) ), 1, 4 ); // 狭い画面では折り返す。
 		int32 Cell = 0; // 各行の先頭で改行する。
@@ -1021,7 +1038,7 @@ bool NDebugUI::TakeOpenAssetRequest( FString& OutPath )
 
 bool NDebugUI::HasEditor( EAssetBrowserKind Kind )
 {
-	return Kind == EAssetBrowserKind::SpriteSheet || Kind == EAssetBrowserKind::ModelAnimation || Kind == EAssetBrowserKind::World || Kind == EAssetBrowserKind::Effect || Kind == EAssetBrowserKind::Sound
+	return Kind == EAssetBrowserKind::SpriteSheet || Kind == EAssetBrowserKind::ModelAnimation || Kind == EAssetBrowserKind::World || Kind == EAssetBrowserKind::Effect || Kind == EAssetBrowserKind::Material || Kind == EAssetBrowserKind::Sound
 		|| Kind == EAssetBrowserKind::Blackboard || Kind == EAssetBrowserKind::StateMachine || Kind == EAssetBrowserKind::BehaviorTree;
 }
 
@@ -1037,6 +1054,8 @@ const char* NDebugUI::ToString( EAssetBrowserKind Kind )
 		return NEditorCulture::Text( "ワールド", "World" );
 	case EAssetBrowserKind::Effect:
 		return NEditorCulture::Text( "エフェクト", "Effect" );
+	case EAssetBrowserKind::Material:
+		return NEditorCulture::Text( "マテリアル", "Material" );
 	case EAssetBrowserKind::Blackboard:
 		return NEditorCulture::Text( "ブラックボード", "Blackboard" );
 	case EAssetBrowserKind::StateMachine:

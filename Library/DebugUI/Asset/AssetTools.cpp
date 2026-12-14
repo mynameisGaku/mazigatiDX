@@ -423,7 +423,7 @@ void NDebugUI::DrawAssetToolsButtons( FAssetToolsState& State )
 bool NDebugUI::IsAssetOpenInEditor( const FAssetToolsState& State, const FString& AssetPath )
 {
 	const FString Path = NWorld::NormalizeAssetPath( AssetPath );
-	for ( const FString* Open : { &State.SpriteSheet.FilePath, &State.SoundEditor.FilePath, &State.ModelAnimation.FilePath, &State.EffectEditor.FilePath, &State.WorldEditor.Session.FilePath,
+	for ( const FString* Open : { &State.SpriteSheet.FilePath, &State.SoundEditor.FilePath, &State.ModelAnimation.FilePath, &State.EffectEditor.FilePath, &State.MaterialEditor.FilePath, &State.WorldEditor.Session.FilePath,
 								  &State.AIEditor.BlackboardPath, &State.AIEditor.StateMachinePath, &State.AIEditor.BehaviorTreePath } )
 	{
 		if ( !Open->IsEmpty() && NWorld::NormalizeAssetPath( *Open ) == Path )
@@ -459,6 +459,24 @@ bool NDebugUI::OpenAssetInEditor( FAssetToolsState& State, const FString& AssetP
 			return true;
 		}
 		return OpenSoundFile( State.SoundEditor, Path );
+	case EAssetBrowserKind::Material:
+	{
+		auto& Editor = State.MaterialEditor; // ブラウザーで選び直しても、編集中のグラフと選択を保つ。
+		const bool bCurrent = !Editor.FilePath.IsEmpty() && NWorld::NormalizeAssetPath( Editor.FilePath ) == NWorld::NormalizeAssetPath( Path ); // 表記違いは同じ文書として扱う。
+		if ( !bCurrent && !Editor.bDirty && !NMaterialEditorUI::OpenMaterial( Editor, Path ) )
+		{
+			return false;
+		}
+		State.bShowMaterialEditor = true;
+		Editor.bFocusRequested = true;
+		if ( !bCurrent && Editor.bDirty )
+		{
+			Editor.StatusMessage = NEditorCulture::Text( "先に変更を保存してください", "Save your changes first" );
+			Editor.bStatusIsError = true;
+			return false;
+		}
+		return true;
+	}
 	case EAssetBrowserKind::ModelAnimation:
 		if ( State.ModelAnimation.Document.IsDirty() && State.ModelAnimation.FilePath != Path )
 		{

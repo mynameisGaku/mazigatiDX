@@ -12,7 +12,7 @@
 //   アセットのルートフォルダーの下のファイルを、種類別に一覧する。ダブルクリック（か、右クリック > Open in editor）で、
 //   その種類のエディタで開く（開く処理は、呼び出し側が渡す）。エディタ専用の実行ファイル（Editor.exe）の入口。
 //
-//   - 種類は拡張子で決まる: .gxsprite（スプライトシート）・.gxmodelanim（モデルのアニメーション）・.gxworld（ワールド）・.gxeffect（エフェクト）・
+//   - 種類は拡張子で決まる: .gxsprite（スプライトシート）・.gxmodelanim（モデルのアニメーション）・.gxworld（ワールド）・.gxeffect（エフェクト）・.gxmaterial（マテリアル）・
 //     .gxblackboard / .gxstate / .gxbt（AI）。.wav / .ogg / .mp3 はサウンドエディターで開く。画像・モデル・.gxparts は、一覧に出すが、エディタは無い
 //   - 絞り込み: 名前の一部と、種類の分類
 //   - 一覧は、3 秒ごと（と、Rescan を押したとき）に作り直す
@@ -30,6 +30,7 @@ enum class EAssetBrowserKind : uint8
 	Texture,
 	Model,
 	Sound,
+	Material, // 表面・画面効果などのマテリアル定義。
 };
 
 struct FAssetBrowserEntry

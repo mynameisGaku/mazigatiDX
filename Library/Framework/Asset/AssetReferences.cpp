@@ -8,8 +8,8 @@
 
 namespace
 {
-	// 参照を持ちうるデータアセット
-	const char* const ReferencingExtensions[] = { ".gxsprite", ".gxmodelanim", ".gxworld", ".gxeffect", ".gxblackboard", ".gxstate", ".gxbt", ".gxparts" };
+	// 参照を持ちうるデータアセット。材質の画像とインスタンスの親・上書き画像も改名時に更新する。
+	const char* const ReferencingExtensions[] = { ".gxsprite", ".gxmodelanim", ".gxworld", ".gxeffect", ".gxmaterial", ".gxmaterialinstance", ".gxblackboard", ".gxstate", ".gxbt", ".gxparts" };
 
 	TArray<FString> ListDataAssets( CAssetSubsystem& Assets )
 	{

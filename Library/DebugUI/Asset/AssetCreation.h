@@ -12,4 +12,7 @@ namespace NAssetCreation
 
 	// Root 以下に新しい文書を作る。成功時は拡張子込みの相対パス、失敗時は空のパスと理由を返す。
 	bool Create( const FString& Root, EAssetBrowserKind Kind, const FString& RelativePath, FString& OutPath, FString& OutError );
+
+	// 編集中の CurrentPath と同じ文書だけを置換する。新規なら空を渡す。失敗時は元の文書を残し、空のパスと理由を返す。
+	bool SaveDocument( const FString& Root, EAssetBrowserKind Kind, const FString& RelativePath, const FString& CurrentPath, const FString& Text, FString& OutPath, FString& OutError );
 }

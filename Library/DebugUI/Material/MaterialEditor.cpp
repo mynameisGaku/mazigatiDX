@@ -4,6 +4,7 @@
 #include "Library/Core/File/File.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/DebugUI/Asset/AssetCreation.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/Common/ImGuiTexture.h"
@@ -185,12 +186,20 @@ void NMaterialEditorUI::Recompile( FMaterialEditorState& State )
 	State.Diagnostics = State.Material->GetDiagnostics();
 }
 
+FMaterialDefinition NMaterialEditorUI::MakeInitialDefinition( EMaterialDomain Domain, EMaterialShading Shading )
+{
+	FMaterialDefinition Definition; // 未接続の出力は指定した陰影方式の既定値になる。
+	Definition.Name = "NewMaterial";
+	Definition.Domain = Domain;
+	Definition.Shading = Shading;
+	return Definition;
+}
+
 void NMaterialEditorUI::NewMaterial( FMaterialEditorState& State, EMaterialDomain Domain, EMaterialShading Shading )
 {
-	State.Definition = FMaterialDefinition();
-	State.Definition.Name = "NewMaterial";
-	State.Definition.Domain = Domain;
-	State.Definition.Shading = Shading;
+	State.Definition = MakeInitialDefinition( Domain, Shading );
+	State.bInitialized = true;
+	State.OpenSelection.Empty();
 	State.Material.Reset();
 	State.FilePath.Empty();
 	State.SaveAsPath.Empty(); // 新規作成後に直前のファイルを上書きしない。
@@ -247,6 +256,8 @@ bool NMaterialEditorUI::OpenMaterial( FMaterialEditorState& State, const FString
 		}
 	}
 	State.Definition = Loaded;
+	State.bInitialized = true; // ブラウザーから初めて開いた文書を初回描画で初期化し直さない。
+	State.OpenSelection = Path;
 	if ( bStacked || bNegative )
 	{
 		ArrangeNodes( State );
@@ -278,7 +289,7 @@ bool NMaterialEditorUI::SaveMaterial( FMaterialEditorState& State, const FString
 		SetStatus( State, "'" + Path + "' is built in and read-only: use Save as", true );
 		return false;
 	}
-	if ( !Path.EndsWith( ".gxmaterial" ) )
+	if ( !Path.EndsWith( ".gxmaterial", ESearchCase::IgnoreCase ) )
 	{
 		SetStatus( State, "The file name must end with .gxmaterial", true );
 		return false;
@@ -289,23 +300,18 @@ bool NMaterialEditorUI::SaveMaterial( FMaterialEditorState& State, const FString
 		SetStatus( State, "The asset system is not available", true );
 		return false;
 	}
-	const FString Full = Assets->GetRootDirectory() / Path;
-	const int32 Slash = Full.FindLast( "/" );
-	if ( Slash > 0 )
+	FString SavedPath; // 保存に成功した場合だけ編集先を更新する。
+	FString Error; // 名前やディスクへの書き込みで失敗した理由。
+	if ( !NAssetCreation::SaveDocument( Assets->GetRootDirectory(), EAssetBrowserKind::Material, Path, State.FilePath, State.Definition.ToJson(), SavedPath, Error ) )
 	{
-		NFileSystem::EnsureDirectory( Full.Left( Slash ) );
-	}
-	const FString Json = State.Definition.ToJson();
-	if ( !NFile::WriteAllBytes( Full, Json.GetData(), static_cast<usize>( Json.Len() ) ) )
-	{
-		SetStatus( State, "Cannot write '" + Full + "'", true );
+		SetStatus( State, Error, true );
 		return false;
 	}
-	State.FilePath = Path;
-	State.SaveAsPath = Path;
+	State.FilePath = SavedPath;
+	State.SaveAsPath = SavedPath;
 	State.bDirty = false;
 	State.LastScanTime = -100.0;
-	SetStatus( State, "Saved " + Path, false );
+	SetStatus( State, "Saved " + SavedPath, false );
 	return true;
 }
 
@@ -1051,7 +1057,6 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 {
 	if ( !State.bInitialized )
 	{
-		State.bInitialized = true;
 		NMaterialEditorUI::NewMaterial( State, EMaterialDomain::Surface, EMaterialShading::DefaultLit );
 	}
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
@@ -1068,7 +1073,13 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	}
 
 	ImGui::SetNextWindowSize( ImVec2( 1500.0f, 800.0f ), ImGuiCond_FirstUseEver );
-	const FString Title = FString( "Material editor" ) + ( State.bDirty ? "*" : "" ) + "###MaterialEditor";
+	if ( State.bFocusRequested )
+	{
+		ImGui::SetNextWindowCollapsed( false );
+		ImGui::SetNextWindowFocus();
+		State.bFocusRequested = false;
+	}
+	const FString Title = FString( NEditorCulture::Text( "マテリアル", "Material editor" ) ) + ( State.bDirty ? "*" : "" ) + "###MaterialEditor";
 	if ( !ImGui::Begin( *Title, bOpen ) )
 	{
 		ImGui::End();

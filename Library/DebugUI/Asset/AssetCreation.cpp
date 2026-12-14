@@ -5,6 +5,8 @@
 #include "Library/Core/Interfaces/Platform/IPlatformFileSystem.h"
 
 #include "Library/Framework/Asset/Loading/AssetPathResolver.h"
+#include "Library/Platform/System/FileSystem.h"
+#include "Library/Platform/System/ProjectPaths.h"
 
 FString NAssetCreation::SuggestPath( const FString& Root, EAssetBrowserKind Kind )
 {
@@ -13,6 +15,7 @@ FString NAssetCreation::SuggestPath( const FString& Root, EAssetBrowserKind Kind
 	{
 	case EAssetBrowserKind::World: Base = "Worlds/NewWorld"; break;
 	case EAssetBrowserKind::Effect: Base = "Effects/NewEffect"; break;
+	case EAssetBrowserKind::Material: Base = "Materials/NewMaterial"; break;
 	case EAssetBrowserKind::SpriteSheet: Base = "Sprites/NewSpriteSheet"; break;
 	case EAssetBrowserKind::ModelAnimation: Base = "Animations/NewAnimation"; break;
 	case EAssetBrowserKind::Blackboard: Base = "AI/NewBlackboard"; break;
@@ -81,11 +84,24 @@ bool NAssetCreation::CreateFolder( const FString& Root, const FString& Parent, c
 
 bool NAssetCreation::Create( const FString& Root, EAssetBrowserKind Kind, const FString& RelativePath, FString& OutPath, FString& OutError )
 {
+	FString Text; // テンプレートの生成に失敗した場合はファイルを作らない。
+	if ( !NAssetTemplates::Build( Kind, Text ) )
+	{
+		OutPath.Empty();
+		OutError = NEditorCulture::Text( "未対応の形式です", "Unsupported type" );
+		return false;
+	}
+	return SaveDocument( Root, Kind, RelativePath, FString(), Text, OutPath, OutError );
+}
+
+bool NAssetCreation::SaveDocument( const FString& Root, EAssetBrowserKind Kind, const FString& RelativePath, const FString& CurrentPath, const FString& Text, FString& OutPath, FString& OutError )
+{
 	FString Path = RelativePath.Replace( "\\", "/" ); // 各階層を検証してからフォルダーを作る。
+	const FString Current = CurrentPath.Replace( "\\", "/" ); // 開いている文書は元の大文字小文字を保って置換する。
 	OutPath.Empty();
 	OutError.Empty();
 	const auto& Files = NFileSystem::GetPlatformFileSystem(); // 現在のプロジェクト以外の保存先は探さない。
-	if ( Root.IsEmpty() || !Files.DirectoryExists( Root ) )
+	if ( Root.IsEmpty() || !Files.IsDirectDirectory( NFileSystem::GetFullPath( Root / "." ) ) )
 	{
 		OutError = NEditorCulture::Text( "Assets がありません", "Missing Assets folder" );
 		return false;
@@ -120,8 +136,7 @@ bool NAssetCreation::Create( const FString& Root, EAssetBrowserKind Kind, const 
 			return false;
 		}
 	}
-	FString Text; // 有効な文書を準備できてからディスクに触れる。
-	if ( Extension.IsEmpty() || !NAssetTemplates::Build( Kind, Text ) || Text.IsEmpty() )
+	if ( Extension.IsEmpty() || Text.IsEmpty() )
 	{
 		OutError = NEditorCulture::Text( "未対応の形式です", "Unsupported type" );
 		return false;
@@ -137,22 +152,29 @@ bool NAssetCreation::Create( const FString& Root, EAssetBrowserKind Kind, const 
 		}
 	}
 	Path += Extension;
-	const FString Target = Root / Path; // 完成前のファイルは一覧の拡張子に一致させない。
-	const FString Pending = Target + ".creating"; // 同じ名前で同時に作成しても書き込みを共有しない。
-	if ( Files.FileExists( Target ) || Files.DirectoryExists( Target ) )
+	const bool bReplace = !Current.IsEmpty() && Current.Equals( Path, ESearchCase::IgnoreCase ); // 別名保存で既存の文書を置換しない。
+	if ( bReplace )
+	{
+		Path = Current;
+	}
+	const FString Target = Root / Path; // 書き終えるまで保存先のファイルには触れない。
+	if ( ( !bReplace && Files.FileExists( Target ) ) || Files.DirectoryExists( Target ) )
 	{
 		OutError = NEditorCulture::Text( "同名の項目があります", "Name in use" );
 		return false;
 	}
-	if ( !Files.WriteNewText( Pending, Text ) )
+	const FProjectPaths Project( NFileSystem::GetFullPath( Root / ".." ) ); // Assets の隣の Intermediate を使う。
+	const FString Pending = Project.CreateIntermediateFile( Text ); // 一覧には作成が完了したファイルだけを公開する。
+	if ( Pending.IsEmpty() )
 	{
 		OutError = NEditorCulture::Text( "書き込めません", "Cannot write file" );
 		return false;
 	}
-	if ( !Files.RenameFile( Pending, Target ) )
+	const bool bSaved = bReplace ? Files.OverwriteFile( Pending, Target ) : Files.RenameFile( Pending, Target ); // 先に同名の文書が作られた場合も保護する。
+	if ( !bSaved )
 	{
 		Files.RemoveFile( Pending );
-		OutError = NEditorCulture::Text( "作成できません", "Creation failed" );
+		OutError = NEditorCulture::Text( "保存できません", "Save failed" );
 		return false;
 	}
 	OutPath = Path;

@@ -36,6 +36,7 @@ struct FMaterialEditorState
 	FString StatusMessage;
 	bool bStatusIsError = false;
 	bool bInitialized = false;
+	bool bFocusRequested = false; // ブラウザーから開いたときだけ、このタブを手前に出す。
 
 	// グラフ
 	FNodeGraphView View;
@@ -58,6 +59,8 @@ struct FMaterialEditorState
 
 namespace NMaterialEditorUI
 {
+	// ブラウザーとエディターが同じ初期値を使えるよう、プレビューを作らずに定義だけを返す。
+	FMaterialDefinition MakeInitialDefinition( EMaterialDomain Domain = EMaterialDomain::Surface, EMaterialShading Shading = EMaterialShading::DefaultLit );
 	// 空のマテリアルから始める
 	void NewMaterial( FMaterialEditorState& State, EMaterialDomain Domain, EMaterialShading Shading );
 	// ファイル（アセットのパス。"Engine:/..." も読める）を開く。失敗したら false（StatusMessage に理由）

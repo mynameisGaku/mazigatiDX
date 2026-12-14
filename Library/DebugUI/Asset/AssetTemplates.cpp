@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "AssetTemplates.h"
 
+#include "Library/DebugUI/Material/MaterialEditor.h"
+
 #include "Library/Framework/AI/BehaviorTree/BehaviorTreeDefinition.h"
 #include "Library/Framework/AI/Blackboard/BlackboardDefinition.h"
 #include "Library/Framework/AI/StateMachine/StateMachineDefinition.h"
@@ -29,6 +31,10 @@ bool NAssetTemplates::Build( EAssetBrowserKind Kind, FString& OutText )
 		Root = World.ToJson();
 		break;
 	}
+	case EAssetBrowserKind::Material:
+		// マテリアル固有の形式とバージョンは専用エディターの保存と同じにする。
+		OutText = NMaterialEditorUI::MakeInitialDefinition().ToJson();
+		return !OutText.IsEmpty();
 	case EAssetBrowserKind::Effect:
 	{
 		FParticleEffectDefinition Effect; // 既定の再生条件で粒子を出し続ける。
