@@ -4,6 +4,15 @@
 // （ビルドは /utf-8 ではなく /execution-charset:utf-8。BOM の無いファイルを UTF-8 として読むと、BOM なしの Shift-JIS の DxLib ヘッダーが壊れる）
 #pragma warning( push )
 #pragma warning( disable : 4819 )
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+// json.hpp が参照する MSVC の filesystem 内部で _Error を後から設定する。
+#pragma warning( push )
+#pragma warning( disable : 26495 )
+#include <filesystem>
+#pragma warning( pop )
+// nlohmann/json 3.12 のコメント解析はループ内で必ず return し、5 のべき乗表の添字は 13 未満に縮めている。
+#pragma warning( disable : 26819 28020 )
+#endif
 #include "VendorModules/nlohmann/json.hpp"
 #pragma warning( pop )
 

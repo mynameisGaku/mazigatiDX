@@ -8,6 +8,14 @@
 #include "Library/Core/Types/CompilerMacros.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
+// MSVC の静的解析にだけ、ラッパーと内部の mutex の対応を伝える。
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+#include <concurrencysal.h>
+#define GX_MUTEX_SAL( Annotation ) Annotation
+#else
+#define GX_MUTEX_SAL( Annotation )
+#endif
+
 class FUniqueLock;
 class FConditionVariable;
 
@@ -24,10 +32,13 @@ public:
 	FMutex& operator=( const FMutex& ) = delete;
 
 	// ロックを取る。ほかのスレッドが持っている間は待つ。
+	GX_MUTEX_SAL( _Acquires_nonreentrant_lock_( Native ) )
 	FORCEINLINE void Lock() { Native.lock(); }
 	// ロックを手放す。取っているスレッドだけが呼べる。
+	GX_MUTEX_SAL( _Releases_nonreentrant_lock_( Native ) )
 	FORCEINLINE void Unlock() { Native.unlock(); }
 	// 待たずにロックを取る。取れたら true。
+	GX_MUTEX_SAL( _When_( return != 0, _Acquires_nonreentrant_lock_( Native ) ) )
 	FORCEINLINE bool TryLock() { return Native.try_lock(); }
 
 private:
@@ -46,7 +57,10 @@ class FScopedLock
 {
 public:
 	// ロックを取る。Mutex は、このオブジェクトより長く生きていること。
+	GX_MUTEX_SAL( _Acquires_nonreentrant_lock_( InMutex.Native ) _Post_same_lock_( Mutex.Native, InMutex.Native ) )
 	FORCEINLINE explicit FScopedLock( FMutex& InMutex ) : Mutex( InMutex ) { Mutex.Lock(); }
+	// コンストラクタで取ったロックをスコープの終了時に解放する。
+	GX_MUTEX_SAL( _Releases_nonreentrant_lock_( Mutex.Native ) )
 	FORCEINLINE ~FScopedLock() { Mutex.Unlock(); }
 
 	FScopedLock( const FScopedLock& ) = delete;
@@ -56,6 +70,8 @@ private:
 	// 持っているロック。
 	FMutex& Mutex;
 };
+
+#undef GX_MUTEX_SAL
 
 //=============================================================================
 // FUniqueLock
@@ -74,7 +90,14 @@ public:
 	// ロックを取り直す。持っているときは呼べない。
 	FORCEINLINE void Lock() { NativeLock.lock(); }
 	// ロックを手放す。持っているときだけ呼べる。
-	FORCEINLINE void Unlock() { NativeLock.unlock(); }
+	FORCEINLINE void Unlock()
+	{
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+		// 途中で解放できるので、所有中という前提は Unlock の呼び出し時だけに限る。
+		_Analysis_assume_smart_lock_acquired_( NativeLock );
+#endif
+		NativeLock.unlock();
+	}
 	// ロックを持っているか。
 	FORCEINLINE bool OwnsLock() const { return NativeLock.owns_lock(); }
 

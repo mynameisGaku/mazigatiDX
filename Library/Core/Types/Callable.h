@@ -235,5 +235,5 @@ private:
 	// 今の中身の操作の表。空なら nullptr。
 	const FOps* Ops = nullptr;
 	// 中身を置く領域。const の入れ物からでも、中身が変わるものを呼べるよう mutable にしている。
-	alignas( void* ) mutable unsigned char Storage[InlineSize];
+	alignas( void* ) mutable unsigned char Storage[InlineSize] = {};
 };

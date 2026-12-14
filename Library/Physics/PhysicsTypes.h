@@ -8,7 +8,22 @@
 #undef min
 #undef max
 
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+// Jolt のベクトルと行列の添字は JPH_ASSERT で範囲を指定しているが、MSVC はこの事前条件を追えない。
+#pragma warning( push )
+#pragma warning( disable : 6385 6386 )
+#endif
 #include <Jolt/Jolt.h>
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+#pragma warning( pop )
+// Jolt の Result は状態が Invalid の間、共用体の値とエラーのどちらも構築しない。
+#pragma warning( push )
+#pragma warning( disable : 26495 )
+#endif
+#include <Jolt/Core/Result.h>
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+#pragma warning( pop )
+#endif
 #include <Jolt/Physics/Body/BodyID.h>
 #include <Jolt/Physics/Body/MotionType.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>

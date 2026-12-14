@@ -2,6 +2,22 @@
 
 #include "Library/Core/Types/Utility.h"
 
+#pragma push_macro( "min" )
+#pragma push_macro( "max" )
+#undef min
+#undef max
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+// Jolt の復元用コンストラクタは重心や慣性を後から読む。ここでは設定から Create した形状だけを使う。
+#pragma warning( push )
+#pragma warning( disable : 26495 )
+#endif
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#if defined( _MSC_VER ) && defined( _PREFAST_ )
+#pragma warning( pop )
+#endif
+#pragma pop_macro( "max" )
+#pragma pop_macro( "min" )
+
 
 TResult<FCollisionShape> FCollisionShape::ConvexHull( TArrayView<const FVector3> Points )
 {

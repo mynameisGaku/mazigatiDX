@@ -82,12 +82,13 @@ public:
 	{
 		Close();
 		const TArray<wchar_t> Wide = Path.ToWide();
-		const wchar_t* ModeText = nullptr;
+		const wchar_t* ModeText; // ファイルの開き方を CRT のモード文字列に変換する。
 		switch ( Mode )
 		{
 		case EMode::Read: ModeText = bText ? L"rt" : L"rb"; break;
 		case EMode::Write: ModeText = bText ? L"wt" : L"wb"; break;
 		case EMode::Append: ModeText = bText ? L"at" : L"ab"; break;
+		default: return false;
 		}
 		Handle = ::_wfsopen( Wide.GetData(), ModeText, Share == EShare::DenyWrite ? _SH_DENYWR : _SH_DENYNO );
 		return Handle != nullptr;

@@ -164,8 +164,9 @@ private:
 	FORCEINLINE T& Ref() noexcept { return *Launder( reinterpret_cast<T*>( Storage ) ); }
 	FORCEINLINE const T& Ref() const noexcept { return *Launder( reinterpret_cast<const T*>( Storage ) ); }
 
-	alignas( T ) unsigned char Storage[sizeof( T )];
-	bool bIsSet = false;
+	// 未設定時にはバイト列だけを初期化する。T の生存期間は Emplace で始まる。
+	alignas( T ) unsigned char Storage[sizeof( T )] = {};
+	bool bIsSet = false; // 値の構築が完了してから破棄するまで有効。
 };
 
 // 型推論付きで作る: auto Opt = MakeOptional( 3 );
