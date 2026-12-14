@@ -99,7 +99,10 @@ class Session:
         path, config, vendor, extra = options
         try:
             data, files, locations, editor = rebuild(path, config, update, self.cancel.is_set, vendor, fresh, workers=self.workers, header_include=extra)
-            rules = Path(sys.executable).with_name("rules.json") if getattr(sys, "frozen", False) else HERE / "rules.json"
+            # ビルドの掃除をしてもソリューションごとの規約を残す。
+            rules = path.parent / "Saved/Tools/rules.json"
+            if not rules.is_file() and getattr(sys, "frozen", False):
+                rules = Path(sys.executable).with_name("rules.json")
             data["rules"] = json.loads((rules if rules.is_file() else HERE / "rules.json").read_text(encoding="utf-8-sig"))
             if not isinstance(data["rules"], list) or any(
                 not isinstance(rule, dict) or not all(isinstance(rule.get(k), str) and rule[k] for k in ("name", "from", "to"))

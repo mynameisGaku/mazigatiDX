@@ -8,7 +8,7 @@
 
 ## 1. 用意する
 
-[README](../README.md) の「はじめる」のとおりに、Visual Studio と、DxLib（`FetchDxLib.bat`）を用意します。フレームワークのフォルダーが `C:\dev\mazigatiDX` にあるとします。
+[README](../README.md) の「はじめる」のとおりに、Visual Studio と、DxLib（`Setup.bat DxLib`）を用意します。フレームワークのフォルダーが `C:\dev\mazigatiDX` にあるとします。
 
 ## 2. プロジェクトを作る
 

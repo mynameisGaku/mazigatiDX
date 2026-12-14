@@ -14,6 +14,7 @@
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
 #include "Library/Platform/System/PlayProcess.h"
+#include "Library/Platform/System/ProjectPaths.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogLiveClasses, Log )
 REGISTER_SUBSYSTEM( CLiveGameClassSubsystem )
@@ -47,12 +48,13 @@ bool CLiveGameClassSubsystem::ShouldCreateSubsystem( CGameInstance& GameInstance
 	}
 	const FString Directory = NFileSystem::GetExecutableDirectory(); // 配布物にはビルドの記録と開発用ライブラリを含めない。
 	const FString Base = Directory / NFileSystem::GetExecutableName(); // 実行中のゲームの名前だけを使う。
-	return !Directory.IsEmpty() && NFileSystem::DirectoryExists( Directory / "../../Source" ) && NFileSystem::FileExists( Base + ".live.json" ) && NFileSystem::FileExists( Base + ".live.lib" );
+	const FString Root = FProjectPaths::GetBuildProjectRoot(); // 配布先ではゲームのソースを探さない。
+	return !Root.IsEmpty() && NFileSystem::DirectoryExists( Root / "Source" ) && NFileSystem::FileExists( Base + ".live.json" ) && NFileSystem::FileExists( Base + ".live.lib" );
 }
 
 void CLiveGameClassSubsystem::Initialize( FSubsystemCollection& Collection )
 {
-	const FString Root = NFileSystem::GetExecutableDirectory() / "../.."; // ビルド元は単体起動でも再生中でも同じ。
+	const FString Root = FProjectPaths::GetBuildProjectRoot(); // ビルド元は単体起動でも再生中でも同じ。
 	Session = NLiveModule::OpenGameSession( NCommandLine::GetValue( "play-session" ).IsSet() ? NPlayProcess::LiveKey( Root ) : Root, true );
 	if ( NCommandLine::HasFlag( "live-coding" ) )
 	{
@@ -66,8 +68,8 @@ bool CLiveGameClassSubsystem::Compile()
 	{
 		return false;
 	}
-	const FString Directory = NFileSystem::GetExecutableDirectory(); // 標準の出力先はゲーム直下の x64/構成。
-	const FString Root = NFileSystem::GetFullPath( Directory / "../.." ); // ゲーム側のソースを持つ場所。
+	const FString Directory = NFileSystem::GetExecutableDirectory(); // 標準の出力先はゲームの Intermediate/Binaries/x64/構成。
+	const FString Root = FProjectPaths::GetBuildProjectRoot(); // ゲーム側のソースを持つ場所。
 	bRequested = true;
 	const TOptional<FString> Override = NCommandLine::GetValue( "live-framework" ); // 開発環境を移動した場合だけ手動指定する。
 	FString Framework = Override.Get( FString() ); // 本体をビルドしたフレームワークと同じツールを使う。

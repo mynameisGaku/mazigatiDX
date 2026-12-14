@@ -29,6 +29,11 @@ if (-not (Test-Path -LiteralPath $templateDir))
 }
 
 $target = Join-Path ([IO.Path]::GetFullPath($Destination)) $Name
+# フレームワーク直下でだけ、Clean.bat が削除する旧ビルド出力と一時フォルダーの名前を除く。
+if ([IO.Path]::GetDirectoryName($target) -eq $frameworkRoot -and $Name -in 'project', 'mazigatiDX', 'Intermediate', 'x64', 'Temp')
+{
+    throw "Reserved framework output folder: $target. Choose another -Destination or -Name."
+}
 if ((Test-Path -LiteralPath $target) -and @(Get-ChildItem -LiteralPath $target -Force).Count -gt 0)
 {
     throw "The folder already exists and is not empty: $target"

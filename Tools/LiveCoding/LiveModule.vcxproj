@@ -44,7 +44,7 @@
     </ClCompile>
   </ItemGroup>
   <Target Name="CheckLiveModulePaths" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(LiveSource)' == '' or '$(LiveStage)' == '' or '@(ClCompile)' == ''" Text="Use BuildLiveModule.ps1 with a game containing LiveCoding/*.cpp." />
+    <Error Condition="'$(LiveSource)' == '' or '$(LiveStage)' == '' or '@(ClCompile)' == ''" Text="Use BuildLiveModule.ps1 with a game containing Source/LiveCoding/*.cpp." />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -5,7 +5,9 @@
 #include "Library/Core/Time/PlatformTime.h"
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/LiveCoding/LiveGameSource.h"
+#include "Library/Core/Interfaces/Platform/IPlatformFileSystem.h"
 #include "Library/Platform/System/FileSystem.h"
+#include "Library/Platform/System/ProjectPaths.h"
 #include "Library/Platform/System/LiveModule.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogLiveCoding, Log )
@@ -37,7 +39,7 @@ namespace
 	// 登録済みの実装に加え、自動選択では本体ビルド後に増えた通常の実装の保存と削除も拾う。
 	bool IsGameClassSource( const FString& Path )
 	{
-		if ( Path.StartsWith( "SelfTest/", ESearchCase::IgnoreCase ) || !IsModuleSource( Path ) )
+		if ( Path.StartsWith( "SelfTest/", ESearchCase::IgnoreCase ) || Path.StartsWith( "LiveCoding/", ESearchCase::IgnoreCase ) || !IsModuleSource( Path ) )
 		{
 			return false;
 		}
@@ -62,15 +64,15 @@ namespace
 			}
 		}
 		// ソースだけの書きかけやプロジェクト外の単独ファイルでは世代を進めない。
-		const FString Stem = NFileSystem::GetExecutableDirectory() / "../../Source" / Path.LeftChop( 4 ); // .cpp と同じ場所にある宣言。
+		const FString Stem = FProjectPaths::GetBuildProjectRoot() / "Source" / Path.LeftChop( 4 ); // .cpp と同じ場所にある宣言。
 		return NFileSystem::FileExists( Stem + ".h" ) || NFileSystem::FileExists( Stem + ".hpp" ) || NFileSystem::FileExists( Stem + ".hxx" );
 	}
 }
 
 bool CLiveModuleBuild::Start( const FString& ProjectRoot, bool bWatch )
 {
-	const FString Executable = NFileSystem::GetExecutableDirectory(); // x64/構成/ が基準。
-	return !Executable.IsEmpty() && Begin( ProjectRoot, Executable / "../..", false, bWatch );
+	const FString FrameworkRoot = FProjectPaths::GetBuildProjectRoot(); // ツールはホストをビルドした側にある。
+	return Begin( ProjectRoot, FrameworkRoot, false, bWatch );
 }
 
 bool CLiveModuleBuild::StartGameClasses( const FString& ProjectRoot, const FString& FrameworkRoot, bool bWatch )
@@ -86,7 +88,7 @@ bool CLiveModuleBuild::Begin( const FString& ProjectRoot, const FString& Framewo
 	}
 	Shutdown();
 	Root = NFileSystem::GetFullPath( ProjectRoot );
-	Source = Root / ( bGameClasses ? "Source" : "LiveCoding" );
+	Source = Root / ( bGameClasses ? "Source" : "Source/LiveCoding" );
 	Script = NFileSystem::GetFullPath( FrameworkRoot / ( bGameClasses ? "Tools/LiveCoding/BuildGameClasses.ps1" : "Tools/BuildLiveModule.ps1" ) );
 	if ( bGameClasses )
 	{
@@ -116,9 +118,12 @@ bool CLiveModuleBuild::Launch()
 		return false;
 	}
 	BuildId = NPlatformTime::GetTicks();
-	Directory = Root / ( GameExecutable.IsEmpty() ? "Saved/LiveCoding" : "Saved/LiveClasses" ) / FString::Printf( "%lld", static_cast<long long>( BuildId ) );
+	const IPlatformFileSystem& Files = NFileSystem::GetPlatformFileSystem(); // ログを開く前に、別の場所を指す作業フォルダーを除く。
+	const FString Intermediate = FProjectPaths( Root ).GetIntermediateDirectory(); // ゲームごとに中間ファイルをまとめる。
+	const FString Generations = Intermediate / ( GameExecutable.IsEmpty() ? "LiveCoding" : "LiveClasses" ); // 変更対象ごとの出力先。
+	Directory = Generations / FString::Printf( "%lld", static_cast<long long>( BuildId ) );
 	Process = NLiveModule::Create();
-	if ( !Process || NFileSystem::DirectoryExists( Directory ) || !NFileSystem::EnsureDirectory( Directory ) || !Process->StartBuild( Script, Root, Directory, GameExecutable.IsEmpty() ? nullptr : &GameExecutable ) )
+	if ( !Process || !Files.EnsureDirectory( Intermediate ) || !Files.IsDirectDirectory( Intermediate ) || !Files.EnsureDirectory( Generations ) || !Files.IsDirectDirectory( Generations ) || Files.DirectoryExists( Directory ) || !Files.EnsureDirectory( Directory ) || !Files.IsDirectDirectory( Directory ) || !Process->StartBuild( Script, Root, Directory, GameExecutable.IsEmpty() ? nullptr : &GameExecutable ) )
 	{
 		LOG( LogLiveCoding, Warning, "Could not start C++ build (%u): %s", Process ? Process->GetLastErrorCode() : 0u, *Directory );
 		Process.Reset();

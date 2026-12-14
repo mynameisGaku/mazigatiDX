@@ -125,7 +125,7 @@ GPU補助検査では、基本3Dと画像付き描画、深度・表裏・クリ
 必要なものはWindows 10／11 x64、Visual StudioのMSVC v145、Windows SDK 10.0.26100.0、C++17。Jolt・ImGui・SDL・json・ufbxは同梱。DxLibは既存ソリューションの標準構成が参照するため、DX12を実行する場合も標準ビルドでは取得が必要です。
 
 ```powershell
-.\FetchDxLib.bat
+.\Setup.bat DxLib
 .\GenerateProjectFiles.bat
 msbuild .\project.sln /p:Configuration=Debug /p:Platform=x64 /m
 msbuild .\project.sln /p:Configuration=Release /p:Platform=x64 /m
@@ -138,9 +138,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\UpdateBackendCompatibi
 
 ```powershell
 Set-Location Samples
-..\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --max-frames=120
-..\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --max-frames=120
-..\x64\Debug\Samples.exe --backend=dx12 --sample=StaticModel --max-frames=120
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --max-frames=120
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --max-frames=120
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=StaticModel --max-frames=120
 ```
 
 ## コーディング・ブランチ運用

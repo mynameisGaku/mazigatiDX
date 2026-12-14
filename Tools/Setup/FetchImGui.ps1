@@ -5,7 +5,7 @@
 # 取得したアーカイブのハッシュが表示されるので、内容を確認したうえで $archiveHash に書き戻す。
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $imguiTag = 'v1.93.0-docking'
 $archiveHash = '302CCB19CF6FF803EBC970B4F96D59C95DD3A32169453AD5C503CAB67C057992'
 $destination = Join-Path $projectRoot 'VendorModules\ImGui'
@@ -17,7 +17,26 @@ $coreFiles = @('imgui.h', 'imgui.cpp', 'imgui_internal.h', 'imgui_draw.cpp', 'im
 $backendFiles = @('imgui_impl_win32.h', 'imgui_impl_win32.cpp', 'imgui_impl_dx11.h', 'imgui_impl_dx11.cpp',
                   'imgui_impl_dx9.h', 'imgui_impl_dx9.cpp', 'imgui_impl_dx12.h', 'imgui_impl_dx12.cpp')
 
-if ((Test-Path -LiteralPath $versionFile) -and ((Get-Content -LiteralPath $versionFile -Raw).Trim() -eq $imguiTag))
+# 既存のカスタマイズやリンク先を上書きしない。欠けたファイルだけを同じ版から補充する。
+foreach ($directory in (Join-Path $projectRoot 'VendorModules'), $destination)
+{
+    if ((Test-Path -LiteralPath $directory) -and ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))
+    {
+        throw "Linked install directory: $directory"
+    }
+}
+if (Test-Path -LiteralPath $versionFile)
+{
+    if (((Get-Item -LiteralPath $versionFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or [IO.File]::ReadAllText($versionFile).Trim() -ne $imguiTag)
+    {
+        throw 'VendorModules/ImGui already contains another installation. Preserve it before replacing it.'
+    }
+}
+elseif (@($coreFiles + $backendFiles | Where-Object { Test-Path -LiteralPath (Join-Path $destination $_) }).Count)
+{
+    throw 'VendorModules/ImGui contains files without version information. Preserve them before installing ImGui.'
+}
+if (Test-Path -LiteralPath $versionFile)
 {
     $missing = @($coreFiles + $backendFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $destination $_)) })
     if ($missing.Count -eq 0)
@@ -27,8 +46,8 @@ if ((Test-Path -LiteralPath $versionFile) -and ((Get-Content -LiteralPath $versi
     }
 }
 
-$staging = Join-Path ([IO.Path]::GetTempPath()) ('FrameworkImGui_' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $staging | Out-Null
+. (Join-Path $PSScriptRoot '..\Intermediate.ps1')
+$staging = New-FrameworkIntermediateWorkspace -Root $projectRoot -Name 'Fetch' -Prefix 'ImGui'
 try
 {
     $archive = Join-Path $staging 'imgui.zip'
@@ -70,18 +89,13 @@ try
     New-Item -ItemType Directory -Force -Path $destination | Out-Null
     foreach ($name in $sources.Keys)
     {
-        Copy-Item -LiteralPath $sources[$name] -Destination (Join-Path $destination $name) -Force
+        $target = Join-Path $destination $name
+        if (!(Test-Path -LiteralPath $target)) { [IO.File]::Copy($sources[$name], $target, $false) }
     }
-    [IO.File]::WriteAllText($versionFile, $imguiTag + [Environment]::NewLine)
+    if (!(Test-Path -LiteralPath $versionFile)) { [IO.File]::WriteAllText($versionFile, $imguiTag + [Environment]::NewLine) }
     Write-Host "Installed Dear ImGui $imguiTag. Run GenerateProjectFiles.bat next."
 }
 finally
 {
-    # 作成した一時ディレクトリーだけを消す。
-    $resolvedStaging = [IO.Path]::GetFullPath($staging)
-    $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if ($resolvedStaging.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolvedStaging -Leaf).StartsWith('FrameworkImGui_'))
-    {
-        Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
-    }
+    Remove-FrameworkIntermediateWorkspace -Root $projectRoot -Name 'Fetch' -Prefix 'ImGui' -Path $staging
 }

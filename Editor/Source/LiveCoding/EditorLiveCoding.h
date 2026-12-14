@@ -69,7 +69,7 @@ private:
 	bool bGameBuild = false; // 直近の操作がゲームを対象にしたか。
 	bool bRun = false; // 次回更新でツールを一度実行する。
 	FString Caption; // 現在のツールから受け取った短い状態。
-	FString SettingsDirectory; // 開いているゲームの Saved/Editor。
+	FString ProjectDirectory; // 設定と診断ログが属するゲームのルート。
 	EStartup Startup = EStartup::AutomaticButHidden; // 次回起動時の表示方法。
 	bool bEnabled = true; // コンパイル操作とセッションの許可。
 	bool bSessionActive = false; // コンソールを利用できる状態。

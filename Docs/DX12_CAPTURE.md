@@ -14,12 +14,14 @@
 
 ゲームの画素はゲーム描画後・UI記録前、UI込みの画素は主画面のUI記録後にコピーします。ゲームの記録順へImGuiのコールバックを挿入しません。撮影が不要なフレームにはコピーと撮影用のGPU待機を追加しません。通知中に受け取り先を解除・差し替えた場合、残る段階を古い相手へ通知しません。画素列の借用はOnFrameの呼出中だけです。
 
-既存の撮影APIと起動引数を使えます。既定の保存先は`Saved/Screenshots`です。
+既存の撮影APIと起動引数を使えます。次の例はリポジトリのルートから実行し、`Samples/Saved/Screenshots` に保存します。
 
 ```powershell
-.\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --capture=Canvas.png --capture-frame=10 --capture-exit
-.\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --capture=Large.png --capture-scale=2 --capture-frame=10 --capture-exit
-.\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --record=Motion.gif --record-start=10 --record-frames=12 --record-step=2 --record-exit
+Push-Location .\Samples
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --capture=Canvas.png --capture-frame=10 --capture-exit
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --capture=Large.png --capture-scale=2 --capture-frame=10 --capture-exit
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --record=Motion.gif --record-start=10 --record-frames=12 --record-step=2 --record-exit
+Pop-Location
 ```
 
 WARPでは`--dx12-warp=true`を追加します。`--capture-ui`・`--record-ui`、切り抜きと縮小も既存の撮影サービスで処理します。
@@ -59,7 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunCaptureTe
 
 GPU専用テストは奇数の寸法・繰り返すresize・RGBA全数比較・初期消去色と異なる消去・提出後のタイムアウト保持・終了再試行を含みます。接続テストは2Dの拡大とクリップ、独立したゲーム文字の実画素、共有画像の向き、基本3Dの深度、通常描画への復帰、移動・拡大後の主画面の3Dクリップ、ゲームとUIの違い、無効入力とUI文脈からの独立、PNG透明度とUnicode名を確認します。GIFは別の読み込み器でも32×32・三枚を確認します。
 
-Releaseの最初のリンクはLNK1103で停止しました。検証用コピーのproject／Samples／Editorのiobj・ipdbだけを退避し、同じ最適化設定で作り直して成功しました。ソースや最適化設定での回避は追加していません。途中と最終のログは`Saved/DX12Capture`、各起動の画像と診断は`Saved/CaptureTests/<構成>`へ保存します。
+Releaseの最初のリンクはLNK1103で停止しました。検証用コピーのproject／Samples／Editorのiobj・ipdbだけを退避し、同じ最適化設定で作り直して成功しました。ソースや最適化設定での回避は追加していません。一括検査のログは `Intermediate/Checks` の実行別フォルダーに保存します。依存関係の検査用ソースは `Intermediate/SelfTest/DX12Capture`、各起動の画像と診断は `Intermediate/SelfTest/CaptureTests/<構成>` に保存します。
 
 最終のDebug／Releaseはソリューションの4 projectが警告・エラー0でビルドされ、RunAllChecks.ps1 -SkipBuild -Quickの18項目が成功しました。既存のecs／assets／world、バッファ・compute、窓・入力・終了の回帰も含みます。Canvas2D／Geometry3D／StaticModelの通常撮影1280×720と二倍の描き直し2560×1440も、両構成・既定GPU／WARPの計24起動で保存まで成功しました。画像を目視でも確認し、起動ごとの場所は`Saved/DX12Capture/sample-captures.csv`に残しています。sample／template検査一式や配布物のクリーンビルド・性能測定の完了とは区別します。
 

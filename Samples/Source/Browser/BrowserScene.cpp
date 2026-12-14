@@ -11,14 +11,14 @@ namespace
 {
 	// 一覧の 1 行の高さと、最初の行の位置（ピクセル）
 	constexpr int32 FirstRowY = 120;
-	constexpr int32 RowHeight = 28;
+	constexpr int32 MaxRowHeight = 28;
 
 	// 一覧の列の数と、列の幅、最初の列の左端（ピクセル）
 	constexpr int32 NumColumns = 2;
 	constexpr int32 ColumnWidth = 600;
 	constexpr int32 FirstColumnX = 32;
 
-		// 選んでいるサンプルの説明の位置（画面の下に固定。サンプルが増えても動かない）。長い説明は、画面の幅で折り返して、数行に分けて描く
+	// 選んでいるサンプルの説明の位置（画面の下に固定。サンプルが増えても動かない）。長い説明は、画面の幅で折り返して、数行に分けて描く
 	constexpr int32 DescriptionY = 630;
 	constexpr int32 DescriptionLineHeight = 17;
 	// 1 行の文字数と、行数の上限。1 行が長すぎる文字列は、描画先によっては描けない（DX12 は、1 行が 4096 ピクセルを超える文字列を描けず、フレームごと失敗する）。画面の幅（1280。1 文字は約 9 ピクセル）にも収まる長さにする
@@ -149,6 +149,7 @@ void CBrowserScene::OnDraw()
 	}
 
 	const int32 RowsPerColumn = GetRowsPerColumn();
+	const int32 RowHeight = NMath::Min( MaxRowHeight, ( DescriptionY - FirstRowY ) / RowsPerColumn ); // 最終行が下部の説明に重ならない間隔。
 	for ( int32 i = 0; i < Entries.Num(); ++i )
 	{
 		const bool bSelected = i == SelectedIndex;

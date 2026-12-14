@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "GraphicsSettings.h"
 #include "Library/Core/Render/RenderLook.h"
-#include "Library/Core/Time/PlatformTime.h"
+#include "Library/Platform/System/ProjectPaths.h"
 #include "Library/Json/JsonObject.h"
 #include "Library/Platform/System/FileSystem.h"
 
@@ -44,8 +44,8 @@ namespace
 			return false;
 		}
 		Config.Set( Key, NJson::ToJsonString( Value ) );
-		const FString Temporary = Path + FString::Printf( ".%lld.tmp", static_cast<long long>( NPlatformTime::GetTicks() ) ); // 同じ場所に書き終えてから置き換える。
-		if ( NFileSystem::FileExists( Temporary ) )
+		const FString Temporary = FProjectPaths::CreatePendingFile( Path ); // 書き込み失敗時に前の設定を壊さない。
+		if ( Temporary.IsEmpty() )
 		{
 			return false;
 		}

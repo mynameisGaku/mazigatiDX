@@ -145,6 +145,18 @@
     <ClCompile Include="Source\Common\TestPattern.cpp">
       <Filter>Source\Common</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Deferred\DeferredRig.cpp">
+      <Filter>Source\Deferred</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Deferred\DeferredSample.cpp">
+      <Filter>Source\Deferred</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Deferred\DeferredSources.cpp">
+      <Filter>Source\Deferred</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Deferred\DeferredView.cpp">
+      <Filter>Source\Deferred</Filter>
+    </ClCompile>
     <ClCompile Include="Source\DrawState\BlendShowcase.cpp">
       <Filter>Source\DrawState</Filter>
     </ClCompile>
@@ -274,7 +286,19 @@
     <ClCompile Include="Source\Lighting\LightingView.cpp">
       <Filter>Source\Lighting</Filter>
     </ClCompile>
+    <ClCompile Include="Source\LiveCoding\GameModule.cpp">
+      <Filter>Source\LiveCoding</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\LiveCoding\ProjectModule.cpp">
+      <Filter>Source\LiveCoding</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Materials\MaterialGlassScene.cpp">
+      <Filter>Source\Materials</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Materials\MaterialsHdrDisplay.cpp">
+      <Filter>Source\Materials</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Materials\MaterialSnapshotScene.cpp">
       <Filter>Source\Materials</Filter>
     </ClCompile>
     <ClCompile Include="Source\Materials\MaterialsRig.cpp">
@@ -285,12 +309,6 @@
     </ClCompile>
     <ClCompile Include="Source\Materials\MaterialsView.cpp">
       <Filter>Source\Materials</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Water\WaterSample.cpp">
-      <Filter>Source\Water</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Water\WaterView.cpp">
-      <Filter>Source\Water</Filter>
     </ClCompile>
     <ClCompile Include="Source\Physics\PhysicsBody.cpp">
       <Filter>Source\Physics</Filter>
@@ -394,18 +412,6 @@
     <ClCompile Include="Source\Platformer3D\Platformer3DWalker.cpp">
       <Filter>Source\Platformer3D</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Deferred\DeferredRig.cpp">
-      <Filter>Source\Deferred</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Deferred\DeferredSample.cpp">
-      <Filter>Source\Deferred</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Deferred\DeferredSources.cpp">
-      <Filter>Source\Deferred</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Deferred\DeferredView.cpp">
-      <Filter>Source\Deferred</Filter>
-    </ClCompile>
     <ClCompile Include="Source\PostEffects\PostEffectsPanel.cpp">
       <Filter>Source\PostEffects</Filter>
     </ClCompile>
@@ -420,6 +426,9 @@
     </ClCompile>
     <ClCompile Include="Source\PostEffects\PostEffectsView.cpp">
       <Filter>Source\PostEffects</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Programming\LiveCodingSample.cpp">
+      <Filter>Source\Programming</Filter>
     </ClCompile>
     <ClCompile Include="Source\RenderState\InfoPanel.cpp">
       <Filter>Source\RenderState</Filter>
@@ -546,6 +555,12 @@
     </ClCompile>
     <ClCompile Include="Source\Village\VillageSample.cpp">
       <Filter>Source\Village</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Water\WaterSample.cpp">
+      <Filter>Source\Water</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Water\WaterView.cpp">
+      <Filter>Source\Water</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\WorldCoin.cpp">
       <Filter>Source\World</Filter>
@@ -720,6 +735,21 @@
     <ClInclude Include="Source\Common\TestPattern.h">
       <Filter>Source\Common</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Deferred\DeferredDemoState.h">
+      <Filter>Source\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Deferred\DeferredRig.h">
+      <Filter>Source\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Deferred\DeferredSample.h">
+      <Filter>Source\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Deferred\DeferredSources.h">
+      <Filter>Source\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Deferred\DeferredView.h">
+      <Filter>Source\Deferred</Filter>
+    </ClInclude>
     <ClInclude Include="Source\DrawState\BlendShowcase.h">
       <Filter>Source\DrawState</Filter>
     </ClInclude>
@@ -861,10 +891,19 @@
     <ClInclude Include="Source\Lighting\LightingView.h">
       <Filter>Source\Lighting</Filter>
     </ClInclude>
+    <ClInclude Include="Source\LiveCoding\GameModuleFrame.h">
+      <Filter>Source\LiveCoding</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Materials\MaterialGlassScene.h">
+      <Filter>Source\Materials</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Materials\MaterialsDemoState.h">
       <Filter>Source\Materials</Filter>
     </ClInclude>
     <ClInclude Include="Source\Materials\MaterialsHdrDisplay.h">
+      <Filter>Source\Materials</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Materials\MaterialSnapshotScene.h">
       <Filter>Source\Materials</Filter>
     </ClInclude>
     <ClInclude Include="Source\Materials\MaterialsRig.h">
@@ -875,15 +914,6 @@
     </ClInclude>
     <ClInclude Include="Source\Materials\MaterialsView.h">
       <Filter>Source\Materials</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Water\WaterDemoState.h">
-      <Filter>Source\Water</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Water\WaterSample.h">
-      <Filter>Source\Water</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Water\WaterView.h">
-      <Filter>Source\Water</Filter>
     </ClInclude>
     <ClInclude Include="Source\Physics\PhysicsBody.h">
       <Filter>Source\Physics</Filter>
@@ -993,21 +1023,6 @@
     <ClInclude Include="Source\Platformer3D\Platformer3DWalker.h">
       <Filter>Source\Platformer3D</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Deferred\DeferredDemoState.h">
-      <Filter>Source\Deferred</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Deferred\DeferredRig.h">
-      <Filter>Source\Deferred</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Deferred\DeferredSample.h">
-      <Filter>Source\Deferred</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Deferred\DeferredSources.h">
-      <Filter>Source\Deferred</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Deferred\DeferredView.h">
-      <Filter>Source\Deferred</Filter>
-    </ClInclude>
     <ClInclude Include="Source\PostEffects\PostEffectsDemoState.h">
       <Filter>Source\PostEffects</Filter>
     </ClInclude>
@@ -1025,6 +1040,9 @@
     </ClInclude>
     <ClInclude Include="Source\PostEffects\PostEffectsView.h">
       <Filter>Source\PostEffects</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Programming\LiveCodingSample.h">
+      <Filter>Source\Programming</Filter>
     </ClInclude>
     <ClInclude Include="Source\RenderState\InfoPanel.h">
       <Filter>Source\RenderState</Filter>
@@ -1170,6 +1188,15 @@
     <ClInclude Include="Source\Village\VillageState.h">
       <Filter>Source\Village</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Water\WaterDemoState.h">
+      <Filter>Source\Water</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Water\WaterSample.h">
+      <Filter>Source\Water</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Water\WaterView.h">
+      <Filter>Source\Water</Filter>
+    </ClInclude>
     <ClInclude Include="Source\World\WorldCoin.h">
       <Filter>Source\World</Filter>
     </ClInclude>
@@ -1195,6 +1222,7 @@
       <Filter>Source\World</Filter>
     </ClInclude>
   </ItemGroup>
+  <ItemGroup />
   <ItemGroup>
     <Filter Include="Source">
       <UniqueIdentifier>{D1BD1BF3-E8B3-CC5B-D652-680E16935819}</UniqueIdentifier>
@@ -1214,9 +1242,6 @@
     <Filter Include="Source\Browser">
       <UniqueIdentifier>{D8D78B2D-2923-6F91-261A-33237F267A69}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source\Deferred">
-      <UniqueIdentifier>{4BA11CEF-8720-44C8-9D32-73BAC24A1846}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Source\Camera">
       <UniqueIdentifier>{D238EC28-8D81-BFB8-03E5-491BE1DB2C2C}</UniqueIdentifier>
     </Filter>
@@ -1231,6 +1256,9 @@
     </Filter>
     <Filter Include="Source\Common">
       <UniqueIdentifier>{3C5FA6DE-6483-89C2-5511-8B0F6BAAB7AD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Deferred">
+      <UniqueIdentifier>{43F945AF-89EB-B12B-5230-5BC6ADF6F9DA}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source\DrawState">
       <UniqueIdentifier>{A5D3EA37-A556-1B7C-9583-96BCF9291E1F}</UniqueIdentifier>
@@ -1262,11 +1290,11 @@
     <Filter Include="Source\Lighting">
       <UniqueIdentifier>{4EB65EA3-3FEC-7570-1AA7-399CE99C056E}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source\LiveCoding">
+      <UniqueIdentifier>{0F3BCE1F-6D3E-55FF-FD1D-2547FFF399DB}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source\Materials">
       <UniqueIdentifier>{08F0118C-2678-5E7D-868E-526FFF313AF2}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Source\Water">
-      <UniqueIdentifier>{0DB81E86-E9CF-4422-9DBF-BB99451DFD9A}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source\Physics">
       <UniqueIdentifier>{E38D2DD8-C584-E77B-3BFE-E6AE76D6AEFB}</UniqueIdentifier>
@@ -1285,6 +1313,9 @@
     </Filter>
     <Filter Include="Source\PostEffects">
       <UniqueIdentifier>{A05B2755-E2D5-DE2B-99EF-DC5BE9CF9E46}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Programming">
+      <UniqueIdentifier>{A000AB01-EE83-04DA-761C-35798815FF07}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source\RenderState">
       <UniqueIdentifier>{93FBC219-622C-243E-E859-AD13FBD37692}</UniqueIdentifier>
@@ -1316,16 +1347,11 @@
     <Filter Include="Source\Village">
       <UniqueIdentifier>{BDD5A596-60AB-DBCC-967A-473E787C29E4}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source\Water">
+      <UniqueIdentifier>{B8E734D6-E9BF-BDE9-980B-C27A5C8403BB}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source\World">
       <UniqueIdentifier>{9545843A-BF34-331E-0E76-B7FB4D10CB13}</UniqueIdentifier>
     </Filter>
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="Source\Materials\MaterialSnapshotScene.cpp"><Filter>Source\Materials</Filter></ClCompile>
-    <ClCompile Include="Source\Materials\MaterialGlassScene.cpp"><Filter>Source\Materials</Filter></ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="Source\Materials\MaterialSnapshotScene.h"><Filter>Source\Materials</Filter></ClInclude>
-    <ClInclude Include="Source\Materials\MaterialGlassScene.h"><Filter>Source\Materials</Filter></ClInclude>
   </ItemGroup>
 </Project>

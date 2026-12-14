@@ -55,7 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunComputeTe
 powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunComputeTests.ps1 -FrameworkRoot (Get-Location).Path -Configuration Release -Platform
 ```
 
-独立した検査の中間・出力はSaved/ComputeContract/<構成>へ分離します。開発中のx64配下やCLの追跡ファイルを共有しません。-Platformには、対応する自己検査を組み込んだproject.exeが必要です。RunAllChecks.ps1にも構成ごとの検査を追加しました。
+独立した検査の中間ファイルとビルド出力は `Intermediate/SelfTest/ComputeContract/<構成>` に置きます。開発中のx64配下やCLの追跡ファイルを共有しません。-Platformには、対応する自己検査を組み込んだproject.exeが必要です。RunAllChecks.ps1にも構成ごとの検査を追加しました。
 
 |検査|Debug|Release|
 |---|---|---|
@@ -71,7 +71,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunComputeTe
 
 64要素の初回出力と、それを次の入力にする二段の計算をCPU式と比較しました。半分だけのdispatchでは後半が前の値を保つことも確認します。不正な命令列の全体拒否、33dispatchの拒否、用途・番号・配置の誤り、プログラム64個の上限と回収、未完了8提出の上限、提出直後の入力／プログラム解除、呼出側配列の変更、意図的なタイムアウトと遅い別通知を挟む再待機、reset後の番号拒否を検査しています。
 
-検査側の対応コミットは46d17a3788a9b2bd438fbd8259f61d44a6091079（ローカル）です。製品の開発用作業コピーとは分けたframework-dx12-verifyでビルド・実行し、結果をSaved/R1Compute/とSaved/ComputeContract/へ保持します。
+検査側の対応コミットは46d17a3788a9b2bd438fbd8259f61d44a6091079（ローカル）です。製品の開発用作業コピーとは分けたframework-dx12-verifyでビルド・実行し、当時の結果を `Saved/R1Compute/` と `Saved/ComputeContract/` に保存しました。現在の保存先は上記の検査手順を参照してください。
 
 互換台帳は455項目（API311）です。新規5操作と用途を追加したCreateBufferをImplementedとして記録し、Verifiedへは昇格していません。
 

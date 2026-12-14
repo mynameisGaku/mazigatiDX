@@ -20,12 +20,11 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="..\..\Build\mazigatiDX.props" />
   <PropertyGroup>
-    <OutDir>$(MazigatiRoot)x64\Release\Tools\BakeGlassShader\</OutDir>
-    <IntDir>$(OutDir)obj\</IntDir>
+    <OutDir>$(MazigatiRoot)Intermediate\Binaries\x64\Release\Tools\BakeGlassShader\</OutDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <Link>
-      <AdditionalDependencies>$(MazigatiRoot)x64\Release\mazigatiDX.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(MazigatiRoot)Intermediate\Binaries\x64\Release\mazigatiDX.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalOptions>/LTCG /DEBUG:NONE</AdditionalOptions>
       <SubSystem>Console</SubSystem>
     </Link>

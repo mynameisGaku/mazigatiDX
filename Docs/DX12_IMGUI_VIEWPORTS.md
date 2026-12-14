@@ -55,7 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunDX12Windo
 
 独立した検査は製品の静的ライブラリを使い、SDKデバッグ層が利用できる場合は意図しない警告・エラーを失敗にします。専用プロセスで既定GPUとWARPを分け、二枚の実ウィンドウの生成、共有画像、移動・リサイズ、最小化・復帰、閉じ直し、更新順・枚数・頻度の制限、終了時の破棄を検査します。有効・無効の起動を別々に確認します。
 
-ゲームの緑の矩形を主画面の論理座標に描き、主画面の移動・拡大後も実際の表示画素が緑であることを確認します。外部窓にも独立して作った2×2のゲーム画像を表示し、窓だけを取得したBMPの赤・緑の画素と見た目を確認します。出力はSaved/DX12Windows/<構成>/main-<GPU>.bmpとviewport-<GPU>.bmpです。
+ゲームの緑の矩形を主画面の論理座標に描き、主画面の移動・拡大後も実際の表示画素が緑であることを確認します。外部窓にも独立して作った2×2のゲーム画像を表示し、窓だけを取得したBMPの赤・緑の画素と見た目を確認します。`Intermediate/SelfTest/DX12Windows/<構成>/` に `main-<GPU>.bmp` と `viewport-<GPU>.bmp` を出力します。
 
 終了検査はGPUキューをCPU側のfenceで意図的に待たせます。短い待機・0ms・古いイベントの後の再待機、終了失敗時の資源とUIの保持、終了中の新しいフレームの拒否、再試行・再初期化・破棄を確認します。喪失検査は専用プロセスのデバイスにRemoveDeviceを明示し、その通知だけを診断の例外にします。物理GPUの障害やOS全体のデバイスリセットを起こす検査ではありません（[Microsoftの説明](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device5-removedevice)）。
 

@@ -2,7 +2,7 @@
 #include "WorldPlacementHistory.h"
 
 #include "Library/Core/Interfaces/Platform/IPlatformFileSystem.h"
-#include "Library/Core/Time/PlatformTime.h"
+#include "Library/Platform/System/ProjectPaths.h"
 #include "Library/Json/JsonObject.h"
 
 namespace
@@ -167,8 +167,8 @@ void CWorldPlacementHistory::Save() const
 	Config.Set( "Recent", WriteNames( Recent ) );
 	Config.Set( "Favorites", WriteNames( Favorites ) );
 	Config.Set( "ShowLabels", bShowLabels );
-	const FString Pending = Path + FString::Printf( ".%lld.tmp", static_cast<long long>( NPlatformTime::GetTicks() ) ); // 同じ場所で書き終えたものだけを公開する。
-	if ( !Files.WriteNewText( Pending, NJson::FromJsonString( Config.GetRoot().dump( 2 ) + '\n' ) ) )
+	const FString Pending = FProjectPaths::CreatePendingFile( Path, NJson::FromJsonString( Config.GetRoot().dump( 2 ) + '\n' ) ); // 書き終えた履歴だけを公開する。
+	if ( Pending.IsEmpty() )
 	{
 		return;
 	}

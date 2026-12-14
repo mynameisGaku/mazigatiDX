@@ -612,10 +612,6 @@ void CDxLibBackendSubsystem::InitImGui()
 	{
 		IO.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 	}
-	if ( !Settings.bImGuiSaveIni )
-	{
-		IO.IniFilename = nullptr;
-	}
 
 	if ( NFileSystem::FileExists( Settings.ImGuiFontPath ) )
 	{
@@ -634,6 +630,7 @@ void CDxLibBackendSubsystem::InitImGui()
 		ImGui::DestroyContext();
 		return;
 	}
+	LayoutSettings.Initialize( Settings.bImGuiSaveIni );
 	bImGuiActive = true;
 	LOG( LogPlatform, Verbose, "ImGui %s context created (ini: %s)", IMGUI_VERSION, IO.IniFilename ? IO.IniFilename : "(not saved)" );
 }

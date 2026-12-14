@@ -8,7 +8,7 @@
 #   -Check: 作り直して、今の DXIL と、書かれている中身（入出力の名前）が同じか確かめる（バイト列は、DXC のバージョンで変わるので比べない）。
 param(
     [string]$DxcPath,
-    [string]$WorkDirectory = (Join-Path ([IO.Path]::GetTempPath()) 'MazigatiAmbientOcclusionBuild'),
+    [string]$WorkDirectory = '',
     [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
@@ -39,7 +39,8 @@ if ($LASTEXITCODE -ne 0)
 }
 
 # 固定したコミットの HLSL と表だけを取る。
-$work = [IO.Path]::GetFullPath($WorkDirectory)
+. (Join-Path $PSScriptRoot 'Intermediate.ps1')
+$work = if ($WorkDirectory) { [IO.Path]::GetFullPath($WorkDirectory) } else { Get-FrameworkIntermediateDirectory -Root $projectRoot -Name 'Shaders\AmbientOcclusion' }
 [void][IO.Directory]::CreateDirectory($work)
 $upstream = Join-Path $work 'upstream'
 if (!(Test-Path -LiteralPath $upstream))

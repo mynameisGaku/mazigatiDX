@@ -46,17 +46,9 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup />
   <ItemGroup>
-    <ProjectReference Include="$(MazigatiDXRoot)mazigatiDX.vcxproj">
+    <ProjectReference Include="$(MazigatiDXRoot)Build\mazigatiDX.vcxproj">
       <Project>{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}</Project>
     </ProjectReference>
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="Source\Materials\MaterialSnapshotScene.cpp" />
-    <ClCompile Include="Source\Materials\MaterialGlassScene.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="Source\Materials\MaterialSnapshotScene.h" />
-    <ClInclude Include="Source\Materials\MaterialGlassScene.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets"></ImportGroup>
@@ -109,6 +101,10 @@
     <ClCompile Include="Source\Common\SampleShaderSource.cpp" />
     <ClCompile Include="Source\Common\ShaderMeshes.cpp" />
     <ClCompile Include="Source\Common\TestPattern.cpp" />
+    <ClCompile Include="Source\Deferred\DeferredRig.cpp" />
+    <ClCompile Include="Source\Deferred\DeferredSample.cpp" />
+    <ClCompile Include="Source\Deferred\DeferredSources.cpp" />
+    <ClCompile Include="Source\Deferred\DeferredView.cpp" />
     <ClCompile Include="Source\DrawState\BlendShowcase.cpp" />
     <ClCompile Include="Source\DrawState\DrawStateSample.cpp" />
     <ClCompile Include="Source\DrawState\ViewShowcase.cpp" />
@@ -152,12 +148,18 @@
     <ClCompile Include="Source\Lighting\LightingSample.cpp" />
     <ClCompile Include="Source\Lighting\LightingScenery.cpp" />
     <ClCompile Include="Source\Lighting\LightingView.cpp" />
+    <ClCompile Include="Source\LiveCoding\GameModule.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="Source\LiveCoding\ProjectModule.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="Source\Materials\MaterialGlassScene.cpp" />
     <ClCompile Include="Source\Materials\MaterialsHdrDisplay.cpp" />
+    <ClCompile Include="Source\Materials\MaterialSnapshotScene.cpp" />
     <ClCompile Include="Source\Materials\MaterialsRig.cpp" />
     <ClCompile Include="Source\Materials\MaterialsSample.cpp" />
     <ClCompile Include="Source\Materials\MaterialsView.cpp" />
-    <ClCompile Include="Source\Water\WaterSample.cpp" />
-    <ClCompile Include="Source\Water\WaterView.cpp" />
     <ClCompile Include="Source\Physics\PhysicsBody.cpp" />
     <ClCompile Include="Source\Physics\PhysicsSample.cpp" />
     <ClCompile Include="Source\Physics\RopeJoint.cpp" />
@@ -192,15 +194,12 @@
     <ClCompile Include="Source\Platformer3D\Platformer3DShelled.cpp" />
     <ClCompile Include="Source\Platformer3D\Platformer3DView.cpp" />
     <ClCompile Include="Source\Platformer3D\Platformer3DWalker.cpp" />
-    <ClCompile Include="Source\Deferred\DeferredRig.cpp" />
-    <ClCompile Include="Source\Deferred\DeferredSample.cpp" />
-    <ClCompile Include="Source\Deferred\DeferredSources.cpp" />
-    <ClCompile Include="Source\Deferred\DeferredView.cpp" />
     <ClCompile Include="Source\PostEffects\PostEffectsPanel.cpp" />
     <ClCompile Include="Source\PostEffects\PostEffectsRig.cpp" />
     <ClCompile Include="Source\PostEffects\PostEffectsSample.cpp" />
     <ClCompile Include="Source\PostEffects\PostEffectsSources.cpp" />
     <ClCompile Include="Source\PostEffects\PostEffectsView.cpp" />
+    <ClCompile Include="Source\Programming\LiveCodingSample.cpp" />
     <ClCompile Include="Source\RenderState\InfoPanel.cpp" />
     <ClCompile Include="Source\RenderState\RenderStateRig.cpp" />
     <ClCompile Include="Source\RenderState\RenderStateSample.cpp" />
@@ -243,13 +242,14 @@
     <ClCompile Include="Source\Village\VillageArt.cpp" />
     <ClCompile Include="Source\Village\Villager.cpp" />
     <ClCompile Include="Source\Village\VillageSample.cpp" />
+    <ClCompile Include="Source\Water\WaterSample.cpp" />
+    <ClCompile Include="Source\Water\WaterView.cpp" />
     <ClCompile Include="Source\World\WorldCoin.cpp" />
     <ClCompile Include="Source\World\WorldCrystal.cpp" />
     <ClCompile Include="Source\World\WorldExplorer.cpp" />
     <ClCompile Include="Source\World\WorldSample.cpp" />
     <ClCompile Include="Source\World\WorldSampleHud.cpp" />
     <ClCompile Include="Source\World\WorldSampleView.cpp" />
-    <ClCompile Include="Source\SelfTest\**\*.cpp" Exclude="@(ClCompile)" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Adventure\AdventureActor.h" />
@@ -303,6 +303,11 @@
     <ClInclude Include="Source\Common\ShaderMeshes.h" />
     <ClInclude Include="Source\Common\SoftLighting.h" />
     <ClInclude Include="Source\Common\TestPattern.h" />
+    <ClInclude Include="Source\Deferred\DeferredDemoState.h" />
+    <ClInclude Include="Source\Deferred\DeferredRig.h" />
+    <ClInclude Include="Source\Deferred\DeferredSample.h" />
+    <ClInclude Include="Source\Deferred\DeferredSources.h" />
+    <ClInclude Include="Source\Deferred\DeferredView.h" />
     <ClInclude Include="Source\DrawState\BlendShowcase.h" />
     <ClInclude Include="Source\DrawState\DrawStateSample.h" />
     <ClInclude Include="Source\DrawState\ViewShowcase.h" />
@@ -350,14 +355,14 @@
     <ClInclude Include="Source\Lighting\LightingSample.h" />
     <ClInclude Include="Source\Lighting\LightingScenery.h" />
     <ClInclude Include="Source\Lighting\LightingView.h" />
+    <ClInclude Include="Source\LiveCoding\GameModuleFrame.h" />
+    <ClInclude Include="Source\Materials\MaterialGlassScene.h" />
     <ClInclude Include="Source\Materials\MaterialsDemoState.h" />
     <ClInclude Include="Source\Materials\MaterialsHdrDisplay.h" />
+    <ClInclude Include="Source\Materials\MaterialSnapshotScene.h" />
     <ClInclude Include="Source\Materials\MaterialsRig.h" />
     <ClInclude Include="Source\Materials\MaterialsSample.h" />
     <ClInclude Include="Source\Materials\MaterialsView.h" />
-    <ClInclude Include="Source\Water\WaterDemoState.h" />
-    <ClInclude Include="Source\Water\WaterSample.h" />
-    <ClInclude Include="Source\Water\WaterView.h" />
     <ClInclude Include="Source\Physics\PhysicsBody.h" />
     <ClInclude Include="Source\Physics\PhysicsSample.h" />
     <ClInclude Include="Source\Physics\RopeJoint.h" />
@@ -394,17 +399,13 @@
     <ClInclude Include="Source\Platformer3D\Platformer3DState.h" />
     <ClInclude Include="Source\Platformer3D\Platformer3DView.h" />
     <ClInclude Include="Source\Platformer3D\Platformer3DWalker.h" />
-    <ClInclude Include="Source\Deferred\DeferredDemoState.h" />
-    <ClInclude Include="Source\Deferred\DeferredRig.h" />
-    <ClInclude Include="Source\Deferred\DeferredSample.h" />
-    <ClInclude Include="Source\Deferred\DeferredSources.h" />
-    <ClInclude Include="Source\Deferred\DeferredView.h" />
     <ClInclude Include="Source\PostEffects\PostEffectsDemoState.h" />
     <ClInclude Include="Source\PostEffects\PostEffectsPanel.h" />
     <ClInclude Include="Source\PostEffects\PostEffectsRig.h" />
     <ClInclude Include="Source\PostEffects\PostEffectsSample.h" />
     <ClInclude Include="Source\PostEffects\PostEffectsSources.h" />
     <ClInclude Include="Source\PostEffects\PostEffectsView.h" />
+    <ClInclude Include="Source\Programming\LiveCodingSample.h" />
     <ClInclude Include="Source\RenderState\InfoPanel.h" />
     <ClInclude Include="Source\RenderState\RenderStateDemoState.h" />
     <ClInclude Include="Source\RenderState\RenderStateRig.h" />
@@ -453,6 +454,9 @@
     <ClInclude Include="Source\Village\Villager.h" />
     <ClInclude Include="Source\Village\VillageSample.h" />
     <ClInclude Include="Source\Village\VillageState.h" />
+    <ClInclude Include="Source\Water\WaterDemoState.h" />
+    <ClInclude Include="Source\Water\WaterSample.h" />
+    <ClInclude Include="Source\Water\WaterView.h" />
     <ClInclude Include="Source\World\WorldCoin.h" />
     <ClInclude Include="Source\World\WorldCrystal.h" />
     <ClInclude Include="Source\World\WorldExplorer.h" />
@@ -461,6 +465,6 @@
     <ClInclude Include="Source\World\WorldSampleHud.h" />
     <ClInclude Include="Source\World\WorldSampleState.h" />
     <ClInclude Include="Source\World\WorldSampleView.h" />
-    <ClInclude Include="Source\SelfTest\**\*.h" Exclude="@(ClInclude)" />
   </ItemGroup>
+  <ItemGroup Label="EngineShaderSources" />
 </Project>

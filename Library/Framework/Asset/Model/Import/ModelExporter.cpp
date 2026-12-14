@@ -66,7 +66,7 @@ namespace
 		return Result;
 	}
 
-	// 取り込んだシーンの画像を、.x（出力のフォルダにある）から見えるようにして、TextureFilename に書くパスを返す
+	// メモリ上の .x に、最終的な .mv1 の出力先を基準にした画像の参照を書く。
 	TArray<FString> PrepareTextures( const FImportedScene& Scene, const FString& SourceDirectory, const FString& OutputDirectory, const FString& OutputBase, FModelExportResult& Result )
 	{
 		TArray<FString> Paths;
@@ -228,7 +228,6 @@ FModelExportResult NModelExport::Export( IModelBackend& Backend, const FString& 
 
 	// 読む: 取り込みは、いったん .x にして DxLib に読ませる
 	int32 Handle = NAsset::InvalidHandle;
-	FString TemporaryX;
 	if ( Kind == EModelFileKind::Imported )
 	{
 		TArray<uint8> Bytes;
@@ -260,7 +259,7 @@ FModelExportResult NModelExport::Export( IModelBackend& Backend, const FString& 
 			AddWarning( Result, "the file has neither a mesh nor an animation" );
 		}
 
-		const TArray<FString> UnsupportedDeformations = NXFile::GetUnsupportedDeformations( Scene ); // 画像の抽出・一時ファイルの書き込み前に確認する。
+		const TArray<FString> UnsupportedDeformations = NXFile::GetUnsupportedDeformations( Scene ); // 画像の抽出・モデルの変換前に確認する。
 		for ( const FString& Reason : UnsupportedDeformations )
 		{
 			if ( !Options.bAllowUnsupportedDeformations )
@@ -273,14 +272,8 @@ FModelExportResult NModelExport::Export( IModelBackend& Backend, const FString& 
 		NImportedScene::ConvertToLeftHanded( Scene );
 		const FString OutputBase = GetBaseName( Result.OutputPath );
 		const TArray<FString> TexturePaths = PrepareTextures( Scene, GetDirectory( Result.SourcePath ), OutputDirectory, OutputBase, Result );
-		const FString Text = NXFile::Write( Scene, TexturePaths );
-
-		TemporaryX = ( OutputDirectory.IsEmpty() ? FString() : OutputDirectory + "/" ) + OutputBase + ".import.tmp.x";
-		if ( !WriteFileBytes( TemporaryX, *Text, static_cast<size_t>( Text.Len() ) ) )
-		{
-			return Fail( Result, "could not write the temporary file '" + TemporaryX + "'" );
-		}
-		Handle = Backend.LoadModel( TemporaryX, false );
+		const FString Text = NXFile::Write( Scene, TexturePaths ); // 変換用の .x はメモリにだけ作る。
+		Handle = Backend.LoadModelForExport( Text, Result.OutputPath );
 		Result.bImported = true;
 	}
 	else
@@ -289,10 +282,6 @@ FModelExportResult NModelExport::Export( IModelBackend& Backend, const FString& 
 	}
 	if ( Handle < 0 )
 	{
-		if ( !TemporaryX.IsEmpty() )
-		{
-			NFileSystem::RemoveFile( TemporaryX );
-		}
 		return Fail( Result, Kind == EModelFileKind::Imported ? "DxLib could not read the converted data" : "DxLib could not read the file" );
 	}
 
@@ -333,10 +322,6 @@ FModelExportResult NModelExport::Export( IModelBackend& Backend, const FString& 
 	}
 
 	Backend.DeleteModel( Handle );
-	if ( !TemporaryX.IsEmpty() )
-	{
-		NFileSystem::RemoveFile( TemporaryX );
-	}
 	if ( !Failure.IsEmpty() )
 	{
 		return Fail( Result, Failure );

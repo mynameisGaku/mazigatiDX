@@ -18,6 +18,8 @@ public:
 	// 3D モデル（アニメーションだけが入ったファイルも、モデルとして読み込む）
 	//-------------------------------------------------------------------------
 	virtual int32 LoadModel( const FString& Path, bool bAsync ) = 0;
+	// 変換用の .x テキストを同期で読み、画像を .mv1 の出力先を基準に解決する。非対応や読込失敗は無効なハンドル。
+	virtual int32 LoadModelForExport( const FString& /*XText*/, const FString& /*OutputPath*/ ) { return NAsset::InvalidHandle; }
 	// 元形式を直接読める場合だけtrue。既定falseで既存の変換経路を保つ。
 	virtual bool CanLoadModelSource( const FString& /*Path*/ ) const { return false; }
 	// 固定モデルの下位段を一括で設定する。空で解除。非対応や不正な入力では false を返し、以前の段を保つ。

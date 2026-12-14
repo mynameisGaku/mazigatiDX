@@ -61,7 +61,13 @@ def key(value):
 
 
 def cache_path(sln, config, vendor):
-    folder = Path(os.environ["LOCALAPPDATA"]) / "mazigatiDX/ClassViewer"
+    # ソリューションごとに消して再生成できる索引を分離する。
+    folder = Path(sln).resolve().parent / "Intermediate" / "ClassViewer" / "Index"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except PermissionError:
+        # 読み取り専用の配布サンプルも解析できるようにする。
+        folder = Path(os.environ["LOCALAPPDATA"]) / "mazigatiDX/Intermediate/ClassViewer/Index"
     # Store 版 Python のファイル仮想化で exe 側の SQLite ジャーナルを参照しないように分ける。
     if not getattr(sys, "frozen", False):
         folder /= "Python-" + key(os.path.normcase(sys.executable))[:12]

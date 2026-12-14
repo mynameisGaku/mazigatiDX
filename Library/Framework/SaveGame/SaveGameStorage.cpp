@@ -5,6 +5,7 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Types/Checksum.h"
 #include "Library/Platform/System/FileSystem.h"
+#include "Library/Platform/System/ProjectPaths.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogSaveGame, Log )
 
@@ -137,6 +138,7 @@ FString CSaveGameStorage::GetBackupPath( const FString& Slot ) const
 	return Directory / ( Slot + Extension + ".bak" );
 }
 
+// 旧版が保存先に残した一時ファイルをスロットと一緒に削除するためだけに使う。
 FString CSaveGameStorage::GetTemporaryPath( const FString& Slot ) const
 {
 	return Directory / ( Slot + Extension + ".tmp" );
@@ -163,7 +165,11 @@ bool CSaveGameStorage::Write( const FString& Slot, const TArray<uint8>& Data ) c
 
 	const FString Main = GetMainPath( Slot );
 	const FString Backup = GetBackupPath( Slot );
-	const FString Temporary = GetTemporaryPath( Slot );
+	const FString Temporary = FProjectPaths::CreatePendingFile( Main ); // 保存内容を書き込む前に、この書き込み専用のファイルを確保する。
+	if ( Temporary.IsEmpty() )
+	{
+		return false;
+	}
 	if ( !NFile::WriteAllBytes( Temporary, File.GetData(), static_cast<usize>( File.Num() ) ) )
 	{
 		LOG( LogSaveGame, Error, "Failed to write the save slot '%s' (temporary file).", *Slot );

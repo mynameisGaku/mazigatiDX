@@ -64,9 +64,9 @@ namespace
 	{
 		using NEditorCulture::Text;
 #if defined( _DEBUG )
-		const FString Directory = Root / "x64/Debug"; // デバッグ用のゲームと C++ のビルドを一致させる。
+		const FString Directory = Root / "Intermediate/Binaries/x64/Debug"; // デバッグ用のゲームと C++ のビルドを一致させる。
 #else
-		const FString Directory = Root / "x64/Release"; // リリース用のゲームだけを探す。
+		const FString Directory = Root / "Intermediate/Binaries/x64/Release"; // リリース用のゲームだけを探す。
 #endif
 		FString Found; // 複数あるときは無関係な実行ファイルを選ばない。
 		if ( !Root.IsEmpty() && NFileSystem::DirectoryExists( Root / "Assets" ) )

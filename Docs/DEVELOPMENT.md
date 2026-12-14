@@ -468,7 +468,9 @@ default:                                   break;
 for ( const FSaveSlotInfo& Info : Storage.List() ) { /* 名前・大きさ・更新日時・壊れていないか・バックアップの有無 */ }
 ```
 
-書き込みは、一時ファイル（`.tmp`）に全部書いてから、`NFileSystem::OverwriteFile`（ディスクへ書き終えてから置き換える）で本体にします。途中で電源が切れても、前のセーブが残ります。置き換えるときに、壊れていない本体を1つ前のセーブ（`.bak`）にします（本体が壊れているときは、良いバックアップを守ります）。ファイルは「識別子 + バージョン + 大きさ + CRC-32（`NChecksum::Crc32`）+ 中身」の形で、途中で切れた・書き換わったファイルは壊れたものとして扱います。スロットの名前は、英数字・`_`・`-`の1〜64文字です。
+書き込みは、`Intermediate/Pending` の専用ファイル（`.tmp`）に全部書いてから、`NFileSystem::OverwriteFile`（ディスクへ書き終えてから置き換える）で本体にします。途中で電源が切れても、前のセーブが残ります。置き換えるときに、壊れていない本体を1つ前のセーブ（`.bak`）にします（本体が壊れているときは、良いバックアップを守ります）。ファイルは「識別子 + バージョン + 大きさ + CRC-32（`NChecksum::Crc32`）+ 中身」の形で、途中で切れた・書き換わったファイルは壊れたものとして扱います。スロットの名前は、英数字・`_`・`-`の1〜64文字です。
+
+任意の場所に保存する場合や、プロジェクトの中間フォルダーに書き込めない場合は、保存先の下の `Intermediate/Pending` を使用します。書き込み途中のファイル名は毎回分けます。
 
 ## 乱数と日時
 
@@ -579,9 +581,9 @@ AsyncTask( EThreadType::Worker, [ Path ]()
 
 ```powershell
 # Island を 90 フレーム目に 1/2 で撮って終わる（下の画像）
-.\x64\Debug\Samples.exe --sample=Island --capture=island.png --capture-frame=90 --capture-downscale=2 --capture-exit
+.\Intermediate\Binaries\x64\Debug\Samples.exe --sample=Island --capture=island.png --capture-frame=90 --capture-downscale=2 --capture-exit
 # PixelEffects の上の段を、2 フレームごとに 60 枚の GIF に
-.\x64\Debug\Samples.exe --sample=PixelEffects --record=pixel_effects --record-start=4 --record-frames=60 --record-region=36,96,1160,218 --record-exit
+.\Intermediate\Binaries\x64\Debug\Samples.exe --sample=PixelEffects --record=pixel_effects --record-start=4 --record-frames=60 --record-region=36,96,1160,218 --record-exit
 ```
 
 ![Island の見本を、起動引数で撮ったもの](Images/island.png)
@@ -676,7 +678,8 @@ Worldの`Components.Effect`には、任意の`Target`（追従先オブジェク
 - 入口は`main`です。`Source/main.cpp`が`NGameMain::RunGame<CGameApplication>()`を呼ぶだけで、リーク報告、ログ（コンソールとファイル）、ウィンドウの設定（`Config/ScreenConfig.json`）、終了時の後片付けは、`Library/Framework/Engine/GameMain.h`が担当します。
 - サブシステムの登録（`REGISTER_SUBSYSTEM`）とコンソールコマンドの登録は、静的な初期化で行います。静的ライブラリの`.obj`は参照されないとリンクされず登録が消えるので、実行ファイルはライブラリ全体を取り込んでリンクします（propsが`/WHOLEARCHIVE:mazigatiDX.lib`を設定）。
 - 各`.vcxproj`の`<MazigatiSourceRoots>`に書いたフォルダーの下のファイルを、`GenerateProjectFiles.bat`が`ClCompile` / `ClInclude`と`.filters`へ書き出します。プロジェクトを足すときも、`<MazigatiSourceRoots>`を書けば再生成の対象になります。
-- 中間ファイルは、プロジェクトごとのフォルダー（`project/`、`mazigatiDX/`）に出ます。出力は`x64/Debug`と`x64/Release`です。
+- [MSBuild の中間出力先 `IntDir`](https://learn.microsoft.com/en-us/cpp/build/reference/common-macros-for-build-commands-and-properties?view=msvc-170) は `Intermediate/Build/<プロジェクト>/<プラットフォーム>/<構成>/` に統一します。ゲームの Debug なら `Intermediate/Build/project/x64/Debug/` です。`.obj`、`.tlog`、シェーダーの生成ヘッダー、[GX の型情報](GX_REFLECTION.md)をここに置きます。外部ゲームは自分のプロジェクトを基準にします。別の設定で並行ビルドする場合は、`BaseIntermediateOutputPath` で基準フォルダーを分けられます。
+- ソリューションの実行ファイル、ライブラリ、デバッグ用のシンボルと実行時に参照する `.live.json`、`.live.lib`、`.play` は `Intermediate/Binaries/x64/Debug` と `Intermediate/Binaries/x64/Release` に出ます。実行中の Live Coding が作る世代は `Intermediate/LiveClasses` と `Intermediate/LiveCoding` です。
 - 静的ライブラリは、デバッグ情報を`.obj`の中に持ちます（`/Z7`）。`.pdb`を指す形（`/Zi`）だと、Releaseのリンクで`LNK4020`（型レコードが壊れている）が出るためです。実行ファイルのリンクが、全部を1つの`.pdb`にまとめます。
 
 ## エディタ専用の実行ファイル（Editor.exe）
@@ -685,7 +688,7 @@ Worldの`Components.Effect`には、任意の`Target`（追従先オブジェク
 
 |やりたいこと|操作|
 |---|---|
-|起動する|`x64/Debug/Editor.exe`（または`Release`）。作業フォルダーに`Config/ScreenConfig.json`（ウィンドウの設定）を置きます|
+|起動する|`Intermediate/Binaries/x64/Debug/Editor.exe`（または`Release`）。作業フォルダーに`Config/ScreenConfig.json`（ウィンドウの設定）を置きます|
 |編集するゲームのアセットを指す|`--assets=フォルダー`（そのゲームのアセットのルートフォルダー。無ければ、作業フォルダーの`Assets`）|
 |コンテンツブラウザ|`--tool=project` または「ツール」から開く。ダブルクリックで編集、ドラッグでワールドに配置。「＋ 追加」でアセットを作成。編集中の未保存データは保護される。|
 |アクターを配置|「ウィンドウ」から開く。`--tool=placement,project` で配置とコンテンツを同時に表示。|
@@ -771,14 +774,15 @@ PROFILE_COUNTER_BYTES( "Asset.Memory.Texture", TextureBytes );             // �
 
 |やりたいこと|コマンド|
 |---|---|
-|一時ファイルを消す（既定）|`Clean.bat`。ログ（`Saved/Logs`）・クラッシュ報告とダンプ（`Saved/Crashes`）・プロファイラーの記録（`Saved/Profiler`）・コンソールの履歴・`Temp`・`__pycache__`・セルフテストが`%TEMP%`に残した`AssetSelfTest_*`。`Samples`と`Editor`の`Saved`も同じ|
+|通常の掃除（既定）|`Clean.bat` または `Clean.bat all`。ゲーム、エディター、Visual Studio を閉じてから実行します。以下の `temp`、`build`、`checks` をまとめて実行します。|
 |消すものだけ見る|`Clean.bat --dry-run`（何も消さない）|
-|ビルドの出力も消す|`Clean.bat build`（`x64`・`project`・`mazigatiDX`・`Samples/x64`・`Editor/x64`・`.vs`。Visual Studioを閉じてから）。`Clean.bat all`で、一時ファイルと両方|
-|検証で残った出力だけ消す|検証終了後に `Clean.bat checks --dry-run` で確認し、`Clean.bat checks` で削除。ルートの `Saved` 内で [検査用に指定したフォルダー](../Tools/Clean.ps1) だけが対象。リンクを含むフォルダー、履歴、配置設定、セーブ、撮影画像は残す。`all` には含めない。|
+|実行時の一時ファイルだけ消す|`Clean.bat temp`。ログ、クラッシュ報告、プロファイラーの記録、旧 `Temp`、Python のキャッシュ、既知の一時ファイルを削除します。|
+|ビルド出力を消す|`Clean.bat build`。該当する `.vs`、`Intermediate` 全体、`*.vcxproj.user`、旧 `x64`、`project`、`mazigatiDX` と旧ツール出力を削除します。個別に追加したデバッグ引数やブレークポイントも失われる場合があります。|
+|検証の出力だけ消す|`Clean.bat checks`。`Intermediate/SelfTest`、`Intermediate/Checks` と旧 `Saved` 内で[検査専用に指定した場所](../Tools/Clean.ps1)を削除します。|
 |スクリーンショット・セーブデータも消す|`--screenshots`（`Saved/Screenshots`）、`--savegames`（`Saved/SaveGames`。**元に戻せません**）。付けたときだけ消します|
 |確認なしで消す・キー待ちなし|`--yes`、`--no-pause`（スクリプトから呼ぶとき）|
 
-**消さないもの**: ソース・`Assets`・`Config`・`imgui.ini`（ウィンドウの配置）・`Source/SelfTest`（別のリポジトリへのジャンクション）。ジャンクションは、リンクだけを外し、先のファイルは消しません。使用中のファイル（動いているexeなど）は消せないので、その場所を報告して、残りを続けます。フレームワークのフォルダー（`Library`と`project.sln`がある所）でなければ、何も消さずに断ります。
+**残すもの**はソース、`Assets`、`Config`、`Saved` の設定、レイアウト、履歴、セーブ、撮影画像です。外部のテストリポジトリを指す `Source/SelfTest` などのリンク先には入りません。
 
 ## クラッシュ報告・CHECK / ENSURE・落ちたときの後始末
 
@@ -834,7 +838,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\PackageGame.ps1 -Proje
 
 |入るもの|元|
 |---|---|
-|`MyGame.exe`と、隣の DLL（`SDL3.dll`）|`<ProjectRoot>\x64\Release`（`-Configuration`・`-Executable`で変えられる。名前は`-Name`）|
+|`MyGame.exe`と、隣の DLL（`SDL3.dll`）|`<ProjectRoot>\Intermediate\Binaries\x64\Release`（`-Configuration`・`-Executable`で変えられる。名前は`-Name`）|
 |`Config`|`<ProjectRoot>\Config`（`autoexec.cfg`は、Debug ビルド用なので、入れない）|
 |`Assets`|`<ProjectRoot>\Assets`|
 |`EngineContent`|フレームワークの`EngineContent`（エンジン組み込みの素材）|
@@ -864,8 +868,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\PackageGame.ps1 -Proje
 `Library/Platform/Null`には、DxLibやDirect3Dのヘッダーを読まずに`IPlatform`・`IDrawExecutor`・`IAssetBackend`・`IAudioBackend`・`IInput`を実装した2つ目の実行側があります。起動の引数`--backend=null`を付けると、DxLibの代わりにこちらが選ばれます（`Library/Platform/BackendSelection.h`の`NBackendSelection::IsNullRequested()`）。
 
 ```powershell
-.\x64\Debug\Samples.exe --backend=null --max-frames=30 --sample=Island
-.\x64\Debug\project.exe --backend=null --max-frames=30
+.\Intermediate\Binaries\x64\Debug\Samples.exe --backend=null --max-frames=30 --sample=Island
+.\Intermediate\Binaries\x64\Debug\project.exe --backend=null --max-frames=30
 ```
 
 - `CNullPlatformSubsystem`: ウィンドウを出さず、待たずに1フレーム`1/60`秒ずつ進め、`--max-frames=N`に達するか`RequestExit()`が呼ばれたら終了します。ImGuiは描画の実装なしでフレームだけ進め、`imgui.ini`は読み書きしません。
@@ -876,8 +880,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\PackageGame.ps1 -Proje
 
 ## 依存の取得と、まっさらな環境での確認
 
-- **DxLib**: リポジトリには入っていません（再配布できないため）。`FetchDxLib.bat`（本体は`Tools/FetchDxLib.ps1`）が、公式サイトから、固定バージョン（3.24f）・固定ハッシュで取得して、`C:\DxLib`へ置きます。`-Destination`で場所を変えたら、`Build/mazigatiDX.props`の`MazigatiDxLibDir`（または同じ名前の環境変数）を、同じ場所に合わせます。置き済みなら、何もしません。ほかの依存（Jolt・ImGui・SDL・nlohmann・ufbx）は、`VendorModules`に入っています（`FetchJolt.bat`・`FetchImGui.bat`・`FetchSDL.bat`は、入れ直すとき用）。
-- **まっさらな環境での確認**: `Tools/VerifyCleanBuild.ps1`が、リポジトリを新しいフォルダーへ clone し（コミットしたものだけ）、プロジェクトのファイル一覧を作り、`project.sln`をビルドして（警告・エラーが無いこと、4 つの実行ファイルができること）、Null バックエンドで`project`と`Samples`のいくつかのサンプルを動かします。公開の前や、ファイルを足した・消したあとに使います（先に`FetchDxLib.bat`）。`-Source`にリポジトリのフォルダーを渡すと、push する前の確認になります。
+- **DxLib**: リポジトリには入っていません（再配布できないため）。`Setup.bat DxLib`（本体は`Tools/Setup/FetchDxLib.ps1`）が、公式サイトから、固定バージョン（3.24f）・固定ハッシュで取得して、`C:\DxLib`へ置きます。`-Destination`で場所を変えたら、`Build/mazigatiDX.props`の`MazigatiDxLibDir`（または同じ名前の環境変数）を、同じ場所に合わせます。置き済みなら、何もしません。ほかの依存（Jolt・ImGui・SDL・nlohmann・ufbx）は、`VendorModules`に入っています（`Setup.bat Jolt`・`Setup.bat ImGui`・`Setup.bat SDL` で個別に取得可能）。
+- **依存ライブラリの確認**　`.\Setup.bat Check` は主なファイルの有無だけを確認します。引数を省くと選択画面が開きます。`.\Setup.bat All` は DxLib、ImGui、SDL、Jolt を順に処理します。DxLib の保存先は `-Destination`、環境変数 `MazigatiDxLibDir`、`C:\DxLib` の順に決まります。取得済みの zip は `-ArchivePath` で指定できます。Jolt の既定は同梱版の `v5.6.0` です。別の版に変更する場合はローカルの変更を退避してから `.\Setup.bat Jolt -Tag <タグ>` を実行し、プロジェクト一覧を再生成してください。
+- **まっさらな環境での確認**: `Tools/VerifyCleanBuild.ps1`が、リポジトリを新しいフォルダーへ clone し（コミットしたものだけ）、プロジェクトのファイル一覧を作り、`project.sln`をビルドして（警告・エラーが無いこと、4 つの実行ファイルができること）、Null バックエンドで`project`と`Samples`のいくつかのサンプルを動かします。公開の前や、ファイルを足した・消したあとに使います（先に`Setup.bat DxLib`）。`-Source`にリポジトリのフォルダーを渡すと、push する前の確認になります。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File Tools\VerifyCleanBuild.ps1 -Source C:\dev\mazigatiDX -Branch dev
@@ -899,7 +904,7 @@ msbuild .\project.sln /p:Configuration=Debug /p:Platform=x64 /m
 msbuild .\project.sln /p:Configuration=Release /p:Platform=x64 /m
 ```
 
-自己確認（ecs・assets・world）はこのリポジトリに含めず、別のリポジトリ`framework-test`で管理します。ルートの`Source\SelfTest`へ置く（ジャンクション可）と、`GenerateProjectFiles.bat`がワイルドカードで取り込み、検査側が静的な登録で起動時の窓口（`Source/Application/StartupHook.h`）へ自分を差し込んで、`--selftest=ecs|assets|world`のシーンを登録します。`GameApplication`は有無を知らないので、置かないときは何も組み込まれず通常どおりビルドでき、足し引きしても再コンパイルの要否に影響しません。ソリューションエクスプローラーでは、`GenerateProjectFiles.bat`を実行したときに存在する検査ファイルが、`Source\SelfTest`のフォルダーにまとまります（Visual Studioは、ワイルドカード項目のフィルターを使わないため、`.filters`にはファイルを1つずつ書きます。後から足した検査は、再実行するまでプロジェクト直下に見えますが、ビルドには入ります）。
+自己確認（ecs・assets・world）は別リポジトリ `framework-test` で管理します。ルートの `Source/SelfTest` に取り付け（ジャンクション可）、検査ファイルを追加・削除・移動したら `GenerateProjectFiles.bat` を実行します。`Build/project.vcxproj` には各ファイルを存在する場合だけ登録し、`.filters` に同じ相対パスで `Source\SelfTest` 以下の階層を作ります。検査側の静的な登録で起動時の窓口（`Source/Application/StartupHook.h`）に `--selftest=ecs|assets|world` のシーンを追加します。検査を外してもゲーム本体をビルドできます。
 
 ```powershell
 .\Source\SelfTest\RunSelfTests.ps1 -Suite assets -Configuration Debug
@@ -917,7 +922,7 @@ cmd /c "GenerateProjectFiles.bat < nul"                                         
 powershell -NoProfile -ExecutionPolicy Bypass -File Tools\RunAllChecks.ps1        # すべての検査を、順に実行して、結果をまとめる
 ```
 
-`Tools/RunAllChecks.ps1`は、ビルド（Debug・Release。警告・エラーが 0）→ 書式の検査と、その検査自身・掃除（`Clean.bat`）の確認 → 自己確認（構成ごとに ecs・assets・world）→ サンプル集の確認・テンプレートの確認、の順に実行して、1 行ずつ結果を出し、最後に PASS / FAIL をまとめます（失敗があれば、終了コード 1。各ステップのログは、一時フォルダーに残ります）。`-Configurations Debug`（片方だけ）、`-SkipBuild`、`-Quick`（時間のかかるサンプル集・テンプレートの確認を飛ばす）が使えます。自己確認は、環境によっては、グラフィックスドライバーのクラッシュで、まれに失敗する（アプリの問題ではない）ので、`-Retries`（既定 3）まで、やり直します。実行中に、`x64`の下の実行ファイル（`Samples.exe`など）が動いていると、リンクできないので、先に閉じてください（動いていれば、止まります）。
+`Tools/RunAllChecks.ps1`は、ビルド（Debug・Release。警告・エラーが 0）→ 書式の検査と、その検査自身・掃除（`Clean.bat`）の確認 → 自己確認（構成ごとに ecs・assets・world）→ サンプル集の確認・テンプレートの確認、の順に実行して、1 行ずつ結果を出し、最後に PASS / FAIL をまとめます（失敗があれば、終了コード 1。各ステップのログは `Intermediate/Checks` に残ります）。`-Configurations Debug`（片方だけ）、`-SkipBuild`、`-Quick`（時間のかかるサンプル集・テンプレートの確認を飛ばす）が使えます。自己確認は、環境によっては、グラフィックスドライバーのクラッシュで、まれに失敗する（アプリの問題ではない）ので、`-Retries`（既定 3）まで、やり直します。実行中に、`Intermediate/Binaries/x64` の下の実行ファイル（`Samples.exe`など）が動いていると、リンクできないので、先に閉じてください（動いていれば、止まります）。
 
 ### どこまで動かすか（絞るか、全部か）
 
@@ -930,7 +935,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\RunAllChecks.ps1      
 
 ## 変更の統合
 
-バージョンの付け方・互換の約束・ブランチとタグは[バージョン方針](VERSIONING.md)に、変更の記録は[変更履歴](../CHANGELOG.md)にあります。
+バージョンの付け方・互換の約束・ブランチとタグは[バージョン方針](VERSIONING.md)に、変更の記録は[変更履歴](CHANGELOG.md)にあります。
 
 `main`は安定バージョン、`dev`は統合バージョンです。作業は`Effect`・`Asset`・`Core`など責務に応じたブランチへ分けます。機能ブランチで実装と関連する確認を揃えてから`dev`へ統合し、安定バージョンの確認を終えた区切りを`main`へ反映します。
 
@@ -947,7 +952,7 @@ v1.0.0までの開発順序と完了条件は[ロードマップ](ROADMAP.md)で
 
 ソリューションから `project` をデバッグ起動する場合、x64 の Debug／Release では `--backend-default=dx12` が `Auto` の既定値です。個人設定などの `--backend=dx12` はプロジェクト設定に優先します。個人の `.vcxproj.user` は Git へ含めません。
 
-Windows 10以降とWindows SDKのD3D12・DXGI・WICを使います。追加のGPU SDKやAgility SDKは不要です。ImGuiは既存の固定バージョンの公式DX12実装を使います（`FetchImGui.bat`の取得対象にも追加）。DX12を組み込まない場合は`/p:MazigatiWithoutDX12=true`でDX12の実装と公式DX12描画ファイルを除外できます。DxLibを組み込まない場合の`/p:MazigatiWithoutDxLib=true`とも独立です。
+Windows 10以降とWindows SDKのD3D12・DXGI・WICを使います。追加のGPU SDKやAgility SDKは不要です。ImGuiは既存の固定バージョンの公式DX12実装を使います（`Setup.bat ImGui`の取得対象にも追加）。DX12を組み込まない場合は`/p:MazigatiWithoutDX12=true`でDX12の実装と公式DX12描画ファイルを除外できます。DxLibを組み込まない場合の`/p:MazigatiWithoutDxLib=true`とも独立です。
 
 ### 責務と依存
 
@@ -998,10 +1003,10 @@ MV1／スキン／モーフ・アニメーションモデル・円錐・帯等�
 Windowsの通常ビルド後、同じCanvas2Dサンプルを各実装で起動できます。
 
 ```powershell
-.\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --max-frames=120
-.\x64\Debug\Samples.exe --backend=dx12 --dx12-warp=true --sample=Canvas2D --max-frames=120
-.\x64\Debug\Samples.exe --sample=Canvas2D
-.\x64\Debug\Samples.exe --backend=null --sample=Canvas2D --max-frames=30
+.\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --max-frames=120
+.\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --dx12-warp=true --sample=Canvas2D --max-frames=120
+.\Intermediate\Binaries\x64\Debug\Samples.exe --sample=Canvas2D
+.\Intermediate\Binaries\x64\Debug\Samples.exe --backend=null --sample=Canvas2D --max-frames=30
 ```
 
 `--dx12-look=compat|standard`は、DX12の見た目の水準を選びます（既定はcompat。従来の見た目。standardは、DxLibでは出せない綺麗な描画で、いまは画像のミップマップ。[R7 ミップマップ](R7_MIPMAPS.md)）。公開APIの動きは、どちらでも同じです。
@@ -1036,8 +1041,8 @@ GPUへ渡す`FGeometryVertex`は透視除算前の同次座標です。近い面
 Primitive3DとPrimitiveBuffer3Dは点・線・三角形のリストと、折れ線・TriangleStrip・TriangleFanに対応し、帯や扇は共通処理でリストへ展開します。可変長の全長と全indexを確認してから描画します。画像の登録番号はITextureDrawSourceで解決し、画像がない・無効な場合はその描画を拒否します。照明の有効化は未対応として拒否します。頂点色は非照明のDiffuse+Specular（飽和加算）にBrightとAlphaを適用します。図形は非照明の拡散色です。
 
 ```powershell
-.\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --max-frames=120
-.\x64\Debug\Samples.exe --backend=dx12 --dx12-warp=true --sample=Geometry3D --max-frames=120
+.\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Geometry3D --max-frames=120
+.\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --dx12-warp=true --sample=Geometry3D --max-frames=120
 ```
 
 `Geometry3D`は共通窓口だけで、回転する箱・輪郭・地面の線・手前と奥の三角形に加え、市松模様のメッシュと汎用頂点／indexバッファを描きます。照明・アニメーションモデル・編集画面全体への対応は別の作業です。
@@ -1079,7 +1084,7 @@ DX12 では、読み込み済みの `CModel` に `SetStaticModelLods( { { Coarse
 
 ```powershell
 Push-Location Samples
-..\x64\Debug\Samples.exe --backend=dx12 --sample=StaticModel --max-frames=120
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=StaticModel --max-frames=120
 Pop-Location
 ```
 

@@ -2,7 +2,7 @@
 #include "EditorLiveCoding.h"
 
 #include "Library/Core/File/File.h"
-#include "Library/Core/Time/PlatformTime.h"
+#include "Library/Platform/System/ProjectPaths.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/World/WorldEditor.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
@@ -21,8 +21,8 @@ namespace
 
 void CEditorLiveCoding::Initialize( const FString& ProjectRoot )
 {
-	SettingsDirectory = NFileSystem::GetFullPath( ProjectRoot / "Saved/Editor" );
-	const FString Path = SettingsDirectory / PreferencesFile; // 設定していない場合は起動時に作らない。
+	ProjectDirectory = NFileSystem::GetFullPath( ProjectRoot );
+	const FString Path = FProjectPaths( ProjectDirectory ).GetSavedDirectory() / "Editor" / PreferencesFile; // 設定していない場合は起動時に作らない。
 	NJson::CJsonObject Preferences; // 設定ファイルはコンパイルやモジュールの実行を指示できない。
 	if ( NFileSystem::FileExists( Path ) && Preferences.LoadFromFile( Path ) )
 	{
@@ -40,13 +40,14 @@ void CEditorLiveCoding::Initialize( const FString& ProjectRoot )
 void CEditorLiveCoding::SavePreferences()
 {
 	bSaveFailed = true;
+	const FString SettingsDirectory = FProjectPaths( ProjectDirectory ).GetSavedDirectory() / "Editor"; // 操作設定は中間ファイルを消しても残す。
 	if ( !NFileSystem::EnsureDirectory( SettingsDirectory ) )
 	{
 		return;
 	}
 	const FString Path = SettingsDirectory / PreferencesFile; // このゲーム専用の操作設定。
-	const FString Temporary = Path + FString::Printf( ".%lld.tmp", static_cast<long long>( NPlatformTime::GetTicks() ) ); // 書き込み失敗時に前の設定を壊さない。
-	if ( NFileSystem::FileExists( Temporary ) )
+	const FString Temporary = FProjectPaths::CreatePendingFile( Path ); // 書き込み失敗時に前の設定を壊さない。
+	if ( Temporary.IsEmpty() )
 	{
 		return;
 	}
@@ -144,7 +145,7 @@ void CEditorLiveCoding::Tick( FWorldEditorState& World, float32 DeltaSeconds )
 		const bool bDone = GameRequest->Poll( BuildId, GameResult ); // ゲーム側のフレーム境界で反映されるまで待つ。
 		if ( BuildId > 0 && GameLog.IsEmpty() )
 		{
-			GameLog = SettingsDirectory / "../LiveClasses" / FString::Printf( "%lld/Build.log", static_cast<long long>( BuildId ) );
+			GameLog = FProjectPaths( ProjectDirectory ).GetIntermediateDirectory() / "LiveClasses" / FString::Printf( "%lld/Build.log", static_cast<long long>( BuildId ) );
 			GameLog = NFileSystem::GetFullPath( GameLog );
 		}
 		if ( bDone || GameWait > 120.0f )

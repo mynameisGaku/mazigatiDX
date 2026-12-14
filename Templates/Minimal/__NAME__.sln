@@ -7,7 +7,7 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "__NAME__", "__NAME__.vcxpro
 		{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3} = {0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}
 	EndProjectSection
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "mazigatiDX", "__FRAMEWORK_RELPATH__\mazigatiDX.vcxproj", "{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "mazigatiDX", "__FRAMEWORK_RELPATH__\Build\mazigatiDX.vcxproj", "{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

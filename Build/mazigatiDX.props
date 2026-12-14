@@ -8,12 +8,25 @@
     </ImportGroup>
 
   ゲーム・ツール（ConfigurationType が Application）のプロジェクトは、フレームワーク本体のプロジェクトへの参照も持つ。
-    <ProjectReference Include="<フレームワークのフォルダー>\mazigatiDX.vcxproj"> <Project>{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}</Project> </ProjectReference>
+    <ProjectReference Include="<フレームワークのフォルダー>\Build\mazigatiDX.vcxproj"> <Project>{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}</Project> </ProjectReference>
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <!-- フレームワークのフォルダー（末尾に \ つき）。#include "Library/..." の基準 -->
     <MazigatiRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))\</MazigatiRoot>
+    <!-- 同梱ツールは本体と同じルート、外部ゲームは自身のフォルダーに生成物をまとめる。 -->
+    <MazigatiSourceBase>$(MSBuildProjectDirectory)\</MazigatiSourceBase>
+    <!-- 本体の二つのプロジェクトは Build から一つ上を参照する。相対パスの .. が中間フォルダーを越えないようにする。 -->
+    <MazigatiSourceBase Condition="'$(MSBuildProjectDirectory)' == '$(MazigatiRoot)Build'">$(MazigatiRoot)</MazigatiSourceBase>
+    <MazigatiObjectPrefix Condition="'$(MSBuildProjectDirectory)' == '$(MazigatiRoot)Build'">Build\</MazigatiObjectPrefix>
+    <MazigatiProjectRoot>$(MazigatiSourceBase)</MazigatiProjectRoot>
+    <MazigatiProjectRoot Condition="'$(MSBuildProjectDirectory)' == '$(MazigatiRoot)Editor' or '$(MSBuildProjectDirectory)' == '$(MazigatiRoot)Samples' or '$(MSBuildProjectDirectory)' == '$(MazigatiRoot)Tools\BakeGlassShader'">$(MazigatiRoot)</MazigatiProjectRoot>
+    <MazigatiBuildRoot>$(MazigatiProjectRoot)Intermediate\Build\</MazigatiBuildRoot>
+    <!-- バックエンドを切り替える検査は、明示された作業場所にプロジェクト別の中間出力を持つ。 -->
+    <MazigatiBuildRoot Condition="'$(BaseIntermediateOutputPath)' != '' and '$(BaseIntermediateOutputPath)' != 'obj\'">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)'))</MazigatiBuildRoot>
+    <IntDir>$(MazigatiBuildRoot)$(MSBuildProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <!-- 開発用の実行ファイル、読み込む DLL、リンク用のライブラリを同じ構成の下に置く。 -->
+    <OutDir>$(MazigatiProjectRoot)Intermediate\Binaries\$(Platform)\$(Configuration)\</OutDir>
     <!-- DxLib の場所。別の場所に置いたときは、同じ名前の環境変数かプロジェクトのプロパティで上書きする -->
     <MazigatiDxLibDir Condition="'$(MazigatiDxLibDir)' == '' and '$(MazigatiWithoutDxLib)' != 'true'">C:\DxLib</MazigatiDxLibDir>
     <MazigatiDxLibVcDir Condition="'$(MazigatiDxLibVcDir)' == '' and '$(MazigatiWithoutDxLib)' != 'true'">C:\DxLib_VC\プロジェクトに追加すべきファイル_VC用</MazigatiDxLibVcDir>
@@ -42,9 +55,9 @@
            /utf-8 にしないのは、BOM なしの Shift-JIS の DxLib のヘッダーを、UTF-8 として読んで壊さないため -->
       <AdditionalOptions>/execution-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
       <!-- 同名の .cpp が別のフォルダーにあっても .obj が衝突しないよう、元のフォルダー構成のまま出力する -->
-      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName>$(IntDir)$(MazigatiObjectPrefix)%(RelativeDir)</ObjectFileName>
       <!-- プロジェクトのフォルダー（#include "Source/..."）、フレームワークのフォルダー（#include "Library/..."）、第三者のライブラリ、DxLib -->
-      <AdditionalIncludeDirectories>$(ProjectDir);$(MazigatiRoot)VendorModules\SDL3\include;$(MazigatiRoot);$(MazigatiRoot)VendorModules;$(MazigatiDxLibVcDir);$(MazigatiDxLibDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(MazigatiSourceBase);$(MazigatiRoot)VendorModules\SDL3\include;$(MazigatiRoot);$(MazigatiRoot)VendorModules;$(MazigatiDxLibVcDir);$(MazigatiDxLibDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>$(MazigatiRoot)VendorModules\SDL3\lib\$(PlatformTarget);$(MazigatiDxLibVcDir);$(MazigatiDxLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
@@ -93,26 +106,26 @@
   <!-- /p:MazigatiWithoutDxLib=true のときは、Library/Platform/DxLib と Source/SelfTest をコンパイル対象から外し、DxLib なしでリンクできることを確かめる -->
   <Target Name="ExcludeDxLibSources" BeforeTargets="CreateObjectDirectories;ClCompile" Condition="'$(MazigatiWithoutDxLib)'=='true'">
     <ItemGroup>
-      <ClCompile Remove="$(MazigatiRoot)Library\Platform\DxLib\**;Library\Platform\DxLib\**;Source\SelfTest\**" />
+      <ClCompile Remove="$(MazigatiRoot)Library\Platform\DxLib\**;Library\Platform\DxLib\**;Source\SelfTest\**;..\Source\SelfTest\**;..\Library\Platform\DxLib\**" />
     </ItemGroup>
   </Target>
 
   <!-- DX12を組み込まない配布向け。共通のキャンバス・Windows実装は残す -->
   <Target Name="ExcludeDX12Sources" BeforeTargets="CreateObjectDirectories;ClCompile" Condition="'$(MazigatiWithoutDX12)'=='true'">
     <ItemGroup>
-      <ClCompile Remove="$(MazigatiRoot)Library\Platform\DX12\**;Library\Platform\DX12\**;$(MazigatiRoot)VendorModules\ImGui\imgui_impl_dx12.cpp;VendorModules\ImGui\imgui_impl_dx12.cpp" />
+      <ClCompile Remove="$(MazigatiRoot)Library\Platform\DX12\**;Library\Platform\DX12\**;$(MazigatiRoot)VendorModules\ImGui\imgui_impl_dx12.cpp;VendorModules\ImGui\imgui_impl_dx12.cpp;..\Library\Platform\DX12\**;..\VendorModules\ImGui\imgui_impl_dx12.cpp" />
     </ItemGroup>
   </Target>
 
-  <!-- ObjectFileName=$(IntDir)%(RelativeDir) 用の出力ディレクトリを作成（同名 .cpp の衝突回避） -->
+  <!-- ObjectFileName=$(IntDir)$(MazigatiObjectPrefix)%(RelativeDir) 用の出力ディレクトリを作成（同名 .cpp の衝突回避） -->
   <Target Name="CreateObjectDirectories" BeforeTargets="ClCompile">
-    <MakeDir Directories="@(ClCompile->'$(IntDir)%(RelativeDir)')" />
+    <MakeDir Directories="@(ClCompile->'$(IntDir)$(MazigatiObjectPrefix)%(RelativeDir)')" />
   </Target>
 
   <!-- ゲームのリンク後だけ再生の形式番号を公開する。古い実行ファイルや別のツールは起動しない。 -->
   <Target Name="PublishPlayVersion" AfterTargets="Link" Condition="'$(ConfigurationType)' == 'Application' and '$(Platform)' == 'x64' and '$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
-      <MazigatiPlay Condition="'$(MazigatiPlay)' == '' and Exists('$(ProjectDir)Source\Application\GameApplication.cpp')">true</MazigatiPlay>
+      <MazigatiPlay Condition="'$(MazigatiPlay)' == '' and Exists('$(MazigatiSourceBase)Source\Application\GameApplication.cpp')">true</MazigatiPlay>
     </PropertyGroup>
     <WriteLinesToFile Condition="'$(MazigatiPlay)' == 'true'" File="$(TargetDir)$(TargetName).play" Lines="2" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="ASCII" />
     <Delete Condition="'$(MazigatiPlay)' != 'true'" Files="$(TargetDir)$(TargetName).play" />

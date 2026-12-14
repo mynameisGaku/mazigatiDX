@@ -10,7 +10,7 @@
 //
 //   NModelExport::Export( Backend, "C:/Assets/Models/Robot.fbx", Options ) -> C:/Assets/Models/Robot.mv1
 //
-//   元が .fbx / .obj（取り込み）:  読む -> 左手系にする -> 一時的な .x に書く -> DxLib で読む -> .mv1 として保存 -> 一時ファイルを消す
+//   元が .fbx / .obj（取り込み）:  読む -> 左手系にする -> メモリ上の .x を DxLib で読む -> .mv1 として保存
 //   元が .x / .pmd / .pmx / .mqo / .vmd（DxLib 対応）:  DxLib で読む -> .mv1 として保存
 //
 //   ・メッシュのないファイル（モーションだけ）は、アニメーションだけの .mv1 にする（SaveType = Auto）

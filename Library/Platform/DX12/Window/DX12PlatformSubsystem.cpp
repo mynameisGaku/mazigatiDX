@@ -178,7 +178,6 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 		ImGui::CreateContext();
 		bContext = true;
 		ImGuiIO &IO = ImGui::GetIO(); // UIの設定はゲーム文字や描画先へ適用しない。
-		IO.IniFilename = Settings.bImGuiSaveIni ? "imgui.ini" : nullptr;
 		if ( bHiddenWindow )
 		{
 			IO.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
@@ -202,6 +201,7 @@ void CDX12PlatformSubsystem::Initialize( FSubsystemCollection &Collection )
 			Deinitialize();
 			return;
 		}
+		LayoutSettings.Initialize( Settings.bImGuiSaveIni );
 	}
 	const EWindowMode InitialMode = Settings.WindowMode; // 窓の作成後に起動モードへ移す。
 	CaptureRenderer = new CDX12GameCapture( *Device, GameText );

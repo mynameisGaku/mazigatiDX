@@ -6,16 +6,16 @@ Visual Studio の C++ ソリューションを開き、ある型がどの型を�
 
 Windows x64 と Visual Studio 2022 17.8 以降の MSBuild、C++ デスクトップ開発、Windows SDK、Windows 用 C++ Clang ツールを使う。Visual Studio の同じインストールに MSBuild と x64 版の libclang.dll が必要。動作を確認した環境は Visual Studio 18 Community、Clang 22.1.3、Python 3.11 x64。
 
-1. `Saved\Tools\ClassViewer.exe` があれば、そのままダブルクリックして起動できる。初回の作成や更新には、エクスプローラーで `Tools\ClassViewer\Build.cmd` をダブルクリックする。PowerShell からはリポジトリのルートで次を実行する。
+1. `Intermediate\Binaries\Tools\ClassViewer.exe` があれば、そのままダブルクリックして起動できる。初回の作成や更新には、エクスプローラーで `Tools\ClassViewer\Build.cmd` をダブルクリックする。PowerShell からはリポジトリのルートで次を実行する。
 
    ```powershell
    .\Tools\ClassViewer\Build.cmd
-   .\Saved\Tools\ClassViewer.exe
+   .\Intermediate\Binaries\Tools\ClassViewer.exe
    ```
 
-   ビルドには Python と初回のネットワーク接続が必要。`Saved\ClassViewerBuild` の専用の仮想環境に PyInstaller と Python 用の Clang バインディングを用意する。実行だけなら Python のインストールは不要。
+   ビルドには Python と初回のネットワーク接続が必要。`Intermediate\ClassViewer\Build` の専用の仮想環境に PyInstaller と Python 用の Clang バインディングを用意する。実行だけなら Python のインストールは不要。
 
-   起動中の exe は上書きできないため、既定の出力先が使用中なら `Saved\Tools\Next\ClassViewer.exe` に出力する。元の解析は継続する。通常の出力先を更新するときはビューアの「終了」を押してから再ビルドする。`-Output` を指定した場合は指定先を使う。
+   起動中の exe は上書きできないため、既定の出力先が使用中なら `Intermediate\Binaries\Tools\Next\ClassViewer.exe` に出力する。元の解析は継続する。通常の出力先を更新するときはビューアの「終了」を押してから再ビルドする。`-Output` を指定した場合は指定先を使う。
 
    `Build.ps1` を直接実行して `PSSecurityException` になった場合も `Build.cmd` を使う。内部で `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` を使い、このビルド用プロセスだけに指定する。PC やユーザーの実行ポリシーは変更しない。組織のグループポリシーがある場合はそちらが優先される。[Microsoft の実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)
 
@@ -44,7 +44,7 @@ Windows x64 と Visual Studio 2022 17.8 以降の MSBuild、C++ デスクトッ�
 - **影響範囲** は逆方向に幅優先探索する。直接と間接を分け、距離と経路を確認できる。
 - **経路検索** は中心から指定先へ向かう最短の有向経路を表示する。矢印を選ぶとその区間の根拠に戻る。
 - 上の三機能は関係フィルターを反映し、深さや表示幅による省略の影響は受けない。折り畳み時はグループ間の辺を探索する。同じグループ内の別の型を経由してつながる場合があるため、実際の型の経路はクラス表示で確認する。
-- **規約違反** は折り畳み前の全クラスで判定する。ソリューションから見た型の定義フォルダーを rules.json の from と to で指定する。任意の kinds で「呼出」「継承」などの関係に限定できる。exe では隣に置いた rules.json を優先し、存在しない場合は同梱の規約を使用する。編集後は再解析する。サンプルは次のとおり。
+- **規約違反** は折り畳み前の全クラスで判定する。ソリューションから見た型の定義フォルダーを rules.json の from と to で指定する。任意の kinds で「呼出」「継承」などの関係に限定できる。ソリューション直下の `Saved/Tools/rules.json`、exe と同じフォルダーの `rules.json`、同梱の規約の順に探す。個人設定は掃除しても残る `Saved/Tools` に置く。編集後は再解析する。サンプルは次のとおり。
 
 ```json
 [{"name":"Core から Framework への逆依存","from":"Library/Core","to":"Library/Framework","kinds":["呼出","内包"]}]
@@ -55,7 +55,7 @@ Windows x64 と Visual Studio 2022 17.8 以降の MSBuild、C++ デスクトッ�
 - 構成別に .sln の ActiveCfg と .vcxproj の ClCompile・ClInclude を評価する。C++ の言語規格、プリプロセッサー定義、インクルード、強制インクルードを反映する。追加オプションの全解釈、独自ビルド、C++ モジュール、プリコンパイル済みヘッダー、.slnx、C# は未対応。MSVC と Clang で解析結果が異なる場合がある。
 - 型、構造体、テンプレートの宣言を識別子で統合する。値メンバー、単独所有、共有保持、生ポインター・参照、要素、型引数、引数・戻り値、ローカル変数、呼び出し、サブシステム取得などを区別する。スマートポインターは型名で判定する。自由関数からの参照や仮想呼び出し先の実行時の確定、マクロ・テンプレートの全展開を保証しない。複数プロジェクトで共有する型は一つにまとめ、代表の所属を表示する。
 - 関数内の構文木の走査は libclang に任せ、必要な節だけを取り出す。解決した宣言は同じ翻訳単位の中だけで再利用する。異なる定義や include 順序で読み込まれるヘッダーを、ファイル名だけで同一とみなさない。
-- 各翻訳単位の解析結果は %LOCALAPPDATA%/mazigatiDX/ClassViewer の SQLite に保存する。解析中のキャンセルでは直前の確定済みキャッシュを維持する。失敗した単位は次回再試行し、古い参照を新しい図に混ぜない。「解析範囲」で診断を確認する。
+- 各翻訳単位の解析結果は ソリューション直下の `Intermediate/ClassViewer/Index` に SQLite で保存する。フォルダーを作成する権限がない場合は `%LOCALAPPDATA%/mazigatiDX/Intermediate/ClassViewer/Index` を使う。解析中のキャンセルでは直前の確定済みキャッシュを維持する。失敗した単位は次回再試行し、古い参照を新しい図に混ぜない。「解析範囲」で診断を確認する。
 - 自動更新は対象ファイルの更新時刻とサイズを約 2 秒間隔で確認する。保存された .cpp、取り込まれたローカルヘッダー、登録ファイルと主なプロジェクト設定を監視する。変更された単位とそのヘッダーを使う単位を再解析し、全体の表示を再構成する。外部 SDK、未登録ファイル追加、特殊なインポート、時刻とサイズが同じ変更では全件再解析を使う。
 - UI との通信は 127.0.0.1 のランダムなポートに限定する。起動ごとに URL を生成し、操作は同一オリジンからのみ受ける。解析結果、索引、JSON はプロジェクト内部の型名やパスを含む。
 

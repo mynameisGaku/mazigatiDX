@@ -4,12 +4,12 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 
 ## ワールドで動かす
 
-保存済みのワールドは `x64\Debug\__NAME__.exe --play-world="Worlds/Stage.gxworld"` のように Assets からの相対名で開きます。エディターを使う場合は同じ構成でビルドし、このプロジェクトの Assets を開いて Alt+P を押します。どちらでも `CPlayScene::OnEnter` の `SpawnWorld` から再生します。ワールドのタグをゲームのクラスに結び付けるには、その直前の `Bindings` に登録してください。ワールドを指定しなければ、従来どおりタイトルから始まります。
+保存済みのワールドは `.\Intermediate\Binaries\x64\Debug\__NAME__.exe --play-world="Worlds/Stage.gxworld"` のように Assets からの相対名で開きます。エディターを使う場合は同じ構成でビルドし、このプロジェクトの Assets を開いて Alt+P を押します。どちらでも `CPlayScene::OnEnter` の `SpawnWorld` から再生します。ワールドのタグをゲームのクラスに結び付けるには、その直前の `Bindings` に登録してください。ワールドを指定しなければ、従来どおりタイトルから始まります。
 
 ## 必要なもの
 
 - Visual Studio（MSVC ツールセット v145）、Windows SDK 10.0.26100.0
-- DxLib 3.24f。フレームワークのフォルダーの `FetchDxLib.bat` で、公式サイトから `C:\DxLib` へ取得できます。手で置くなら、`C:\DxLib`（と、あれば `C:\DxLib_VC\プロジェクトに追加すべきファイル_VC用`）に置きます。別の場所に置いたときは、環境変数 `MazigatiDxLibDir`（と `MazigatiDxLibVcDir`）にその場所を入れます。
+- DxLib 3.24f。フレームワークのフォルダーの `Setup.bat DxLib` で、公式サイトから `C:\DxLib` へ取得できます。手で置くなら、`C:\DxLib`（と、あれば `C:\DxLib_VC\プロジェクトに追加すべきファイル_VC用`）に置きます。別の場所に置いたときは、環境変数 `MazigatiDxLibDir`（と `MazigatiDxLibVcDir`）にその場所を入れます。
 - フレームワーク（mazigatiDX）のフォルダー。`__NAME__.vcxproj` の `MazigatiDXRoot` が、このフォルダーからの相対パスで指しています（`__FRAMEWORK_RELPATH__`）。
 
 ## 動かす
@@ -25,7 +25,7 @@ mazigatiDX（DxLib を使う C++ のフレームワーク）で作った、最�
 保存のたびに自動で反映する場合だけ、次のように起動します。
 
 ```powershell
-.\x64\Debug\__NAME__.exe --live-coding --live-coding-watch
+.\Intermediate\Binaries\x64\Debug\__NAME__.exe --live-coding --live-coding-watch
 ```
 
 タイトル画面で `TitleScene.cpp` の `OnDraw` にある `"TITLE"` を変更して保存すると、表示が変わります。Enter でゲームに進み、`Source/Gameplay/PlayerMovement.cpp` の `Speed = 320.0f` を `Speed = 480.0f` に変更して保存してみてください。プレイヤーの位置を保ったまま、移動速度が 1.5 倍になります。

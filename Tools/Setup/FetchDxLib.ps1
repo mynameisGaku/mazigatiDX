@@ -1,5 +1,5 @@
 ﻿# DxLib の公式配布物（Visual C++ 版）を、固定バージョン・固定ハッシュで取得して、ビルドが探す場所（既定は C:\DxLib）へ置く。
-#   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\FetchDxLib.ps1 [-Destination C:\DxLib] [-ArchivePath <取得済みの zip>]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\Setup\FetchDxLib.ps1 [-Destination C:\DxLib] [-ArchivePath <取得済みの zip>]
 #
 #   - 置くのは、配布物の「プロジェクトに追加すべきファイル_VC用」フォルダーの中身（ヘッダーと .lib。424 個）だけ。
 #   - 置き場所を変えたら、ビルドの Build\mazigatiDX.props の MazigatiDxLibDir（または同じ名前の環境変数）を、同じ場所に合わせる。
@@ -38,8 +38,9 @@ if ((Test-Path -LiteralPath $Destination) -and (Get-ChildItem -LiteralPath $Dest
     throw "$Destination already exists and is not empty. Pass an empty or new -Destination."
 }
 
-$staging = Join-Path ([IO.Path]::GetTempPath()) ('FrameworkDxLib_' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $staging | Out-Null
+. (Join-Path $PSScriptRoot '..\Intermediate.ps1')
+$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+$staging = New-FrameworkIntermediateWorkspace -Root $projectRoot -Name 'Fetch' -Prefix 'DxLib'
 try
 {
     $archive = $ArchivePath
@@ -87,11 +88,5 @@ try
 }
 finally
 {
-    # 作成した一時ディレクトリーだけを消す。
-    $resolvedStaging = [IO.Path]::GetFullPath($staging)
-    $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if ($resolvedStaging.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolvedStaging -Leaf).StartsWith('FrameworkDxLib_'))
-    {
-        Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
-    }
+    Remove-FrameworkIntermediateWorkspace -Root $projectRoot -Name 'Fetch' -Prefix 'DxLib' -Path $staging
 }

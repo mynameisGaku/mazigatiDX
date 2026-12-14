@@ -53,7 +53,7 @@ float Speed = 100.0f; // 毎秒の移動距離。
 
 `GXPROPERTY( EditAnywhere, meta=(ClampMin=0, ClampMax=10, DisplayName="倍率") )` のようにまとめてもよい。数値の別名の重複、矛盾する編集指定、未対応の指定はエラーになる。
 
-- 対応型は `bool`、`int32` / `int`、`float32` / `float`、`FVector3`、`GXENUM` の列挙、`GXSTRUCT` の値。列挙は [EMovePlane](../Source/Object/MovePlane.h) のように各値の後に `GXUMETA( DisplayName="床面" )` を書ける。異なる int32 の値を使う。飛び番号も選択でき、未定義の値は受け付けない。
+- 対応型は `bool`、`int32` / `int`、`float32` / `float`、`FVector3`、`GXENUM` の列挙、`GXSTRUCT` の値。列挙は [EMovePlane](../Source/Object/MovePlane.h) のように各値の後に `GXMETA( DisplayName="床面" )` を書ける。異なる int32 の値を使う。飛び番号も選択でき、未定義の値は受け付けない。
 - 初期値を省略した数値とベクトルはゼロ、真偽値は false、列挙は最初の値になる。構造体以外に C++ の初期値のない項目があるときは引数なしのコンストラクターを自動生成する。自前の引数なしコンストラクターを使う場合は、それらすべての項目を C++ のメンバー初期値で初期化する。
 - 最初の公開基底型の項目を継承する。親にも `GXCLASS` を付ける。別のインターフェースを併用する場合は [CMover](../Source/Object/Mover.h) のように基底型を先に書く。
 
@@ -74,7 +74,7 @@ const bool bSet = NGXReflection::SetProperty( Settings, FWorldProp::MakeFloat( "
 
 ## 生成と制限
 
-- [GXHeaderTool](../Tools/Reflection/GXHeaderTool.cs) がゲームの `Source` 以下のヘッダーを読み、ビルド中間フォルダーの `LiveGameClasses/GX` に各ヘッダーと `GXReflection.generated.cpp` を生成する。ヘッダーのファイル名は重複させない。実行時の型情報はゲーム本体に組み込む。
+- [GXHeaderTool](../Tools/Reflection/GXHeaderTool.cs) がゲームの `Source` 以下のヘッダーを読み、`Intermediate/Build/<プロジェクト>/<プラットフォーム>/<構成>/LiveGameClasses/GX` に各ヘッダーと `GXReflection.generated.cpp` を生成する。ヘッダーのファイル名は重複させない。実行時の型情報はゲーム本体に組み込む。
 - Live Coding では差し替えるコード用のヘッダーも生成する。関数本体だけの変更なら既存の値を保つ。メンバー、範囲、既定値などヘッダーの変更後はゲーム本体を再ビルドする。
 - 宣言の解析範囲は限定されている。条件コンパイルに依存する宣言、複雑な初期化式、配列、ポインター、任意のテンプレート型は対象外。関数の動的呼び出し、Blueprint 連携、ガベージコレクション、ネットワーク複製も含まない。
 - 検査には `Source/SelfTest` の `RunGXHeaderParserTests.ps1`、`RunEditorViewportSmokeTests.ps1`、`RunEditorPlayTests.ps1`、`RunLiveGameClassTests.ps1` とワールドの自己テストを使う。

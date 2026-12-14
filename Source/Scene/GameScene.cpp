@@ -4,6 +4,7 @@
 #include "Library/Core/Interfaces/Input/IGamepadInput.h"
 #include "Library/Core/Interfaces/Input/IInput.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
 #include "Library/Framework/LiveCoding/LiveGameClassSubsystem.h"
@@ -11,8 +12,6 @@
 #include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Physics/DebugDraw/PhysicsDebugView.h"
-#include "Library/Platform/System/CommandLine.h"
-#include "Library/Platform/System/FileSystem.h"
 #include "Source/Object/OrbitMarker.h"
 #include "Source/Object/PhysicsObjects.h"
 
@@ -25,12 +24,6 @@ namespace
 	constexpr int32 NumInitialBalls = 5;
 
 	const FColor32 BallColors[] = { FColor32::Red, FColor32::Green, FColor32::Blue, FColor32::Yellow };
-
-	// ゲーム内で扱う回転速度は正逆ともに毎秒 10 周までに制限する。
-	bool IsValidSpin( float32 Speed )
-	{
-		return NMath::IsFinite( Speed ) && NMath::Abs( Speed ) <= 3600.0f;
-	}
 }
 
 void CGameScene::OnEnter()
@@ -40,15 +33,6 @@ void CGameScene::OnEnter()
 		FWorldBindings Bindings; // ワールドのタグからゲームのクラスを作る場合はここに登録する。
 		bWorldPlay = Play->SpawnWorld( *this, Bindings );
 		return;
-	}
-
-	// クラスだけを使うプロジェクトでは専用モジュールを要求しない。
-	bLiveCoding = NCommandLine::HasFlag( "live-coding" ) && NFileSystem::FileExists( NFileSystem::GetExecutableDirectory() / "../../LiveCoding/GameModule.cpp" );
-	if ( bLiveCoding )
-	{
-		bInvalidFrame = false;
-		LiveFrame = {};
-		CompileLiveModule();
 	}
 
 	LOG( LogGameScene, Log, "Game scene started (%d initial ball(s))", NumInitialBalls );
@@ -77,24 +61,15 @@ void CGameScene::OnEnter()
 	TSharedPtr<COrbitMarker> Moon = SpawnObject<COrbitMarker>( FVector3( 1.0f, 0.0f, 0.0f ), 0.0f, 5, FColor32::White );
 	Moon->SetName( "Moon" );
 	Moon->AttachToParent( Planet.Get() );
-	if ( bLiveCoding )
-	{
-		SunMarker = Sun;
-		PlanetMarker = Planet;
-	}
 }
 
 void CGameScene::OnExit()
 {
-	LiveModule.Shutdown();
-	SunMarker.Reset();
-	PlanetMarker.Reset();
-
 	// 次のシーンに、この画面の変換を残さない
 	NPhysicsDebugView::SetLineMapper( NPhysicsDebugView::FLineMapper() );
 }
 
-void CGameScene::OnTick( float32 DeltaTime )
+void CGameScene::OnTick( float32 /*DeltaTime*/ )
 {
 	if ( bWorldPlay )
 	{
@@ -107,19 +82,6 @@ void CGameScene::OnTick( float32 DeltaTime )
 	{
 		bSpawn = Input->IsKeyPressed( EKey::Space );
 		bBackToTitle = Input->IsKeyPressed( EKey::Escape );
-		if ( bLiveCoding && Input->IsKeyPressed( EKey::F11 ) )
-		{
-			const bool bControl = Input->IsKeyDown( EKey::LeftControl ) || Input->IsKeyDown( EKey::RightControl ); // 左右どちらの Ctrl でもよい。
-			const bool bAlt = Input->IsKeyDown( EKey::LeftAlt ) || Input->IsKeyDown( EKey::RightAlt ); // 左右どちらの Alt でもよい。
-			if ( bControl && bAlt )
-			{
-				CompileLiveModule();
-			}
-		}
-	}
-	if ( bLiveCoding )
-	{
-		TickLiveModule( DeltaTime );
 	}
 
 	if ( const IGamepadInput* Gamepads = GetAppSubsystem<IGamepadInput>() )
@@ -161,22 +123,9 @@ void CGameScene::OnDraw()
 	}
 	FImmediateDraw Draw( GetDrawExecutor() );
 	Draw.Text( 16, 40, *FString::Printf( "GAME   [Space] Spawn ball   [Esc] Title   Objects: %d", GetNumObjects() ), FColor32::White );
-	if ( bLiveCoding )
-	{
-		const char* Status = bInvalidFrame ? "Invalid output" : "Active"; // 開発中だけ表示する短い結果。
-		if ( LiveModule.IsBuilding() )
-		{
-			Status = "Building";
-		}
-		else if ( LiveModule.HasFailed() )
-		{
-			Status = LiveModule.IsLoaded() ? "Failed, previous active" : "Build failed";
-		}
-		Draw.TextF( 16, 64, FColor32::White, "C++ #%d   %s   %.1f s   %.1f deg/s   [Ctrl+Alt+F11]", LiveModule.GetGeneration(), Status, LiveFrame.ElapsedSeconds, LiveFrame.PlanetSpeed );
-	}
 	if ( const auto* Live = GetGameInstanceSubsystem<CLiveGameClassSubsystem>(); Live && Live->HasRequestedBuild() )
 	{
-		Draw.TextF( 16, bLiveCoding ? 88 : 64, FColor32::White, "%s   %s", *Live->GetStatus(), bLiveCoding ? "" : "[Ctrl+Alt+F11]" );
+		Draw.TextF( 16, 64, FColor32::White, "%s   [Ctrl+Alt+F11]", *Live->GetStatus() );
 	}
 }
 
@@ -189,40 +138,4 @@ void CGameScene::SpawnBall()
 
 	SpawnObject<CPhysicsBall>( FVector3( X, 13.0f, 0.0f ), Radius, Color, BallLifetime );
 	++NumSpawned;
-}
-
-void CGameScene::CompileLiveModule()
-{
-	const FString ProjectRoot = NFileSystem::GetFullPath( NFileSystem::GetExecutableDirectory() / "../.." ); // x64/構成/project.exe からゲームのルートへ戻る。
-	LiveModule.Compile( ProjectRoot, NCommandLine::HasFlag( "live-coding-watch" ) );
-}
-
-void CGameScene::TickLiveModule( float32 DeltaTime )
-{
-	FGameModuleFrame Frame; // DLL の出力を検査するまで、前回の結果と分けておく。
-	Frame.DeltaSeconds = DeltaTime;
-	const int32 PreviousGeneration = LiveModule.GetGeneration(); // 正常に差し替えたフレームだけログを残す。
-	if ( !LiveModule.Tick( Frame ) )
-	{
-		return;
-	}
-
-	bInvalidFrame = !IsValidSpin( Frame.PlanetSpeed ) || !IsValidSpin( Frame.MoonSpeed ) || !NMath::IsFinite( Frame.ElapsedSeconds ) || Frame.ElapsedSeconds < 0.0;
-	if ( bInvalidFrame )
-	{
-		return;
-	}
-	LiveFrame = Frame;
-	if ( const TSharedPtr<COrbitMarker> Sun = SunMarker.Pin(); Sun.IsValid() && Sun->IsAlive() )
-	{
-		Sun->SetSpinDegreesPerSecond( Frame.PlanetSpeed );
-	}
-	if ( const TSharedPtr<COrbitMarker> Planet = PlanetMarker.Pin(); Planet.IsValid() && Planet->IsAlive() )
-	{
-		Planet->SetSpinDegreesPerSecond( Frame.MoonSpeed );
-	}
-	if ( PreviousGeneration != LiveModule.GetGeneration() )
-	{
-		LOG( LogGameScene, Log, "Live game #%d: planet=%.1f moon=%.1f elapsed=%.3f", LiveModule.GetGeneration(), Frame.PlanetSpeed, Frame.MoonSpeed, Frame.ElapsedSeconds );
-	}
 }

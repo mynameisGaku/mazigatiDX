@@ -13,7 +13,7 @@
 //   const FString Logs = Paths.GetLogsDirectory();                   // <ルート>/Saved/Logs
 //   FProjectPaths Test( "C:/Temp/Run1" );                           // 検査用に、別のルートを基準にする
 //
-//   - 返すのはパスの文字列だけ。フォルダは作らない（作るのは使う側。NFileSystem::EnsureDirectory）
+//   - Get で始まる関数はパスだけを返す。CreatePendingFile はファイルも作る。
 //   - 区切りは '/'
 //=============================================================================
 class FProjectPaths
@@ -31,6 +31,12 @@ public:
 
 	// <ルート>/Config
 	FString GetConfigDirectory() const;
+	// プロジェクト内で再生成できるファイルを置く。ディレクトリの作成は呼び出し側で行う。
+	FString GetIntermediateDirectory() const;
+	// 開発用の実行ファイルを生成したプロジェクトを探す。配布先や任意の場所では空を返す。
+	static FString GetBuildProjectRoot();
+	// 設定やセーブの置換前に Intermediate に一時ファイルを新規作成する。失敗時は空、成功時の後始末は呼び出し側が行う。
+	static FString CreatePendingFile( const FString& Destination, const FString& Text = FString() );
 	// <ルート>/Saved（保存する物の親）
 	FString GetSavedDirectory() const;
 	// <ルート>/Saved/Logs

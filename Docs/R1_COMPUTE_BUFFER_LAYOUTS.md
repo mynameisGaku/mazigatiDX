@@ -49,7 +49,7 @@ b13、64KiB定数の最後の要素、2048バイト構造体の最後のfieldを
 
 通常アプリは前段のフレーム・解除・画素通知の検査シーンを再利用します。RAW検査とは別の起動指定で、定数／構造体／RAWを同じdispatchへ渡し、初回のindexなし、その後のindex付き、提出前の登録解除と別世代の再作成を六フレーム確認します。CPUバッファreadbackは呼ばず、既定GPU／WARP×ImGuiあり／なしで実行します。
 
-Debug／Releaseは各4 projectが警告・エラー0でビルドでき、既定GPU／WARPはそれぞれ90条件・失敗0、SDKデバッグ層の警告・エラー0でした。通常アプリは両構成で各4起動・各6フレームが成功しました。移動・Cへの改名・描画PSOの分離後にも再実行し、RunAllChecks.ps1 -SkipBuild -Quickは26項目が成功しています。検査側の対応コミットは [8a9291180c4a9dd8c7250e6e374bc47e9ca64869](https://github.com/mynameisGaku/framework-test/commit/8a9291180c4a9dd8c7250e6e374bc47e9ca64869) です。出力と中間ファイルは検証用コピーのSaved/ComputeBufferLayoutsとSaved/ComputeBufferLayoutsContract/<構成>へ分離し、開発用のCL追跡ファイルを使いません。
+Debug／Releaseは各4 projectが警告・エラー0でビルドでき、既定GPU／WARPはそれぞれ90条件・失敗0、SDKデバッグ層の警告・エラー0でした。通常アプリは両構成で各4起動・各6フレームが成功しました。移動・Cへの改名・描画PSOの分離後にも再実行し、RunAllChecks.ps1 -SkipBuild -Quickは26項目が成功しています。検査側の対応コミットは [8a9291180c4a9dd8c7250e6e374bc47e9ca64869](https://github.com/mynameisGaku/framework-test/commit/8a9291180c4a9dd8c7250e6e374bc47e9ca64869) です。現在の出力と中間ファイルは検証用コピーの `Intermediate/SelfTest/ComputeBufferLayoutsContract/<構成>` に置き、開発用の CL 追跡ファイルから分離します。
 
 ## 残る範囲
 

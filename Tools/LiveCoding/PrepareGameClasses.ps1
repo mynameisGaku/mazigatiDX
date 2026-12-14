@@ -119,7 +119,7 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
     $path = [IO.Path]::GetFullPath($path)
     if (!$path.StartsWith($source + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
     $relative = $path.Substring($root.Length).Replace('\','/')
-    if ($relative -like 'Source/SelfTest/*' -or $relative -notlike '*.cpp') { continue }
+    if ($relative -like 'Source/SelfTest/*' -or $relative -like 'Source/LiveCoding/*' -or $relative -notlike '*.cpp') { continue }
     if ($excluded -eq 'true' -or ![IO.File]::Exists($path)) {
         [void]$excludedSources.Add($relative)
         continue
@@ -167,7 +167,7 @@ $directories.Push($source)
 while ($directories.Count) {
     foreach ($item in Get-ChildItem -LiteralPath $directories.Pop() -Force) {
         if ($item.PSIsContainer) {
-            if ($item.FullName -ne "$source\SelfTest" -and !$item.LinkType) { $directories.Push($item.FullName) }
+            if ($item.FullName -notin "$source\SelfTest","$source\LiveCoding" -and !$item.LinkType) { $directories.Push($item.FullName) }
         } elseif ($automatic -and $item.Extension -eq '.cpp') {
             [void]$excludedSources.Add($item.FullName.Substring($root.Length).Replace('\','/'))
         } elseif ($item.Extension -in '.h','.hpp','.inl','.hxx') {
@@ -207,7 +207,15 @@ else {
     Write-LiveFile 'WatchOwner.txt' ''
 }
 $gxDirectory = Join-Path $Directory 'GX'
-$gxTypes = @(Invoke-GXHeaderTool $gxDirectory $gxInputs $true)
+$originalTemp, $originalTmp = $env:TEMP, $env:TMP
+try {
+    # ヘッダー解析ツールの C# コンパイル時に作る一時ファイルも、この構成の中間フォルダーに置く。
+    $env:TEMP = $env:TMP = [IO.Path]::GetFullPath($Directory)
+    $gxTypes = @(Invoke-GXHeaderTool $gxDirectory $gxInputs $true)
+}
+finally {
+    $env:TEMP, $env:TMP = $originalTemp, $originalTmp
+}
 $gxSource = if ($gxTypes.Count) { Join-Path $gxDirectory 'GXReflection.generated.cpp' } else { '' }
 Write-LiveFile 'GXSource.txt' $gxSource
 Add-GXClassProperties $gxTypes $worldClasses

@@ -26,7 +26,7 @@
 
 `EngineContent/SampleShaders` はビルド時の組み込み対象の外にあり、各サンプルが開始時に `Engine:/SampleShaders/...` から読み込みます。PostEffects と Shaders の `Scene.hlsl` は頂点と場面の描画用、`Screen.hlsl` は画面への効果用です。シェーダー段と入口を指定して `CShader::CompileFile` で作るため、ファイルを編集したらサンプルを開き直して確認できます。Deferred はステージごとの HLSL と共通の HLSLI をファイルから読み、製品の G-buffer とライトカリングの部品を連ねて `CShader::Compile` で作ります。両フォルダーとも配布時は `PackageGame.ps1` が `EngineContent` の一部としてコピーします。[D3DCompile のファイル名と入口の指定](https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
 
-`mazigatiDX.vcxproj` の `MazigatiSourceRoots` は `EngineContent` を含みます。`GenerateProjectFiles.bat` は HLSL・HLSLI・FX・GLSL・各段の拡張子・Metal・WGSL・USF/USH を `None` 項目として一覧に載せ、フォルダーをフィルターへ反映します。複数のエントリーや断片を持つため、Visual Studio の `FxCompile` による自動コンパイルにはしません。通常の利用側はライブラリのプロジェクト参照を通じて生成が実行されます。DX12 の実装 cpp を直接コンパイルする検査プロジェクトは、同じ `EngineShaders.targets` を取り込みます。
+`Build/mazigatiDX.vcxproj` の `MazigatiSourceRoots` は `EngineContent` を含みます。`GenerateProjectFiles.bat` は HLSL・HLSLI・FX・GLSL・各段の拡張子・Metal・WGSL・USF/USH を `None` 項目として一覧に載せ、フォルダーをフィルターへ反映します。複数のエントリーや断片を持つため、Visual Studio の `FxCompile` による自動コンパイルにはしません。通常の利用側はライブラリのプロジェクト参照を通じて生成が実行されます。DX12 の実装 cpp を直接コンパイルする検査プロジェクトは、同じ `EngineShaders.targets` を取り込みます。
 
 検査は `Source/SelfTest/RunEngineShaderSourceTests.ps1 -FrameworkRoot <ルート>` です。正本の保持、生成名、変更の反映、無変更時の時刻、不正入力、ソリューションの一覧と重複、無関係な項目の保持を調べます。小さな C++ プロジェクトを実際にビルドし、HLSL のみの編集で実行結果が変わること、IDE が参照する tlog に入力が記録されることも検査します。`RunAllChecks.ps1` にも登録しています。新しい言語ファイルを追加・移動したときは、プロジェクト一覧も再生成してください。
 

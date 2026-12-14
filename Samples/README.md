@@ -5,7 +5,7 @@ mazigatiDX の機能を、1 つずつ動かして見られるサンプル集で�
 ## 動かす
 
 1. `project.sln` を開き、`Samples` プロジェクトを x64 の Debug か Release でビルドします（フレームワーク本体の `mazigatiDX` が先にビルドされます）。
-2. `Samples` を起動します。作業フォルダーは `Samples` フォルダーです（`Config` と `Assets` を使います）。
+2. `Samples` を起動します。実行ファイルは `../Intermediate/Binaries/x64/<構成>/Samples.exe` です。作業フォルダーは `Samples` フォルダーです（`Config` と `Assets` を使います）。
 3. サンプルを直接動かすには、起動引数 `--sample=Hello` のように、サンプルの名前を付けます。一覧の画面（Browser）で、最初に選んでおくサンプルは、`--browser-select=Shapes3D` のように指定できます（検査用。キー操作なしで、その項目を選んだ画面を撮れます）。
 
 デバッグ表示は、F1（ウィンドウ）、F2（プロファイラー）、F3（コンソール。Debug だけ）、F11（フルスクリーン）です。
@@ -44,6 +44,7 @@ mazigatiDX の機能を、1 つずつ動かして見られるサンプル集で�
 |`Effects`|エフェクト（`.gxeffect`。内蔵のパーティクル）。夜の舞台に台座を並べて、オーラ・炎・火花・マテリアル（Particle ドメイン）で描く炎・尾を引く帯・枝分かれする雷・終点を指定できる雷を再生する。← → で選び、Space で最初から、↑ ↓ で大きさ、マウスで雷の終点と帯の先頭（選んでいるもの）を動かす。エフェクトは`FEffectBackendRegistry::Global().Play( パス, Assets, FEffectPlayParams, 位置 )`で作り、`IEffectPlayback`の`SetTransform` / `SetTargetPosition` / `Update` / `Record`を呼ぶだけ（ゲームのオブジェクトには、`CEffectComponent`を付けるのが手軽）。`--select=番号`で、最初に選ぶものを決められる|
 |`Platformer2D`|横スクロールのアクション（有名な配管工のゲームのような遊び）。右へ進んでゴールのポールを目指す。走る・ジャンプ（押している間は高く）・敵を踏む・ブロックを下から叩く。敵は、歩く敵（踏むとつぶれる）と甲羅の敵（踏むと甲羅になり、蹴ると滑って、ほかの敵を倒す）。パワーアップは、キノコで大きく、花でファイア（X / J で火の玉）、スターで 10 秒無敵。敵に当たると一段階小さくなり、小さいときに当たるとやられる。**状態は、ステートマシン（`Assets/Platformer/*.gxstate`）が決める**: 主人公は、階層のステートマシン（Alive の中が ちいさい / 小さくなった直後 / おおきい / ファイア。やられた・ゴール・ゲームオーバー。キノコ・花・ダメージは、イベントで遷移する）、敵は、歩く・止まった甲羅・すべる甲羅・つぶれる・吹き飛ぶ、のステートマシン。コードは、各ステートの動きだけ。A / D か左右キー、Shift で走る、Space / Z でジャンプ。`--autoplay`で自動で遊ぶ（画面の確認用。**ビヘイビアツリー**`Autopilot2D.gxbt`が、操作をブラックボードへ書く）、`--form=big / fire`・`--star`で最初の姿を決められる|
 |`Platformer3D`|3D のアクション（`Platformer2D`と同じルールの、3D 版）。奥（+Z）へ進んでゴールを目指す。カメラは主人公の後ろから追い、W A S D（カメラから見た向き）で動き、← → か Q / E でカメラを回す。追いかけてくる敵、甲羅の敵、階段・土管・浮いた足場・穴、ブロック（コイン / キノコ・花 / スター / レンガ）、コイン。足元の影の丸で、高さの見当が付く。主人公・甲羅の敵のステートマシンと、自動操作のビヘイビアツリーは、2D と同じ仕組み（部品も共通）。追いかけてくる敵は、**頭脳がビヘイビアツリー**（`Chaser3D.gxbt`: 死んでいたら何もしない / 近ければ追いかける / そうでなければ うろうろして休む）、体の状態がステートマシン（`Chaser3D.gxstate`: 生きている・つぶれる・吹き飛ぶ）|
+|`LiveCoding`|公転の速度を専用 DLL で変更する例。通常起動ではビルドを始めない。`--sample=LiveCoding --live-coding --live-coding-watch` で起動し、[GameModule.cpp](Source/LiveCoding/GameModule.cpp) の速度を変えて保存すると、現在の位置を保って回転が変わる。[動かし方](../Docs/EDITOR_LIVE_CODING.md#専用モジュールを変更する)|
 |`Physics`|物理（Jolt）。横から見た 2D の画面で、剛体（球・箱が落ちて積もる。動かない床・壁・足場）、関節（ロープでぶら下がった球が振り子のように揺れる。`FConstraintSettings::Distance`）、センサー（緑の枠。入った / 出た物を接触の通知で数える）、空間クエリ（マウスが指す物を`RayCast`で見つけて白く縁取り、左クリックで蹴る）を見せる。Space / 右クリックで物を足せる。F4 で物理の形の線（デバッグビュー）を出せる|
 |`AI`|AI（ステートマシンとビヘイビアツリー）。Hero（`Hero.gxstate`。Idle / Run / Attack / Hurt のステートマシン）を A / D キーで歩かせ、Space / J で攻撃させる。Guard（`Guard.gxbt`。見回り・追いかけ・攻撃）・Scout（`Scout.gxbt`。遠くから見つけて付きまとう）・Villager（`Villager.gxbt`。巡回するだけ）は、同じ C++ のクラスに別のツリー（JSON）を渡しただけ。F1 > AI Debugger で、ステート・ノード・ブラックボードを見られ、AI Editor で、ファイルを編集して保存すると、動いたまま反映される（`--tool=ai` / `--tool=aieditor` で最初から開く。`--ai-count=300` で、負荷の確認用に見張りを増やす）|
 
@@ -83,6 +84,8 @@ Samples/
     Effects/                    サンプル Effects: シーン（CEffectsSample）と、状態（FEffectsState）、再生を作って動かす CEffectsGallery、舞台と粒子を描く CEffectsView
     Platformer2D/               サンプル Platformer2D（Assets/Platformer/ に、ステートマシン・ビヘイビアツリー・ブラックボードのデータがある）: シーン（CPlatformer2DSample）と、面（FPlatformer2DLevel。タイルと当たり）、状態（FPlatformer2DState）、オブジェクト（CPlatformer2DPlayer、CPlatformer2DEnemy / CPlatformer2DWalker / CPlatformer2DShelled、CPlatformer2DPowerUp、CPlatformer2DFireball、CPlatformer2DCoinPop、CPlatformer2DLevelView、CPlatformer2DHud）
     Platformer3D/               サンプル Platformer3D: シーン（CPlatformer3DSample）と、面（FPlatformer3DLevel。箱と当たり）、状態（FPlatformer3DState）、アクター（CPlatformer3DActor を継承: CPlatformer3DPlayer、CPlatformer3DEnemy / CPlatformer3DWalker / CPlatformer3DShelled、CPlatformer3DPowerUp、CPlatformer3DFireball、CPlatformer3DCoinPop）、CPlatformer3DView（カメラとライトを決めて、すべてのアクターの 3D を記録する）、CPlatformer3DHud
+    Programming/                サンプル LiveCoding のシーンと DLL の呼び出し側
+    LiveCoding/                 ゲームとエディターの専用 DLL の作例。通常のビルドではコンパイルしない
     Audio/                      サンプル Audio: シーン（CAudioSample）と、オブジェクト（CToneKeys、CPanBall、CSynthPad）、音を計算で作る関数（NToneMaker）
     Physics/                    サンプル Physics: シーン（CPhysicsSample。`IPhysicsScene` も継承して、物理のワールドを持つ）と、オブジェクト（CStaticBlock、CPhysicsBody、CRopeJoint、CSensorZone）
     Input/                      サンプル Input: シーン（CInputSample）と、オブジェクト（CKeyboardView、CMouseView、CGamepadView）

@@ -46,9 +46,13 @@ Windows側は[DrawTextW](https://learn.microsoft.com/en-us/windows/win32/api/win
 
 ## UIを作らない起動
 
+リポジトリのルートから実行します。
+
 ```powershell
-.\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --no-imgui --capture=game.png --capture-frame=10 --capture-exit
-.\x64\Debug\Samples.exe --backend=dx12 --dx12-warp=true --sample=Geometry3D --no-imgui --capture=large.png --capture-scale=2 --capture-frame=10 --capture-exit
+Push-Location .\Samples
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --sample=Canvas2D --no-imgui --capture=game.png --capture-frame=10 --capture-exit
+..\Intermediate\Binaries\x64\Debug\Samples.exe --backend=dx12 --dx12-warp=true --sample=Geometry3D --no-imgui --capture=large.png --capture-scale=2 --capture-frame=10 --capture-exit
+Pop-Location
 ```
 
 SamplesのConfig・AssetsとEngineContentを利用できる作業場所から起動します。共通の--no-imguiは起動設定のbEnableImGuiをfalseにします。DX12はその場合、ImGui文脈とWin32／DX12のUI接続を作りません。ゲーム文字・図形・入力・撮影のためにUIを再有効化しません。DebugOverlayも文脈がないときはUIを記録しません。
@@ -76,7 +80,7 @@ UIなしの実行ファイルのmap、依存とその負例、全1723ファイ�
 
 既知のReleaseのLNK1103を避けるため、検証用コピーの既存iobj／ipdbだけを退避して同じ最適化設定でリンクしました。VendorModulesや最適化設定による回避は追加していません。
 
-検証のログ・画像はSaved/NativeGameDrawとSaved/CaptureTests/<構成>へ保存します。互換台帳は458項目で、Verifiedは増やしていません。ゲームの既存全描画命令とFontアセット、一般描画先、非同期転送、複数ベンダーの一致や性能評価、R1／R2全体を完成させた意味ではありません。
+現在、独立した検査のビルド出力は `Intermediate/SelfTest/NativeGameContract/<構成>`、起動時のログと画像は `Intermediate/SelfTest/CaptureTests/<構成>` に保存します。互換台帳は458項目で、Verifiedは増やしていません。ゲームの既存全描画命令とFontアセット、一般描画先、非同期転送、複数ベンダーの一致や性能評価、R1／R2全体を完成させた意味ではありません。
 
 制御文のAllman形式と括弧内を一行に保つ書式はTools/GameRendering.clang-formatで固定しています。今回のC++だけへ明示適用する設定で、通常ビルドの依存は増やしません。Visual Studio同梱clang-format 22.1.3の--dry-run --Werror --style=file:Tools/GameRendering.clang-formatを対象ファイルへ適用して確認しています。既存のSource/SelfTest/CheckSourceFormat.ps1でもUTF-8 BOM・CRLF・括弧を確認します。
 

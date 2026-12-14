@@ -7,7 +7,9 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Types/CString.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/Core/File/File.h"
 #include "Library/Framework/Subsystem/SubsystemCollection.h"
+#include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/DxLib/DxLibInclude.h"
 #include "Library/Platform/DxLib/DxLibTypes.h"
 #include "Library/Platform/DxLib/Render/DxLibVertex.h"
@@ -607,6 +609,49 @@ int32 CDxLibAssetBackendSubsystem::LoadModel( const FString& Path, bool bAsync )
 {
 	FAsyncScope Scope( bAsync );
 	const int32 Model = MV1LoadModel( *Path ); // 新しく読み込んだnative model handle。
+	if ( Model >= 0 )
+	{
+		ModelFrameLocalMatrixOverrides.Remove( Model );
+	}
+	return Model;
+}
+
+int32 CDxLibAssetBackendSubsystem::LoadModelForExport( const FString& XText, const FString& OutputPath )
+{
+	// 画像の読み込みに渡すデータはこの呼び出し内でのみ有効。外部の非同期設定は変更しない。
+	if ( XText.IsEmpty() || OutputPath.IsEmpty() || GetUseASyncLoadFlag() != FALSE )
+	{
+		return NAsset::InvalidHandle;
+	}
+
+	// DxLib が画像をコピーするまで、参照の基準と読み込み済みのバイト列を保持する。
+	struct FExportImageSource
+	{
+		FString Directory; // 出力する .mv1 の親フォルダー。
+		TArray<uint8> Bytes; // 画像を一枚ずつ読み込む領域。
+	};
+	const FString Absolute = NFileSystem::GetFullPath( OutputPath ).Replace( "\\", "/" ); // 出力ファイルはまだ存在しなくてよい。
+	FExportImageSource Images; // 変換ごとに独立した画像読み込み用の状態。
+	Images.Directory = Absolute.Left( Absolute.FindLast( "/" ) );
+
+	// .x に記録した相対パスを変えず、ファイルを開くときだけ出力先から解決する。
+	const auto ReadImage = []( const char* Name, void** Data, int* Size, void* Context ) -> int
+	{
+		FExportImageSource& Source = *static_cast<FExportImageSource*>( Context ); // 呼び出し中の変換が所有する領域。
+		const FString Reference = FString( Name ).Replace( "\\", "/" ); // 別ドライブを参照する画像は絶対パスのまま使う。
+		const bool bAbsolute = Reference.StartsWith( "/" ) || ( Reference.Len() >= 2 && Reference[1] == ':' ); // 絶対パスには保存先を付けない。
+		const FString Path = bAbsolute ? Reference : Source.Directory / Reference; // 元の画像または展開済みの画像。
+		if ( !NFile::ReadAllBytes( Path, Source.Bytes ) || Source.Bytes.IsEmpty() )
+		{
+			return -1;
+		}
+		*Data = Source.Bytes.GetData();
+		*Size = Source.Bytes.Num();
+		return 0;
+	};
+
+	// DxLib は各画像を呼び出し中にコピーする。次の読み込みまでの領域は Images が所有する。
+	const int32 Model = MV1LoadModelFromMem( *XText, XText.Len(), ReadImage, nullptr, &Images );
 	if ( Model >= 0 )
 	{
 		ModelFrameLocalMatrixOverrides.Remove( Model );

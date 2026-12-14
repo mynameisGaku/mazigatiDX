@@ -15,13 +15,13 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\Reflection\GXHeaderTool.ps1')
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName # 今回実行しているゲームのルート。
 $source = Join-Path $root 'Source' # ゲームの通常のソースのみを対象にする。
-$saved = Join-Path $root 'Saved'
-$generations = Join-Path $saved 'LiveClasses'
+$intermediate = Join-Path $root 'Intermediate'
+$generations = Join-Path $intermediate 'LiveClasses'
 $stage = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\') # このビルド専用の作業領域。
 if (![IO.Path]::GetDirectoryName($stage).Equals($generations, [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'OutputDirectory must be a generation directory directly under <ProjectRoot>\Saved\LiveClasses.'
+    throw 'OutputDirectory must be a generation directory directly under <ProjectRoot>\Intermediate\LiveClasses.'
 }
-foreach ($folder in $source, $saved, $generations, $stage) {
+foreach ($folder in $source, $intermediate, $generations, $stage) {
     if ((Test-Path -LiteralPath $folder) -and ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Refusing linked directory: $folder"
     }
@@ -63,7 +63,7 @@ if ($automatic) {
 # 実際の Source を起点にたどる。設定ファイルのパスは照合にしか使わない。
 function Get-GameClassFiles([string] $Folder) {
     foreach ($entry in Get-ChildItem -LiteralPath $Folder -Force) {
-        if ($Folder -eq $source -and $entry.Name -eq 'SelfTest') {
+        if ($Folder -eq $source -and $entry.Name -in 'SelfTest','LiveCoding') {
             continue
         }
         if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -222,8 +222,11 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
 
 # 既存の作業場所を再利用しない。実行中のゲームが開いたログはこのフォルダーの外にある。
 $work = (New-Item -Path (Join-Path $stage 'Work') -ItemType Directory).FullName
+$originalTemp, $originalTmp = $env:TEMP, $env:TMP
 try {
     $objects = (New-Item -Path (Join-Path $work 'obj') -ItemType Directory).FullName
+    # ヘッダー生成とコンパイラーの一時ファイルも作業領域と一緒に片付ける。
+    $env:TEMP = $env:TMP = $objects
     Confirm-GameClassFiles -Snapshot
     # 本体と同じハッシュのコピーだけを使い、DLL には型登録用の実装を含めない。
     if ($info.PSObject.Properties['ReflectionTypes'] -and $info.ReflectionTypes.Count) {
@@ -235,9 +238,7 @@ try {
         Invoke-GXHeaderTool (Join-Path $objects 'GX') $gxInputs $false
     }
     [IO.File]::Copy($imports, (Join-Path $objects 'GameHost.lib'))
-    $locator = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $builder = & $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
-    if (!$builder) { throw 'MSBuild with MSVC x64 tools was not found.' }
+    $builder = & (Join-Path $PSScriptRoot '..\FindMSBuild.ps1')
     $project = Join-Path $PSScriptRoot 'GameClasses.vcxproj' # ツールと同じ開発ツリーのヘッダーを使う。
     & $builder $project /nologo /nr:false /m:1 /v:minimal /t:Build "/p:Configuration=$configuration" /p:Platform=x64 "/p:LiveStage=$work" | ForEach-Object {
         # 診断に一時コピーの名前が出た場合は、編集元のファイルを開けるようにする。
@@ -250,9 +251,10 @@ try {
     [IO.File]::Copy((Join-Path $objects 'GameClasses.dll'), (Join-Path $stage 'GameClasses.dll'))
 }
 finally {
+    $env:TEMP, $env:TMP = $originalTemp, $originalTmp
     # 成功・失敗のどちらでも、今回作ったソースのコピーと中間ファイルだけを消す。
     $owned = Get-Item -LiteralPath $work -Force
-    foreach ($folder in $saved, $generations, $stage, $work) {
+    foreach ($folder in $intermediate, $generations, $stage, $work) {
         if ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw "Refusing linked build directory: $folder"
         }

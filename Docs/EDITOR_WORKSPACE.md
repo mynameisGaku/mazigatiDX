@@ -1,12 +1,14 @@
 ﻿# エディターの操作
 
-リポジトリのルートを作業フォルダーとして、`x64/Debug/Editor.exe` または `x64/Release/Editor.exe` を起動する。他のプロジェクトを編集する場合は `--assets` でゲームの Assets フォルダーを指定する。
+リポジトリのルートを作業フォルダーとして、`Intermediate/Binaries/x64/Debug/Editor.exe` または `Intermediate/Binaries/x64/Release/Editor.exe` を起動する。他のプロジェクトを編集する場合は `--assets` でゲームの Assets フォルダーを指定する。
 
 ```powershell
-.\x64\Release\Editor.exe --assets="D:/Games/MyGame/Assets" --backend=dx12 --culture=ja
+.\Intermediate\Binaries\x64\Release\Editor.exe --assets="D:/Games/MyGame/Assets" --backend=dx12 --culture=ja
 ```
 
 エディター自体のウィンドウ設定は作業フォルダーの `Config/ScreenConfig.json` にある。`Editor` フォルダーから起動する場合は `Editor/Config/ScreenConfig.json` が対象になる。ゲーム側の [描画 API の選択](GRAPHICS_API.md) は「プロジェクト」から変更する。
+
+パネルの配置は起動元プロジェクトの `Saved/ImGui/imgui.ini` に保存する。初回だけ、保存先に設定がなければ従来の `imgui.ini` を作業フォルダー、プロジェクト直下の順で探して読み込む。旧ファイルは変更しない。エディターから起動した再生セッションはこの設定を読み書きしない。
 
 標準配置は左に「アクターを配置」、中央にビューポート、右に「アウトライナー」と「詳細」、下に「コンテンツブラウザ」。文字の初期倍率は 85% で、起動中は「ウィンドウ」→「文字サイズ」で 75〜125% に変更できる。上の再生ボタンから、編集中のワールドをゲームで試せる。
 
@@ -49,12 +51,12 @@ Windows x64 でエディターとゲームを同じ構成（Debug または Rele
 保存済みのワールドは Assets からの相対名で指定する。単体起動も配置したカメラを使う。使えるカメラがなければ既定の視点から始まる。
 
 ```powershell
-.\x64\Release\project.exe --play-world="Worlds/Stage.gxworld"
+.\Intermediate\Binaries\x64\Release\project.exe --play-world="Worlds/Stage.gxworld"
 ```
 
 - 付属ゲームと Minimal は両方の起動方法で同じシーンを使う。初期シーンの選択は [GameApplication.cpp](../Source/Application/GameApplication.cpp)、配置は [GameScene.cpp](../Source/Scene/GameScene.cpp) にある。独自ゲームでも `GetSubsystem<CWorldPlaySubsystem>()` があるときにプレイ用のシーンを選び、最初の `OnEnter` で `SpawnWorld( *this, Bindings )` を呼ぶ。タグに対応するゲームクラスを `FWorldBindings` に登録できる。見本の 2D 操作はワールド再生時に省いている。
 - [NWorld::AttachPlayView](../Library/Framework/World/Runtime/WorldView.h) が配置したカメラを追い、メッシュ、モデル、画像板、粒子を同じ視点で描く。`NWorld::GetViewCamera( Scene, Out, false )` で自由カメラを除いたゲーム側の視点を取得できる。`NWorld::AttachView` を呼ぶと追従を解除して指定した視点に切り替わる。ゲームが追加で描く物体や UI はワールドの色補正の対象外。再生の一時停止中も描画とゲームインスタンスのサブシステムは動く。シーンの更新と物理は止まる。
-- ビルド時に `Source/Application/GameApplication.cpp` のあるゲームの隣に `.play` が生成される。中央表示に対応する版は `2`。古いゲームはエディターと同じ構成で再ビルドする。手編集は不要。独自のフォルダー構成では MSBuild の `MazigatiPlay` を `true` にする。エディターは `x64/<構成>` で対応するゲームが一つのときだけ起動する。見つからないときはゲームを再ビルドする。
+- ビルド時に `Source/Application/GameApplication.cpp` のあるゲームの隣に `.play` が生成される。中央表示に対応する版は `2`。古いゲームはエディターと同じ構成で再ビルドする。手編集は不要。独自のフォルダー構成では MSBuild の `MazigatiPlay` を `true` にする。エディターは `Intermediate/Binaries/x64/<構成>` で対応するゲームが一つのときだけ起動する。見つからないときはゲームを再ビルドする。
 
 ## ワールドにアセットを置く
 

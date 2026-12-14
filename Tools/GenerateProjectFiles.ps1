@@ -6,7 +6,7 @@
 param([Parameter(Mandatory = $true)][string]$Root)
 
 $ErrorActionPreference = 'Stop'
-$root = $Root.TrimEnd('\')
+$root = (Get-Item -LiteralPath $Root -ErrorAction Stop).FullName.TrimEnd('\')
 
 # ---- Helper: relative path (.NET 4.x compatible) ----
 function Get-RelPath([string]$base, [string]$full) {
@@ -20,7 +20,15 @@ function Get-RelPath([string]$base, [string]$full) {
 }
 
 # ---- Find the .vcxproj files (the solution has more than one: the framework library, the game, ...) ----
-$vcxprojFiles = @(Get-ChildItem -Path $root -Filter '*.vcxproj' -File |
+# 本体のプロジェクト定義は Build にまとめる。外部ゲームはソリューションと同じ場所に置く。
+$prefix = ''
+$projectFolder = $root
+if (Test-Path -LiteralPath (Join-Path $root 'Build\mazigatiDX.vcxproj') -PathType Leaf)
+{
+    $prefix = '..\'
+    $projectFolder = Join-Path $root 'Build'
+}
+$vcxprojFiles = @(Get-ChildItem -LiteralPath $projectFolder -Filter '*.vcxproj' -File |
                   Where-Object { $_.Name -notmatch '\.user$' })
 if ($vcxprojFiles.Count -eq 0)
 {
@@ -31,7 +39,7 @@ if ($vcxprojFiles.Count -eq 0)
 # ---- Directories to exclude from scan ----
 # Skips: hidden dirs (.*), build output dirs (named after the projects), known platform/config names
 $excludeNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($d in @('Debug', 'Release', 'x64', 'x86', 'Win32', 'ARM', 'ARM64', 'bin', 'obj', 'out'))
+foreach ($d in @('Debug', 'Release', 'x64', 'x86', 'Win32', 'ARM', 'ARM64', 'bin', 'obj', 'out', 'Intermediate'))
 {
     [void]$excludeNames.Add($d)
 }
@@ -105,10 +113,8 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
         }
     }
 
-    # Visual Studio does not apply the .filters file to files that a wildcard item expands to: they would all show up loose at the project
-    # root, whatever the .filters file says. So the SelfTest files that exist now are listed one by one in the .vcxproj too, each with a
-    # condition that the file exists (the build works the same when Source\SelfTest is absent). A wildcard item that excludes the listed
-    # files is kept after them, so a file added later still builds without regenerating (it shows at the root until this script is run again).
+    # Visual Studio で直下に並ばないよう、検査もファイル単位でプロジェクトとフィルターへ同時登録する。
+    # 別リポジトリが外れた場合は各ファイルの Exists 条件で対象から外す。
     $selfTestCompile = [System.Collections.Generic.List[hashtable]]::new()
     $selfTestInclude = [System.Collections.Generic.List[hashtable]]::new()
     $hasSource = $sourceRoots -contains 'Source'
@@ -183,10 +189,6 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
         }
     }
 
-    # .vcxproj: the wildcard items that pick up files added later (the ones listed one by one are excluded, so nothing is built twice)
-    $wildcardCompile = "$selfTestDir\**\*.cpp"
-    $wildcardInclude = "$selfTestDir\**\*.h"
-
     # .filters: the existing files, with their sub folders as filters
     foreach ($item in @($selfTestCompile) + @($selfTestInclude))
     {
@@ -219,21 +221,21 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $compileItems)
     {
         $el = $vcx.CreateElement('ClCompile', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
+        # ゲームの専用 DLL は一覧から編集できる。エディターの実装は通常どおり本体にリンクする。
+        if ($vcxprojFile.BaseName -ne 'Editor' -and $item.RelPath -like 'Source\LiveCoding\*')
+        {
+            $exclude = $vcx.CreateElement('ExcludedFromBuild', $ns)
+            $exclude.InnerText = 'true'
+            [void]$el.AppendChild($exclude)
+        }
         [void]$cg.AppendChild($el)
     }
     foreach ($item in $selfTestCompile)
     {
         $el = $vcx.CreateElement('ClCompile', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
-        $el.SetAttribute('Condition', "Exists('$($item.RelPath)')")
-        [void]$cg.AppendChild($el)
-    }
-    if ($hasSource)
-    {
-        $el = $vcx.CreateElement('ClCompile', $ns)
-        $el.SetAttribute('Include', $wildcardCompile)
-        $el.SetAttribute('Exclude', '@(ClCompile)')
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
+        $el.SetAttribute('Condition', "Exists('$prefix$($item.RelPath)')")
         [void]$cg.AppendChild($el)
     }
     [void]$proj.AppendChild($cg)
@@ -242,21 +244,14 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $includeItems)
     {
         $el = $vcx.CreateElement('ClInclude', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         [void]$ig.AppendChild($el)
     }
     foreach ($item in $selfTestInclude)
     {
         $el = $vcx.CreateElement('ClInclude', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
-        $el.SetAttribute('Condition', "Exists('$($item.RelPath)')")
-        [void]$ig.AppendChild($el)
-    }
-    if ($hasSource)
-    {
-        $el = $vcx.CreateElement('ClInclude', $ns)
-        $el.SetAttribute('Include', $wildcardInclude)
-        $el.SetAttribute('Exclude', '@(ClInclude)')
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
+        $el.SetAttribute('Condition', "Exists('$prefix$($item.RelPath)')")
         [void]$ig.AppendChild($el)
     }
     [void]$proj.AppendChild($ig)
@@ -266,7 +261,7 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $shaderItems)
     {
         $el = $vcx.CreateElement('None', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         [void]$sg.AppendChild($el)
     }
     [void]$proj.AppendChild($sg)
@@ -287,7 +282,7 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $compileItems)
     {
         $el = $fxml.CreateElement('ClCompile', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         if ($item.Filter)
         {
             $fe = $fxml.CreateElement('Filter', $ns)
@@ -299,7 +294,7 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $selfTestCompile)
     {
         $el = $fxml.CreateElement('ClCompile', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         $fe = $fxml.CreateElement('Filter', $ns)
         $fe.InnerText = $item.Filter
         [void]$el.AppendChild($fe)
@@ -311,7 +306,7 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $includeItems)
     {
         $el = $fxml.CreateElement('ClInclude', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         if ($item.Filter)
         {
             $fe = $fxml.CreateElement('Filter', $ns)
@@ -323,7 +318,7 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $selfTestInclude)
     {
         $el = $fxml.CreateElement('ClInclude', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         $fe = $fxml.CreateElement('Filter', $ns)
         $fe.InnerText = $item.Filter
         [void]$el.AppendChild($fe)
@@ -335,7 +330,7 @@ function Update-Project([IO.FileInfo]$vcxprojFile) {
     foreach ($item in $shaderItems)
     {
         $el = $fxml.CreateElement('None', $ns)
-        $el.SetAttribute('Include', $item.RelPath)
+        $el.SetAttribute('Include', $prefix + $item.RelPath)
         $fe = $fxml.CreateElement('Filter', $ns)
         $fe.InnerText = $item.Filter
         [void]$el.AppendChild($fe)

@@ -4,15 +4,15 @@
 #
 #   先に、ゲームをビルドしておく（既定は Release）。このスクリプトは、ビルドしない。
 #   <Destination>\<Name>[-<Version>] に、次を集める:
-#     <Name>.exe            ゲームの実行ファイル（<ProjectRoot>\x64\<Configuration> から。名前は -Name に変える）
+#     <Name>.exe            ゲームの実行ファイル（<ProjectRoot>\Intermediate\Binaries\x64\<Configuration> から。名前は -Name に変える）
 #     SDL3.dll など         実行ファイルの隣にある DLL（すべて。libusb-1.0.dll は、Switch 2 のコントローラーを USB で読むのに要る）
 #     Config\               <ProjectRoot>\Config（autoexec.cfg は、Debug ビルド用なので、入れない）
 #     Assets\               <ProjectRoot>\Assets（.gitkeep は、入れない）
 #     EngineContent\        エンジン組み込みの素材（このリポジトリの EngineContent）
 #     Licenses\             このリポジトリの LICENSE・第三者のソフトウェアの一覧（DxLib の著作権表示を含む）・VendorModules の各ライセンス文
 #     README.txt            起動のしかたと、ライセンスの場所
-#   -ProjectRoot: ゲームのプロジェクトのフォルダー（Config・Assets・x64 がある所）。既定は、このリポジトリ（project.exe）。サンプル集なら Samples。
-#   -Executable:  実行ファイル。既定は、<ProjectRoot>\x64\<Configuration> にある、ただ 1 つの .exe（Editor.exe と Samples.exe は除く。2 つ以上あれば、指定する）
+#   -ProjectRoot: ゲームのプロジェクトのフォルダー（Config・Assets・Intermediate がある所）。既定は、このリポジトリ（project.exe）。サンプル集なら Samples。
+#   -Executable:  実行ファイル。本体は project.exe、付属の Samples は Samples.exe。外部ゲームは専用の出力先で同名か唯一のゲームを選ぶ。
 #   -Zip:         フォルダーと同じ名前の .zip も作る
 #   -NoVerify:    集めたあとの確認（配布物のフォルダーで、画面を出さずに 30 フレーム動かす。--backend=null）を、しない
 #   -Force:       同じ名前の配布物があれば、消して作り直す（無ければ、止まる）
@@ -42,35 +42,41 @@ if (-not (Test-Path -LiteralPath $ProjectRoot -PathType Container))
     throw "The project folder does not exist: $ProjectRoot"
 }
 
-# 実行ファイルを決める
+# 本体と Samples は出力先を共有する。目的の exe がなくても、別のアプリで代用しない。
 if ($Executable -eq '')
 {
-    # サンプル集（Samples）は、リポジトリのルートの x64 にビルドされる
-    $buildFolders = @((Join-Path $ProjectRoot "x64\$Configuration"), (Join-Path (Split-Path -Parent $ProjectRoot) "x64\$Configuration")) | Where-Object { Test-Path -LiteralPath $_ }
-    $projectName = Split-Path -Leaf $ProjectRoot
-    $found = @()
-    foreach ($folder in $buildFolders)
+    $directory = "Intermediate\Binaries\x64\$Configuration"
+    $root = $ProjectRoot.TrimEnd('\')
+    if ($root -eq $frameworkRoot)
     {
-        $named = Join-Path $folder ($projectName + '.exe')
-        if (Test-Path -LiteralPath $named)
+        $Executable = Join-Path $frameworkRoot "$directory\project.exe"
+    }
+    elseif ($root -eq (Join-Path $frameworkRoot 'Samples'))
+    {
+        $Executable = Join-Path $frameworkRoot "$directory\Samples.exe"
+    }
+    else
+    {
+        # 任意のゲームはそのプロジェクトの出力先だけを探す。同名の exe を優先する。
+        $folder = Join-Path $ProjectRoot $directory
+        $Executable = Join-Path $folder ([IO.Path]::GetFileName($root) + '.exe')
+        if (!(Test-Path -LiteralPath $Executable -PathType Leaf))
         {
-            $found = @($named); break
+            $found = @(if (Test-Path -LiteralPath $folder -PathType Container)
+            {
+                Get-ChildItem -LiteralPath $folder -Filter '*.exe' -File | Where-Object { $_.Name -notin 'Editor.exe', 'Samples.exe' } | ForEach-Object { $_.FullName }
+            })
+            if (!$found.Count)
+            {
+                throw "No executable was found under $folder. Build the game first (configuration $Configuration), or pass -Executable."
+            }
+            if ($found.Count -gt 1)
+            {
+                throw ("More than one executable was found; pass -Executable: " + ($found -join ', '))
+            }
+            $Executable = $found[0]
         }
-        $candidates = @(Get-ChildItem -LiteralPath $folder -Filter *.exe -File | Where-Object { $_.Name -ne 'Editor.exe' -and $_.Name -ne 'Samples.exe' } | ForEach-Object { $_.FullName })
-        if ($candidates.Count -gt 0)
-        {
-            $found = $candidates; break
-        }
     }
-    if ($found.Count -eq 0)
-    {
-        throw "No executable was found under $ProjectRoot\x64\$Configuration. Build the game first (configuration $Configuration), or pass -Executable."
-    }
-    if ($found.Count -gt 1)
-    {
-        throw ("More than one executable was found; pass -Executable: " + ($found -join ', '))
-    }
-    $Executable = $found[0]
 }
 $Executable = [IO.Path]::GetFullPath($Executable)
 if (-not (Test-Path -LiteralPath $Executable -PathType Leaf))

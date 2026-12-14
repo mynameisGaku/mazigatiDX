@@ -3,17 +3,17 @@
 #   -Filter: 名前が合う手順だけを動かす（例: -Filter "deferred*","engine shader*","source format*"）。ビルドは -SkipBuild で別に決める。1 つも合わなければ失敗にする（打ち間違いを、通ったことにしない）。
 #     触った所と、それに直接つながる所だけを確かめたいときに使う。共有の部分（Core・共通の見出し・プロジェクトの一覧・EngineContent のシェーダー・検査の実行手順）に触れたら、絞らずに全部を動かす（Docs/DEVELOPMENT.md の「どこまで動かすか」）。
 #
-#   先に、Tools\SetupSelfTests.ps1 で、検査のリポジトリ（framework-test）を、Source\SelfTest へ取り付けておく（DxLib は、FetchDxLib.bat で）。
+#   先に、Tools\SetupSelfTests.ps1 で、検査のリポジトリ（framework-test）を、Source\SelfTest へ取り付けておく（DxLib は、Setup.bat DxLib で）。
 #   順番:
 #     1. ビルド（構成ごとに project.sln。警告・エラーが 0）。-SkipBuild で飛ばせる
 #     2. バックエンド互換台帳の確認、書式の検査（CheckSourceFormat.ps1）と、その検査自身の確認、掃除（Clean.bat）の確認
 #     3. 自己確認（RunSelfTests.ps1）: 構成ごとに ecs / assets / world
 #     4. サンプル集の確認（RunSamplesTest.ps1）と、テンプレートの確認（RunTemplateTest.ps1）。どちらも、自分でビルドして動かす（時間がかかる）。-Quick で飛ばせる
 #     5. 配布物の確認（RunPackageTest.ps1。Release のビルドを使う。-Quick・Release を含まない -Configurations では、飛ばす）
-#   結果は、1 行ずつ出して、最後に PASS / FAIL をまとめる（失敗があれば、終了コード 1）。各ステップのログは、一時フォルダーに残す。
+#   結果は、1 行ずつ出して、最後に PASS / FAIL をまとめる（失敗があれば、終了コード 1）。各ステップのログは Intermediate/Checks の実行別フォルダーに残す。
 #   -Retries: 自己確認が失敗したとき、最大この回数まで、やり直す。環境によっては、グラフィックスドライバーのクラッシュで、まれに（assets で
 #   2 回に 1 回ほど）失敗する（アプリのコードの問題ではない）。やり直しても通らなければ、失敗として数える。
-#   実行中に、このフォルダーの x64 の下の Samples.exe などが動いていると、リンクできないので、先に閉じる（動いていれば、止まる）。
+#   実行中に、Intermediate/Binaries の下の Samples.exe などが動いていると、リンクできないので、先に閉じる（動いていれば、止まる）。
 param(
     [string[]]$Configurations = @('Debug', 'Release'),
     [switch]$SkipBuild,
@@ -32,14 +32,14 @@ if (-not (Test-Path -LiteralPath (Join-Path $selfTest 'RunSelfTests.ps1')))
 }
 
 # 動いている実行ファイルが、ビルドの出力を、掴んでいないか
-$running = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith((Join-Path $frameworkRoot 'x64'), [StringComparison]::OrdinalIgnoreCase) })
+$running = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith((Join-Path $frameworkRoot 'Intermediate\Binaries'), [StringComparison]::OrdinalIgnoreCase) })
 if ($running.Count -gt 0)
 {
     throw ("These programs are running from the build folder and would block the build (close them first): " + (($running | ForEach-Object { "$($_.Name) (pid $($_.ProcessId))" }) -join ', '))
 }
 
-$logDirectory = Join-Path ([IO.Path]::GetTempPath()) ('mazigati_checks_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
-New-Item -ItemType Directory -Path $logDirectory | Out-Null
+. (Join-Path $PSScriptRoot 'Intermediate.ps1')
+$logDirectory = New-FrameworkIntermediateWorkspace -Root $frameworkRoot -Name 'Checks' -Prefix ('Run_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 $results = New-Object System.Collections.Generic.List[object]
 
 # 1 つのステップを、子の PowerShell で実行する。出力は、ログへ。終了コードが 0 なら、成功
@@ -91,7 +91,7 @@ function Invoke-Step([string]$Name, [string]$ScriptPath, [string[]]$Arguments = 
     $results.Add([pscustomobject]@{ Name = $Name; Passed = ($code -eq 0); Attempts = $attempt; FailedAttemptLogs = $failedAttemptLogs })
 }
 
-$msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
+$msbuild = if (!$SkipBuild) { & (Join-Path $PSScriptRoot 'FindMSBuild.ps1') }
 if (-not $SkipBuild)
 {
     Write-Host '== build'
@@ -148,7 +148,8 @@ Invoke-Step 'texture mips mutations' (Join-Path $selfTest 'RunTextureMipsMutatio
 Write-Host '== source format and clean'
 Invoke-Step 'source format' (Join-Path $selfTest 'CheckSourceFormat.ps1') @('-CheckAllmanControlBraces')
 Invoke-Step 'source format check (self)' (Join-Path $selfTest 'RunSourceFormatCheckTest.ps1')
-Invoke-Step 'Clean.bat' (Join-Path $selfTest 'RunCleanTest.ps1')
+Invoke-Step 'Clean.bat' (Join-Path $selfTest 'RunCleanTest.ps1') @('-Root', $frameworkRoot)
+Invoke-Step 'project layout' (Join-Path $selfTest 'RunProjectLayoutTests.ps1') @('-FrameworkRoot', $frameworkRoot)
 
 Write-Host '== self tests'
 Invoke-Step 'GX header parser' (Join-Path $selfTest 'RunGXHeaderParserTests.ps1') @('-FrameworkRoot', $frameworkRoot)
@@ -176,7 +177,7 @@ foreach ($configuration in $Configurations)
     Invoke-Step "geometry pipeline contracts $configuration" (Join-Path $selfTest 'RunGeometryPipelineTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "geometry occlusion contracts $configuration" (Join-Path $selfTest 'RunGeometryOcclusionTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration)
     Invoke-Step "GPU buffer geometry $configuration" (Join-Path $selfTest 'RunBufferGeometryTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
-    Invoke-Step "draw dispatch contracts $configuration" (Join-Path $selfTest 'RunDrawDispatchTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-WorkDirectory', (Join-Path $frameworkRoot "Saved\DrawDispatchContract\$configuration"))
+    Invoke-Step "draw dispatch contracts $configuration" (Join-Path $selfTest 'RunDrawDispatchTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-WorkDirectory', (Join-Path $frameworkRoot "Intermediate\SelfTest\DrawDispatchContract\$configuration"))
     Invoke-Step "compute buffer layouts $configuration" (Join-Path $selfTest 'RunComputeBufferLayoutsTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "compute texture contracts $configuration" (Join-Path $selfTest 'RunComputeTextureTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')
     Invoke-Step "render target contracts $configuration" (Join-Path $selfTest 'RunRenderTargetTests.ps1') @('-FrameworkRoot', $frameworkRoot, '-Configuration', $configuration, '-Platform')

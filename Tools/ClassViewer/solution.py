@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-SKIP = {"vendormodules", "thirdparty", "node_modules", ".git", ".vs"}
+SKIP = {"vendormodules", "thirdparty", "node_modules", "intermediate", ".git", ".vs"}
 
 
 def run(command, cwd=None):
@@ -99,7 +99,7 @@ def evaluate(sln, config, tools, vendor=False):
         if not re.fullmatch(r"[\w .()+-]+\|[\w .()+-]+", mapped):
             raise ValueError(f"未対応の構成名 {mapped}")
         cfg, platform = mapped.split("|")
-        raw = run([build, project, "/nologo", "/nr:false", "/p:Configuration=" + cfg, "/p:Platform=" + platform,
+        raw = run([build, project, "/nologo", "/nr:false", "/p:DesignTimeBuild=true", "/p:Configuration=" + cfg, "/p:Platform=" + platform,
                    "/p:SolutionDir=" + str(sln.parent) + "\\", "/p:SolutionPath=" + str(sln),
                    "/p:SolutionName=" + sln.stem, "/p:SolutionFileName=" + sln.name,
                    "-getItem:ClCompile,ClInclude", "-getProperty:IncludePath,ExternalIncludePath,VCToolsVersion,MSBuildAllProjects"], project.parent)

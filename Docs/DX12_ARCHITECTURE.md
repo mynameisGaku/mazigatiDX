@@ -79,7 +79,7 @@ RunGeometryPipelineTests.ps1は既定GPU／WARPで、初期化前と二重初期
 
 Releaseでは既知のリンクキャッシュの不整合を避けるため、検証用コピーの既存iobj／ipdb六ファイルを退避し、元の最適化設定でビルドしています。VendorModulesの変更や最適化を下げる回避はありません。元の作業コピーのOptional.h／project.slnと、検証用コピーで見つかった実装外のproject.sln変更は保持し、コミットへ含めていません。
 
-検査側の対応コミットは [8a9291180c4a9dd8c7250e6e374bc47e9ca64869](https://github.com/mynameisGaku/framework-test/commit/8a9291180c4a9dd8c7250e6e374bc47e9ca64869) です。sample／templateの全検査、配布物のクリーンビルド、複数GPUベンダーと性能測定、R1／R2全体の完了は今回の結果に含めません。検証用コピーのSaved/RenderArchitectureにビルド・書式・一括検査のログを分け、各独立GPU検査の中間と実行物はSaved/GeometryPipelineContractなどの構成別フォルダーへ置きます。
+検査側の対応コミットは [8a9291180c4a9dd8c7250e6e374bc47e9ca64869](https://github.com/mynameisGaku/framework-test/commit/8a9291180c4a9dd8c7250e6e374bc47e9ca64869) です。sample／templateの全検査、配布物のクリーンビルド、複数GPUベンダーと性能測定、R1／R2全体の完了は今回の結果に含めません。一括検査のログは `Intermediate/Checks` の実行別フォルダーに残ります。命名規約の検査用ソースは `Intermediate/SelfTest/RenderArchitecture`、独立した GPU 検査の中間ファイルと実行物は `Intermediate/SelfTest/GeometryPipelineContract/<構成>` などに分けます。
 
 ## 画像の所有を、役割ごとに分ける（2026-11-22）
 

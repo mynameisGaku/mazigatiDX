@@ -37,7 +37,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunRenderBuf
 powershell -NoProfile -ExecutionPolicy Bypass -File Source\SelfTest\RunRenderBufferTests.ps1 -FrameworkRoot (Get-Location).Path -Configuration Release -Platform
 ```
 
-`-Platform` は、対応版の自己検査を組み込んだproject.exeのビルド後に指定します。省略すると、製品と同じ実装ソースを直接コンパイルする独立した契約検査だけを実行します。ビルド・結果の記録先は、対象の作業コピーの `Saved/RenderBufferContract/<構成>/` です。Visual Studioで開発中の作業コピーと同じ中間ファイルを使いません。`RunAllChecks.ps1` へも構成ごとの検査を接続しました。
+`-Platform` は、対応版の自己検査を組み込んだproject.exeのビルド後に指定します。省略すると、製品と同じ実装ソースを直接コンパイルする独立した契約検査だけを実行します。ビルド・結果の記録先は、対象の作業コピーの `Intermediate/SelfTest/RenderBufferContract/<構成>/` です。Visual Studioで開発中の作業コピーと同じ中間ファイルを使いません。`RunAllChecks.ps1` へも構成ごとの検査を接続しました。
 
 CPUの参照実装とDX12実装に共通の検査は、1・3・255・257・4097・65539・1048579バイト、非整列の部分範囲、空範囲、負数と64bit範囲のあふれ、失敗時の出力保持、入力の解放後の内容、別の所有先・解放済みの番号です。GPU固有では、保持数とデータ量の上限、回収後の再利用と番号の非再利用、異なる種類と所有先のキューを検査します。コピーの前に検査専用の待ち合わせを入れ、意図したタイムアウト後の出力保持・資源の寿命・記録領域の再使用禁止・明示的な復帰も確認します。
 

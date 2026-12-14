@@ -23,16 +23,16 @@ namespace NFileSystem
 
 	// 絶対パスならそのまま確認する。相対パスなら作業ディレクトリ、実行ファイルのフォルダ、
 	// その親を MaxParentLevels 階層上まで順に探す。見つからなければ未設定。
-	TOptional<FString> FindFile( const FString& RelativePath, int32 MaxParentLevels = 3 );
+	TOptional<FString> FindFile( const FString& RelativePath, int32 MaxParentLevels = 4 );
 	// 同じ順にディレクトリを探す。見つからなければ未設定。
-	TOptional<FString> FindDirectory( const FString& RelativePath, int32 MaxParentLevels = 3 );
+	TOptional<FString> FindDirectory( const FString& RelativePath, int32 MaxParentLevels = 4 );
 	// Config フォルダのある場所を返す。見つからなければ作業ディレクトリ。
 	FString FindProjectRoot();
 
 	// 呼び出し中だけ Files を借りて同じ順にファイルを探す。見つからなければ未設定。
-	TOptional<FString> FindFile( const IFileLookup& Files, const FString& RelativePath, int32 MaxParentLevels = 3 );
+	TOptional<FString> FindFile( const IFileLookup& Files, const FString& RelativePath, int32 MaxParentLevels = 4 );
 	// Files のディレクトリを探す。見つからなければ未設定。
-	TOptional<FString> FindDirectory( const IFileLookup& Files, const FString& RelativePath, int32 MaxParentLevels = 3 );
+	TOptional<FString> FindDirectory( const IFileLookup& Files, const FString& RelativePath, int32 MaxParentLevels = 4 );
 	// Files の Config フォルダの親を返す。見つからなければ Files の作業ディレクトリ。
 	FString FindProjectRoot( const IFileLookup& Files );
 

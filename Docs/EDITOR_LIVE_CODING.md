@@ -1,6 +1,8 @@
 ﻿# ゲームとエディターを閉じずに C++ を変更する
 
-Windows x64 の開発環境で、`Source` 以下のゲームクラスと `LiveCoding` 以下の専用モジュールを実行中に差し替える。Visual Studio の C++ ビルドツールが必要。DLL はプロセス内で直接実行するため、信頼できるプロジェクトでだけ使う。
+Windows x64 の開発環境で、`Source` 以下のゲームクラスと `Source/LiveCoding` 以下の専用モジュールを実行中に差し替える。Visual Studio の C++ ビルドツールが必要。DLL はプロセス内で直接実行するため、信頼できるプロジェクトでだけ使う。
+
+[UE のディレクトリ構成](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-directory-structure)に合わせ、再生成できるファイルはゲームの `Intermediate` に置く。通常クラスは `Intermediate/LiveClasses`、専用モジュールは `Intermediate/LiveCoding` に世代を分ける。使用中の DLL を含むため、削除するときはゲームとエディターを閉じ、ビルドの完了を待つ。設定ファイルは `Saved/Editor` に残る。
 
 ## 普段のゲームクラスを変更する
 
@@ -8,7 +10,7 @@ Windows x64 の開発環境で、`Source` 以下のゲームクラスと `LiveCo
 2. `Source` のゲームクラスの `.cpp` を編集し、保存する。
 3. ゲームまたは開発ツールで **Ctrl+Alt+F11** を押す。Windows では Visual Studio、Visual Studio Code、Rider、CLion が手前にあるときもゲームがこの組み合わせを検出する。複数の開発用ゲームを同時起動すると、それぞれが反応する場合がある。
 
-ゲームを起動したまま同じプロジェクトをエディターで開くと、右下の金づちからも同じ処理を呼べる。ビルド、反映、オブジェクトの管理は常にゲーム側が担当する。エディターの有無でゲームのソース、プロジェクト設定、対象の選び方を変える必要はない。ゲーム単体でも反映結果はゲームのログ、診断は `Saved/LiveClasses/<世代>/Build.log` で確認できる。
+ゲームを起動したまま同じプロジェクトをエディターで開くと、右下の金づちからも同じ処理を呼べる。ビルド、反映、オブジェクトの管理は常にゲーム側が担当する。エディターの有無でゲームのソース、プロジェクト設定、対象の選び方を変える必要はない。ゲーム単体でも反映結果はゲームのログ、診断は `Intermediate/LiveClasses/<世代>/Build.log` で確認できる。
 
 [ワールドの再生](EDITOR_WORKSPACE.md#ワールドの再生)では、中央ビューポート、シミュレート、別ウィンドウのどれでも、起動したゲームごとに接続先を分ける。エディターの金づちとエディターにフォーカスがあるときの **Ctrl+Alt+F11** はそのゲームだけを対象にする。**F8** で自由カメラへ移っても接続先は変わらない。ゲームが応答しない場合は失敗を表示する。一時停止中も描画の変更は確認できる。更新処理の変更はコマ送りか再開で次の更新から反映する。
 
@@ -17,7 +19,7 @@ Windows x64 の開発環境で、`Source` 以下のゲームクラスと `LiveCo
 保存のたびに反映したい場合は起動時に指定する。付属ゲームで次を実行する。
 
 ```powershell
-.\x64\Debug\project.exe --backend=dx12 --live-coding --live-coding-watch
+.\Intermediate\Binaries\x64\Debug\project.exe --backend=dx12 --live-coding --live-coding-watch
 ```
 
 1. `--live-coding` を付けると付属ゲームは直接 Game シーンに入り、登録したクラスのビルドを始める。初回は `Classes #1` の表示を待つ。F1 でログを確認できる。
@@ -41,7 +43,7 @@ REGISTER_LIVE_GAME_CLASS( CPlayer )
 `Tools/NewProject.ps1` で生成した Minimal では [CPlayer](../Templates/Minimal/Source/Object/Player.cpp) を登録済み。外部プロジェクトでも本体のビルド記録からツールの場所が決まる。開発環境を移動した場合だけ `--live-framework` で上書きできる。次は起動時のビルドと保存監視を有効にする例。
 
 ```powershell
-.\x64\Debug\MyGame.exe --live-coding --live-coding-watch
+.\Intermediate\Binaries\x64\Debug\MyGame.exe --live-coding --live-coding-watch
 ```
 
 ### シーンを開いたまま入力と表示を変更する
@@ -307,23 +309,25 @@ float32 CStaminaRule::RecoveryRate()
 - 登録した更新・描画と、そこから同じ DLL 内で直接呼ぶ補助処理が対象。コンストラクター、`OnSpawn`、`OnDestroy`、既存オブジェクトの仮想関数表、登録外のコードは本体のまま。クラスの構成を変える場合はゲームを終了し、ビルドし直す。
 - [本体のビルド](../Build/LiveGameClasses.targets) で登録した翻訳単位の外部参照を調べ、実行ファイルの隣に `.live.lib` と `.live.json` を生成する。[クラスのビルド](../Tools/LiveCoding/BuildGameClasses.ps1) はその関数を使い、ゲーム本体のエンジンを共有する。新しく呼ぶ外部関数が公開されていないとリンクに失敗するので、本体を再ビルドする。共有データは実行中のエンジンへの入口に限定する。通常の `GetAppSubsystem<IInput>()` は本体の入力を参照する。
 - `Source` 内のヘッダー（`.h`、`.hpp`、`.hxx`、`.inl`）は本体のビルド時と内容を照合する。既存ヘッダーの削除や同じサイズの型への変更は再起動が必要。新規のヘッダーだけで実装する場合も本体をビルドし直す。エンジンや外部ヘッダーの内容、コンパイル設定を変えたときも本体を再ビルドする。
-- 保存監視は自動選択または明示指定した `.cpp` と上記ヘッダーを対象とする。350 ミリ秒の間の変更をまとめ、進行中のビルドと重なった保存は次回に回す。ビルド後の照合でコピー元の変更を検出したら、その DLL は公開しない。手動ならもう一度 **Ctrl+Alt+F11** を押す。失敗時は前の世代、初回なら本体の処理が続く。診断は `Saved/LiveClasses/<世代>/Build.log` とゲームのログに残る。ビルド終了時にソースのコピーと中間ファイルを片付ける。成功した世代には `GameClasses.dll` も残る。
+- 保存監視は自動選択または明示指定した `.cpp` と上記ヘッダーを対象とする。350 ミリ秒の間の変更をまとめ、進行中のビルドと重なった保存は次回に回す。ビルド後の照合でコピー元の変更を検出したら、その DLL は公開しない。手動ならもう一度 **Ctrl+Alt+F11** を押す。失敗時は前の世代、初回なら本体の処理が続く。診断は `Intermediate/LiveClasses/<世代>/Build.log` とゲームのログに残る。ビルド終了時にソースのコピーと中間ファイルを片付ける。成功した世代には `GameClasses.dll` も残る。
 - `FMemory` を使う配列や文字列の確保・再確保・解放は、DLL からも本体に依頼する。通常の `new` や `malloc`、ファイル、外部ライブラリの資源は生成した側で解放する。DLL の関数、ジョブ、コールバック、ポインターをフレームをまたいで本体に残さない。DLL 内のアクセス違反は隔離できない。ビルド用の情報と DLL は配布物に含めない。
+
+Live Coding とエディターの動作検査は [FindMSBuild.ps1](../Tools/FindMSBuild.ps1) で C++ 用の MSBuild を探す。Visual Studio の更新直後などで検出できない場合は、起動元の環境変数 `MSBUILD_EXE_PATH` に使用する `MSBuild.exe` の絶対パスを指定できる。
 
 ## 専用モジュールを変更する
 
-付属ゲームはクラスと別に `LiveCoding/GameModule.cpp` が存在すれば同時にビルドする。画面の `C++ #1` と `Classes #1` は独立した世代番号。専用モジュールの表示が不要なゲームでは `LiveCoding` フォルダーを作る必要はない。
+専用 DLL の実演は `Samples` にまとめている。`Samples/Source/LiveCoding` の `.cpp` はソリューションに表示し、DLL のビルド時だけコンパイルする。通常のゲームクラスは `Source` 配下の任意の場所に置ける。専用モジュールを使わないゲームには `Source/LiveCoding` は不要。
 
-1. `--live-coding` を付けると直接 Game シーンに入り、初回のビルドを始める。黄色い太陽の周りを青い惑星が回る。左上に `C++ #1` と表示されたら、惑星の速さが毎秒 45 度から 90 度に変わる。デバッグ窓は F1 で開ける。
-2. [GameModule.cpp](../LiveCoding/GameModule.cpp) の `PlanetSpeed = 90.0f` を `PlanetSpeed = -150.0f` に変えて保存する。`#2` に進み、その場で逆回転に変わる。惑星の位置、ボール、モジュールの実行時間は引き継がれる。
+1. `Samples` フォルダーから `..\Intermediate\Binaries\x64\Debug\Samples.exe --sample=LiveCoding --live-coding --live-coding-watch` で起動する。
+2. [GameModule.cpp](../Samples/Source/LiveCoding/GameModule.cpp) の `PlanetSpeed = 90.0f` を `PlanetSpeed = -150.0f` に変えて保存する。惑星の位置と経過時間を引き継いで逆回転する。
 3. `--live-coding-watch` を省いた場合は保存後に **Ctrl+Alt+F11** を押す。監視中も手動で再ビルドできる。F11 単独は全画面の切り替え。
-4. 失敗すると `Failed, previous active` のまま前の速度で回り続ける。修正後に再ビルドする。Esc でシーンを出ると監視と DLL の使用が終わり、次の入場では状態を初期化する。
+4. ビルドに失敗した場合も前の速度で回り続ける。シーンを出ると監視と DLL の使用が終わる。
 
-監視だけを指定してもビルドしない。通常起動や配布物に開発用のツールは不要。専用モジュールの監視は `LiveCoding` 以下の C++ ソースとヘッダーが対象。保存の通知が 350 ミリ秒途切れたところでまとめて処理する。ビルド中の保存も次の一回にまとめる。出力先は監視範囲外に置く。
+専用モジュールの監視は `Source/LiveCoding` 以下の C++ ソースとヘッダーが対象。保存の通知が 350 ミリ秒途切れたところでまとめて処理する。ビルド中の保存も次の一回にまとめる。出力先は監視範囲外の `Intermediate/LiveCoding` となる。
 
 ## エディターで試す
 
-エディターは `x64/Debug/Editor.exe` または `x64/Release/Editor.exe` から起動する。対象は `--assets` で指定した Assets の親、または既定のプロジェクト。
+エディターは `Intermediate/Binaries/x64/Debug/Editor.exe` または `Intermediate/Binaries/x64/Release/Editor.exe` から起動する。対象は `--assets` で指定した Assets の親、または既定のプロジェクト。
 
 同じプロジェクトの開発用ゲームが動いていると、右下の金づち・「ツール」からのコンパイル・**Ctrl+Alt+F11** でゲームに反映する。専用コンソールにビルドの診断が出て、右下に結果が出る。プロジェクトごとに一つのゲームが受け付ける。別のエディターからの要求が残っている場合は、専用モジュールに切り替えずに失敗を通知する。Windows の共有領域で操作と番号だけを渡し、実行するファイルやパスはゲームが決める。
 
@@ -333,17 +337,17 @@ float32 CStaminaRule::RecoveryRate()
 
 ゲームを閉じた状態でエディター用のモジュールを試す。通常のゲームクラスではこのモジュールは不要。
 
-1. ワールドに箱を置いて選択する。
+1. [ProjectModule.cpp](../Samples/Source/LiveCoding/ProjectModule.cpp) を対象ゲームの `Source/LiveCoding` に置く。ワールドに箱を置いて選択する。
 2. 「ツール」→「C++ をコンパイルして反映」または **Ctrl+Alt+F11** を押す。初回の操作で DLL を読み込む。設定ファイルやフォルダーを開いただけではビルドしない。プロジェクトの C++ が直接動くので、信頼できるソースを使う。
 3. 専用コンソールに `C++  #1` が出たら「ツール」→「選択に C++ を実行」を押す。サンプルは選択物を親の Y 軸に沿って 0.25 m 持ち上げる。`Ctrl+Z` で位置を戻せる。
-4. [ProjectModule.cpp](../LiveCoding/ProjectModule.cpp) の `Step` を `0.5f` に変更して保存し、もう一度コンパイルする。表示が `#2` に変わり、実行回数を保って次の実行から 0.50 m 動く。
+4. [ProjectModule.cpp](../Samples/Source/LiveCoding/ProjectModule.cpp) の `Step` を `0.5f` に変更して保存し、もう一度コンパイルする。表示が `#2` に変わり、実行回数を保って次の実行から 0.50 m 動く。
 5. 「ツール」→「C++ をアンロード」で停止する。既に反映した編集はワールドに残る。
 
-別プロジェクトで使う場合はサンプルを `<ゲーム>/LiveCoding/ProjectModule.cpp` にコピーする。内部のサブフォルダーも含めて `*.cpp` がビルドされる。ビルドスクリプト、ツール用プロジェクト、共通ヘッダーはエディターのあるツリーから使う。
+別プロジェクトで使う場合はサンプルを `<ゲーム>/Source/LiveCoding/ProjectModule.cpp` にコピーする。内部のサブフォルダーも含めて `*.cpp` がビルドされる。ビルドスクリプト、ツール用プロジェクト、共通ヘッダーはエディターのあるツリーから使う。
 
 ## 専用モジュールの更新時の動き
 
-- [ビルドスクリプト](../Tools/BuildLiveModule.ps1) はゲーム本体から独立した [プロジェクト](../Tools/LiveCoding/LiveModule.vcxproj) を使う。出力は `Saved/LiveCoding/<世代>/` に分離する。ビルド中は旧版を動かし続ける。診断は同じフォルダーの `Build.log` に残る。エディターでは右下の金づち横の ▼ から Live Coding コンソールを開く。
+- [ビルドスクリプト](../Tools/BuildLiveModule.ps1) はゲーム本体から独立した [プロジェクト](../Tools/LiveCoding/LiveModule.vcxproj) を使う。出力は `Intermediate/LiveCoding/<世代>/` に分離する。ビルド中は旧版を動かし続ける。診断は同じフォルダーの `Build.log` に残る。エディターでは右下の金づち横の ▼ から Live Coding コンソールを開く。
 - ゲームは `GetLiveGameModuleAPI`、エディターは `GetLiveModuleAPI` を使う。共通の [ホスト](../Library/Framework/LiveCoding/LiveModuleHost.inl) がゲームスレッドの更新時に各関数が返す [関数表](../Library/Framework/LiveCoding/LiveModuleAPI.h) を確認する。ビルド失敗、読み込み失敗、版やサイズの不一致、必須関数の欠落、`Prepare` の失敗では旧版と保存済み状態を維持する。
 - ホストが保持する `double` 64 個の状態は `StateVersion` が一致するときに複製して渡す。意味を変えるときは版を上げる。版が異なり変換関数がなければ初期化する。ワールドの Undo とツール内部の実行回数は別に管理する。
 - エディターの `Update` には [そのフレームだけの値](../Library/Framework/LiveCoding/LiveModuleFrame.h) が渡る。選択物の位置変更を要求できるのは明示的な実行時だけ。非表示の物やメッシュ編集中の物には適用しない。文字列やポインターを次の呼び出しへ持ち越さない。
@@ -351,8 +355,8 @@ float32 CStaminaRule::RecoveryRate()
 
 ## 独自の数値状態を持つモジュールを組み込む
 
-- [GameModuleFrame.h](../LiveCoding/GameModuleFrame.h) のように一回の更新で交換する値、入口の名前、変換関数の名前と版番号を決める。フレームはホストと DLL の双方が同じヘッダーを使う。ゲーム用はフレームのサイズも検査する。項目の意味や順番を変えたときも `Version` を進め、ゲーム本体を再ビルドする。
-- [GameScene.cpp](../Source/Scene/GameScene.cpp) のようにシーンが `TLiveModuleHost<FGameModuleFrame>` を持ち、`Compile` で開始、毎フレームの冒頭で `Tick`、終了時に `Shutdown` を呼ぶ。シーンは出力を検査し、生きている物体だけに適用する。サンプルでは毎秒 ±3600 度を超える回転速度、負の経過時間、有限でない値を受け取ったら前回の速度を保つ。
+- [GameModuleFrame.h](../Samples/Source/LiveCoding/GameModuleFrame.h) のように一回の更新で交換する値、入口の名前、変換関数の名前と版番号を決める。フレームはホストと DLL の双方が同じヘッダーを使う。ゲーム用はフレームのサイズも検査する。項目の意味や順番を変えたときも `Version` を進め、ゲーム本体を再ビルドする。
+- サンプルのシーンが `TLiveModuleHost<FGameModuleFrame>` を保持し、`Compile` で開始する。毎フレームの冒頭で `Tick`、終了時に `Shutdown` を呼ぶ。
 - 内部に持つ数値の意味が変わる場合は `StateVersion` を進める。例として、旧版で `State[0]` に持っていた秒数を新版で `State[1]` に移すには、新しい DLL に次の関数を追加し、`Update` の参照先も変更する。
 
 ```cpp

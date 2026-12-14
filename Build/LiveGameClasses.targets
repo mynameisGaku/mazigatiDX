@@ -13,14 +13,14 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <Target Name="CollectLiveGameClasses" BeforeTargets="ClCompile"
-          Condition="'$(DesignTimeBuild)' != 'true' and '$(SelectedFiles)' == '' and Exists('$(ProjectDir)Source')">
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(SelectedFiles)' == '' and Exists('$(MazigatiSourceBase)Source')">
     <PropertyGroup>
       <_LiveGameDir>$([MSBuild]::NormalizePath('$(ProjectDir)', '$(IntDir)', 'LiveGameClasses'))</_LiveGameDir>
     </PropertyGroup>
     <MakeDir Directories="$(_LiveGameDir)" />
     <WriteLinesToFile File="$(_LiveGameDir)\Inputs.txt" Encoding="UTF-8" Overwrite="true" WriteOnlyWhenDifferent="true"
                       Lines="@(ClCompile->'%(FullPath)|%(ObjectFileName)|%(ExcludedFromBuild)')" />
-    <Exec Command="&quot;$(_LiveGameShell)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(_LiveGameTool)&quot; -Directory &quot;$(_LiveGameDir)&quot; -ProjectRoot &quot;$(MSBuildProjectDirectory)&quot; -FrameworkRoot &quot;$(MazigatiRoot).&quot; -Configuration &quot;$(Configuration)&quot;" />
+    <Exec Command="&quot;$(_LiveGameShell)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(_LiveGameTool)&quot; -Directory &quot;$(_LiveGameDir)&quot; -ProjectRoot &quot;$(MazigatiSourceBase).&quot; -FrameworkRoot &quot;$(MazigatiRoot).&quot; -Configuration &quot;$(Configuration)&quot;" />
     <!-- ゲーム本体だけに型情報とメンバーへのアクセスを組み込む。 -->
     <ReadLinesFromFile File="$(_LiveGameDir)\GXSource.txt">
       <Output TaskParameter="Lines" ItemName="_GXSource" />

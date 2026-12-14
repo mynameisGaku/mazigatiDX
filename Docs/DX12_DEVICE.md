@@ -34,7 +34,7 @@ DeviceLifecycleはImGuiを含めず、通常フレームの開始・色の消去
 
 Tools/CheckDX12DeviceDependencies.ps1はFDX12Deviceから68個の自作ファイルをたどり、直接・間接includeのUI／DxLib／Framework参照とUI型を拒否します。RunDX12DeviceDependencyCheckTest.ps1は正常例、直接・間接include、UI型の前方宣言の負例を製品のソースを変えずに確認します。
 
-検証結果はSaved/DX12DeviceIsolationへ保存します。Releaseの既存リンクキャッシュの破損時は検証用コピーのiobj／ipdbだけを退避して同じ最適化設定で作り直します。
+依存関係の検査用ソースは `Intermediate/SelfTest/DX12DeviceIsolation` に置きます。一括検査のログは `Intermediate/Checks` の実行別フォルダーに保存します。Releaseの既存リンクキャッシュの破損時は検証用コピーのiobj／ipdbだけを退避して同じ最適化設定で作り直します。
 
 Debug／Releaseとも4 projectのビルドが警告・エラー0で完了し、RunAllChecks.ps1 -SkipBuild -Quickの18項目が成功しました。既定GPU／WARPで次の結果を確認しています。
 

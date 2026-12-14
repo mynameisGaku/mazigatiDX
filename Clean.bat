@@ -2,20 +2,21 @@
 chcp 65001 > nul
 setlocal
 
-rem Deletes temporary files (logs, crash reports, profiler traces, ...) and, if asked, build outputs.
+rem Close the game, editor, Visual Studio and build tools before running Clean.
 rem
-rem   Clean.bat                    temporary files (shows what will be deleted, and asks first)
+rem   Clean.bat                    same as all (shows what will be deleted, and asks first)
+rem   Clean.bat temp               temporary files only
 rem   Clean.bat --dry-run          only lists what would be deleted
-rem   Clean.bat build              build outputs (x64, project, mazigatiDX, .vs ...). Close Visual Studio first
-rem   Clean.bat checks             known verification outputs under the main Saved folder only
-rem   Clean.bat all                temporary files and build outputs
+rem   Clean.bat build              .vs, Intermediate, x64, project, mazigatiDX, *.vcxproj.user and legacy build outputs
+rem   Clean.bat checks             verification outputs in Intermediate\SelfTest, Intermediate\Checks and legacy Saved
+rem   Clean.bat all                temp + build + checks (default)
 rem   Options:
 rem     --screenshots              also Saved\Screenshots
 rem     --savegames                also Saved\SaveGames (the save data of the game: it cannot be restored!)
 rem     --yes                      do not ask before deleting
 rem     --no-pause                 do not wait for a key at the end (for scripts)
 rem
-rem Never touched: source files, Assets, Config, imgui.ini, Source\SelfTest. See Tools\Clean.ps1.
+rem Never touched: source files, Assets, Config, imgui.ini, console history, Source\SelfTest. See Tools\Clean.ps1.
 
 set "PROJECT_ROOT=%~dp0"
 if "%PROJECT_ROOT:~-1%"=="\" set "PROJECT_ROOT=%PROJECT_ROOT:~0,-1%"

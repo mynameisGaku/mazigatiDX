@@ -31,7 +31,10 @@ if ($LASTEXITCODE -ne 0)
 }
 # 件名は、git にファイルへ書かせて UTF-8 で読む。標準出力で受けると、PowerShell 5.1 がコンソールのコードページ（日本語の Windows は CP932）で読み、
 # 「す」「る」などで終わる件名のあとの改行が呑まれて、次の件名とつながる（後ろの件名の誤りを見逃し、件数も減る）
-$subjectFile = [IO.Path]::GetTempFileName() # git が件名を書く一時ファイル。
+. (Join-Path $PSScriptRoot 'Intermediate.ps1')
+$frameworkRoot = Split-Path -Parent $PSScriptRoot
+$workspace = New-FrameworkIntermediateWorkspace -Root $frameworkRoot -Name 'Tools\CommitMessages' -Prefix 'Subjects'
+$subjectFile = Join-Path $workspace 'subjects.txt' # git が件名を書く一時ファイル。
 try
 {
     & git -C $repositoryPath log '--format=%s' "--output=$subjectFile" "$baseSha..$headSha" # 既に公開済みの履歴は検査範囲へ含めない。
@@ -43,7 +46,7 @@ try
 }
 finally
 {
-    Remove-Item -LiteralPath $subjectFile -Force -ErrorAction SilentlyContinue
+    Remove-FrameworkIntermediateWorkspace -Root $frameworkRoot -Name 'Tools\CommitMessages' -Prefix 'Subjects' -Path $workspace
 }
 $invalid = @($subjects | Where-Object { $_ -notmatch '^(feat|fix|refactor|other): .*[\p{IsHiragana}\p{IsKatakana}\p{IsCJKUnifiedIdeographs}].*[^\s]$' }) # 開発手順で定めた種別と日本語の説明。
 if ($invalid.Count -gt 0)

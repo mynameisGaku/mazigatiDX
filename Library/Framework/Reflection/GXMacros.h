@@ -7,7 +7,7 @@ struct FGXGeneratedAccess;
 #define GXCLASS( ... )
 #define GXSTRUCT( ... )
 #define GXENUM( ... )
-#define GXUMETA( ... )
+#define GXMETA( ... )
 #define GXPROPERTY( ... )
 
 // ファイルと行番号に対応する宣言を展開する。生成ヘッダーは最後にインクルードする。

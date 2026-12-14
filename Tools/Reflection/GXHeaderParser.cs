@@ -34,7 +34,7 @@ public sealed class GXEnumInfo
 {
     public string Name; // 型の修飾を含まない列挙名。
     public int Value; // 省略時は直前の値に 1 を足す。
-    public Dictionary<string, string> Metadata; // GXUMETA の指定。
+    public Dictionary<string, string> Metadata; // GXMETA の指定。
 }
 
 // 反射対象の宣言だけを読む。C++ の式の実行やプリプロセッサの展開は行わない。
@@ -216,7 +216,7 @@ public static class GXHeaderParser
         // 対象外の場所に書かれた公開指定を黙って捨てない。
         private void CheckPosition()
         {
-            if (IsType() || IsMacro("GXPROPERTY") || IsMacro("GXGENERATED_BODY") || IsMacro("GXUMETA"))
+            if (IsType() || IsMacro("GXPROPERTY") || IsMacro("GXGENERATED_BODY") || IsMacro("GXMETA"))
             {
                 throw Error(Line, Current + " をこの位置に記述できません");
             }
@@ -522,7 +522,7 @@ public static class GXHeaderParser
             return (int)(negative ? -value : value);
         }
 
-        // 整数値と GXUMETA を各列挙名に結び付ける。
+        // 整数値と GXMETA を各列挙名に結び付ける。
         private void ReadValues(GXTypeInfo type)
         {
             var names = new HashSet<string>(StringComparer.Ordinal); // 列挙型の中の名前。
@@ -540,7 +540,7 @@ public static class GXHeaderParser
                 {
                     throw Error(line, "列挙名または値が重複しているか範囲外です: " + name);
                 }
-                var data = Take("GXUMETA") ? Metadata() : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // 個別指定がない場合も空の一覧を渡す。
+                var data = Take("GXMETA") ? Metadata() : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // 個別指定がない場合も空の一覧を渡す。
                 type.Values.Add(new GXEnumInfo { Name = name, Value = (int)next++, Metadata = data });
                 if (Current != "}")
                 {

@@ -6,6 +6,13 @@
 
 **Codex への引き継ぎ（最新。最初に読む）: [CODEX_HANDOFF_2026-11-24.md](CODEX_HANDOFF_2026-11-24.md)。** 状態・取り込みと push の手順・次にやること・決まり・落とし穴を、1 つにまとめています。
 
+## ビルドと検査の作業場所
+
+- [中間出力と掃除の手順](DEVELOPMENT.md#一時ファイル不要ファイルを消すcleanbat)を参照。ビルドは `Intermediate/Build`、検査は `Intermediate/SelfTest`、全体ログは `Intermediate/Checks`。実行中の検査が使う場所を掃除しない。画面を伴う検査では、起動元のパスに依存しない専用デスクトップを使う。
+- ルートの `project.sln` は `Build` のプロジェクト定義を開く。実行ファイル・DLL は `Intermediate/Binaries/x64/<構成>`。専用 DLL のサンプルは `Samples/Source/LiveCoding` に置き、[LiveCodingSample.cpp](../Samples/Source/Programming/LiveCodingSample.cpp) から呼ぶ。`Clean.bat` は `.vs` と `*.vcxproj.user` も消す。対象の確認には `Clean.bat --dry-run` を使う。
+- 以下の過去の検証記録に記載した D・E ドライブの一時ファイルは保管しない。再検証時には `Intermediate` 内で生成する。
+- `Source/SelfTest` の追加・削除後は `GenerateProjectFiles.bat` で再生成し、`RunProjectLayoutTests.ps1` でフィルターと出力先を確認する。列挙値の表示名は `GXMETA( DisplayName="表示名" )` で指定する。
+
 ## エディターの変更前に
 
 [UE 5.9 との比較手順](EDITOR_UE_PARITY.md) に沿って、画面構成と実際の操作を公式資料・手元の実装・隔離した検証画面で照合する。使用者からの追加画像を前提にしない。選択状態・未保存データ・再起動後の履歴も確認する。操作は [ワークスペース](EDITOR_WORKSPACE.md)、C++ の差し替えは [LiveCoding](EDITOR_LIVE_CODING.md) を参照。

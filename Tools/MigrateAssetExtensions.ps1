@@ -20,7 +20,7 @@ $map = [ordered]@{
 }
 # 中の参照を書き換える文字のファイルの拡張子（新しい拡張子のファイルも、JSON なので入れる）
 $textExtensions = @('.gxeffect', '.gxsprite', '.gxmodelanim', '.gxworld', '.world', '.json', '.md', '.txt')
-$skipFolders = @('\x64\', '\.git\', '\.vs\', '\VendorModules\')
+$skipFolders = @('\Intermediate\', '\x64\', '\.git\', '\.vs\', '\VendorModules\')
 
 if (-not (Test-Path -LiteralPath $Root -PathType Container))
 {

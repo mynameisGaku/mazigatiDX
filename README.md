@@ -26,9 +26,10 @@ DxLib を使う、Windows 向けの C++ フレームワークです。描画・�
 
 ## はじめる
 
-1. `FetchDxLib.bat` を実行します。DxLib 3.24f を、公式サイトから取得して、`C:\DxLib` へ置きます（約 206 MB。ハッシュを確かめます）。別の場所へ置くときは、`FetchDxLib.bat -Destination D:\DxLib` とし、`Build\mazigatiDX.props` の `MazigatiDxLibDir`（または同じ名前の環境変数）を合わせます。
+1. `Setup.bat` を開き、`1` で DxLib を選びます。コマンドからは `.\Setup.bat DxLib` を実行します。DxLib 3.24f を、公式サイトから取得して、`C:\DxLib` へ置きます（約 206 MB。ハッシュを確かめます）。別の場所へ置くときは、`.\Setup.bat DxLib -Destination D:\DxLib` とし、`Build\mazigatiDX.props` の `MazigatiDxLibDir`（または同じ名前の環境変数）を合わせます。
+   `.\Setup.bat Check` で主なファイルの有無を確認できます。取得できるライブラリとオプションは `.\Setup.bat Help` で表示します。
 2. `GenerateProjectFiles.bat` を実行します（プロジェクトのファイル一覧を作ります。ファイルを足した・消したときも、もう一度）。
-3. `project.sln` を開いて、x64 の Debug または Release をビルドします。次の 4 つができます。
+3. `project.sln` を開き、x64 の Debug または Release をビルドします。ゲームとライブラリの設定は `Build/project.vcxproj` と `Build/mazigatiDX.vcxproj` にあります。実行ファイル、DLL、静的ライブラリの出力先は `Intermediate/Binaries/x64/<構成>/` です。
 
    |プロジェクト|できるもの|
    |---|---|
@@ -40,16 +41,21 @@ DxLib を使う、Windows 向けの C++ フレームワークです。描画・�
 4. 起動します。作業フォルダーが大事です（`Config` と `Assets` を、作業フォルダーから探します）。`project.exe` と `Editor.exe` は、リポジトリのルートで、`Samples.exe` は、`Samples` フォルダーで起動します。
 
    ```powershell
-   .d\Debug\project.exe                        # ルートから（ゲーム）
-   cd Samples; ..d\Debug\Samples.exe           # Samples フォルダーから（サンプル集）
+   .\Intermediate\Binaries\x64\Debug\project.exe
+   .\Intermediate\Binaries\x64\Debug\Editor.exe
+   Push-Location .\Samples
+   ..\Intermediate\Binaries\x64\Debug\Samples.exe
+   Pop-Location
    ```
 
-Developer PowerShell から:
+コマンドでビルドする場合は、リポジトリのルートで Developer PowerShell を開きます。
 
 ```powershell
 msbuild .\project.sln /p:Configuration=Debug /p:Platform=x64 /m
 msbuild .\project.sln /p:Configuration=Release /p:Platform=x64 /m
 ```
+
+生成物を消すときは Visual Studio とアプリを閉じ、ルートで `.\Clean.bat --dry-run` を実行して対象を確認してから `.\Clean.bat` を実行します。`.vs`、`*.vcxproj.user`、`Intermediate` 全体と検査出力も削除対象です。`Saved` のセーブデータ、スクリーンショット、設定、履歴は既定で残ります。
 
 ## サンプルを見る
 
@@ -95,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\PackageGame.ps1 -Proje
 |[UI](Docs/UI.md)|UI（ウィジェット）の構成・使い方・レイアウト・ブラシ・入力・描画先の表示|
 |[マテリアル](Docs/MATERIAL.md)|マテリアル（ノードのグラフ・ドメイン・Substrate 風の万能モデル・場面の光・ポストプロセス・エディタ）|
 |[エフェクトの使い方](Docs/EFFECTS.md)|エフェクトエディタの使い方と、見本のエフェクト|
-|[バージョン方針](Docs/VERSIONING.md)・[変更履歴](CHANGELOG.md)|バージョンの付け方、互換を約束する範囲、対象環境、ブランチとタグ、変更の記録|
+|[バージョン方針](Docs/VERSIONING.md)・[変更履歴](Docs/CHANGELOG.md)|バージョンの付け方、互換を約束する範囲、対象環境、ブランチとタグ、変更の記録|
 |[Samples/README.md](Samples/README.md)|サンプル集の構成と、サンプルの足し方|
 |[第三者のソフトウェア](THIRD_PARTY_NOTICES.md)|使っているライブラリと、配布の条件|
 

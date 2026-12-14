@@ -44,7 +44,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup />
   <ItemGroup>
-    <ProjectReference Include="$(MazigatiDXRoot)mazigatiDX.vcxproj">
+    <ProjectReference Include="$(MazigatiDXRoot)Build\mazigatiDX.vcxproj">
       <Project>{0A3D6F51-8C2E-4B7A-9D14-5E6F7081A2B3}</Project>
     </ProjectReference>
   </ItemGroup>

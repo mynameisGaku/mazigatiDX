@@ -1,7 +1,7 @@
 ﻿# SDL の公式配布物を固定バージョン・固定ハッシュで取得する。
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $sdlVersion = '3.4.18'
 $archiveHash = '78d84602ae616cfe26b33a73b7d3b9b6b56e8a6650e53d92c9c6ca938f747acd'
 $destination = Join-Path $projectRoot 'VendorModules\SDL3'
@@ -18,8 +18,8 @@ if (Test-Path -LiteralPath $destination)
 {
     throw 'VendorModules/SDL3 already exists. Preserve it before installing SDL.'
 }
-$staging = Join-Path ([IO.Path]::GetTempPath()) ('FrameworkSDL_' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $staging | Out-Null
+. (Join-Path $PSScriptRoot '..\Intermediate.ps1')
+$staging = New-FrameworkIntermediateWorkspace -Root $projectRoot -Name 'Fetch' -Prefix 'SDL'
 try
 {
     $archive = Join-Path $staging 'SDL.zip'
@@ -40,11 +40,5 @@ try
 }
 finally
 {
-    # 作成した一時ディレクトリーだけを消す。
-    $resolvedStaging = [IO.Path]::GetFullPath($staging)
-    $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if ($resolvedStaging.StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolvedStaging -Leaf).StartsWith('FrameworkSDL_'))
-    {
-        Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
-    }
+    Remove-FrameworkIntermediateWorkspace -Root $projectRoot -Name 'Fetch' -Prefix 'SDL' -Path $staging
 }

@@ -20,6 +20,7 @@
 #include "Library/Core/Types/Callable.h"
 #include "Library/Framework/Render/Thread/TextureViewCache.h"
 #include "Library/Platform/ImGui/Render/ImGuiViewportScheduler.h"
+#include "Library/Platform/ImGui/Settings/ImGuiLayoutSettings.h"
 
 class CRenderCommandThread;
 class CThreadedRenderSurface;
@@ -231,6 +232,7 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	CThreadedRenderSurface *ThreadedSurface = nullptr; // ゲーム側の値を所有コピーする記録窓口。
 	mutable CTextureViewCache TextureViews; // 画像の描画 view の覚え。描くたびに描画スレッドへ問い合わせる往復をなくす（ゲームスレッドだけ）。
 	CWindowsTextRasterizer GameText; // UI設定とGPUから独立したゲーム文字の画像化。
+	CImGuiLayoutSettings LayoutSettings; // 文脈の破棄までレイアウトの保存先を保持する。
 	CImGuiViewportScheduler Viewports; // 外部窓の更新頻度と表示順。
 	FWindowSettings Settings; // 起動設定と現在の表示設定。
 	CDX12Device *Device = nullptr; // ゲームとUIが共有するGPU所有者。利用者より後に破棄する。

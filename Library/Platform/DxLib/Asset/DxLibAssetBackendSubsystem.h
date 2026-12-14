@@ -47,6 +47,8 @@ public:
 	bool SavePixels( int32 Width, int32 Height, const FColor32* Pixels, const FString& Path, const FImageSaveOptions& Options ) override;
 
 	int32 LoadModel( const FString& Path, bool bAsync ) override;
+	// 保存先を基準に画像を解決し、変換用の .x をメモリから同期で読む。失敗時は無効なハンドル。
+	int32 LoadModelForExport( const FString& XText, const FString& OutputPath ) override;
 	int32 DuplicateModel( int32 Source ) override;
 	void DeleteModel( int32 Model ) override;
 	int32 GetModelAnimCount( int32 Model ) override;

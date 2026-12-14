@@ -137,7 +137,7 @@ DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Subst
 
 ```powershell
 msbuild Tools/BakeGlassShader/BakeGlassShader.vcxproj /p:Configuration=Release /p:Platform=x64
-.\x64\Release\Tools\BakeGlassShader\BakeGlassShader.exe
+.\Intermediate\Binaries\x64\Release\Tools\BakeGlassShader\BakeGlassShader.exe
 ```
 
 空気とガラスの屈折方向はスネルの法則で求め、両界面の無偏光フレネル反射率を入射角ごとに計算します。内部を距離 d だけ進んだときに残る割合を A = T₀^(d/d₀) とすると、滑らかな面で直接透過する光の重みは A(1−F₁)(1−F₂) です。出射面で一度反射して次の界面から出る光には A²(1−F₁)F₂(1−F₃) を使います。F₁ から F₃ は光が当たる各界面の反射率です。入射時の反射 F₁ と、直接透過、内部反射を経た透過の重みの和は、A と各 F が 0 から 1 の範囲であれば 1 以下です。グラフで F0 を `((IOR - 1) / (IOR + 1))²` に揃えると、鏡面反射と透過に同じ屈折率が使われます。[PBRT のスネルの法則と誘電体のフレネル式](https://pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission)・[OpenPBR の誘電体と内部反射](https://arxiv.org/html/2512.23696v1)
