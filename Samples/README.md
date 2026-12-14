@@ -5,7 +5,7 @@ mazigatiDX の機能を、1 つずつ動かして見られるサンプル集で�
 ## 動かす
 
 1. `project.sln` を開き、`Samples` プロジェクトを x64 の Debug か Release でビルドします（フレームワーク本体の `mazigatiDX` が先にビルドされます）。
-2. `Samples` を起動します。実行ファイルは `../Intermediate/Binaries/x64/<構成>/Samples.exe` です。作業フォルダーは `Samples` フォルダーです（`Config` と `Assets` を使います）。
+2. `Samples` を起動します。実行ファイルは `../Intermediate/Binaries/x64/<構成>/Samples.exe` です。Visual Studio、実行ファイルのダブルクリック、リポジトリのルート、`Samples` のいずれから起動しても、開発ビルドは `Samples/Config/ScreenConfig.json` と `Samples/Assets` を使います。素材だけを別の場所から読む場合は `--assets=フォルダー` を指定します。
 3. サンプルを直接動かすには、起動引数 `--sample=Hello` のように、サンプルの名前を付けます。一覧の画面（Browser）で、最初に選んでおくサンプルは、`--browser-select=Shapes3D` のように指定できます（検査用。キー操作なしで、その項目を選んだ画面を撮れます）。
 
 デバッグ表示は、F1（ウィンドウ）、F2（プロファイラー）、F3（コンソール。Debug だけ）、F11（フルスクリーン）です。

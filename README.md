@@ -38,14 +38,12 @@ DxLib を使う、Windows 向けの C++ フレームワークです。描画・�
    |`Samples`|機能別のサンプル集|
    |`Editor`|[エディター](Docs/EDITOR_WORKSPACE.md)（アセットの作成、ドラッグ配置、ワールド・エフェクト編集など）|
 
-4. 起動します。作業フォルダーが大事です（`Config` と `Assets` を、作業フォルダーから探します）。`project.exe` と `Editor.exe` は、リポジトリのルートで、`Samples.exe` は、`Samples` フォルダーで起動します。
+4. リポジトリのルートで起動します。`Samples.exe` は実行ファイルをダブルクリックした場合も、`Samples/Config` の画面設定と `Samples/Assets` の素材を使います。
 
    ```powershell
    .\Intermediate\Binaries\x64\Debug\project.exe
    .\Intermediate\Binaries\x64\Debug\Editor.exe
-   Push-Location .\Samples
-   ..\Intermediate\Binaries\x64\Debug\Samples.exe
-   Pop-Location
+   .\Intermediate\Binaries\x64\Debug\Samples.exe
    ```
 
 コマンドでビルドする場合は、リポジトリのルートで Developer PowerShell を開きます。
@@ -59,7 +57,7 @@ msbuild .\project.sln /p:Configuration=Release /p:Platform=x64 /m
 
 ## サンプルを見る
 
-`Samples.exe` を、`Samples` フォルダーで起動すると、サンプルの一覧が出ます（上下キーで選び、Enter で動かし、Esc で一覧へ戻ります）。`Samples.exe --sample=Platformer3D` のように名前を付けると、そのサンプルから始まります。1 つのサンプルは 1 つのフォルダーで、シーンと、それが置くオブジェクトのクラスを、1 ファイルに 1 クラスで書いてあります。
+`Samples.exe` を起動すると、サンプルの一覧が出ます（上下キーで選び、Enter で動かし、Esc で一覧へ戻ります）。`Samples.exe --sample=Platformer3D` のように名前を付けると、そのサンプルから始まります。1 つのサンプルは 1 つのフォルダーで、シーンと、それが置くオブジェクトのクラスを、1 ファイルに 1 クラスで書いてあります。
 
 |分類|サンプル|
 |---|---|

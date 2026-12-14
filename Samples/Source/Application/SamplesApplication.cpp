@@ -1,18 +1,52 @@
-﻿#include "SamplesApplication.h"
+﻿// SPDX-License-Identifier: MIT
+#include "SamplesApplication.h"
 
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Scene/SceneManager.h"
 #include "Library/Platform/System/CommandLine.h"
+#include "Library/Platform/System/FileSystem.h"
+#include "Library/Platform/System/ProjectPaths.h"
 #include "Source/Browser/BrowserScene.h"
 #include "Source/Catalog/SampleCatalog.h"
 
 DEFINE_LOG_CATEGORY_STATIC( LogSamples, Log )
 
+FString CSamplesApplication::FindSampleRoot()
+{
+	const FString BuildRoot = FProjectPaths::GetBuildProjectRoot(); // ゲームと同じ出力先を使う開発ビルド。
+	if ( !BuildRoot.IsEmpty() && NFileSystem::DirectoryExists( BuildRoot / "Samples/Assets" ) )
+	{
+		return BuildRoot / "Samples";
+	}
+	const FString Executable = NFileSystem::GetExecutableDirectory(); // 配布した実行ファイルの隣にある素材。
+	if ( !Executable.IsEmpty() && NFileSystem::DirectoryExists( Executable / "Assets" ) )
+	{
+		return Executable;
+	}
+	// サンプルだけを独立したプロジェクトに複製して検査する場合。
+	return !BuildRoot.IsEmpty() && NFileSystem::DirectoryExists( BuildRoot / "Assets" ) ? BuildRoot : FString();
+}
+
 void CSamplesApplication::OnInit()
 {
+	if ( auto* Assets = GetAppSubsystem<CAssetSubsystem>() )
+	{
+		const auto Override = NCommandLine::GetValue( "assets" ); // 個別に指定した素材の場所は最優先する。
+		if ( Override && !Override->IsEmpty() )
+		{
+			Assets->SetRootDirectory( *Override );
+		}
+		else if ( const FString Root = FindSampleRoot(); !Root.IsEmpty() )
+		{
+			Assets->SetRootDirectory( Root / "Assets" );
+		}
+		LOG( LogSamples, Log, "Samples asset root: %s", *Assets->GetRootDirectory() );
+	}
+
 	// 撮影の比較では、サンプル全体の bloom を切れるようにする。
 	if ( NCommandLine::HasFlag( "no-scene-bloom" ) )
 	{

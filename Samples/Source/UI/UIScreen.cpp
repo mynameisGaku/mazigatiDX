@@ -186,7 +186,8 @@ TSharedPtr<CUIWidget> CUIScreen::BuildSettingsWindow( CAssetSubsystem& Assets, c
 
 	if ( !SettingsDocument.Load( Assets, "UI/Settings.gxui", MarkupContext, SettingsBindings ) )
 	{
-		// 読めなかったら、理由を窓に出す
+		// 画面を開かない検査からも、参照した素材の場所と失敗理由を確認できるようにする。
+		LOG( LogSamples, Error, "Cannot load settings UI under '%s': %s", *Assets.GetRootDirectory(), *SettingsDocument.GetLastError() );
 		TSharedPtr<CUIWidget> Failed = MakeShared<CUIWidget>();
 		Failed->SetBackground( Style.Window );
 		TSharedPtr<CUILabel> Message = MakeLabel( Body, *SettingsDocument.GetLastError(), FColor32( 255, 150, 150 ) );
@@ -194,6 +195,7 @@ TSharedPtr<CUIWidget> CUIScreen::BuildSettingsWindow( CAssetSubsystem& Assets, c
 		Failed->AddChild( Message );
 		return Failed;
 	}
+	LOG( LogSamples, Verbose, "Loaded settings UI: UI/Settings.gxui" );
 	return SettingsDocument.GetRoot();
 }
 

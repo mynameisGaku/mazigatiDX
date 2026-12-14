@@ -14,6 +14,10 @@
 //=============================================================================
 class CSamplesApplication : public CGameInstance
 {
+public:
+	// 実行ファイルからサンプルの Config と Assets を持つ場所を探す。特定できなければ空を返す。
+	static FString FindSampleRoot();
+
 protected:
 	void OnInit() override;
 	void OnTick( float32 DeltaTime ) override;
