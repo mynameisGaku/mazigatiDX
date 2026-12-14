@@ -1,5 +1,6 @@
 ﻿#include "EditorCommon.h"
 #include "Library/DebugUI/Common/EditorLog.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 
 #include "Library/Core/Types/CString.h"
 
@@ -23,7 +24,7 @@ bool NDebugUI::InputStringWithHint( const char* Label, const char* Hint, FString
 	return bChanged;
 }
 
-bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText )
+bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText, bool bAllowNone )
 {
 	bool bChanged = false;
 	const FString Preview = Selected.IsEmpty() ? FString( NoneText ) : Selected;
@@ -36,12 +37,17 @@ bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FSt
 			Filter[0] = '\0';
 			ImGui::SetKeyboardFocusHere();
 		}
-		ImGui::InputTextWithHint( "##Filter", "filter", Filter, sizeof( Filter ) );
+		ImGui::InputTextWithHint( "##Filter", NEditorCulture::Text( "検索", "Search" ), Filter, sizeof( Filter ) );
 		const FString FilterText = Filter;
+		if ( bAllowNone && FilterText.IsEmpty() && ImGui::Selectable( NoneText, Selected.IsEmpty() ) )
+		{
+			Selected.Empty();
+			bChanged = true;
+		}
 
 		if ( Files.IsEmpty() )
 		{
-			ImGui::TextDisabled( "(no files found under the asset folder)" );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "候補なし", "No assets" ) );
 		}
 		for ( const FString& File : Files )
 		{

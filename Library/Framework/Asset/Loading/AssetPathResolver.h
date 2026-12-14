@@ -23,6 +23,9 @@
 class CAssetPathResolver
 {
 public:
+	// 一階層の名前を検査する。予約名や空の階層、末尾のピリオドを拒否する。
+	static bool IsValidName( const FString& Name );
+
 	// アセットのルートフォルダ
 	void SetRootDirectory( const FString& Directory );
 	FString GetRootDirectory() const;

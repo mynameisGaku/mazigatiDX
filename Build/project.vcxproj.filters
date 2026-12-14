@@ -744,6 +744,9 @@
     <ClInclude Include="..\Source\Object\PhysicsObjects.h">
       <Filter>Source\Object</Filter>
     </ClInclude>
+    <ClInclude Include="..\Source\Object\SphereCollider.h">
+      <Filter>Source\Object</Filter>
+    </ClInclude>
     <ClInclude Include="..\Source\Scene\GameScene.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>

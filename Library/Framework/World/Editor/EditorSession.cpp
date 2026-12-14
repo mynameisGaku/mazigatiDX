@@ -403,16 +403,22 @@ int32 CWorldEditorSession::CreateCollider( EWorldColliderShape Shape, bool bTrig
 
 bool CWorldEditorSession::FocusSelection( const FEditorViewport& Viewport, const IEditorAssetInfo* Assets )
 {
-	// カメラの距離で大きさが変わる目印を使わないよう、カメラなしの図形で測る（寄るたびに近づきすぎないように）
-	FEditorShapeContext Context;
+	FEditorShapeContext Context; // ゲーム固有の判定を持たない呼び出し側の設定。
+	Context.Viewport = Viewport;
 	Context.Assets = Assets;
-	FVector3 Center;
-	float32 Radius = 0.0f;
+	return FocusSelection( MoveTemp( Context ) );
+}
+
+bool CWorldEditorSession::FocusSelection( FEditorShapeContext Context )
+{
+	Context.Camera = nullptr; // 目印の大きさが寄るたびに変化しないよう距離に依存させない。
+	FVector3 Center; // 選択した全体を囲む球の中心。
+	float32 Radius = 0.0f; // 選択した全体を囲む球の半径。
 	if ( !NWorldEditor::ComputeBoundingSphere( Document.Get(), Selected, Context, Center, Radius ) )
 	{
 		return false;
 	}
-	Camera.Focus( Center, NMath::Max( Radius, 0.5f ), Viewport );
+	Camera.Focus( Center, NMath::Max( Radius, 0.5f ), Context.Viewport );
 	return true;
 }
 

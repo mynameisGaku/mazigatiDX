@@ -61,18 +61,10 @@ FString FProjectPaths::CreatePendingFile( const FString& Destination, const FStr
 
 	for ( int32 Location = 0; Location < 2; ++Location )
 	{
-		const FString Intermediate = FProjectPaths( Location == 0 ? Root : Directory ).GetIntermediateDirectory(); // 置換までの一時保存先。
-		const FString Pending = Intermediate / "Pending"; // ビルド出力と分けておく。
-		if ( Files.EnsureDirectory( Intermediate ) && Files.IsDirectDirectory( Intermediate ) && Files.EnsureDirectory( Pending ) && Files.IsDirectDirectory( Pending ) )
+		const FString Candidate = FProjectPaths( Location == 0 ? Root : Directory ).CreateIntermediateFile( Text ); // 先にプロジェクト内で試す。
+		if ( !Candidate.IsEmpty() )
 		{
-			for ( int32 Attempt = 0; Attempt < 4; ++Attempt )
-			{
-				const FString Candidate = Pending / FString::Printf( "%lld_%d.tmp", static_cast<long long>( NPlatformTime::GetTicks() ), Attempt ); // 同時書き込み時も新規作成のみ許可する。
-				if ( Files.WriteNewText( Candidate, Text ) )
-				{
-					return Candidate;
-				}
-			}
+			return Candidate;
 		}
 		if ( Root == Directory )
 		{
@@ -115,4 +107,23 @@ FString FProjectPaths::GetProfilerDirectory() const
 FString FProjectPaths::GetConsoleHistoryFile() const
 {
 	return GetSavedDirectory() / "ConsoleHistory.txt";
+}
+
+FString FProjectPaths::CreateIntermediateFile( const FString& Text ) const
+{
+	const auto& Files = NFileSystem::GetPlatformFileSystem(); // 完成後の移動までは排他的に確保する。
+	const FString Intermediate = GetIntermediateDirectory(); // 置換までの一時保存先。
+	const FString Pending = Intermediate / "Pending"; // ビルド出力と分けておく。
+	if ( Files.EnsureDirectory( Intermediate ) && Files.IsDirectDirectory( Intermediate ) && Files.EnsureDirectory( Pending ) && Files.IsDirectDirectory( Pending ) )
+	{
+		for ( int32 Attempt = 0; Attempt < 4; ++Attempt )
+		{
+			const FString Candidate = Pending / FString::Printf( "%lld_%d.tmp", static_cast<long long>( NPlatformTime::GetTicks() ), Attempt ); // 同時書き込み時も新規作成のみ許可する。
+			if ( Files.WriteNewText( Candidate, Text ) )
+			{
+				return Candidate;
+			}
+		}
+	}
+	return FString();
 }

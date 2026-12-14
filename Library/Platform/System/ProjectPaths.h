@@ -37,6 +37,8 @@ public:
 	static FString GetBuildProjectRoot();
 	// 設定やセーブの置換前に Intermediate に一時ファイルを新規作成する。失敗時は空、成功時の後始末は呼び出し側が行う。
 	static FString CreatePendingFile( const FString& Destination, const FString& Text = FString() );
+	// このルートの Intermediate に本文を新規作成する。失敗時は空。移動または削除は呼び出し側が行う。
+	FString CreateIntermediateFile( const FString& Text ) const;
 	// <ルート>/Saved（保存する物の親）
 	FString GetSavedDirectory() const;
 	// <ルート>/Saved/Logs

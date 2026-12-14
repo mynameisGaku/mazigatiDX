@@ -529,8 +529,20 @@ namespace
 		}
 	}
 
+	// 視界に表示する形と同じ情報で、配置の固定形状を優先しない場合を判定する。
+	bool UsesClassCollider( const FState& S, const FWorldObject& Object )
+	{
+		if ( ( Object.Collider && Object.Collider->bSimulatePhysics ) || ( Object.ActorClass.IsEmpty() && Object.Scripts.IsEmpty() ) )
+		{
+			return false;
+		}
+		TArray<FEditorShape> Shapes; // 選択中の一体のみ。ゲームのクラスや物理ワールドを作らない。
+		NWorldEditorUI::AppendClassColliders( S, Object, FTransform::Identity, Shapes );
+		return !Shapes.IsEmpty();
+	}
+
 	// 名前欄の下に選択中のアクターと実際に持っている部品を並べる。
-	void DrawComponentTree( FState& S, const FWorldObject& Object )
+	void DrawComponentTree( FState& S, const FWorldObject& Object, bool bClassCollider )
 	{
 		using NEditorCulture::Text;
 		const float32 Height = NMath::Clamp( ImGui::GetContentRegionAvail().y * 0.23f, 58.0f, 130.0f ); // 下の値編集にも領域を残す。
@@ -566,7 +578,8 @@ namespace
 				Row( Object.Billboard.IsSet(), "Billboard", Text( "ビルボード", "Billboard" ) );
 				Row( Object.Sound.IsSet(), "Sound", Text( "サウンド", "Sound" ) );
 				Row( Object.Effect.IsSet(), "Effect", Text( "エフェクト", "Effect" ) );
-				Row( Object.Collider.IsSet(), "Collider", Text( "コライダー", "Collider" ) );
+				Row( bClassCollider, "ClassCollider", Text( "球コリジョン（継承）", "Sphere Collision (Inherited)" ) );
+				Row( Object.Collider.IsSet(), "Collider", bClassCollider ? Text( "コライダー（未使用）", "Collider (Inactive)" ) : Text( "コライダー", "Collider" ) );
 				for ( const FString& Name : Object.Scripts )
 				{
 					const FString Key = "Script." + Name; // 組み込みの部品と同じ名前でも別々に選べる。
@@ -1069,7 +1082,7 @@ namespace
 		}
 	}
 
-	void DrawComponents( FState& S, const FWorldObject& Object )
+	void DrawComponents( FState& S, const FWorldObject& Object, bool bClassCollider )
 	{
 		CWorldEditorSession& Session = S.Session;
 		const int32 Id = Object.Id;
@@ -1444,7 +1457,7 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( Object.Collider.IsSet() && MatchesComponent( S, "Collider", "コライダー collider collision trigger 当たり判定 トリガー" ) )
+		if ( ( !bClassCollider || S.InspectorComponent == "Collider" ) && Object.Collider.IsSet() && MatchesComponent( S, "Collider", "コライダー collider collision trigger 当たり判定 トリガー" ) )
 		{
 			ImGui::PushID( "Collider" );
 			if ( ComponentHeader( NEditorCulture::Text( "コライダー", "Collider" ), bRemove ) && !bRemove )
@@ -1455,7 +1468,12 @@ namespace
 				const char* const ShapeNames[] = { NEditorCulture::Text( "箱", "Box" ), NEditorCulture::Text( "球", "Sphere" ), NEditorCulture::Text( "カプセル", "Capsule" ), NEditorCulture::Text( "メッシュ", "Mesh" ) }; // 形状名。
 				if ( ImGui::Combo( NEditorCulture::Text( "形状", "Shape" ), &Shape, ShapeNames, 4 ) )
 				{
-					NWorldEdit::EditObject( Session.Document, Id )->Collider.GetValue().Shape = static_cast<EWorldColliderShape>( Shape );
+					Collider.Shape = static_cast<EWorldColliderShape>( Shape );
+					if ( Collider.Shape == EWorldColliderShape::Mesh )
+					{
+						Collider.bSimulatePhysics = false;
+					}
+					NWorldEdit::EditObject( Session.Document, Id )->Collider = Collider;
 				}
 
 				// モデルの大きさに合わせる（選んでいるすべてのオブジェクトに。Model を持つものだけ）
@@ -1532,7 +1550,11 @@ namespace
 				}
 				if ( ImGui::Checkbox( NEditorCulture::Text( "トリガー", "Trigger" ), &Collider.bTrigger ) )
 				{
-					NWorldEdit::EditObject( Session.Document, Id )->Collider.GetValue().bTrigger = Collider.bTrigger;
+					if ( Collider.bTrigger )
+					{
+						Collider.bSimulatePhysics = false;
+					}
+					NWorldEdit::EditObject( Session.Document, Id )->Collider = Collider;
 				}
 			}
 			if ( bRemove )
@@ -1554,7 +1576,27 @@ namespace
 
 	}
 
-	void DrawCollisionSection( FState& S, const FWorldObject& Object )
+	// 物理で動かせる形だけを有効にする。CCD の指定は当たり判定の詳細に独立して保持する。
+	void DrawPhysicsSection( FState& S, const FWorldObject& Object )
+	{
+		SectionTitle( NEditorCulture::Text( "物理", "Physics" ) );
+		const auto& Collider = Object.Collider.GetValue(); // 取り消し用の変更は文書を経由する。
+		bool bSimulate = Collider.bSimulatePhysics; // 無効な外部データはチェックを外して修正できる。
+		const bool bCanSimulate = !Collider.bTrigger && Collider.Shape != EWorldColliderShape::Mesh; // 三角形とセンサーは物理で動かさない。
+		ImGui::BeginDisabled( !bCanSimulate && !bSimulate );
+		if ( ImGui::Checkbox( NEditorCulture::Text( "物理シミュレーション", "Simulate Physics" ), &bSimulate ) )
+		{
+			NWorldEdit::EditObject( S.Session.Document, Object.Id )->Collider.GetValue().bSimulatePhysics = bSimulate;
+		}
+		ImGui::EndDisabled();
+		if ( !bCanSimulate && ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+		{
+			ImGui::SetTooltip( NEditorCulture::Text( "トリガー以外の箱・球・カプセルが対象", "Requires a non-trigger box, sphere or capsule" ) );
+		}
+	}
+
+	// 判定の有効・無効と、詳細に分類される連続衝突判定を編集する。
+	void DrawCollisionSection( FState& S, const FWorldObject& Object, bool bClassCollider )
 	{
 		CWorldEditorSession& Session = S.Session;
 		SectionTitle( NEditorCulture::Text( "当たり判定", "Collision" ) );
@@ -1566,7 +1608,7 @@ namespace
 			NWorldEdit::EditObject( Session.Document, Object.Id )->Collision = static_cast<EWorldCollisionMode>( Mode );
 		}
 
-		const FWorldCollisionDecision Decision = NWorld::ResolveCollision( Session.Document.Get().Settings, Object );
+		const FWorldCollisionDecision Decision = NWorld::ResolveCollision( Session.Document.Get().Settings, Object, bClassCollider );
 		if ( Decision.Reason == EWorldCollisionReason::NoCollider )
 		{
 			ImGui::TextDisabled( NEditorCulture::Text( "形状なし", "No collider" ) );
@@ -1578,6 +1620,23 @@ namespace
 		{
 			ImGui::SameLine();
 			ImGui::TextDisabled( NEditorCulture::Text( "タグ：%s", "Tag: %s" ), UI_TEXT( Decision.Detail ) );
+		}
+		const bool bSearching = !S.InspectorFilter.IsEmpty(); // CCD を検索したときは折りたたみの外に表示する。
+		if ( !bClassCollider && Object.Collider && ( bSearching || ImGui::TreeNodeEx( "##CollisionAdvanced", ImGuiTreeNodeFlags_SpanAvailWidth, "%s", NEditorCulture::Text( "詳細設定", "Advanced" ) ) ) )
+		{
+			bool bUseCCD = Object.Collider->bContinuousCollision; // 物理が無効な配置も、再度有効にしたときに同じ設定を使う。
+			if ( ImGui::Checkbox( NEditorCulture::Text( "CCD を使用", "Use CCD" ), &bUseCCD ) )
+			{
+				NWorldEdit::EditObject( Session.Document, Object.Id )->Collider.GetValue().bContinuousCollision = bUseCCD;
+			}
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( NEditorCulture::Text( "物理で動く箱・球・カプセルのすり抜けを抑える", "Reduce tunneling for simulated boxes, spheres and capsules" ) );
+			}
+			if ( !bSearching )
+			{
+				ImGui::TreePop();
+			}
 		}
 	}
 }
@@ -1622,7 +1681,12 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	ImGui::PushID( Id );
 	DrawActorHeader( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
-	DrawComponentTree( S, *Object );
+	const bool bClassCollider = UsesClassCollider( S, *Object ); // 親クラスを変更した場合も現在の部品に合わせる。
+	if ( ( S.InspectorComponent == "ClassCollider" && !bClassCollider ) || ( S.InspectorComponent == "Collider" && !Object->Collider ) )
+	{
+		S.InspectorComponent.Empty();
+	}
+	DrawComponentTree( S, *Object, bClassCollider );
 	if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
 	{
 		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（クラスと C++ 設定は一括）", "%d selected (class and C++ settings apply to selection)" ), Session.GetSelection().Num() );
@@ -1641,11 +1705,21 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	Object = Session.Document.Get().FindObject( Id );
 	NWorldEditorUI::DrawClassSettings( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
-	DrawComponents( S, *Object );
-	Object = Session.Document.Get().FindObject( Id );
-	if ( MatchesComponent( S, "Collider", "当たり判定 コライダー collision collider" ) )
+	if ( S.InspectorComponent == "ClassCollider" )
 	{
-		DrawCollisionSection( S, *Object );
+		NWorldEditorUI::DrawClassColliderProperties( S, *Object );
+		Object = Session.Document.Get().FindObject( Id );
+	}
+	DrawComponents( S, *Object, bClassCollider );
+	Object = Session.Document.Get().FindObject( Id );
+	if ( ( !bClassCollider || S.InspectorComponent == "Collider" ) && Object->Collider && MatchesComponent( S, "Collider", "コライダー 物理シミュレーション collider simulate physics" ) )
+	{
+		DrawPhysicsSection( S, *Object );
+		Object = Session.Document.Get().FindObject( Id );
+	}
+	if ( MatchesComponent( S, bClassCollider ? "ClassCollider" : "Collider", "当たり判定 コライダー collision collider 連続衝突判定 use ccd" ) )
+	{
+		DrawCollisionSection( S, *Object, bClassCollider );
 	}
 	if ( S.InspectorComponent.IsEmpty() )
 	{

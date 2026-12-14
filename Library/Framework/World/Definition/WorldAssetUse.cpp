@@ -11,7 +11,7 @@ TArray<FWorldAssetUse> NWorld::FindAssetUses( const FWorldDefinition& Definition
 	const FString Target = NormalizeAssetPath( AssetPath );
 	for ( const FWorldObject& Object : Definition.Objects )
 	{
-		const auto Check = [&]( const FString& Path, const char* Component )
+		const auto Check = [&]( const FString& Path, const FString& Component )
 		{
 			if ( !Path.IsEmpty() && NormalizeAssetPath( Path ) == Target )
 			{
@@ -22,6 +22,24 @@ TArray<FWorldAssetUse> NWorld::FindAssetUses( const FWorldDefinition& Definition
 				Uses.Add( Use );
 			}
 		};
+		// 同じ文字列でも説明文は参照に含めず、型付きのアセットだけを項目名付きで返す。
+		for ( const FWorldProp& Value : Object.Props )
+		{
+			if ( Value.Type == EWorldPropType::Asset )
+			{
+				Check( Value.StringValue, Value.Name );
+			}
+		}
+		for ( const auto& [ClassName, Values] : Object.ClassProperties )
+		{
+			for ( const FWorldProp& Value : Values )
+			{
+				if ( Value.Type == EWorldPropType::Asset )
+				{
+					Check( Value.StringValue, ClassName + "." + Value.Name );
+				}
+			}
+		}
 		if ( Object.Model.IsSet() )
 		{
 			Check( Object.Model.GetValue().Path, "Model" );

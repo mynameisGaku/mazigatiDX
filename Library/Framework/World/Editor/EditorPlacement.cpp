@@ -2,7 +2,7 @@
 
 
 #include "Library/Core/Types/Numeric.h"
-#include "Library/Framework/Asset/Model/Import/ModelFormats.h"
+#include "Library/Framework/World/Runtime/WorldProperty.h"
 #include "Library/Framework/Effect/EffectBackend.h"
 #include "Library/Framework/World/Mesh/EditMeshOps.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
@@ -54,7 +54,7 @@ namespace
 
 EEditorAssetKind NWorldEditor::ClassifyAsset( const FString& Path )
 {
-	if ( NModelFormat::Classify( Path ) != EModelFileKind::Unknown )
+	if ( NWorldProperty::GetAssetExtensions( "Model" ).ContainsByPredicate( [&]( const FString& Extension ) { return Path.EndsWith( Extension, ESearchCase::IgnoreCase ); } ) )
 	{
 		return EEditorAssetKind::Model;
 	}

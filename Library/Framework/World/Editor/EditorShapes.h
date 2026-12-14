@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "Library/Core/Collection/Array.h"
 #include "Library/Core/Collection/Set.h"
+#include "Library/Core/Types/Callable.h"
 #include "Library/Framework/World/Editor/EditorCamera.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
 #include "Library/Framework/World/Definition/WorldValidate.h"
@@ -74,6 +75,7 @@ struct FEditorShape
 	FVector3 HalfRight = FVector3::Zero;         // Quad
 	FVector3 HalfUp = FVector3::Zero;
 	bool bApproximate = false;                   // 大きさが分からず、仮の大きさにしている（モデルの箱を読めなかったとき）
+	bool bClassCollider = false; // クラスが持つ形。配置に残っている静的メッシュの輪郭を重ねない。
 };
 
 // 図形を作るときの周りの情報。Camera が nullptr なら、ビルボードは向きを固定として、目印は固定の大きさにする
@@ -84,6 +86,7 @@ struct FEditorShapeContext
 	FEditorViewport Viewport;
 	float32 MarkerPixels = 9.0f;   // 目印の半径（ピクセル）
 	const TSet<int32>* HiddenObjects = nullptr; // 表示と選択から除く項目。呼び出し側が所有する。
+	TCallable<void( const FWorldObject&, const FTransform&, TArray<FEditorShape>& )> AppendClassColliders; // 動的な判定の指定がない配置に、ゲームのクラスが公開した輪郭を加える。
 };
 
 namespace NWorldEditor

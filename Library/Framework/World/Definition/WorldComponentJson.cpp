@@ -512,6 +512,14 @@ namespace NWorldDefinitionJson
 		{
 			Json["Trigger"] = true;
 		}
+		if ( Collider.bSimulatePhysics )
+		{
+			Json["SimulatePhysics"] = true;
+		}
+		if ( Collider.bContinuousCollision )
+		{
+			Json["ContinuousCollision"] = true;
+		}
 		return Json;
 	}
 
@@ -532,6 +540,8 @@ namespace NWorldDefinitionJson
 		Collider.Offset = NJson::ReadVector3( Json, "Offset", Collider.Offset );
 		Collider.Mesh = NJson::GetOr<FString>( Json, "Mesh", FString() );
 		Collider.bTrigger = NJson::GetOr<bool>( Json, "Trigger", false );
+		Collider.bSimulatePhysics = NJson::GetOr<bool>( Json, "SimulatePhysics", false );
+		Collider.bContinuousCollision = NJson::GetOr<bool>( Json, "ContinuousCollision", false );
 		return Collider;
 	}
 }

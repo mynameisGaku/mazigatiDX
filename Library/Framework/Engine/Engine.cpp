@@ -9,6 +9,7 @@
 #include "Library/Core/Time/PlatformTime.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Framework/Subsystem/AppSubsystem.h"
+#include "Library/Framework/World/Runtime/WorldExport.h"
 #include "Library/Framework/World/Runtime/WorldPlaySubsystem.h"
 #include "Library/Platform/System/CommandLine.h"
 
@@ -123,6 +124,17 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 		LOG( LogEngine, Log, "Fixed delta time: %.6f s per frame (--fixed-delta-time)", TimeControl.GetFixedDeltaTime() );
 	}
 
+	const auto ExportPath = NCommandLine::GetValue( "export-world" ); // 更新後のワールドを書き出す場合だけ使う。
+	const auto ExportFrame = NCommandLine::GetValue( "export-frame" ); // 最初に更新したフレームを 1 とする。
+	int64 FramesLeft = ExportFrame ? ExportFrame->TryParseInt().Get( 0 ) : 1; // 時間や描画バックエンドに左右されない更新回数。
+	if ( NCommandLine::HasFlag( "export-world" ) || NCommandLine::HasFlag( "export-frame" ) || ( ExportFrame && !ExportPath ) || ( ExportPath && ( ExportPath->IsEmpty() || FramesLeft <= 0 || NCommandLine::GetValue( "play-session" ) ) ) )
+	{
+		LOG( LogEngine, Error, "Specify --export-world=Worlds/Play.gxworld and an optional positive --export-frame=N outside an editor session." );
+		Subsystems.Deinitialize();
+		RunningEngine = nullptr;
+		return -1;
+	}
+	bool bExported = false; // 途中終了でも未保存を検出する。
 	GameInstance = MoveTemp( InGameInstance );
 	GameInstance->Init( this );
 
@@ -160,6 +172,21 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 		{
 			PROFILE_SCOPE_OWNER( NProfileCategory::Engine, "Engine", "GameInstance.Tick" );
 			GameInstance->Tick( DeltaTime );
+			if ( ExportPath && --FramesLeft == 0 )
+			{
+				const CScene* Scene = GameInstance->GetSceneManager().GetCurrentScene(); // 物理とゲームの更新を終えた配置を取得する。
+				FString Error; // 実行失敗と保存先の問題を区別する。
+				bExported = Scene && NWorld::ExportScene( *Scene, *ExportPath, Error );
+				if ( bExported )
+				{
+					LOG( LogEngine, Log, "Exported world: %s", **ExportPath );
+				}
+				else
+				{
+					LOG( LogEngine, Error, "World export failed: %s", Scene ? *Error : "no scene" );
+				}
+				Platform->RequestExit();
+			}
 		}
 		{
 			PROFILE_SCOPE_OWNER( NProfileCategory::Engine, "Engine", "AppSubsystems.PostUpdate" );
@@ -201,7 +228,7 @@ int32 CEngine::Run( TUniquePtr<CGameInstance> InGameInstance, const FWindowSetti
 	}
 
 	const auto* Play = GameInstance->GetSubsystem<CWorldPlaySubsystem>(); // 読み込めなかった起動はコマンドラインでも検出できる。
-	const bool bFailed = Play && Play->HasFailed(); // ゲームの終了時に再生状態も破棄される。
+	const bool bFailed = ( Play && Play->HasFailed() ) || ( ExportPath && !bExported ); // ゲームの終了時に再生状態も破棄される。
 	GameInstance->Term();
 	GameInstance.Reset();
 

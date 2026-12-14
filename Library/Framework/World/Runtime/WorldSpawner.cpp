@@ -1,4 +1,5 @@
 ﻿#include "WorldSpawner.h"
+#include "WorldCapture.h"
 #include "WorldScriptRegistry.h"
 #include "Library/Core/Thread/GameThread.h"
 
@@ -302,6 +303,7 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 	const TArray<FString>& Stack = Options.PrefabStack;
 	const FString SelfKey = NWorld::NormalizeAssetPath( Options.WorldPath );
 
+	uint64 InstanceId = 0; // この配置の中で最初に生き残った物体の番号。
 	TMap<int32, TSharedPtr<CGameObject>> Placed;
 	for ( const int32 Index : Order.Order )
 	{
@@ -345,10 +347,20 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 			continue;
 		}
 
+		if ( InstanceId == 0 )
+		{
+			InstanceId = Object->GetId();
+		}
 		FWorldObjectRef Ref;
+		Ref.InstanceId = InstanceId;
 		Ref.World = Definition;
 		Ref.ObjectId = Definition_.Id;
 		Object->AddData( Ref );
+		if ( !Stack.IsEmpty() )
+		{
+			// 保存するのはホストの Prefab 参照。展開された中身は再読込時に生成する。
+			Object->AddData<FWorldCaptureExclusion>();
+		}
 
 		// 親、配置姿勢、定義への参照、組み込みの部品を先にそろえ、スクリプトの OnAttach から使えるようにする。
 		FWorldSpawnContext Context{ Scene, World, Definition_, *Object, FTransform::Combine( Options.Root, NWorld::ComputeWorldTransform( World, Definition_.Id ) ), Assets, Report };
@@ -463,6 +475,8 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 				Bound->AddComponent<CTransformComponent>();
 			}
 			Bound->AttachToParent( Object.Get() );
+			// 同じタグから再び生成する子はワールドに重ねて書かない。
+			Bound->AddData<FWorldCaptureExclusion>();
 			Instance.AddBound( Definition_.Id, Tag, Bound );
 			++Report.NumBound;
 		}

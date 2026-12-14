@@ -9,6 +9,7 @@
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/World/Editor/EditorPlacement.h"
+#include "Library/Framework/World/Runtime/WorldProperty.h"
 #include "Library/Math/MathUtils.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "VendorModules/ImGui/imgui.h"
@@ -38,10 +39,6 @@ namespace
 		{ ".tga", EAssetBrowserKind::Texture },
 		{ ".dds", EAssetBrowserKind::Texture },
 		{ ".mv1", EAssetBrowserKind::Model },
-		{ ".fbx", EAssetBrowserKind::Model },
-		{ ".obj", EAssetBrowserKind::Model },
-		{ ".x", EAssetBrowserKind::Model },
-		{ ".pmx", EAssetBrowserKind::Model },
 		{ ".wav", EAssetBrowserKind::Sound },
 		{ ".ogg", EAssetBrowserKind::Sound },
 		{ ".mp3", EAssetBrowserKind::Sound },
@@ -943,6 +940,26 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root 
 	}
 }
 
+bool NDebugUI::RevealAsset( FAssetBrowserState& State, const FString& AssetPath )
+{
+	Rescan( State, true );
+	for ( const auto& Entry : State.Entries )
+	{
+		if ( Entry.Path.Equals( AssetPath, ESearchCase::IgnoreCase ) )
+		{
+			State.Filter.Empty();
+			State.Category = 0;
+			Navigate( State, AssetFolder( Entry.Path ) );
+			State.SelectedPath = Entry.Path;
+			State.bRevealCreated = true;
+			State.StatusMessage.Empty();
+			State.bStatusIsError = false;
+			return true;
+		}
+	}
+	return false;
+}
+
 const char* NDebugUI::GetAssetExtension( EAssetBrowserKind Kind )
 {
 	for ( const FKindInfo& Info : KindTable )
@@ -964,6 +981,12 @@ bool NDebugUI::TryGetAssetBrowserKind( const FString& Path, EAssetBrowserKind& O
 			OutKind = Info.Kind;
 			return true;
 		}
+	}
+	// 詳細欄のモデル選択と同じ対象に絞り、モーション専用の形式を除く。
+	if ( NWorldProperty::GetAssetExtensions( "Model" ).ContainsByPredicate( [&]( const FString& Extension ) { return Path.EndsWith( Extension, ESearchCase::IgnoreCase ); } ) )
+	{
+		OutKind = EAssetBrowserKind::Model;
+		return true;
 	}
 	// バックエンドが読める音の形式（mp3 / ogg のほか、wma / aac / m4a / flac など。環境による）
 	if ( const CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>() )
@@ -1194,8 +1217,8 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 			ImGui::SetScrollHereY();
 			State.bRevealCreated = false;
 		}
-		// 押している項目だけを配置側と同じ条件で調べ、終端を含む相対パスを渡す。
-		if ( ImGui::IsItemActive() && NWorldEditor::ClassifyAsset( Entry.Path ) != EEditorAssetKind::Unknown && ImGui::BeginDragDropSource() )
+		// 配置できない種類も C++ の参照欄へ渡せる。受け取り側で種類を判定する。
+		if ( ImGui::IsItemActive() && ImGui::BeginDragDropSource() )
 		{
 			ImGui::SetDragDropPayload( NDebugUI::WorldAssetPayloadType, *Entry.Path, static_cast<size_t>( Entry.Path.Len() ) + 1, ImGuiCond_Once );
 			ImGui::TextUnformatted( UI_TEXT( NWorldEditor::GetAssetDisplayName( Entry.Path ) ) );

@@ -16,7 +16,10 @@ namespace NPlayProcess
 		Pause, // 更新を止める。
 		Resume, // 更新を再開する。
 		Step, // 一コマだけ進める。
-		Stop // 再生を終える。
+		Capture, // ゲーム内の配置を別のワールドとして保存する。
+		Stop, // 再生を終える。
+		ShowCollision, // ゲーム内の物理の判定を表示する。
+		HideCollision // 物理のデバッグ表示を解除する。
 	};
 
 	// 一回の再生に限り、起動元とゲームがそれぞれ自分の側の接続を所有する。
@@ -43,6 +46,10 @@ namespace NPlayProcess
 		EAction Receive();
 		// ゲームの初期化後と状態の変化時に、起動元へ結果を伝える。
 		void Report( bool bPaused, bool bFailed = false );
+		// ゲームから直前の配置保存の結果を一件返す。保存失敗で再生を止めない。
+		void ReportCapture( bool bSaved, const FString& Message );
+		// 起動元で保存された相対名または失敗理由を受け取る。未着なら出力を変えず偽。
+		bool ReadCapture( bool& bSaved, FString& Message );
 
 		// ゲームの主画面を起動元に表示する指定かを返す。
 		bool IsViewport() const;

@@ -7,11 +7,13 @@
 #include "Library/Core/Render/RenderLook.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Console/BuiltinCommands.h"
+#include "Library/Framework/DebugView/DebugViews.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Engine/GraphicsSettings.h"
 #include "Library/Framework/Engine/ScreenConfig.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
+#include "Library/Framework/World/Runtime/WorldProperty.h"
 #include "Library/Json/JsonObject.h"
 #include "Library/Math/MathUtils.h"
 #include "Library/Platform/System/FileSystem.h"
@@ -88,6 +90,7 @@ namespace
 		Out.ToolTip = ReadLabel( Entry, "ToolTip" );
 		Out.bReadOnly = Entry.contains( "ReadOnly" ) && Entry["ReadOnly"].get<bool>();
 		Out.bHidden = Entry.contains( "Hidden" ) && Entry["Hidden"].get<bool>();
+		Out.DeclaringStruct = ReadLabel( Entry, "DeclaringStruct" );
 		if ( Entry.contains( "Step" ) && Entry["Step"].is_number() )
 		{
 			const float64 Step = Entry["Step"].get<float64>(); // 無効な指定は型ごとの既定の刻みに戻す。
@@ -97,6 +100,12 @@ namespace
 			}
 		}
 		const auto& Value = Entry["Default"]; // 配置時の指定を解除したときに使う初期値。
+		if ( Entry["Type"] == "Asset" && Value.is_string() )
+		{
+			Out.AssetType = ReadLabel( Entry, "AssetType" );
+			Out.Default = FWorldProp::MakeAsset( Name, Value.get<FString>() );
+			return NWorldProperty::Normalize( Out.Default, EWorldPropType::Asset, 0, 0, Out.AssetType );
+		}
 		if ( Entry["Type"] == "Bool" && Value.is_boolean() )
 		{
 			Out.Default = FWorldProp::MakeBool( Name, Value.get<bool>() );
@@ -174,6 +183,11 @@ void CEditorApplication::OnInit()
 		}
 	}
 	CultureCommands = NEditorCulture::RegisterCommands( FConsoleRegistry::Global() );
+	FDebugView Collision; // エディターのコンソールと表示メニューを同じ状態に結び付ける。
+	Collision.Name = "Collision";
+	Collision.Description = "Draw collision shapes in the viewport";
+	Collision.pEnabled = &Tools.WorldEditor.bShowAllColliders;
+	FDebugViewRegistry::Global().Register( Collision );
 #if !COG_DEBUG_CONSOLE
 	NConsole::RegisterBuiltinCommands( FConsoleRegistry::Global() );
 	bShowConsole = NCommandLine::HasFlag( "console" );
@@ -231,7 +245,6 @@ void CEditorApplication::OnInit()
 	Tools.WorldEditor.bShowPlacement = !bToolRequested;
 	Tools.bShowBrowser = !bToolRequested;
 	Tools.WorldEditor.bShowNames = false;
-	Tools.WorldEditor.ColliderView = FWorldEditorState::EColliderView::Off;
 
 	GetSceneManager().RegisterScene<CEditorScene>( "Editor" );
 	GetSceneManager().ChangeScene( "Editor" );
@@ -262,7 +275,8 @@ void CEditorApplication::RefreshWorldClasses()
 	WorldClassDelay = 1.0f;
 	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // --assets が指すゲームのビルドだけを参照する。
 	const FString Root = Assets ? NFileSystem::GetFullPath( Assets->GetRootDirectory() / ".." ) : FString(); // ゲームのルート。
-	const FString Path = CEditorPlaySession::FindGameManifest( Root ); // 読み込むのは実行ファイルの隣の JSON だけ。
+	const FString Path = CEditorPlaySession::FindGameManifest( Root ); // 対象のゲームと同じ構成の生成物だけを使う。
+	Tools.WorldEditor.InitialWorldPath = Path.IsEmpty() ? FString() : Path.LeftChop( FString( ".live.json" ).Len() ) + ".initial.gxworld"; // 編集用の配置は同じゲームから取得する。
 	FFileTime Time; // 前回と異なるプロジェクトなら同じ時刻でも読み直す。
 	const bool bExists = !Path.IsEmpty() && NFileSystem::GetLastWriteTime( Path, Time ); // 削除された記録は候補から外す。
 	const FString Stamp = bExists ? Time.ToFileNameString() : FString(); // 更新時刻の精度は秒単位。
@@ -550,6 +564,7 @@ void CEditorApplication::OnDraw()
 void CEditorApplication::OnTerm()
 {
 	Play.Stop();
+	FDebugViewRegistry::Global().Unregister( "Collision" );
 	LiveCoding.Shutdown();
 	NDebugUI::ShutdownAssetTools( Tools );
 	Overlay.Term();

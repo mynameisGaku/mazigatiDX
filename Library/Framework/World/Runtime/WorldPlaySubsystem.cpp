@@ -7,10 +7,13 @@
 #include "Library/Core/Interfaces/Render/ISharedViewport.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Memory/Memory.h"
+#include "Library/Core/Time/PlatformTime.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/DebugView/DebugViews.h"
 #include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Input/EMouseButton.h"
+#include "Library/Framework/World/Runtime/WorldExport.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
 #include "Library/Framework/World/Runtime/WorldView.h"
 #include "Library/Platform/System/CommandLine.h"
@@ -238,12 +241,39 @@ bool CWorldPlaySubsystem::BeginFrame( float32& DeltaTime )
 		DeltaTime = 0.0f;
 		return false;
 	}
+	if ( Action == EAction::ShowCollision || Action == EAction::HideCollision )
+	{
+		// 一時停止中も表示だけを変える。物理のないシーンを停止させない。
+		const bool bShow = Action == EAction::ShowCollision; // エディターから受け取った状態を直接反映する。
+		const bool bApplied = FDebugViewRegistry::Global().SetEnabled( "Physics", bShow ); // 実際に登録された物理ワールドの描画を使う。
+		LOG( LogWorldPlay, Log, "Play collision %s", bApplied ? bShow ? "on" : "off" : "unavailable" );
+		Action = EAction::None;
+	}
 	if ( bSpawned && Action == EAction::None && Input && Input->IsKeyPressed( EKey::Pause ) )
 	{
 		Action = Clock.IsPaused() ? EAction::Resume : EAction::Pause;
 	}
 	switch ( Action )
 	{
+	case EAction::Capture:
+	{
+		// 更新前の確定した配置を保存する。一時停止中でも時計やコマ送りの状態には触れない。
+		const auto Time = NPlatformTime::GetLocalClock(); // 同じプレイ中の複数の記録を時刻で区別する。
+		const FString Path = FString::Printf( "Worlds/Captures/Play_%04d%02d%02d_%02d%02d%02d_%03d.gxworld", Time.Year, Time.Month, Time.Day, Time.Hour, Time.Minute, Time.Second, Time.Millisecond ); // 既存ファイルを上書きしない。
+		const auto* Scene = bSpawned ? GetGameInstance()->GetSceneManager().GetCurrentScene() : nullptr; // 開始直後や遷移中の空のシーンは記録しない。
+		FString Error = "保存できるシーンがありません。"; // 保存時に失敗した場合は具体的な理由に置き換える。
+		const bool bSaved = Scene && NWorld::ExportScene( *Scene, Path, Error ); // エディターに受け渡すのは成否とファイル名だけ。
+		Connection->ReportCapture( bSaved, bSaved ? Path : Error );
+		if ( bSaved )
+		{
+			LOG( LogWorldPlay, Log, "Saved play world: %s", *Path );
+		}
+		else
+		{
+			LOG( LogWorldPlay, Warning, "Cannot capture play world: %s", *Error );
+		}
+		break;
+	}
 	case EAction::Pause:
 		Clock.Pause();
 		break;
@@ -259,7 +289,7 @@ bool CWorldPlaySubsystem::BeginFrame( float32& DeltaTime )
 	default:
 		break;
 	}
-	if ( Action != EAction::None )
+	if ( Action != EAction::None && Action != EAction::Capture )
 	{
 		LOG( LogWorldPlay, Log, "Play %s", Action == EAction::Step ? "step" : Clock.IsPaused() ? "paused" : "resumed" );
 		if ( Connection && bSpawned )

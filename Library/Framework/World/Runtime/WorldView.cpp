@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "WorldView.h"
+#include "WorldCapture.h"
 #include "WorldPostProcess.h"
 
 #include "Library/Core/Interfaces/Platform/IPlatform.h"
@@ -343,6 +344,7 @@ namespace
 		{
 			View = Scene.SpawnObject<CWorldView>();
 			View->SetDrawOrder( TNumericLimits<int32>::Min() );
+			View->AddData<FWorldCaptureExclusion>();
 		}
 		return View;
 	}
@@ -363,6 +365,7 @@ void NWorld::AttachPlayView( CScene& Scene, const FWorldInstance& World, const F
 	if ( Fallback.IsValid() )
 	{
 		const auto View = FindOrCreateView( Scene ); // 配置物の描画とカメラの追跡を同じ表示に結び付ける。
+		View->GetOrAddData<FWorldCaptureExclusion>().PlayDefinition = World.GetDefinition();
 		View->Configure( Fallback, Definition.Settings.Environment );
 		View->FollowPlayerCamera( World, Definition );
 		View->FollowPostProcess( World, Definition );

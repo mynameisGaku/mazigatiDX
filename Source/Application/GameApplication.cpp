@@ -35,9 +35,9 @@ void CGameApplication::OnInit()
 	Scenes.RegisterScene<CTitleScene>( "Title" );
 	Scenes.RegisterScene<CGameScene>( "Game" );
 	// 起動時の窓口（自己確認など、別のリポジトリのものが差し込む）。--selftest=ecs / assets / world で起動したときは、そのシーンから始まる
-	if ( GetSubsystem<CWorldPlaySubsystem>() )
+	if ( GetSubsystem<CWorldPlaySubsystem>() || NCommandLine::GetValue( "export-world" ) )
 	{
-		// 単体起動も編集中のワールドも同じ Game シーンに渡す。
+		// 再生と指定フレームの書き出しは、タイトルを経由せず同じ Game シーンに渡す。
 		Overlay.SetDebugWindowVisible( false );
 		Scenes.ChangeScene( "Game" );
 	}

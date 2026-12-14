@@ -21,7 +21,7 @@ struct FRigidBodySettings
 	float32 Mass           = 0.0f;   // 0 なら形状と密度から自動計算（Dynamic のみ有効）
 	bool    bIsSensor      = false;  // 衝突応答なしでコールバックのみ（トリガー）
 	bool    bAllowSleeping = true;
-	bool    bContinuousCollision = false;  // 高速移動体のすり抜け防止 (CCD)
+	bool    bContinuousCollision = false;  // 動的剛体の高速移動によるすり抜けを抑える。センサーは対象外。
 	bool    bActivate      = true;   // 生成直後にアクティブにするか
 
 	// 衝突レイヤー（NCollisionLayer, 0..31）。どのレイヤーとぶつかるかは ICollisionLayers で決める。範囲外なら CreateBody が失敗する
@@ -84,6 +84,11 @@ public:
 	void Activate();
 	void Deactivate();
 	bool IsActive() const;
+
+	// 移動区間も使う連続衝突判定（CCD）を実行中に切り替える。非動的な剛体、センサー、厚みのない形状では有効化できない。
+	bool SetContinuousCollision( bool bEnabled );
+	// 有効な動的剛体だけが true を返す。静止中でも設定は保持する。
+	bool IsContinuousCollisionEnabled() const;
 
 	// 衝突レイヤー。変更は、動く剛体なら起こし、近くで眠っている剛体も起こす（ぶつかる相手が変わるため）。範囲外のレイヤーなら false で何も変えない
 	uint32 GetCollisionLayer() const;

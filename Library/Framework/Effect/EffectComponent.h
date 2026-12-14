@@ -56,6 +56,8 @@ public:
 	void SetTargetObject( const TSharedPtr<CGameObject>& InTarget, const FVector3& InLocalOffset = FVector3::Zero );
 	// 動的終点の指定（座標・対象オブジェクトとも）を解除し、定義側の終点へ戻す
 	void ClearTarget();
+	// 終点の指定または解除が行われたか。配置先が無効で未設定のときだけ元の参照を残す。
+	bool WasTargetConfigured() const { return bTargetConfigured; }
 	// 現在有効な動的終点のワールド座標を取得する。未指定、または対象オブジェクトが破棄・未生存・Transform 無しなら false
 	bool TryGetTargetPosition( FVector3& OutWorldPosition ) const;
 	// 追従先オブジェクトを強参照として取得する（未指定・破棄済みなら空）
@@ -102,4 +104,5 @@ private:
 	bool bUseTargetObject = false;
 	// 直接座標指定モードか
 	bool bHasExplicitTargetPosition = false;
+	bool bTargetConfigured = false; // 追従の明示的な解除と、終点が未設定の状態を分ける。
 };

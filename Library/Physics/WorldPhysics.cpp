@@ -2,9 +2,11 @@
 
 
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Component/TransformComponent.h"
 #include "Library/Framework/Object/GameObject.h"
 #include "Library/Framework/Scene/Scene.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
@@ -12,21 +14,131 @@
 
 REGISTER_SUBSYSTEM( CWorldTriggerSubsystem )
 
+CWorldColliderComponent::CWorldColliderComponent( CPhysicsSubsystem& InPhysics, FRigidBody* InBody, bool bInTrigger, const FVector3& InScaledOffset )
+	: Physics( &InPhysics ), BodyKey( InBody ? InBody->GetBodyID().GetIndexAndSequenceNumber() : PhysBodyID::cInvalidBodyID ), ScaledOffset( InScaledOffset ), bTrigger( bInTrigger )
+{
+}
+
+FRigidBody* CWorldColliderComponent::GetBody() const
+{
+	return Physics ? Physics->FindBody( PhysBodyID( BodyKey ) ) : nullptr;
+}
+
+bool CWorldColliderComponent::SetUseCCD( bool bEnabled )
+{
+	GAME_THREAD_ONLY( false );
+	auto* Body = GetBody(); // 破棄された物理ワールドへは変更を送らない。
+	if ( !Body || IsPendingDestroy() || !GetOwner() )
+	{
+		return false;
+	}
+	const bool bPrevious = GetUseCCD(); // 固定中は実際の方式と希望値が異なる。
+	if ( Body->GetBodyType() == EBodyType::Dynamic && !Body->SetContinuousCollision( bEnabled ) )
+	{
+		return false;
+	}
+	if ( auto* Spec = GetOwner()->GetData<FWorldCollider>() )
+	{
+		Spec->bContinuousCollision = bEnabled;
+	}
+	else if ( Body->IsContinuousCollisionEnabled() != bEnabled )
+	{
+		return false;
+	}
+	if ( bPrevious != bEnabled && OnUseCCDChanged )
+	{
+		const auto Notify = OnUseCCDChanged; // 通知内で解除されても呼び出し中の関数を保つ。
+		Notify( bEnabled );
+	}
+	return true;
+}
+
+bool CWorldColliderComponent::GetUseCCD() const
+{
+	GAME_THREAD_ONLY( false );
+	if ( const auto* Spec = GetOwner() ? GetOwner()->GetData<FWorldCollider>() : nullptr )
+	{
+		return Spec->bContinuousCollision;
+	}
+	const auto* Body = GetBody(); // ワールド定義を持たず直接部品を作った場合は実体から調べる。
+	return Body && Body->IsContinuousCollisionEnabled();
+}
+
+void CWorldColliderComponent::OnAttach()
+{
+	const auto* Body = GetBody(); // トリガーや固定した床は毎フレーム参照しない。
+	if ( Body && Body->GetBodyType() == EBodyType::Dynamic )
+	{
+		SyncIndex = Physics->SimulatedColliders.Add( this );
+	}
+}
+
 void CWorldColliderComponent::OnDetach()
 {
-	// トリガーの重なりの記録は、CWorldTriggerSubsystem が、剛体が無くなったことを見て片付ける（ここからは触らない: シーンの片付けで、先に無くなっていることがある）
-	if ( Physics != nullptr && Body != nullptr )
+	if ( SyncIndex != INDEX_NONE )
+	{
+		Physics->SimulatedColliders[SyncIndex] = nullptr;
+		SyncIndex = INDEX_NONE;
+	}
+	// 重なりの記録は、剛体がなくなったときにトリガー側が片付ける。
+	if ( auto* Body = GetBody() )
 	{
 		Physics->DestroyBody( Body );
 	}
-	Body = nullptr;
+	Physics = nullptr;
+}
+
+void CWorldColliderComponent::SyncTransform()
+{
+	const auto* Body = GetBody(); // 接触の通知中に破棄された剛体は除く。
+	auto* Owner = GetOwner(); // 破棄を予約した物体は姿勢を書き戻さない。
+	if ( !Body || !Owner || !Owner->IsAlive() || IsPendingDestroy() )
+	{
+		return;
+	}
+	auto* Transform = Owner->GetComponent<CTransformComponent>(); // 移動先の姿勢を持つ部品。
+	if ( !Transform )
+	{
+		return;
+	}
+	const FTransform Pose = Body->GetTransform(); // 原点と当たり判定の中心が異なる場合は、回転後のずれを引く。
+	FTransform Local( Pose.Position - Pose.Rotation.Rotate( ScaledOffset ), Pose.Rotation, Transform->GetLocalScale() ); // 親がなければワールド姿勢のまま使う。
+	if ( const auto* Parent = Transform->FindParentTransform() )
+	{
+		const FTransform Base = Parent->GetWorldTransform(); // 親が動いていても、物理が決めたワールド姿勢を保つ。
+		if ( Base.Scale.x == 0.0f || Base.Scale.y == 0.0f || Base.Scale.z == 0.0f )
+		{
+			return;
+		}
+		Local.Position = Base.InverseTransformPoint( Local.Position );
+		Local.Rotation = ( Base.Rotation.Inverse() * Local.Rotation ).Normalized();
+	}
+	if ( !Local.Equals( Transform->GetLocalTransform() ) )
+	{
+		Transform->SetLocalTransform( Local );
+	}
 }
 
 namespace
 {
 	constexpr float32 MinScale = 1.0e-4f;
 
+	// 直接生成でも、形や姿勢に無限大や数でない値を渡さない。
+	bool IsFiniteVector( const FVector3& Value )
+	{
+		return NMath::IsFinite( Value.x ) && NMath::IsFinite( Value.y ) && NMath::IsFinite( Value.z );
+	}
+
 	CWorldTriggerSubsystem* GetTriggers( CScene& Scene ) { return Scene.GetSubsystem<CWorldTriggerSubsystem>(); }
+
+	// 部品の追加で配置情報が移動するため、生成成功後に取得し直して判定の出所を残す。
+	void MarkPlacedCollider( CGameObject& Object )
+	{
+		if ( auto* Ref = Object.GetData<FWorldObjectRef>() )
+		{
+			Ref->bColliderFromPlacement = true;
+		}
+	}
 
 	void SpawnCollider( FWorldSpawnContext& Context )
 	{
@@ -35,10 +147,33 @@ namespace
 			return;
 		}
 		const FWorldCollider& Spec = Context.Definition.Collider.GetValue();
+		// クラスが用意した剛体に、メッシュ配置時の固定形状を二重に付けない。明示した動的な形状だけは優先する。
+		if ( Context.Object.HasData<FWorldCollider>() && !Spec.bSimulatePhysics )
+		{
+			return;
+		}
 
 		const FWorldCollisionDecision Decision = NWorld::ResolveCollision( Context.World.Settings, Context.Definition );
 		if ( !Decision.bEnabled )
 		{
+			return;
+		}
+
+		if ( Context.Object.GetComponent<CWorldColliderComponent>() )
+		{
+			Context.Warn( "the actor already has a collider; the second body was not created" );
+			return;
+		}
+		if ( Spec.bSimulatePhysics )
+		{
+			if ( NPhysicsWorld::CreateSimulatedCollider( Context.Object, Spec, Context.WorldTransform ) )
+			{
+				MarkPlacedCollider( Context.Object );
+			}
+			else
+			{
+				Context.Warn( "a simulated collider needs a physics scene and a valid non-trigger box, sphere or capsule" );
+			}
 			return;
 		}
 
@@ -62,9 +197,15 @@ namespace
 		FVector3 BodyPosition = World.TransformPoint( Spec.Offset );
 		switch ( Spec.Shape )
 		{
-		case EWorldColliderShape::Box: Shape = FCollisionShape::Box( Spec.Size * 0.5f ); break;
-		case EWorldColliderShape::Sphere: Shape = FCollisionShape::Sphere( Spec.Radius ); break;
-		case EWorldColliderShape::Capsule: Shape = FCollisionShape::Capsule( NMath::Max( ( Spec.Height - Spec.Radius * 2.0f ) * 0.5f, 1.0e-3f ), Spec.Radius ); break;
+		case EWorldColliderShape::Box:
+			Shape = FCollisionShape::Box( Spec.Size * 0.5f );
+			break;
+		case EWorldColliderShape::Sphere:
+			Shape = FCollisionShape::Sphere( Spec.Radius );
+			break;
+		case EWorldColliderShape::Capsule:
+			Shape = FCollisionShape::Capsule( NMath::Max( ( Spec.Height - Spec.Radius * 2.0f ) * 0.5f, 1.0e-3f ), Spec.Radius );
+			break;
 		case EWorldColliderShape::Mesh:
 		{
 			// 三角形そのまま（モデル・編集メッシュの座標のまま。ずれ（Offset）は使わない）
@@ -140,7 +281,9 @@ namespace
 			return;
 		}
 		Body->SetUserData( &Context.Object );
+		Context.Object.AddData( Spec );
 		CWorldColliderComponent* Component = Context.Object.AddComponent<CWorldColliderComponent>( *Physics, Body, Spec.bTrigger );
+		MarkPlacedCollider( Context.Object );
 		if ( Spec.bTrigger )
 		{
 			if ( CWorldTriggerSubsystem* Triggers = GetTriggers( Context.Scene ) )
@@ -298,6 +441,71 @@ void CWorldTriggerSubsystem::HandleRemoved( FRigidBody* TriggerBody, FRigidBody*
 //=============================================================================
 // 公開の関数
 //=============================================================================
+CWorldColliderComponent* NPhysicsWorld::CreateSimulatedCollider( CGameObject& Owner, const FWorldCollider& Spec, const FTransform& World, float32 Restitution )
+{
+	GAME_THREAD_ONLY( nullptr );
+	if ( !Spec.bSimulatePhysics || Spec.bTrigger || !Owner.IsAlive() || !Owner.GetScene() || Owner.GetComponent<CWorldColliderComponent>() || !Owner.GetComponent<CTransformComponent>() )
+	{
+		return nullptr;
+	}
+	auto* Physics = Owner.GetScene()->GetSubsystem<CPhysicsSubsystem>(); // 物理を有効にしたシーンだけに剛体を作る。
+	const FVector3 Scale( NMath::Abs( World.Scale.x ), NMath::Abs( World.Scale.y ), NMath::Abs( World.Scale.z ) ); // 反転は形状の半径を負にしない。
+	if ( !Physics || !IsFiniteVector( Scale ) || Scale.x < MinScale || Scale.y < MinScale || Scale.z < MinScale || !NMath::IsFinite( Restitution ) || Restitution < 0.0f || Restitution > 1.0f )
+	{
+		return nullptr;
+	}
+	if ( !IsFiniteVector( World.TransformPoint( Spec.Offset ) ) || !NMath::IsFinite( World.Rotation.LengthSquared() ) || World.Rotation.LengthSquared() <= 0.0f )
+	{
+		return nullptr;
+	}
+
+	// 球とカプセルは、非一様な拡大をエディターの当たり判定表示と同じ半径に換算する。
+	FCollisionShape Shape; // 拡大を含む形を作るため、生成時の姿勢には拡大を二重に渡さない。
+	switch ( Spec.Shape )
+	{
+	case EWorldColliderShape::Box:
+		if ( !IsFiniteVector( Spec.Size * Scale ) || Spec.Size.x <= 0 || Spec.Size.y <= 0 || Spec.Size.z <= 0 )
+		{
+			return nullptr;
+		}
+		Shape = FCollisionShape::Box( Spec.Size * Scale * 0.5f );
+		break;
+	case EWorldColliderShape::Sphere:
+		if ( !NMath::IsFinite( Spec.Radius * NMath::Max( Scale.x, Scale.y, Scale.z ) ) || Spec.Radius <= 0 )
+		{
+			return nullptr;
+		}
+		Shape = FCollisionShape::Sphere( Spec.Radius * NMath::Max( Scale.x, Scale.y, Scale.z ) );
+		break;
+	case EWorldColliderShape::Capsule:
+	{
+		if ( !NMath::IsFinite( Spec.Radius * NMath::Max( Scale.x, Scale.z ) ) || !NMath::IsFinite( Spec.Height * Scale.y ) || Spec.Radius <= 0 || Spec.Height < 2.0f * Spec.Radius )
+		{
+			return nullptr;
+		}
+		const float32 HalfCylinder = NMath::Max( ( Spec.Height - Spec.Radius * 2.0f ) * 0.5f, 1.0e-3f ); // 両端の半球を除いた筒の半分。
+		Shape = FCollisionShape::Capsule( HalfCylinder * Scale.y, Spec.Radius * NMath::Max( Scale.x, Scale.z ) );
+		break;
+	}
+	default:
+		return nullptr;
+	}
+
+	FRigidBodySettings Settings; // 剛体の生成後もコライダーから CCD を変更できる。
+	Settings.bContinuousCollision = Spec.bContinuousCollision;
+	Settings.Restitution = Restitution;
+	const FTransform Pose( World.TransformPoint( Spec.Offset ), World.Rotation ); // 所有者の原点ではなく形状の中心。
+	auto* Body = Physics->CreateBody( Shape, EBodyType::Dynamic, Pose, Settings ); // 寿命は追加する部品が管理する。
+	if ( !Body )
+	{
+		return nullptr;
+	}
+	Body->SetUserData( &Owner );
+	const FVector3 Offset = World.Scale * Spec.Offset; // 所有者の原点へ戻すときは、反転を含む元の拡大でずれを取り除く。
+	Owner.AddData( Spec );
+	return Owner.AddComponent<CWorldColliderComponent>( *Physics, Body, false, Offset );
+}
+
 void NPhysicsWorld::RegisterSpawners( FWorldSpawnerRegistry& Registry )
 {
 	Registry.Add( "Collider", SpawnCollider );

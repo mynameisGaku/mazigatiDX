@@ -13,7 +13,10 @@
 #include "Library/Framework/Asset/Model/StaticModelSurface.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/World/Editor/EditorPicking.h"
+#include "Library/Framework/World/Editor/WorldRegeneration.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
+#include "Library/Framework/World/Runtime/WorldProperty.h"
+#include "Library/Framework/World/Runtime/WorldExport.h"
 #include "Library/Framework/World/Runtime/WorldPostProcess.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
 #include "Library/Platform/System/FileSystem.h"
@@ -59,12 +62,13 @@ void NWorldEditorUI::RescanFiles( FWorldEditorState& S, bool bForce )
 	S.LastScanTime = Now;
 
 	const FString Root = Assets->GetRootDirectory();
-	S.ModelFiles = NFileSystem::ListFilesRecursive( Root, NModelFormat::GetAllModelExtensions() );
+	S.ModelFiles = NFileSystem::ListFilesRecursive( Root, NWorldProperty::GetAssetExtensions( "Model" ) );
 	S.TextureFiles = NFileSystem::ListFilesRecursive( Root, { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds" } );
 	S.SoundFiles = NFileSystem::ListFilesRecursive( Root, Assets->GetReadableSoundExtensions() );
 	S.AnimationFiles = NFileSystem::ListFilesRecursive( Root, { ".gxmodelanim" } );
 	S.WorldFiles = NFileSystem::ListFilesRecursive( Root, { ".gxworld" } );
 	S.EffectFiles = NFileSystem::ListFilesRecursive( Root, { ".gxeffect" } );
+	S.ClassAssetFiles.Reset();
 }
 
 void NWorldEditorUI::RefreshIssues( FWorldEditorState& S )
@@ -85,6 +89,7 @@ FEditorShapeContext NWorldEditorUI::MakeShapeContext( FWorldEditorState& S )
 	Context.Camera = &S.Session.Camera;
 	Context.Viewport = S.View;
 	Context.HiddenObjects = &S.HiddenInEditor;
+	Context.AppendClassColliders = [&S]( const FWorldObject& Object, const FTransform& Transform, TArray<FEditorShape>& Shapes ) { AppendClassColliders( S, Object, Transform, Shapes ); };
 	return Context;
 }
 
@@ -107,8 +112,8 @@ void NWorldEditorUI::FrameAll( FWorldEditorState& S )
 	{
 		All.Add( Object.Id );
 	}
-	FEditorShapeContext Context;   // カメラなし: 目印の大きさがカメラの距離で変わらない
-	Context.Assets = S.AssetInfo.Get();
+	auto Context = MakeShapeContext( S ); // 通常の選択と同じ当たり判定も含める。
+	Context.Camera = nullptr; // 目印の大きさをカメラの距離に依存させない。
 	FVector3 Center;
 	float32 Radius = 0.0f;
 	if ( NWorldEditor::ComputeBoundingSphere( Session.Document.Get(), All, Context, Center, Radius ) )
@@ -235,6 +240,7 @@ bool NDebugUI::OpenWorldFile( FWorldEditorState& S, const FString& AssetPath )
 		return false;
 	}
 	S.Session.Reset( Asset->GetDefinition(), Path );
+	S.SaveAsPath.Empty();
 	S.MeshViews.Empty();   // 別worldで同じIdと形状が再生時計を引き継がないようにする
 	S.ModelPreviews.Empty(); // 前のworldの専用model instanceと効果資源を解放する
 	S.EffectPreviews.Empty();   // 同じ Id と部品でも、前のワールドで生まれた粒子は引き継がない
@@ -268,6 +274,7 @@ void NDebugUI::NewWorld( FWorldEditorState& S )
 	FWorldDefinition World; // 新規のワールドには太陽と全域に効く画面効果を用意する。
 	NWorld::AddDefaultEnvironment( World );
 	S.Session.Reset( World, FString() );
+	S.SaveAsPath.Empty();
 	S.MeshViews.Empty();   // 新しいworldへ前のpreview clockとbufferを持ち込まない
 	S.ModelPreviews.Empty(); // 新しいworldへ前のmodel instanceと効果資源を持ち込まない
 	S.EffectPreviews.Empty();   // 新しい文書では、前の再生と終了後の待ち時間を捨てる
@@ -293,7 +300,18 @@ bool NDebugUI::SaveWorldFile( FWorldEditorState& S, const FString& AssetPath )
 	{
 		S.Session.EndGizmoDrag();
 	}
-	if ( !Assets->SaveWorld( Path, S.Session.Document.Get() ) )
+	const auto& World = S.Session.Document.Get(); // 開いているファイルへ保存するときだけ、その内容を更新する。
+	if ( Path != S.Session.FilePath && NWorldEdit::IsGenerated( World ) )
+	{
+		// 同名の手編集済みアセットを置き換えない。ダイアログ表示後の競合も新規作成時に判定する。
+		FString Error; // 初回保存に失敗した場合は未保存の文書とその履歴を維持する。
+		if ( !NWorld::ExportWorld( Assets->GetRootDirectory(), Path, World, Error ) )
+		{
+			NWorldEditorUI::SetStatus( S, Error, true );
+			return false;
+		}
+	}
+	else if ( !Assets->SaveWorld( Path, World ) )
 	{
 		NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "保存できません：", "Cannot save " ) + Path + NEditorCulture::Text( "（ログ参照）", " (see log)" ), true );
 		return false;
@@ -372,6 +390,7 @@ namespace
 		switch ( Action )
 		{
 		case FWorldEditorState::EPending::New: NDebugUI::NewWorld( S ); break;
+		case FWorldEditorState::EPending::FromCode: NWorldEditorUI::NewWorldFromCode( S ); break;
 		case FWorldEditorState::EPending::Open: NDebugUI::OpenWorldFile( S, Path ); break;
 		case FWorldEditorState::EPending::Close: S.bCloseRequested = true; break;
 		case FWorldEditorState::EPending::None: break;
@@ -469,6 +488,17 @@ void NWorldEditorUI::DrawWorldMenus( FWorldEditorState& S )
 		{
 			RequestAction( S, FWorldEditorState::EPending::New );
 		}
+		if ( !S.InitialWorldPath.IsEmpty() && NFileSystem::FileExists( S.InitialWorldPath ) )
+		{
+			if ( ImGui::MenuItem( NEditorCulture::Text( "C++ から新規作成", "New from C++" ), nullptr, false, !Session.IsGizmoDragging() ) )
+			{
+				RequestAction( S, FWorldEditorState::EPending::FromCode );
+			}
+			if ( ImGui::MenuItem( NEditorCulture::Text( "C++ の変更を反映...", "Update from C++..." ), nullptr, false, !Session.IsGizmoDragging() && NWorldEdit::IsGenerated( Session.Document.Get() ) ) )
+			{
+				S.bRequestRegeneration = NWorldEditorUI::PreviewRegeneration( S );
+			}
+		}
 		if ( ImGui::MenuItem( NEditorCulture::Text( "開く...", "Open..." ), "Ctrl+O" ) )
 		{
 			S.bRequestOpenOpenPopup = true;
@@ -531,7 +561,7 @@ void NWorldEditorUI::DrawWorldMenus( FWorldEditorState& S )
 		}
 		if ( ImGui::MenuItem( NEditorCulture::Text( "選択を注視", "Focus Selection" ), "F", false, bHasSelection ) )
 		{
-			Session.FocusSelection( S.View, S.AssetInfo.Get() );
+			Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );
 		}
 		ImGui::Separator();
 		if ( ImGui::MenuItem( NEditorCulture::Text( "プレハブを作成...", "Create Prefab..." ), nullptr, false, bHasSelection && !Session.IsMeshEditing() ) )
@@ -614,17 +644,18 @@ void NWorldEditorUI::DrawWorldMenus( FWorldEditorState& S )
 		DrawEffectPreviewMenu( S );
 		if ( ImGui::BeginMenu( NEditorCulture::Text( "当たり判定", "Colliders" ) ) )
 		{
-			if ( ImGui::MenuItem( NEditorCulture::Text( "なし", "Off" ), nullptr, S.ColliderView == FWorldEditorState::EColliderView::Off ) )
+			using EView = FWorldEditorState::EColliderView; // ビューポートと同じ表示範囲。
+			if ( ImGui::MenuItem( NEditorCulture::Text( "なし", "Off" ), nullptr, S.GetColliderView() == EView::Off ) )
 			{
-				S.ColliderView = FWorldEditorState::EColliderView::Off;
+				S.SetColliderView( EView::Off );
 			}
-			if ( ImGui::MenuItem( NEditorCulture::Text( "選択のみ", "Selected only" ), nullptr, S.ColliderView == FWorldEditorState::EColliderView::Selected ) )
+			if ( ImGui::MenuItem( NEditorCulture::Text( "選択のみ", "Selected only" ), nullptr, S.GetColliderView() == EView::Selected ) )
 			{
-				S.ColliderView = FWorldEditorState::EColliderView::Selected;
+				S.SetColliderView( EView::Selected );
 			}
-			if ( ImGui::MenuItem( NEditorCulture::Text( "すべて", "All" ), nullptr, S.ColliderView == FWorldEditorState::EColliderView::All ) )
+			if ( ImGui::MenuItem( NEditorCulture::Text( "すべて", "All" ), "Alt+C", S.bShowAllColliders ) )
 			{
-				S.ColliderView = FWorldEditorState::EColliderView::All;
+				S.SetColliderView( EView::All );
 			}
 			ImGui::EndMenu();
 		}
@@ -866,9 +897,9 @@ namespace
 			for ( int32 Index = 0; Index < 3; ++Index )
 			{
 				const auto View = static_cast<EView>( Index ); // 現在の表示にチェックを付ける。
-				if ( ImGui::MenuItem( Choices[Index], nullptr, S.ColliderView == View ) )
+				if ( ImGui::MenuItem( Choices[Index], View == EView::All ? "Alt+C" : nullptr, S.GetColliderView() == View ) )
 				{
-					S.ColliderView = View;
+					S.SetColliderView( View );
 				}
 			}
 			ImGui::EndPopup();
@@ -965,7 +996,7 @@ namespace
 			ImGui::BeginDisabled( Session.GetSelection().IsEmpty() );
 			if ( Button( "##Focus", EWorldTool::Focus, nullptr, NEditorCulture::Text( "選択を注視  [F]", "Focus  [F]" ) ) )
 			{
-				Session.FocusSelection( S.View, S.AssetInfo.Get() );
+				Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );
 			}
 			ImGui::EndDisabled();
 			ImGui::PopStyleColor();
@@ -998,6 +1029,28 @@ namespace
 	//=========================================================================
 	void DrawPopups( FWorldEditorState& S )
 	{
+		const char* Regenerate = NEditorCulture::Text( "C++ の変更を反映###WorldRegenerate", "Update from C++###WorldRegenerate" ); // 差分を確認してから履歴へ積む。
+		if ( S.bRequestRegeneration )
+		{
+			S.bRequestRegeneration = false;
+			ImGui::OpenPopup( Regenerate );
+		}
+		if ( ImGui::BeginPopupModal( Regenerate, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		{
+			ImGui::TextUnformatted( *S.RegenerationSummary );
+			if ( ImGui::Button( NEditorCulture::Text( "反映", "Apply" ) ) )
+			{
+				NWorldEditorUI::ApplyRegeneration( S );
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::SameLine();
+			if ( ImGui::Button( NEditorCulture::Text( "キャンセル", "Cancel" ) ) )
+			{
+				S.ProposedWorld.Reset();
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+		}
 		if ( S.bRequestOpenUnsavedPopup )
 		{
 			S.bRequestOpenUnsavedPopup = false;
@@ -1016,6 +1069,14 @@ namespace
 			if ( S.SaveAsPath.IsEmpty() )
 			{
 				S.SaveAsPath = S.Session.FilePath.IsEmpty() ? FString( "Levels/NewWorld.gxworld" ) : S.Session.FilePath;
+				if ( auto* Assets = NWorldEditorUI::GetAssets(); Assets && S.Session.FilePath.IsEmpty() )
+				{
+					const FString Root = Assets->GetRootDirectory(); // 新規作成を繰り返しても既存の名前を提案しない。
+					for ( int32 Number = 2; NFileSystem::FileExists( Root / S.SaveAsPath ) || NFileSystem::DirectoryExists( Root / S.SaveAsPath ); ++Number )
+					{
+						S.SaveAsPath = FString::Printf( "Levels/NewWorld%d.gxworld", Number );
+					}
+				}
 			}
 			ImGui::OpenPopup( NEditorCulture::Text( "名前を付けて保存###WorldSaveAs", "Save world as###WorldSaveAs" ) );
 		}
@@ -1124,6 +1185,10 @@ namespace
 			ImGui::TextUnformatted( NEditorCulture::Text( "保存先", "Save to" ) );
 			ImGui::SetNextItemWidth( 360.0f );
 			NDebugUI::InputString( "##SaveAsPath", S.SaveAsPath );
+			if ( S.bStatusIsError )
+			{
+				ImGui::TextWrapped( "%s", *S.StatusMessage );
+			}
 			ImGui::BeginDisabled( S.SaveAsPath.TrimStartAndEnd().IsEmpty() );
 			if ( ImGui::Button( NEditorCulture::Text( "保存", "Save" ) ) && NDebugUI::SaveWorldFile( S, S.SaveAsPath ) )
 			{
@@ -1138,6 +1203,7 @@ namespace
 			ImGui::SameLine();
 			if ( ImGui::Button( NEditorCulture::Text( "キャンセル", "Cancel" ) ) )
 			{
+				S.SaveAsPath.Empty();
 				S.Pending = FWorldEditorState::EPending::None;
 				ImGui::CloseCurrentPopup();
 			}
@@ -1164,6 +1230,15 @@ namespace
 			return;
 		}
 		const auto Pressed = [&]( ImGuiKey Key ) { return ImGui::IsKeyPressed( Key, false ); };
+		if ( IO.KeyAlt && !bCtrl && !bShift && Pressed( ImGuiKey_C ) )
+		{
+			S.bShowAllColliders = !S.bShowAllColliders;
+			return;
+		}
+		if ( S.PlayViewport )
+		{
+			return; // ゲームの操作を編集コマンドに渡さない。
+		}
 
 		if ( bCtrl )
 		{
@@ -1334,7 +1409,7 @@ namespace
 		}
 		if ( Pressed( ImGuiKey_F ) )
 		{
-			Session.FocusSelection( S.View, S.AssetInfo.Get() );
+			Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );
 		}
 	}
 }
@@ -1441,10 +1516,7 @@ void NDebugUI::DrawWorldEditor( FWorldEditorState& S, bool* pOpen )
 		RequestAction( S, FWorldEditorState::EPending::Close );
 	}
 	DrawPopups( S );
-	if ( !S.PlayViewport )
-	{
-		HandleShortcuts( S );
-	}
+	HandleShortcuts( S );
 	// アウトライナーでは選択を保ち、見えない頂点や面だけが操作対象に残るのを防ぐ。
 	if ( S.Session.IsMeshEditing() && S.HiddenInEditor.Contains( S.Session.GetMeshObjectId() ) )
 	{

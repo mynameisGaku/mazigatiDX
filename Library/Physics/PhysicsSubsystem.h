@@ -3,6 +3,8 @@
 #include "Library/Framework/Subsystem/SceneSubsystem.h"
 #include "Library/Physics/PhysicsSystem.h"
 
+class CWorldColliderComponent;
+
 //=============================================================================
 // IPhysicsScene
 //   シーンがこれを継承すると、そのシーンにだけ物理ワールド (CPhysicsSubsystem) が作られる。
@@ -44,4 +46,8 @@ public:
 	void Tick( float32 DeltaTime ) override;
 	bool IsTickable() const override;
 	ETickGroup GetTickGroup() const override;
+
+private:
+	friend class CWorldColliderComponent;
+	TArray<CWorldColliderComponent*> SimulatedColliders; // 親から順に配置した動的な部品だけ。取り外した枠は次の物理更新時に詰める。
 };

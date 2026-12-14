@@ -56,6 +56,14 @@ public:
 	void Resume();
 	// 一時停止を保ったままゲームを一コマ進める。
 	void Step();
+	// 再生中または一時停止中のゲームに、現在の配置を別のワールドへ保存するよう要求する。
+	void Capture();
+	// 保存結果が届くまで連続した要求を防ぐ。
+	bool IsCapturing() const { return bCapturing; }
+	// 最後に成功した配置保存の相対パス。再度の要求時と失敗時は空。
+	const FString& GetLastCapturePath() const { return LastCapturePath; }
+	// ゲームが伝えた失敗理由。正常時は空。
+	const FString& GetCaptureError() const { return CaptureError; }
 	// 起動中も取り消せる。ゲームの終了処理は次の更新以降に確認する。
 	void Stop();
 	// 起動要求から終了を確認するまで真。
@@ -83,4 +91,10 @@ private:
 	bool bWithoutWindow = false; // 画面なし起動を子へ引き継ぐ。
 	bool bStopping = false; // 停止を送ってから実際に終了するまでの区間。
 	bool bFailed = false; // 直近の起動結果。
+	bool bCapturing = false; // ゲームから一件の結果を待つ間だけ有効。
+	bool bLastCollisionView = false; // ゲームに送った表示状態。変更があったときだけ一度送る。
+	bool bEditorShowAll = false; // 再生終了後に戻す編集画面の全体表示。
+	bool bEditorShowSelected = true; // 全体表示前の選択限定モードも維持する。
+	FString LastCapturePath; // 編集中の文書を切り替えずに保存先をブラウザーで示す。
+	FString CaptureError; // 失敗した場合も再生や一時停止は続ける。
 };

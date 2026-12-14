@@ -21,8 +21,8 @@ enum class EEditorColliderDisplay : uint8
 
 namespace NWorldEditor
 {
-	// Collider を持つオブジェクトの、見せ方（持たなければ Off）
-	EEditorColliderDisplay ClassifyColliderDisplay( const FWorldSettings& Settings, const FWorldObject& Object );
+	// 配置の判定またはクラスの球を対象に、個別指定とタグ規則から表示色の種類を決める。
+	EEditorColliderDisplay ClassifyColliderDisplay( const FWorldSettings& Settings, const FWorldObject& Object, bool bHasClassCollider = false );
 	const char* GetColliderDisplayLabel( EEditorColliderDisplay Display );
 
 	// モデルの箱（ローカルの Min..Max）に合う Collider。Base の Trigger などは引き継ぐ。

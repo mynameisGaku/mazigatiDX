@@ -274,7 +274,12 @@ TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, con
 		Shapes.Add( MakeMarker( EEditorShapeRole::Effect, WorldTransform.Position, Context ) );
 	}
 
-	if ( Object.Collider.IsSet() )
+	const int32 FirstCollider = Shapes.Num(); // 表示用の形と判定用の形を区別する境界。
+	if ( ( !Object.Collider || !Object.Collider->bSimulatePhysics ) && Context.AppendClassColliders && ( !Object.ActorClass.IsEmpty() || !Object.Scripts.IsEmpty() ) )
+	{
+		Context.AppendClassColliders( Object, WorldTransform, Shapes );
+	}
+	if ( Object.Collider.IsSet() && Shapes.Num() == FirstCollider )
 	{
 		// メッシュの当たり判定も箱で候補を絞り、選ぶときだけ面を調べる。
 		if ( NWorld::UsesEditMeshCollider( Object ) )
@@ -290,9 +295,8 @@ TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, con
 			Shapes.Add( MakeColliderShape( Object.Collider.GetValue(), WorldTransform ) );
 		}
 	}
-
-	// 見えるものが何も無いオブジェクトは、目印で選べるようにする
-	if ( Shapes.IsEmpty() )
+	// C++ の判定を非表示にしたときも、見えるものがない配置は目印で選べるようにする
+	if ( Shapes.IsEmpty() || ( FirstCollider == 0 && Shapes[0].bClassCollider ) )
 	{
 		Shapes.Add( MakeMarker( EEditorShapeRole::Marker, WorldTransform.Position, Context ) );
 	}

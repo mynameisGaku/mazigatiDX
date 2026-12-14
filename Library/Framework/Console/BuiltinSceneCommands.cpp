@@ -7,6 +7,7 @@
 #include "Library/Framework/Object/GameObject.h"
 #include "Library/Framework/Scene/Scene.h"
 #include "Library/Framework/Scene/SceneManager.h"
+#include "Library/Framework/World/Runtime/WorldExport.h"
 #include "Library/Math/MathUtils.h"
 #include "Library/Math/Transform.h"
 #include "Library/Math/Vector3.h"
@@ -18,6 +19,19 @@ void NConsole::NBuiltin::RegisterSceneCommands( FConsoleRegistry& Registry )
 	{
 		AddCommand( Registry, Name, Description, Forward<decltype( Function )>( Function ), Args, Category );
 	};
+
+	Add( "world.export", "現在のシーンを新しい .gxworld に保存", []( FConsoleContext& Context, const FString& Path )
+	{
+		const CScene* Scene = FindCurrentScene(); // 実行中の最上位シーンを保存する。
+		FString Error; // 途中までの配置を成功として報告しない。
+		if ( !Scene || !NWorld::ExportScene( *Scene, Path, Error ) )
+		{
+			Context.Error( Scene ? Error : FString( "シーンがありません。" ) );
+			return false;
+		}
+		Context.Print( "保存しました。 " + Path );
+		return true;
+	}, { { "path", "Assets からの相対名（例 Worlds/Play.gxworld）" } }, CategoryScene );
 
 	Add( "scene", "Show the current scene, or change to another registered scene",
 		 []( FConsoleContext& Context, TOptional<FString> Name )

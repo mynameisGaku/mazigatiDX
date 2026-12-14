@@ -80,6 +80,8 @@ namespace NDebugUI
 {
 	// 指定された Assets の一覧を作り直す。リンク先はたどらず、空フォルダーも残す。存在しない場合は空の一覧になる。
 	void ScanAssetBrowser( FAssetBrowserState& State, const FString& Root );
+	// 画面から指定した素材を一覧で選択する。再走査しても相対名が見つからなければ偽。
+	bool RevealAsset( FAssetBrowserState& State, const FString& AssetPath );
 
 	// 拡張子（パスの末尾）から、種類を決める。知らない拡張子なら false
 	bool TryGetAssetBrowserKind( const FString& Path, EAssetBrowserKind& OutKind );

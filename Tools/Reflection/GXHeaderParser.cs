@@ -484,6 +484,13 @@ public static class GXHeaderParser
                     ++index;
                     member.Metadata = Metadata();
                     member.Type = TypeName();
+                    // アセット参照の実型を保持する。任意の式や複数のテンプレート引数は解釈しない。
+                    if ((member.Type == "TAssetRef" || member.Type == "TSharedPtr") && Take("<"))
+                    {
+                        Take("class");
+                        member.Type += "<" + TypeName() + ">";
+                        Expect(">");
+                    }
                     member.Name = Name();
                     if (!names.Add(member.Name))
                     {

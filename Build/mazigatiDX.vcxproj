@@ -149,6 +149,7 @@
     <ClCompile Include="..\Library\DebugUI\Profiler\ProfilerTimelineWidgets.cpp" />
     <ClCompile Include="..\Library\DebugUI\Profiler\ProfilerWindow.cpp" />
     <ClCompile Include="..\Library\DebugUI\World\WorldEditor.cpp" />
+    <ClCompile Include="..\Library\DebugUI\World\WorldEditorGeneration.cpp" />
     <ClCompile Include="..\Library\DebugUI\World\WorldEditorClassProperties.cpp" />
     <ClCompile Include="..\Library\DebugUI\World\WorldEditorEffects.cpp" />
     <ClCompile Include="..\Library\DebugUI\World\WorldEditorInspector.cpp" />
@@ -192,6 +193,7 @@
     <ClCompile Include="..\Library\Framework\Animation\SpriteAnimator.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\Asset.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\AssetBundle.cpp" />
+    <ClCompile Include="..\Library\Framework\Asset\AssetRef.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\AssetReferences.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\AssetService.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\AssetSubsystem.cpp" />
@@ -501,6 +503,7 @@
     <ClCompile Include="..\Library\Framework\World\Definition\WorldAssetUse.cpp" />
     <ClCompile Include="..\Library\Framework\World\Definition\WorldCamera.cpp" />
     <ClCompile Include="..\Library\Framework\World\Definition\WorldComponentJson.cpp" />
+    <ClCompile Include="..\Library\Framework\World\Definition\WorldBuilder.cpp" />
     <ClCompile Include="..\Library\Framework\World\Definition\WorldDefinition.cpp" />
     <ClCompile Include="..\Library\Framework\World\Definition\WorldDefinitionJson.cpp" />
     <ClCompile Include="..\Library\Framework\World\Definition\WorldEdit.cpp" />
@@ -517,6 +520,7 @@
     <ClCompile Include="..\Library\Framework\World\Editor\EditorPicking.cpp" />
     <ClCompile Include="..\Library\Framework\World\Editor\EditorPlacement.cpp" />
     <ClCompile Include="..\Library\Framework\World\Editor\EditorSession.cpp" />
+    <ClCompile Include="..\Library\Framework\World\Editor\WorldRegeneration.cpp" />
     <ClCompile Include="..\Library\Framework\World\Editor\EditorSessionMesh.cpp" />
     <ClCompile Include="..\Library\Framework\World\Editor\EditorShapes.cpp" />
     <ClCompile Include="..\Library\Framework\World\Mesh\EditMesh.cpp" />
@@ -531,6 +535,8 @@
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldPostProcess.cpp" />
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldProperty.cpp" />
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldRender.cpp" />
+    <ClCompile Include="..\Library\Framework\World\Runtime\WorldCapture.cpp" />
+    <ClCompile Include="..\Library\Framework\World\Runtime\WorldExport.cpp" />
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldScriptRegistry.cpp" />
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldSpawner.cpp" />
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldView.cpp" />
@@ -1193,6 +1199,8 @@
     <ClInclude Include="..\Library\Framework\Animation\SpriteAnimator.h" />
     <ClInclude Include="..\Library\Framework\Asset\Asset.h" />
     <ClInclude Include="..\Library\Framework\Asset\AssetBundle.h" />
+    <ClInclude Include="..\Library\Framework\Asset\AssetRef.h" />
+    <ClInclude Include="..\Library\Framework\Asset\AssetRef.inl" />
     <ClInclude Include="..\Library\Framework\Asset\AssetReferences.h" />
     <ClInclude Include="..\Library\Framework\Asset\AssetSubsystem.h" />
     <ClInclude Include="..\Library\Framework\Asset\AssetUsageScanner.h" />
@@ -1578,6 +1586,7 @@
     <ClInclude Include="..\Library\Framework\UI\Widgets\UITextBox.h" />
     <ClInclude Include="..\Library\Framework\World\Definition\WorldAssetUse.h" />
     <ClInclude Include="..\Library\Framework\World\Definition\WorldCamera.h" />
+    <ClInclude Include="..\Library\Framework\World\Definition\WorldBuilder.h" />
     <ClInclude Include="..\Library\Framework\World\Definition\WorldDefinition.h" />
     <ClInclude Include="..\Library\Framework\World\Definition\WorldDefinitionJson.h" />
     <ClInclude Include="..\Library\Framework\World\Definition\WorldEdit.h" />
@@ -1595,6 +1604,7 @@
     <ClInclude Include="..\Library\Framework\World\Editor\EditorPicking.h" />
     <ClInclude Include="..\Library\Framework\World\Editor\EditorPlacement.h" />
     <ClInclude Include="..\Library\Framework\World\Editor\EditorSession.h" />
+    <ClInclude Include="..\Library\Framework\World\Editor\WorldRegeneration.h" />
     <ClInclude Include="..\Library\Framework\World\Editor\EditorShapes.h" />
     <ClInclude Include="..\Library\Framework\World\Mesh\EditMesh.h" />
     <ClInclude Include="..\Library\Framework\World\Mesh\EditMeshBuild.h" />
@@ -1607,6 +1617,8 @@
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldPostProcess.h" />
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldProperty.h" />
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldRender.h" />
+    <ClInclude Include="..\Library\Framework\World\Runtime\WorldCapture.h" />
+    <ClInclude Include="..\Library\Framework\World\Runtime\WorldExport.h" />
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldScriptRegistry.h" />
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldSpawner.h" />
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldView.h" />

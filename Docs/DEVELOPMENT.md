@@ -227,6 +227,35 @@ Heal.DrawFront( CommandList, Feet, 2.0f );
 
 見本は`Samples`の`PixelEffects`です（`Samples.exe --sample=PixelEffects`。20種を2ページに並べて繰り返し再生します。← →キーでページ、Fキーで左右反転、Rキーでシードを変えて最初から）。
 
+## 動く当たり判定と CCD
+
+配置したコライダーの **物理 → 物理シミュレーション** で箱・球・カプセルを物理で動かします。高速で動く物体が薄い壁をすり抜ける場合は **当たり判定 → 詳細設定 → CCD を使用** にチェックを入れます。詳細の検索欄に `CCD` と入力しても表示できます。物理を切っても CCD の希望値は残ります。
+
+物理ボールのように C++ の親クラスが球を持つ場合は、詳細の部品一覧から **球コリジョン（継承）** を選ぶと、半径と CCD を変更できます。固定コライダーも配置されているときは、使っていない方に **未使用** と表示します。別の形を動かすにはそのコライダーを選び、箱・球・カプセルにして物理シミュレーションを有効にします。この間、継承した球の値は保持したまま編集を止めます。
+
+| 指定 | `FWorldCollider` | `.gxworld` の `Components.Collider` |
+|---|---|---|
+| 物理シミュレーション | `bSimulatePhysics` | `SimulatePhysics` |
+| CCD を使用 | `bContinuousCollision` | `ContinuousCollision` |
+
+両方とも既定値は `false` で、省略した既存ファイルの配置は動きません。固定した三角形メッシュやトリガーはシミュレーションの対象外です。タグ規則や明示的な無効指定でコライダーを作らない場合も、標準の剛体は生成されません。
+
+```cpp
+// 初期配置で使う、すり抜けを抑えた物理の球。
+auto& Collider = Object.Collider.Emplace();
+Collider.Shape = EWorldColliderShape::Sphere;
+Collider.Radius = 0.25f;
+Collider.bSimulatePhysics = true;
+Collider.bContinuousCollision = true;
+```
+
+- `IPhysicsScene` のシーンで、[NPhysicsWorld::RegisterSpawners](../Library/Physics/WorldPhysics.h) を登録して配置します。C++ から直接生成した物体は、姿勢部品を付けてから `NPhysicsWorld::CreateSimulatedCollider( Owner, Spec, World )` を呼びます。既存の部品があれば二重に作りません。アクターが `OnSpawn` で `FWorldCollider` の既定形状を登録した場合は、メッシュ配置時に付いた固定形状を省き、明示的に指定した動的形状を優先します。
+- 実行中はゲームスレッドで `CWorldColliderComponent::SetUseCCD( true )` または `SetUseCCD( false )` を呼びます。`GetUseCCD()` は保存対象の希望値を返し、`GetBody()` が返した有効な剛体の `IsContinuousCollisionEnabled()` は実際の適用状態を返します。部品を使わず [FRigidBody](../Library/Physics/Body/RigidBody.h) を直接扱う場合は `FRigidBodySettings::bContinuousCollision` と `SetContinuousCollision` が使えます。部品が所有する剛体は部品を取り外すと解放されます。
+- シーンの物理更新後、描画前に剛体の位置と回転を所有者へ反映します。拡大は生成時に形状に焼き込みます。球の半径には各軸の絶対値の最大、カプセルの半径には X と Z の絶対値の最大、円柱の長さには Y の絶対値を使います。オフセットには反転と回転も反映します。
+- [Jolt の LinearCast](https://jrouwe.github.io/JoltPhysics/_motion_quality_8h.html) は、厚みのある動的剛体の移動区間を開始時の向きで調べます。センサー、直接の座標変更、長い物体の急回転によるすり抜けは防げません。高速な物体を選んで使用してください。
+
+UE 5.9 の `BodyInstance.h` の `bUseCCD`、`BodyInstanceCore.h` の `bSimulatePhysics`、`PrimitiveComponentPhysics.cpp` の [SetUseCCD](https://dev.epicgames.com/documentation/en-us/unreal-engine/BlueprintAPI/Physics/SetUseCCD) と `SyncComponentToRBPhysics` を参照しています。[UE の単独剛体](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UPrimitiveComponent/SetSimulatePhysics) は `UPrimitiveComponent::BeginPlay` でもシミュレーション時に親から外れます。このフレームワークでは親が物体の寿命と配置の保存も担うため、親子関係を残し、物理が決めたワールド姿勢を親からの相対姿勢に変換します。
+
 ## モデルの構造・見た目・当たり判定
 
 - 構造: `CModel::GetStructure()`は、フレームのツリー（親・子・持っているメッシュ）、メッシュ（材質・頂点と三角形の数・範囲）、材質（読み込んだときの色・使うテクスチャ）、テクスチャ（ファイルのパス・大きさ）、形状（モーフ）の名前を返します。名前から番号は`FindFrame` / `FindMaterial` / `FindShape`。DxLibの`.x`は、`Mesh`ごとに子のフレームを作り、材質の一覧の1つずつにメッシュを作ります（使われない材質は三角形0のメッシュ）。
@@ -711,7 +740,7 @@ Worldの`Components.Effect`には、任意の`Target`（追従先オブジェク
 
 |やりたいこと|操作|
 |---|---|
-|オン/オフ|**F4**（デバッグ画面があるとき）/ F1のパネルの「Physics view」/ コンソール`view Physics on`（`off`・`toggle`）/ 起動引数`--physics-debug`|
+|オン/オフ|**F4**（デバッグ画面があるとき）/ F1のパネルの「Physics view」/ コンソール`show collision`（切り替え）・`view Physics on`（`off`・`toggle`）/ 起動引数`--physics-debug` / [エディターでは Alt+C](EDITOR_WORKSPACE.md#当たり判定を表示する)|
 |描くものを選ぶ・範囲を絞る|F1のパネルの「Physics view」の`options`、またはコンソール`view.set Physics static off`・`view.set Physics radius 30`。項目: `static` `kinematic` `dynamic` `sensors`（種類ごと）・`bounds`（外接の箱）・`constraints`（関節）・`characters`・`region` + `radius` + `centerx` / `centery` / `centerz`（範囲を絞る）・`segments`（円の線の数）・`maxtriangles`（形が細かいものの上限）|
 |項目の一覧・値を見る|`view`（ビューの一覧）、`view.set Physics`（項目の一覧）、`view.set Physics radius`（値）|
 |コードから|`NPhysicsDebugView::SetEnabled( true )`、`NPhysicsDebugView::GetSettings().bDrawStatic = false`（色などの細かい設定も、ここ）|
@@ -862,6 +891,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\PackageGame.ps1 -Proje
 - 共通の部分は`Catalog/`にあります。`CSampleScene`は、Escで一覧へ戻る処理と見出しを持ち、サンプルは`OnTick / OnDraw`の代わりに`OnSampleTick / OnSampleDraw`を書きます。
 - サンプルを足すときは、`Tools/NewSample.ps1 -Name Physics -Title "..." -Description "..."`を使います。`Templates/Sample`から`Samples/Source/Physics/`にシーンのクラスを作り、プロジェクトのファイル一覧を更新します（並び順は、指定しなければ最後）。
 - 確認は、検査側の`RunSamplesTest.ps1`が行います（Debug / Releaseのビルドで警告0、一覧と各サンプルの起動と画面の画素、知らない名前、`--backend=null --max-frames=30`での一覧と全サンプルの実行と描画命令・未解放ハンドルの検査、`/p:MazigatiWithoutDxLib=true`でのビルドと起動、`NewSample.ps1`で足して消す）。
+- 読み込みと操作だけを確認する場合は、`Source/SelfTest` の `RunSampleAssetRootTests.ps1 -Configuration Debug`（または `Release`）と `RunSampleInputTests.ps1` を使います。前者はゲーム本体とサンプルの素材が同居する開発時の起動、配布時の配置、設定の欠落と素材の明示指定を検査します。後者は Debug のライブラリを使って検査用のコピーを組み立て、一覧からの選択と直接起動の両方で3タイトルの無入力時と D キー入力時の座標を比較します。いずれも画面を開かず、通常の `RunSamplesTest.ps1` からも実行します。
 
 ## DxLib を使わない実行（Null バックエンド）
 
@@ -888,7 +918,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools\PackageGame.ps1 -Proje
 powershell -NoProfile -ExecutionPolicy Bypass -File Tools\VerifyCleanBuild.ps1 -Source C:\dev\mazigatiDX -Branch dev
 ```
 
-- **Samples の作業フォルダー**: `Samples.exe`は、`Samples`フォルダーで起動します（`Config`と`Assets`を、作業フォルダーから探すため）。ルートから起動すると、サンプルの資産が見つかりません。
+- **Samples の起動**　`Samples.exe`は共通の出力先からビルド元を特定し、`Samples/Config/ScreenConfig.json`と`Samples/Assets`を優先します。配布先では実行ファイルの隣、単独でビルドした構成ではそのプロジェクトのルートも調べます。素材だけは`--assets=フォルダー`で明示できます。起動時の`Samples asset root`が実際の参照先です。[UE の FPaths](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/FPaths) のようにプロジェクトと共通素材を分け、[プロセス内のスレッドが共有する作業フォルダー](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setcurrentdirectory)は変更しません。
 
 ## エンジン組み込みの素材（EngineContent）
 
@@ -912,7 +942,7 @@ msbuild .\project.sln /p:Configuration=Release /p:Platform=x64 /m
 .\Source\SelfTest\RunSelfTests.ps1 -Suite ecs -Configuration Debug
 ```
 
-両構成で実行し、ecsはワーカー0／1／4／15の結果を照合します。PowerShellから`-WorkerCounts`へ配列を渡す場合は、`-File`の文字列引数にせず、PowerShell内で呼び出します。項目数は検査を足すたびに増えるため、数値だけで合格とせず、失敗・スキップ・正常終了を確認します。Debugはリーク報告も調べます。描画の変更は実GPUの既知画素、状態復元、資源の解放を確認します。
+両構成で実行し、ecsはワーカー0／1／4／15の結果を照合します。`RunSelfTests.ps1` の assets と world は DxLib を明示して起動し、プロジェクトで選択した描画 API によって音声・MV1・画素比較・エディター保存の検査が抜けないようにしています。PowerShellから`-WorkerCounts`へ配列を渡す場合は、`-File`の文字列引数にせず、PowerShell内で呼び出します。項目数は検査を足すたびに増えるため、数値だけで合格とせず、失敗・スキップ・正常終了を確認します。Debugはリーク報告も調べます。描画の変更は実GPUの既知画素、状態復元、資源の解放を確認します。
 
 ### 検査を、まとめて動かす（取得と実行）
 
@@ -1078,7 +1108,7 @@ CPU形状の合計上限は64MiB、登録数は頂点・indexを合わせて1024
 
 取り込み器の一時領域と結果領域は各256MiBまで、元ファイルは64MiBまで、静的モデルの個体数は4096まで（以前は128。形状と画像は共有し、個体ごとに持つのは骨の姿勢と状態だけ）、共有形状の合計推定は64MiBまでです。複製は形状メモリを重複して数えません。モデルのスナップショットに含む画像は借用なので、画像だけを削除せず元モデルとバックエンドの寿命を保ってください。フレームのWorld行列・pose上書き・材質色の書き換え・可視性変更・アニメーション・モーフ・MV1保存・モデルの線／球による衝突問い合わせは未対応です。静的な面と衝突用三角形の取得、材質色の読み取り、フレームLocal行列の取得は対応します。
 
-`StaticModel`サンプルはOBJ／MTLのピラミッドから二つの個体を作り、一方だけを半透明にします。描画・読み込みは共通窓口だけを使います。Samplesを作業フォルダーにして起動してください。
+`StaticModel`サンプルはOBJ／MTLのピラミッドから二つの個体を作り、一方だけを半透明にします。描画・読み込みは共通窓口だけを使います。`Samples.exe --sample=StaticModel`で直接起動できます。
 
 DX12 では、読み込み済みの `CModel` に `SetStaticModelLods( { { Coarse, 0.22f } } )` を設定してから `CreateInstance()` を呼ぶと、投影した外接箱の長辺が画面高さの 22% を下回ったときに `Coarse` の形状と材質を使います。各段は同じローカル座標系で制作し、割合の大きい順に最大7段を渡します。登録するときは戻り値で成功を確認できます。`StaticModel` サンプルでは `--static-model-lod --static-model-distance=7` が近景、`--static-model-lod --static-model-distance=34` が遠景です。
 

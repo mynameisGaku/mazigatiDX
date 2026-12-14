@@ -4,16 +4,16 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
 
-EEditorColliderDisplay NWorldEditor::ClassifyColliderDisplay( const FWorldSettings& Settings, const FWorldObject& Object )
+EEditorColliderDisplay NWorldEditor::ClassifyColliderDisplay( const FWorldSettings& Settings, const FWorldObject& Object, bool bHasClassCollider )
 {
-	// Collider が無ければ、ResolveCollision が「付かない」と答える（そのあとは、Collider がある場合だけ）
-	const FWorldCollisionDecision Decision = NWorld::ResolveCollision( Settings, Object );
+	// クラス由来の球にもゲームと同じ個別指定とタグ規則を適用する。
+	const FWorldCollisionDecision Decision = NWorld::ResolveCollision( Settings, Object, bHasClassCollider );
 	const bool bForced = Decision.Reason == EWorldCollisionReason::ObjectOverride;
 	if ( !Decision.bEnabled )
 	{
 		return bForced ? EEditorColliderDisplay::OffForced : EEditorColliderDisplay::Off;
 	}
-	if ( Object.Collider.GetValue().bTrigger )
+	if ( !bHasClassCollider && Object.Collider.GetValue().bTrigger )
 	{
 		return EEditorColliderDisplay::Trigger;
 	}

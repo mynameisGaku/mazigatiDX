@@ -185,7 +185,7 @@ namespace
 		ImGui::Separator();
 		if ( ImGui::MenuItem( NEditorCulture::Text( "注視", "Focus" ), "F" ) )
 		{
-			Session.FocusSelection( S.View, S.AssetInfo.Get() );
+			Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );
 		}
 		if ( ImGui::MenuItem( NEditorCulture::Text( "複製", "Duplicate" ), "Ctrl+D" ) )
 		{
@@ -441,7 +441,7 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 			}
 			if ( ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) )
 			{
-				Session.FocusSelection( S.View, S.AssetInfo.Get() );
+				Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );
 			}
 		}
 

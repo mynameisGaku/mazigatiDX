@@ -52,7 +52,8 @@ struct FWorldCollisionSummary
 
 namespace NWorld
 {
-	FWorldCollisionDecision ResolveCollision( const FWorldSettings& Settings, const FWorldObject& Object );
+	// クラスが既定の部品を用意する場合も、配置とタグの無効指定を優先する。
+	FWorldCollisionDecision ResolveCollision( const FWorldSettings& Settings, const FWorldObject& Object, bool bHasClassCollider = false );
 
 	// Mesh の当たり判定が、三角形を取るモデルのファイル（Collider の Mesh）。空なら、同じオブジェクトの Mesh 部品（編集メッシュ。UsesEditMeshCollider）、
 	// それも無ければ、Model 部品のファイル。どれも無ければ空

@@ -76,7 +76,7 @@ namespace
 				const FString Marker = Directory / Name; // 実行ファイル名は同じフォルダーの同名に限る。
 				const FString Exe = Marker.LeftChop( 5 ) + ".exe"; // 形式番号ファイルの中からパスは読み込まない。
 				TArray<uint8> Bytes; // ビルドが書いた短い形式番号。
-				if ( !Name.EndsWith( ".play" ) || !NFileSystem::FileExists( Exe ) || NFileSystem::GetFileSize( Marker ) > 16 || !NFile::ReadAllBytes( Marker, Bytes ) || Bytes.IsEmpty() || FString( reinterpret_cast<const char*>( Bytes.GetData() ), Bytes.Num() ).TrimStartAndEnd() != "2" )
+				if ( !Name.EndsWith( ".play" ) || !NFileSystem::FileExists( Exe ) || NFileSystem::GetFileSize( Marker ) > 16 || !NFile::ReadAllBytes( Marker, Bytes ) || Bytes.IsEmpty() || FString( reinterpret_cast<const char*>( Bytes.GetData() ), Bytes.Num() ).TrimStartAndEnd() != "3" )
 				{
 					continue;
 				}
@@ -119,6 +119,8 @@ void CEditorPlaySession::Start( FWorldEditorState& World )
 	{
 		return;
 	}
+	LastCapturePath.Reset();
+	CaptureError.Reset();
 	bFailed = true;
 	FString Error; // 起動側の失敗はゲームを開く前に表示する。
 	const FString Exe = FindGame( Root, Error ); // 現在のビルド状態を開始のたびに確認する。
@@ -140,6 +142,13 @@ void CEditorPlaySession::Start( FWorldEditorState& World )
 	const EMode Next = GetMode(); // 選択した方式を子の起動時に確定する。
 	const FString Backend = Next == EMode::NewWindow ? FString() : bWithoutWindow ? FString( "null" ) : NBackendInfo::GetName(); // 中央表示だけは同じ描画実装を使う。
 	Connection = NPlayProcess::Launch( Exe, Root, TextData, bWithoutWindow, Backend.IsEmpty() ? nullptr : *Backend );
+	if ( Connection )
+	{
+		bEditorShowAll = World.bShowAllColliders;
+		bEditorShowSelected = World.bShowSelectedColliders;
+		World.SetColliderView( FWorldEditorState::EColliderView::Off );
+		bLastCollisionView = false;
+	}
 	bObserver = Next == EMode::Simulate;
 	if ( bObserver )
 	{
@@ -156,6 +165,30 @@ void CEditorPlaySession::Tick( FWorldEditorState& World )
 	{
 		SendInput( {} );
 	}
+	if ( IsReady() && World.bShowAllColliders != bLastCollisionView )
+	{
+		bLastCollisionView = World.bShowAllColliders;
+		Connection->Send( bLastCollisionView ? NPlayProcess::EAction::ShowCollision : NPlayProcess::EAction::HideCollision );
+	}
+	if ( Connection && bCapturing )
+	{
+		using NEditorCulture::Text;
+		bool bSaved = false; // 保存の失敗をプレイ自体の失敗とは分ける。
+		FString Message; // 保存名または失敗理由。
+		if ( Connection->ReadCapture( bSaved, Message ) )
+		{
+			bCapturing = false;
+			if ( bSaved )
+			{
+				LastCapturePath = Message;
+			}
+			else
+			{
+				CaptureError = Message.IsEmpty() ? FString( Text( "ゲームのログを確認してください", "Check the game log" ) ) : Message;
+			}
+			NWorldEditorUI::SetStatus( World, bSaved ? LastCapturePath : CaptureError, !bSaved );
+		}
+	}
 	if ( Connection && !Connection->IsRunning() )
 	{
 		using NEditorCulture::Text;
@@ -167,6 +200,13 @@ void CEditorPlaySession::Tick( FWorldEditorState& World )
 				Images->ReleaseImages();
 			}
 		}
+		if ( bCapturing )
+		{
+			bCapturing = false;
+			CaptureError = Text( "保存結果を受け取る前にプレイが終了しました", "Play ended before capture completed" );
+		}
+		World.bShowAllColliders = bEditorShowAll;
+		World.bShowSelectedColliders = bEditorShowSelected;
 		Connection.Reset();
 		bInput = false;
 		bObserver = false;
@@ -199,6 +239,17 @@ void CEditorPlaySession::Step()
 	if ( IsPaused() )
 	{
 		Connection->Send( NPlayProcess::EAction::Step );
+	}
+}
+
+void CEditorPlaySession::Capture()
+{
+	if ( IsReady() && !bCapturing )
+	{
+		LastCapturePath.Reset();
+		CaptureError.Reset();
+		bCapturing = true;
+		Connection->Send( NPlayProcess::EAction::Capture );
 	}
 }
 
@@ -310,7 +361,7 @@ void CEditorPlaySession::DrawPlayViewport()
 			for ( int32 Index = 0; Index < static_cast<int32>( EKey::Count ); ++Index )
 			{
 				const EKey Key = static_cast<EKey>( Index ); // 文字配列や追加キーも通常のゲームと共通。
-				const bool bReserved = Key == EKey::F3 || Key == EKey::F8 || Key == EKey::Escape || Key == EKey::Pause || ( Key == EKey::F1 && IO.KeyShift ) || ( Key == EKey::F11 && IO.KeyCtrl && IO.KeyAlt ); // 再生制御は親だけが処理する。
+				const bool bReserved = Key == EKey::F3 || Key == EKey::F8 || Key == EKey::Escape || Key == EKey::Pause || ( Key == EKey::F1 && IO.KeyShift ) || ( Key == EKey::F11 && IO.KeyCtrl && IO.KeyAlt ) || ( Key == EKey::C && IO.KeyAlt && !IO.KeyCtrl && !IO.KeyShift ); // 再生制御は親だけが処理する。
 				Sample.Keys[Index] = !bReserved && ( bDetached ? IsPanelKeyDown( Key ) : Input->IsKeyDown( Key ) );
 			}
 		}

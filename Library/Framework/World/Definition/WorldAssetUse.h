@@ -15,7 +15,7 @@ struct FWorldAssetUse
 {
 	int32 ObjectId = 0;
 	FString ObjectName;
-	// どの部品の、どの項目か（"Model" / "Model animations" / "Billboard" / "Sound" / "Effect" / "Collider mesh" / "Prefab"）
+	// 組み込み部品の名前、一般の項目名、または C++ のクラス名と項目名。
 	FString Component;
 };
 

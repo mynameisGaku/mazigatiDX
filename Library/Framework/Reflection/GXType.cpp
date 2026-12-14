@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "GXReflection.h"
+#include "Library/Framework/Object/Object.h"
 #include "Library/Framework/World/Runtime/WorldProperty.h"
 
 FGXType::FGXType( EGXTypeKind InKind, const FString& InName, const FString& InParent, const FString& InDisplayName, const FString& InToolTip )
@@ -79,8 +80,81 @@ bool FGXType::ReadValue( const void* Instance, const FString& Path, FWorldProp& 
 	{
 		return false;
 	}
-	Out = Field->Read( Address, Path );
+	FWorldProp Value = Field->Read( Address, Path ); // 保存できない実体では元の出力を変更しない。
+	if ( Value.Name.IsEmpty() )
+	{
+		return false;
+	}
+	Out = MoveTemp( Value );
 	return true;
+}
+
+bool FGXType::GetEditableProperties( const CObject& Instance, TArray<FWorldProp>& Out ) const
+{
+	if ( !NativeType || *NativeType != typeid( Instance ) || Kind != EGXTypeKind::Class )
+	{
+		return false;
+	}
+	// 多重継承でも、基底部分ではなく型登録時のクラス全体のアドレスから読み始める。
+	const void* Address = dynamic_cast<const void*>( AddressOf( Instance ) );
+	TArray<FWorldProp> Values; // すべての項目を検査するまでは出力を変更しない。
+	if ( !CollectValues( Address, FString(), Values ) )
+	{
+		return false;
+	}
+	Out = MoveTemp( Values );
+	return true;
+}
+
+bool FGXType::CollectValues( const void* Instance, const FString& Prefix, TArray<FWorldProp>& Values ) const
+{
+	const FGXType* Owner = this; // 継承元へ移動するときは実体のアドレスも一緒に変換する。
+	while ( Owner )
+	{
+		for ( const FGXProperty& Field : Owner->Properties )
+		{
+			// 派生側が同じ名前を使う場合は、代入時に選ばれる項目だけを保存する。
+			if ( Field.bReadOnly || Field.bHidden || ( Owner != this && FindProperty( Field.Name ) != &Field ) )
+			{
+				continue;
+			}
+			const FString Path = Prefix + Field.Name; // 構造体の子は「親.子」の名前で保存する。
+			const void* Address = Field.Address( Instance ); // 宣言元のメンバーポインターで求めた位置。
+			if ( Field.bStruct )
+			{
+				const FGXType* Child = NGXReflection::FindType( *Field.MemberType ); // 同名の別の型は使用しない。
+				if ( !Child || Child->Kind != EGXTypeKind::Struct || Child->Name != Field.TypeName || !Child->CollectValues( Address, Path + ".", Values ) )
+				{
+					return false;
+				}
+				continue;
+			}
+			FWorldProp Value = Field.Read( Address, Path ); // 保存時点の実値。宣言の初期値にも戻せるよう省略しない。
+			FWorldProp Checked = Value; // 再生成時の補正で別の値になる場合は保存できない。
+			if ( !NWorld::IsValidClassProp( Value ) || !NormalizeValue( Field, Checked ) || !NWorld::IsSameClassValue( Checked, Value ) )
+			{
+				return false;
+			}
+			Values.Add( MoveTemp( Value ) );
+		}
+		if ( !Owner->ParentType )
+		{
+			break;
+		}
+		Instance = Owner->Upcast( Instance );
+		Owner = NGXReflection::FindType( *Owner->ParentType );
+	}
+	return true;
+}
+
+bool FGXType::NormalizeValue( const FGXProperty& Field, FWorldProp& Value )
+{
+	if ( Field.bEnum )
+	{
+		const FGXType* Enum = NGXReflection::FindType( *Field.MemberType ); // 無効な選択を数値範囲の端に丸めない。
+		return Value.Type == EWorldPropType::Int && Enum && Enum->Kind == EGXTypeKind::Enum && Enum->Name == Field.TypeName && Enum->FindEnumValue( Value.IntValue );
+	}
+	return NWorldProperty::Normalize( Value, Field.Default.Type, Field.Min, Field.Max, Field.AssetType );
 }
 
 bool FGXType::WriteValue( void* Instance, const FWorldProp& Value ) const
@@ -92,19 +166,10 @@ bool FGXType::WriteValue( void* Instance, const FWorldProp& Value ) const
 		return false;
 	}
 	FWorldProp Checked = Value; // ワールドと呼び出し元の値をそのまま残す。
-	if ( Field->bEnum )
-	{
-		const FGXType* Enum = NGXReflection::FindType( *Field->MemberType ); // 無効な選択を数値範囲の端に丸めない。
-		if ( Checked.Type != EWorldPropType::Int || !Enum || Enum->Kind != EGXTypeKind::Enum || Enum->Name != Field->TypeName || !Enum->FindEnumValue( Checked.IntValue ) )
-		{
-			return false;
-		}
-	}
-	else if ( !NWorldProperty::Normalize( Checked, Field->Default.Type, Field->Min, Field->Max ) )
+	if ( !NormalizeValue( *Field, Checked ) )
 	{
 		return false;
 	}
 	// 書き込み入口の実体は非 const、登録時に const メンバーも除いている。
-	Field->Write( const_cast<void*>( Address ), Checked );
-	return true;
+	return Field->Write( const_cast<void*>( Address ), Checked );
 }

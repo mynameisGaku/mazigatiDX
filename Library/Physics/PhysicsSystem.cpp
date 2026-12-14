@@ -343,7 +343,18 @@ FRigidBody* CPhysicsSystem::CreateBody( const FCollisionShape& Shape, EBodyType 
 	Creation.mGravityFactor  = BodySettings.GravityFactor;
 	Creation.mIsSensor       = BodySettings.bIsSensor;
 	Creation.mAllowSleeping  = BodySettings.bAllowSleeping;
-	Creation.mMotionQuality  = BodySettings.bContinuousCollision ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+	// 移動を途中で止められる動的剛体にだけ CCD を適用する。厚みのない形状では Jolt が移動量の基準を計算できない。
+	if ( BodySettings.bContinuousCollision )
+	{
+		if ( Type == EBodyType::Dynamic && !BodySettings.bIsSensor && FinalShape.GetShape()->GetInnerRadius() > 0.0f )
+		{
+			Creation.mMotionQuality = JPH::EMotionQuality::LinearCast;
+		}
+		else
+		{
+			LOG( LogPhysics, Warning, "CCD requires a non-sensor dynamic body with a positive inner radius. Using discrete collision." );
+		}
+	}
 	if ( Type == EBodyType::Dynamic && BodySettings.Mass > 0.0f )
 	{
 		Creation.mOverrideMassProperties       = JPH::EOverrideMassProperties::CalculateInertia;

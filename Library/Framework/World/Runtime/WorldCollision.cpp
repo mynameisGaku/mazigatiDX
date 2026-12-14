@@ -15,10 +15,10 @@ FString FWorldCollisionDecision::ToDisplayString() const
 	return FString( State );
 }
 
-FWorldCollisionDecision NWorld::ResolveCollision( const FWorldSettings& Settings, const FWorldObject& Object )
+FWorldCollisionDecision NWorld::ResolveCollision( const FWorldSettings& Settings, const FWorldObject& Object, bool bHasClassCollider )
 {
 	FWorldCollisionDecision Decision;
-	if ( !Object.Collider.IsSet() )
+	if ( !Object.Collider.IsSet() && !bHasClassCollider )
 	{
 		Decision.bEnabled = false;
 		Decision.Reason = EWorldCollisionReason::NoCollider;

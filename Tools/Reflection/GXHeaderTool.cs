@@ -20,6 +20,8 @@ public sealed class GXHeaderTool
     {
         public GXMemberInfo Source;
         public string Kind, Type, Expression;
+        public string AssetType; // テンプレート引数から決まる参照先の種類。
+        public bool HardReference; // TSharedPtr は配置時に読み込んだ実体を保持する。
         public string DisplayName, Category, ToolTip;
         public bool ReadOnly, Hidden;
         public double Step, Min, Max;
@@ -111,6 +113,50 @@ public sealed class GXHeaderTool
         }
     }
 
+    // 相対パスのリテラルだけを許し、既定値の誤りをヘッダーの行で報告する。
+    private static void ParseAsset(Member member, string value)
+    {
+        int open = member.Type.IndexOf('<'); // 参照の中のクラス名から種類を決める。
+        string native = member.Type.Substring(open + 1, member.Type.Length - open - 2);
+        member.HardReference = member.Type.StartsWith("TSharedPtr<", StringComparison.Ordinal);
+        if (member.HardReference && value == "nullptr") value = "";
+        if (member.HardReference && value.Length != 0) throw new FormatException("TSharedPtr needs an empty default; use TAssetRef for an asset path");
+        if (!string.IsNullOrEmpty(member.Source.Initializer) && value != "")
+        {
+            if (!Regex.IsMatch(value, "^\"[^\"\\\\]*\"$")) throw new FormatException("Expected a quoted asset path with forward slashes");
+            value = value.Substring(1, value.Length - 2);
+        }
+        string extensions; // 既定値の拡張子はヘッダーの段階でも検査する。
+        switch (native)
+        {
+            case "CModel": member.AssetType = "Model"; extensions = ".mv1 .fbx .obj .x .pmd .pmx .mqo .mqoz"; break;
+            case "CTexture": member.AssetType = "Texture"; extensions = ".png .jpg .jpeg .bmp .tga .dds"; break;
+            case "CSound": member.AssetType = "Sound"; extensions = ".wav .ogg .mp3 .wma .aac .m4a .flac .opus .mp4"; break;
+            case "CWorldAsset": member.AssetType = "World"; extensions = ".gxworld"; break;
+            case "CEffectAsset": member.AssetType = "Effect"; extensions = ".gxeffect"; break;
+            case "CModelAnimationAsset": member.AssetType = "ModelAnimation"; extensions = ".gxmodelanim"; break;
+            case "CSpriteSheet": member.AssetType = "SpriteSheet"; extensions = ".gxsprite"; break;
+            case "CBlackboardAsset": member.AssetType = "Blackboard"; extensions = ".gxblackboard"; break;
+            case "CStateMachineAsset": member.AssetType = "StateMachine"; extensions = ".gxstate"; break;
+            case "CBehaviorTreeAsset": member.AssetType = "BehaviorTree"; extensions = ".gxbt"; break;
+            default: throw new FormatException("Unsupported asset class " + native);
+        }
+        if (value != "")
+        {
+            string relative = value.StartsWith("Engine:/", StringComparison.OrdinalIgnoreCase) ? value.Substring(8) : value; // 組み込みの素材にも同じ制限を掛ける。
+            foreach (string part in relative.Split('/'))
+            {
+                if (part.Length == 0 || part != part.Trim() || part.StartsWith(".") || part.EndsWith(".") || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    Regex.IsMatch(part, @"^(?:CON|AUX|PRN|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])\s*(?:\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    throw new FormatException("Invalid asset path " + value);
+            }
+            if (!extensions.Split(' ').Contains(Path.GetExtension(relative), StringComparer.OrdinalIgnoreCase)) throw new FormatException("Expected a " + member.AssetType + " asset");
+        }
+        member.Kind = "Asset";
+        member.Default = value;
+        member.Expression = Quote(value);
+    }
+
     // 型に応じて既定値を一つだけ採用する。宣言にある初期値を上書きしない。
     private Member ParseMember(GXTypeInfo type, GXMemberInfo field)
     {
@@ -139,7 +185,11 @@ public sealed class GXHeaderTool
             member.Step = Number(step, false);
             if (!(member.Step > 0) || (!scalar && member.Type != "FVector3")) throw new FormatException("Step needs a positive number and a numeric field");
         }
-        if (scalar)
+        if (member.Type.StartsWith("TAssetRef<", StringComparison.Ordinal) || member.Type.StartsWith("TSharedPtr<", StringComparison.Ordinal))
+        {
+            ParseAsset(member, value);
+        }
+        else if (scalar)
         {
             member.Kind = integer ? "Int" : "Float";
             member.Min = min != null ? Number(min, integer) : (integer ? (double)int.MinValue : -float.MaxValue);
@@ -255,6 +305,9 @@ public sealed class GXHeaderTool
             };
             if (field.Kind == "Int") { item.Add("Min", (int)field.Min); item.Add("Max", (int)field.Max); }
             if (field.Kind == "Float") { item.Add("Min", field.Min); item.Add("Max", field.Max); }
+            if (field.Kind == "Asset") item.Add("AssetType", field.AssetType);
+            // 展開後も構造体の型を残す。同じ名前のメンバーを持つ別の部品と取り違えない。
+            if (type.Kind == "Struct") item.Add("DeclaringStruct", type.Name);
             if (field.Step > 0) item.Add("Step", field.Step);
             if (field.Nested != null) item.Add("EnumValues", Options(field.Nested));
             yield return item;
@@ -275,7 +328,7 @@ public sealed class GXHeaderTool
     // 宣言元のクラスだけが生成処理に非公開メンバーへのアクセスを許す。
     private string Body(GXTypeInfo type)
     {
-        var initializers = members[type.Name].Where(m => string.IsNullOrEmpty(m.Source.Initializer) && m.Kind != "Struct")
+        var initializers = members[type.Name].Where(m => string.IsNullOrEmpty(m.Source.Initializer) && m.Kind != "Struct" && !m.HardReference)
             .Select(m => m.Source.Name + "( " + m.Expression + " )").ToList();
         string result = "friend struct ::FGXGeneratedAccess;";
         if (initializers.Count > 0)
@@ -299,6 +352,7 @@ public sealed class GXHeaderTool
         arguments += Quote(m.DisplayName) + ", " + Quote(m.Category) + ", " + Quote(m.ToolTip) + ", ";
         if (m.Kind != "Struct") arguments += FloatLiteral(m.Step) + ", ";
         arguments += (m.ReadOnly ? "true" : "false") + ", " + (m.Hidden ? "true" : "false") + ", &::" + type.Name + "::" + m.Source.Name;
+        if (m.Kind == "Asset") arguments += ", " + Quote(m.AssetType);
         return "Type." + (m.Kind == "Struct" ? "AddStruct" : "AddProperty") + "( " + arguments + " );";
     }
 
@@ -318,6 +372,8 @@ public sealed class GXHeaderTool
             var header = new StringBuilder();
             header.AppendLine("// SPDX-License-Identifier: MIT").AppendLine("#pragma once");
             header.AppendLine("#include \"Library/Framework/Reflection/GXMacros.h\"");
+            if (types.Values.Any(t => t.File == file.Value && members[t.Name].Any(m => m.Kind == "Asset")))
+                header.AppendLine("#include \"Library/Framework/Asset/AssetRef.h\"");
             string scope = "GX_F" + BitConverter.ToString(Encoding.UTF8.GetBytes(file.Key)).Replace("-", "");
             header.AppendLine("#undef GX_CURRENT_FILE_ID").AppendLine("#define GX_CURRENT_FILE_ID " + scope);
             foreach (var type in types.Values.Where(t => t.File == file.Value && t.Kind != "Enum"))

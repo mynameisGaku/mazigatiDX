@@ -16,6 +16,7 @@ void CEffectComponent::SetTargetPosition( const FVector3& InWorldPosition )
 	bUseTargetObject = false;
 	ExplicitTargetPosition = InWorldPosition;
 	bHasExplicitTargetPosition = true;
+	bTargetConfigured = true;
 	SyncPlaybackTarget();
 }
 
@@ -31,6 +32,7 @@ void CEffectComponent::SetTargetObject( const TSharedPtr<CGameObject>& InTarget,
 	bUseTargetObject = true;
 	ExplicitTargetPosition = FVector3::Zero;
 	bHasExplicitTargetPosition = false;
+	bTargetConfigured = true;
 	SyncPlaybackTarget();
 }
 
@@ -41,6 +43,7 @@ void CEffectComponent::ClearTarget()
 	ExplicitTargetPosition = FVector3::Zero;
 	bUseTargetObject = false;
 	bHasExplicitTargetPosition = false;
+	bTargetConfigured = true;
 	SyncPlaybackTarget();
 }
 

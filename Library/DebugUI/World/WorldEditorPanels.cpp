@@ -197,7 +197,7 @@ namespace
 			if ( ImGui::Selectable( UI_TEXT( Issue.ToDisplayString() ) ) && Issue.ObjectId != WorldNoId )
 			{
 				Session.Select( Issue.ObjectId );
-				Session.FocusSelection( S.View, S.AssetInfo.Get() );
+				Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );
 			}
 			ImGui::PopStyleColor();
 			ImGui::PopID();

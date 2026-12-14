@@ -36,6 +36,9 @@ namespace NWorldEditorUI
 	// ピッキング・図形のための周りの情報（いまのカメラとビューポート）
 	FEditorShapeContext MakeShapeContext( FWorldEditorState& S );
 
+	// 公開情報と配置ごとの値から、ゲームを起動せずに C++ の当たり判定を追加する。
+	void AppendClassColliders( const FWorldEditorState& S, const FWorldObject& Object, const FTransform& Transform, TArray<FEditorShape>& Shapes );
+
 	// 視界の中央の先にある、置く場所（地面か、すでにあるものの表面）。メニューから作るときの場所
 	FVector3 GetViewCenterPlacement( FWorldEditorState& S );
 
@@ -77,6 +80,8 @@ namespace NWorldEditorUI
 	bool MatchesClassProperty( const FWorldClassChoice* Choice, const FString& Filter );
 	// 選択したクラスの編集項目と既定値に戻すボタンを並べる。未登録の値は保持する。
 	void DrawClassProperties( FWorldEditorState& S, const FWorldObject& Object, const FWorldClassChoice* Choice, bool bShowAll );
+	// 継承した球を選んだときは、アクターとスクリプトが公開した球のメンバーだけを表示する。
+	void DrawClassColliderProperties( FWorldEditorState& S, const FWorldObject& Object );
 	// ほかの詳細欄と同じ矢印を描き、押されたら真を返す。
 	bool DrawResetButton();
 	// クラス名を渡しても、実際にドロップされるまでは文書を変更しない。
@@ -105,7 +110,13 @@ namespace NWorldEditorUI
 	void CreateColliderAtView( FWorldEditorState& S, EWorldColliderShape Shape, bool bTrigger );
 	void CreateAssetAtView( FWorldEditorState& S, const FString& AssetPath );
 
-	// 入れ子のワールド（Prefab）
+	// ビルド時の配置の取り込み
+	// 初期配置を編集中のファイルから独立した新規文書に取り込む。読めないときは元の文書を保つ。
+	bool NewWorldFromCode( FWorldEditorState& State );
+	// 現在の編集とビルド時の配置を比較する。失敗してもドキュメントは変えない。
+	bool PreviewRegeneration( FWorldEditorState& State );
+	// 確認した配置を一回の編集として確定する。比較後の再編集があれば失敗する。
+	bool ApplyRegeneration( FWorldEditorState& State );
 	// 別のワールドを開く（未保存の変更があれば、確認してから）
 	void RequestOpenWorld( FWorldEditorState& S, const FString& Path );
 	// 選んだオブジェクト（ルートと子孫）を、別の .gxworld（Path）に保存して、その Prefab を置いたオブジェクト 1 つに置き換える。できたら true

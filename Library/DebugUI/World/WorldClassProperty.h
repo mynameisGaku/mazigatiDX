@@ -23,4 +23,6 @@ struct FWorldClassProperty
 	bool bReadOnly = false; // 表示はするが値の変更と初期化を受け付けない。
 	bool bHidden = false; // 一覧と検索結果のどちらにも出さない。
 	TArray<FEnumValue> EnumValues; // 列挙型のときだけ選べる項目を持つ。
+	FString AssetType; // アセット参照に指定されたモデルや画像などの種類。
+	FString DeclaringStruct; // 展開した項目の宣言元。継承した部品の種類も識別する。
 };

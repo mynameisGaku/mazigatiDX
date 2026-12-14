@@ -275,6 +275,44 @@ namespace
 			ImGui::EndDisabled();
 		}
 		const bool bSelected = DrawPlayMenu( Mode, bCanEmbed, bCanStart ); // メニュー項目を押した場合はその方式を使う。
+		ImGui::PushID( "##PlayCapture" );
+		if ( bReady )
+		{
+			ImGui::SameLine( 0, 6 );
+			ImGui::BeginDisabled( Play.IsCapturing() );
+			const char* Label = Play.IsCapturing() ? Text( "保存中…", "Saving…" ) : Text( "配置を保存", "Save Layout" ); // 通常の上書き保存と区別する。
+			if ( ToolButton( EToolIcon::Save, Text( "プレイ中の配置を新しいワールドに保存", "Save play state as a new world" ), Label ) )
+			{
+				Play.Capture();
+			}
+			ImGui::EndDisabled();
+		}
+		if ( const auto& Path = Play.GetLastCapturePath(); !Path.IsEmpty() )
+		{
+			ImGui::SameLine( 0, 1 );
+			if ( ToolButton( EToolIcon::Folder, *Path, Text( "保存先", "Locate" ) ) )
+			{
+				// 変更中の文書をそのままにして、保存先だけを一覧で選択する。
+				if ( !NDebugUI::RevealAsset( Tools.Browser, Path ) )
+				{
+					Tools.Browser.StatusMessage = FString( Text( "見つかりません  ", "Not found  " ) ) + Path;
+					Tools.Browser.bStatusIsError = true;
+				}
+				Tools.bShowBrowser = true;
+				if ( ImGui::FindWindowByName( "###Project" ) )
+				{
+					ImGui::SetWindowCollapsed( "###Project", false );
+					ImGui::SetWindowFocus( "###Project" );
+				}
+			}
+		}
+		else if ( !Play.GetCaptureError().IsEmpty() )
+		{
+			ImGui::SameLine( 0, 6 );
+			ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "%s", Text( "保存失敗", "Save failed" ) );
+			ImGui::SetItemTooltip( "%s", *Play.GetCaptureError() );
+		}
+		ImGui::PopID();
 		ImGui::PopStyleColor();
 		if ( bStopping || ( bRunning && !bReady ) )
 		{

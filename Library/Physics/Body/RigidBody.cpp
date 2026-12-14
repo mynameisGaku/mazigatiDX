@@ -149,6 +149,30 @@ bool FRigidBody::IsActive() const
 	return GetBodyInterface().IsActive( BodyID );
 }
 
+bool FRigidBody::SetContinuousCollision( bool bEnabled )
+{
+	if ( BodyType != EBodyType::Dynamic )
+	{
+		return false;
+	}
+	auto& Interface = GetBodyInterface(); // 同期された物理ワールドの窓口を通して変更する。
+	if ( IsContinuousCollisionEnabled() == bEnabled )
+	{
+		return true;
+	}
+	if ( bEnabled && ( Interface.IsSensor( BodyID ) || Interface.GetShape( BodyID )->GetInnerRadius() <= 0.0f ) )
+	{
+		return false;
+	}
+	Interface.SetMotionQuality( BodyID, bEnabled ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete );
+	return true;
+}
+
+bool FRigidBody::IsContinuousCollisionEnabled() const
+{
+	return BodyType == EBodyType::Dynamic && GetBodyInterface().GetMotionQuality( BodyID ) == JPH::EMotionQuality::LinearCast;
+}
+
 uint32 FRigidBody::GetCollisionLayer() const
 {
 	return NPhysics::ToCollisionLayer( GetBodyInterface().GetObjectLayer( BodyID ) );

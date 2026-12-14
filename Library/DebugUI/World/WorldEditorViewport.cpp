@@ -360,8 +360,8 @@ namespace
 					break;
 				case EEditorShapeRole::Collider:
 				{
-					const bool bDraw = S.ColliderView == FState::EColliderView::All || ( S.ColliderView == FState::EColliderView::Selected && bSelected );
-					if ( !bDraw )
+					// C++ が作る判定は選択の枠と同じ層へ描き、表示用メッシュに埋もれないようにする。
+					if ( !S.ShouldShowColliders( bSelected ) || Shape.bClassCollider )
 					{
 						break;
 					}
@@ -914,24 +914,27 @@ namespace
 			}
 			const bool bHover = Object.Id == S.HoverObjectId && !bSelected && S.MouseMode == EMouseMode::None;
 			const TArray<FEditorShape>& Shapes = S.FrameShapes[Index];
-			if ( bSelected )
+			for ( const FEditorShape& Shape : Shapes )
 			{
-				const bool bPrimary = Object.Id == S.Session.GetPrimary();
-				for ( const FEditorShape& Shape : Shapes )
+				if ( Shape.Role == EEditorShapeRole::Collider )
 				{
-					if ( Shape.Role == EEditorShapeRole::Marker || Shape.Role == EEditorShapeRole::Sound || Shape.Role == EEditorShapeRole::Effect )
+					if ( !S.ShouldShowColliders( bSelected ) )
 					{
-						O.Wire( Shape, bPrimary ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
+						continue;
 					}
-					else
+					if ( Shape.bClassCollider )
 					{
-						O.Wire( Shape, bPrimary ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
+						// クラス由来の球は実際のメッシュと重なるため、奥側の輪郭も表示する。
+						const auto Color = GetColliderColor( Object.bEnabled ? NWorldEditor::ClassifyColliderDisplay( World.Settings, Object, true ) : EEditorColliderDisplay::Off ); // 標準の判定と同じ凡例。
+						O.Wire( Shape, IM_COL32( Color.r, Color.g, Color.b, bSelected ? 255 : 205 ), bSelected ? 2.0f : 1.25f );
+						continue;
 					}
 				}
-			}
-			else if ( bHover )
-			{
-				for ( const FEditorShape& Shape : Shapes )
+				if ( bSelected )
+				{
+					O.Wire( Shape, Object.Id == S.Session.GetPrimary() ? NWorldEditorUI::ColorPrimary : NWorldEditorUI::ColorSelected, 2.0f );
+				}
+				else if ( bHover )
 				{
 					O.Wire( Shape, IM_COL32( 255, 255, 255, 170 ), 1.5f );
 				}
@@ -978,7 +981,7 @@ namespace
 		DrawList->PopClipRect();
 
 		// 当たり判定の凡例（色の意味）
-		if ( S.ColliderView != FState::EColliderView::Off )
+		if ( S.bShowAllColliders || S.bMeshWireTruncated )
 		{
 			float32 Y = Origin.y + ImGui::GetFontSize() * 1.5f + 12.0f; // 上に重なる操作ボタンの下に並べる。
 			for ( const EEditorColliderDisplay Display : { EEditorColliderDisplay::Solid, EEditorColliderDisplay::SolidForced, EEditorColliderDisplay::Trigger, EEditorColliderDisplay::Off, EEditorColliderDisplay::OffForced } )

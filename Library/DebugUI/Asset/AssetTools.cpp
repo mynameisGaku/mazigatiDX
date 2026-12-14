@@ -568,11 +568,29 @@ void NDebugUI::DrawAssetTools( FAssetToolsState& State )
 	}
 	if ( State.bShowWorldEditor )
 	{
+		if ( State.WorldEditor.BrowserSelection != State.Browser.SelectedPath )
+		{
+			State.WorldEditor.BrowserSelection = State.Browser.SelectedPath;
+		}
 		DrawWorldEditor( State.WorldEditor, &State.bShowWorldEditor );
 	}
 	if ( State.bShowAIDebugger )
 	{
 		DrawAIDebugger( State.AIDebugger, &State.bShowAIDebugger );
+	}
+	// 詳細の虫眼鏡を押したときに限り、非表示のタブも手前に出して参照先まで移動する。
+	auto& Requested = State.WorldEditor.RequestedBrowserAsset; // ブラウザーが閉じている場合も依頼を一度だけ処理する。
+	if ( !Requested.IsEmpty() )
+	{
+		if ( !RevealAsset( State.Browser, Requested ) )
+		{
+			State.Browser.bStatusIsError = true;
+			State.Browser.StatusMessage = FString( NEditorCulture::Text( "未検出  ", "Not found  " ) ) + Requested;
+		}
+		Requested.Empty();
+		State.bShowBrowser = true;
+		ImGui::SetNextWindowCollapsed( false );
+		ImGui::SetNextWindowFocus();
 	}
 	if ( State.bShowBrowser )
 	{
@@ -701,11 +719,11 @@ void NDebugUI::ApplyAssetToolsCommandLine( FAssetToolsState& State )
 	const FString WorldColliders = GetArgument( "world-colliders" );
 	if ( WorldColliders == "all" )
 	{
-		State.WorldEditor.ColliderView = FWorldEditorState::EColliderView::All;
+		State.WorldEditor.SetColliderView( FWorldEditorState::EColliderView::All );
 	}
 	else if ( WorldColliders == "off" )
 	{
-		State.WorldEditor.ColliderView = FWorldEditorState::EColliderView::Off;
+		State.WorldEditor.SetColliderView( FWorldEditorState::EColliderView::Off );
 	}
 	const FString WorldCamera = GetArgument( "world-camera" );   // yaw,pitch,distance[,x,y,z]
 	if ( !WorldCamera.IsEmpty() )

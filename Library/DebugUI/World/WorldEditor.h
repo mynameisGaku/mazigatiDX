@@ -96,7 +96,31 @@ struct FWorldEditorState
 	// 表示
 	//-------------------------------------------------------------------------
 	enum class EColliderView : uint8 { Off, Selected, All };
-	EColliderView ColliderView = EColliderView::Selected;
+	bool bShowAllColliders = false; // Alt+C とコンソールで共有する全体表示。編集とプレイの切り替え時に退避する。
+	bool bShowSelectedColliders = true; // 全体表示を解除したとき、選択中の当たり判定だけ残す。
+
+	// 選択中かどうかと表示設定から、このアクターの輪郭を描くか決める。
+	bool ShouldShowColliders( bool bSelected ) const
+	{
+		return bShowAllColliders || ( bShowSelectedColliders && bSelected );
+	}
+
+	// メニューとキーボードで変更する当たり判定の範囲を返す。
+	EColliderView GetColliderView() const
+	{
+		return bShowAllColliders ? EColliderView::All : bShowSelectedColliders ? EColliderView::Selected : EColliderView::Off;
+	}
+
+	// 全体表示中は、その直前に選択だけを見ていたかどうかを保持する。
+	void SetColliderView( EColliderView ViewMode )
+	{
+		bShowAllColliders = ViewMode == EColliderView::All;
+		if ( !bShowAllColliders )
+		{
+			bShowSelectedColliders = ViewMode == EColliderView::Selected;
+		}
+	}
+
 	bool bShowGrid = true;
 	bool bShowNames = true;
 	bool bShowGizmo = true;
@@ -196,6 +220,9 @@ struct FWorldEditorState
 	TArray<FString> AnimationFiles;
 	TArray<FString> WorldFiles;
 	TArray<FString> EffectFiles;
+	TMap<FString, TArray<FString>> ClassAssetFiles; // 標準の欄にない種類は、クラスの詳細で使った分だけ列挙する。
+	FString BrowserSelection; // 詳細欄で割り当てられるコンテンツブラウザーの選択。
+	FString RequestedBrowserAsset; // 詳細欄からコンテンツブラウザーに表示を依頼した参照先。
 	double LastScanTime = -100.0;
 	FString AssetFilter;
 	int32 AssetKind = 0;                        // 0 すべて / 1 モデル / 2 画像 / 3 音 / 4 ワールド / 5 エフェクト
@@ -227,7 +254,12 @@ struct FWorldEditorState
 	bool bRequestOpenUnsavedPopup = false;
 	bool bRequestOpenOpenPopup = false;
 	bool bRequestOpenSaveAsPopup = false;
-	enum class EPending : uint8 { None, New, Open, Close };
+	FString InitialWorldPath; // ゲームのビルドに対応する初期配置。ユーザーの保存先には使わない。
+	TSharedPtr<FWorldDefinition> ProposedWorld; // 差分の確認中だけ保持する未確定の配置。
+	FString RegenerationSummary; // 追加・更新・削除・手動編集の件数。
+	uint32 RegenerationRevision = 0; // 確認中の再編集で古くなった差分は適用しない。
+	bool bRequestRegeneration = false; // ツールバーのメニューから編集画面へ確認を依頼する。
+	enum class EPending : uint8 { None, New, FromCode, Open, Close };
 	EPending Pending = EPending::None;
 	FString PendingPath;
 	bool bCloseRequested = false;

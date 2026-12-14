@@ -20,6 +20,7 @@ struct FGXProperty
 	bool bHidden = false; // 詳細に出さず設定からの変更も受け付けない。
 	bool bStruct = false; // ドットの先に別のメンバーを持つ。
 	bool bEnum = false; // 列挙型に存在する整数に限定する。
+	FString AssetType; // パスが指す素材の種類。アセット参照以外は空。
 
 private:
 	friend struct FGXType;
@@ -27,5 +28,5 @@ private:
 	const std::type_info* MemberType = nullptr; // 名前から引いた構造体や列挙型が実物か確認する。
 	TCallable<const void*( const void* )> Address; // 所有者から実際のメンバーを取得する。
 	FWorldProp ( *Read )( const void*, const FString& ) = nullptr; // 実際のメンバーから保存用の値を作る。
-	void ( *Write )( void*, const FWorldProp& ) = nullptr; // 検査済みの値をメンバーに代入する。
+	bool ( *Write )( void*, const FWorldProp& ) = nullptr; // アセットの読み込みに失敗したら代入せず偽を返す。
 };

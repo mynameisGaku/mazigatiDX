@@ -241,6 +241,9 @@
     <ClCompile Include="..\Library\DebugUI\World\WorldEditor.cpp">
       <Filter>Library\DebugUI\World</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\World\WorldEditorGeneration.cpp">
+      <Filter>Library\DebugUI\World</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\World\WorldEditorClassProperties.cpp">
       <Filter>Library\DebugUI\World</Filter>
     </ClCompile>
@@ -368,6 +371,9 @@
       <Filter>Library\Framework\Asset</Filter>
     </ClCompile>
     <ClCompile Include="..\Library\Framework\Asset\AssetBundle.cpp">
+      <Filter>Library\Framework\Asset</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Library\Framework\Asset\AssetRef.cpp">
       <Filter>Library\Framework\Asset</Filter>
     </ClCompile>
     <ClCompile Include="..\Library\Framework\Asset\AssetReferences.cpp">
@@ -1297,6 +1303,9 @@
     <ClCompile Include="..\Library\Framework\World\Definition\WorldComponentJson.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\Framework\World\Definition\WorldBuilder.cpp">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\Framework\World\Definition\WorldDefinition.cpp">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClCompile>
@@ -1345,6 +1354,9 @@
     <ClCompile Include="..\Library\Framework\World\Editor\EditorSession.cpp">
       <Filter>Library\Framework\World\Editor</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\Framework\World\Editor\WorldRegeneration.cpp">
+      <Filter>Library\Framework\World\Editor</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\Framework\World\Editor\EditorSessionMesh.cpp">
       <Filter>Library\Framework\World\Editor</Filter>
     </ClCompile>
@@ -1385,6 +1397,12 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldRender.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Library\Framework\World\Runtime\WorldCapture.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Library\Framework\World\Runtime\WorldExport.cpp">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
     <ClCompile Include="..\Library\Framework\World\Runtime\WorldScriptRegistry.cpp">
@@ -3369,6 +3387,12 @@
     <ClInclude Include="..\Library\Framework\Asset\AssetBundle.h">
       <Filter>Library\Framework\Asset</Filter>
     </ClInclude>
+    <ClInclude Include="..\Library\Framework\Asset\AssetRef.h">
+      <Filter>Library\Framework\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\Framework\Asset\AssetRef.inl">
+      <Filter>Library\Framework\Asset</Filter>
+    </ClInclude>
     <ClInclude Include="..\Library\Framework\Asset\AssetReferences.h">
       <Filter>Library\Framework\Asset</Filter>
     </ClInclude>
@@ -4524,6 +4548,9 @@
     <ClInclude Include="..\Library\Framework\World\Definition\WorldCamera.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
+    <ClInclude Include="..\Library\Framework\World\Definition\WorldBuilder.h">
+      <Filter>Library\Framework\World\Definition</Filter>
+    </ClInclude>
     <ClInclude Include="..\Library\Framework\World\Definition\WorldDefinition.h">
       <Filter>Library\Framework\World\Definition</Filter>
     </ClInclude>
@@ -4575,6 +4602,9 @@
     <ClInclude Include="..\Library\Framework\World\Editor\EditorSession.h">
       <Filter>Library\Framework\World\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\Library\Framework\World\Editor\WorldRegeneration.h">
+      <Filter>Library\Framework\World\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\Library\Framework\World\Editor\EditorShapes.h">
       <Filter>Library\Framework\World\Editor</Filter>
     </ClInclude>
@@ -4609,6 +4639,12 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldRender.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\Framework\World\Runtime\WorldCapture.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\Framework\World\Runtime\WorldExport.h">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\Framework\World\Runtime\WorldScriptRegistry.h">

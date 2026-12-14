@@ -4,6 +4,7 @@
 
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/Utility.h"
+#include "Library/Framework/Asset/Loading/AssetPathResolver.h"
 #include "Library/Json/JsonHelpers.h"
 #include "Library/Math/MathUtils.h"
 
@@ -42,7 +43,7 @@
 //           "PostProcessVolume": { "Unbound": false, "HalfExtent": [2, 3, 4], "Priority": 1, "BlendRadius": 2, "BlendWeight": 0.8, "OverrideExposure": true, "ExposureEV": 1 },
 //           "Sound": { "Path": "Sounds/Fire.wav", "Bus": "Ambient", "Volume": 1, "Pitch": 1, "Loop": true, "AutoPlay": true, "MinDistance": 1, "MaxDistance": 25 },
 //           "Effect": { "Path": "Effects/Fire.gxeffect", "AutoPlay": true, "Scale": 1, "Speed": 1, "Seed": 0, "Loop": true },   // Loop を省略すると、エフェクトの指定のまま
-//           "Collider": { "Shape": "Box", "Size": [1, 2, 1], "Radius": 0.5, "Height": 2, "Offset": [0, 1, 0], "Trigger": false,
+//           "Collider": { "Shape": "Box", "Size": [1, 2, 1], "Radius": 0.5, "Height": 2, "Offset": [0, 1, 0], "Trigger": false, "SimulatePhysics": false, "ContinuousCollision": false,
 //                         "Mesh": "Models/Floor.mv1" }     // Shape が "Mesh" のとき、三角形を取るモデル（省略なら、Model 部品のファイル）
 //           "Mesh": { "Vertices": [[0, 0, 0], [1, 0, 0], ...], "Faces": [[0, 1, 2, 3], ...], "FaceMaterials": [0, 1, ...],   // 編集メッシュ（EditMesh.h に詳しい）
 //                     "Materials": [{ "Name": "Wall", "Color": "#C8C8C8", "Texture": "Textures/Brick.png", "Tile": 2, "Offset": [0, 0], "TwoSided": false }], "Smooth": 30 },
@@ -185,6 +186,28 @@ bool NWorld::IsValidClassProp( const FWorldProp& Prop )
 		return true;
 	case EWorldPropType::Float:
 		return NMath::IsFinite( Prop.FloatValue );
+	case EWorldPropType::Asset:
+	{
+		// 空は明示的な「なし」。未指定のときは C++ の既定値が使われる。
+		if ( Prop.StringValue.IsEmpty() )
+		{
+			return true;
+		}
+		const FString& Path = Prop.StringValue; // 保存する参照は Assets または EngineContent 内の相対名に限る。
+		const FString Relative = Path.StartsWith( "Engine:/", ESearchCase::IgnoreCase ) ? Path.Mid( 8 ) : Path;
+		if ( Relative.IsEmpty() || Relative.Contains( "\\" ) || Relative.Contains( "//" ) || Relative.StartsWith( "/" ) || Relative.EndsWith( "/" ) )
+		{
+			return false;
+		}
+		for ( const FString& Part : Relative.ParseIntoArray( "/", false ) )
+		{
+			if ( !CAssetPathResolver::IsValidName( Part ) )
+			{
+				return false;
+			}
+		}
+		return true;
+	}
 	case EWorldPropType::Vector3:
 		return NMath::IsFinite( Prop.VectorValue.x ) && NMath::IsFinite( Prop.VectorValue.y ) && NMath::IsFinite( Prop.VectorValue.z );
 	default:
@@ -506,6 +529,7 @@ bool NWorld::IsSameClassValue( const FWorldProp& A, const FWorldProp& B )
 	case EWorldPropType::Int: return A.IntValue == B.IntValue;
 	case EWorldPropType::Float: return A.FloatValue == B.FloatValue;
 	case EWorldPropType::Vector3: return A.VectorValue == B.VectorValue;
+	case EWorldPropType::Asset: return A.StringValue == B.StringValue;
 	default: return false;
 	}
 }

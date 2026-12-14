@@ -213,6 +213,10 @@ namespace
 				{
 					Report.Error( EWorldIssueCode::DuplicatePropName, Id, "配置設定が重複しています「" + ClassName + "." + Prop.Name + "」" );
 				}
+				else if ( Prop.Type == EWorldPropType::Asset && !Prop.StringValue.IsEmpty() && Assets && !Assets->Exists( Prop.StringValue ) )
+				{
+					Report.Error( EWorldIssueCode::MissingAsset, Id, "「" + ClassName + "." + Prop.Name + "」のアセットがありません「" + Prop.StringValue + "」" );
+				}
 			}
 		}
 
@@ -525,6 +529,10 @@ namespace
 		if ( Object.Collider.IsSet() )
 		{
 			const FWorldCollider& Collider = Object.Collider.GetValue();
+			if ( Collider.bSimulatePhysics && ( Collider.bTrigger || Collider.Shape == EWorldColliderShape::Mesh ) )
+			{
+				Report.Error( EWorldIssueCode::BadCollider, Id, "物理で動かせるのは、トリガーではない箱・球・カプセルです。" );
+			}
 			if ( !IsFinite( Collider.Size ) || !IsFinite( Collider.Radius ) || !IsFinite( Collider.Height ) || !IsFinite( Collider.Offset ) )
 			{
 				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the collider has a value that is not a finite number" );

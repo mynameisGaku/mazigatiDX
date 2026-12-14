@@ -197,6 +197,8 @@ struct FWorldCollider
 	FVector3 Offset = FVector3::Zero;  // 形の中心の、オブジェクトからのずれ（オブジェクトのローカル。Mesh では使わない: モデルの座標のまま）
 	FString Mesh;                      // Mesh: 三角形を取るモデルのファイル。空なら、同じオブジェクトの Mesh 部品（あれば）、無ければ Model のファイル
 	bool bTrigger = false;             // true なら、ぶつからず、重なりだけを知らせる
+	bool bSimulatePhysics = false;     // 箱・球・カプセルを物理で動かし、所有者の姿勢へ反映する。
+	bool bContinuousCollision = false; // 動的剛体の移動区間も調べ、高速移動時のすり抜けを抑える。
 };
 
 // 入れ子のワールド（プレハブ）。別の .gxworld を、このオブジェクトの子として置く

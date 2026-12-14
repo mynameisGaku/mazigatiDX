@@ -11,6 +11,23 @@ void NConsole::NBuiltin::RegisterDebugViewCommands( FConsoleRegistry& Registry )
 		AddCommand( Registry, Name, Description, Forward<decltype( Function )>( Function ), Args, Category );
 	};
 
+	// ゲームは登録済みの物理表示、エディターは操作中のビューポートへ同じコマンドを渡す。
+	Add( "show", "Toggle a viewport display flag",
+		 []( FConsoleContext& Context, FString Flag )
+		 {
+			 const auto& Views = FDebugViewRegistry::Global(); // ゲームとエディターの実装を直接参照しない。
+			 bool bEnabled = false; // 切り替え後の値を履歴にも残す。
+			 if ( !Flag.Equals( "collision", ESearchCase::IgnoreCase ) || ( !Views.Toggle( "Collision", &bEnabled ) && !Views.Toggle( "Physics", &bEnabled ) ) )
+			 {
+				 Context.Error( "Unknown or unavailable display flag" );
+				 return false;
+			 }
+			 Context.Print( bEnabled ? "Collision on" : "Collision off" );
+			 return true;
+		 },
+		 { { "flag", "collision" } }, CategoryViews );
+	Registry.SetArgChoices( "show", 0, { "collision" } );
+
 	Add( "view", "List the debug views (overlays such as the physics shapes), or turn one on / off / toggle it",
 		 []( FConsoleContext& Context, TOptional<FString> Name, TOptional<FString> State )
 		 {

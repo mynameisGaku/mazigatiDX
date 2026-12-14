@@ -327,6 +327,7 @@
     <ClInclude Include="..\Source\Object\MovingActor.h" />
     <ClInclude Include="..\Source\Object\OrbitMarker.h" />
     <ClInclude Include="..\Source\Object\PhysicsObjects.h" />
+    <ClInclude Include="..\Source\Object\SphereCollider.h" />
     <ClInclude Include="..\Source\Scene\GameScene.h" />
     <ClInclude Include="..\Source\Scene\TitleScene.h" />
     <ClInclude Include="..\Source\SelfTest\AssetSelfTestAI.h" Condition="Exists('..\Source\SelfTest\AssetSelfTestAI.h')" />
@@ -414,4 +415,8 @@
     <ClInclude Include="..\Source\SelfTest\WorldSelfTestSupport.h" Condition="Exists('..\Source\SelfTest\WorldSelfTestSupport.h')" />
   </ItemGroup>
   <ItemGroup Label="EngineShaderSources" />
+  <!-- C++ の初期配置をゲームの隣に発行する。ユーザーの Assets は更新しない。 -->
+  <Target Name="GenerateInitialWorld" AfterTargets="Build" Inputs="$(TargetPath)" Outputs="$(TargetDir)$(TargetName).initial.gxworld" Condition="'$(Platform)' == 'x64' and '$(DesignTimeBuild)' != 'true' and '$(MazigatiGenerateWorld)' != 'false' and Exists('$(TargetPath)')">
+    <Exec Command="&quot;$(TargetPath)&quot; --build-initial-world" WorkingDirectory="$(MazigatiProjectRoot)" />
+  </Target>
 </Project>

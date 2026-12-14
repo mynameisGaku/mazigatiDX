@@ -172,3 +172,34 @@ FString CAssetPathResolver::MakeKey( const FString& FullPath )
 {
 	return FullPath.Replace( "\\", "/" ).ToLower();
 }
+
+bool CAssetPathResolver::IsValidName( const FString& Name )
+{
+	if ( Name.IsEmpty() || Name.Contains( "/" ) || Name.Contains( "\\" ) || Name.StartsWith( "." ) || Name.EndsWith( "." ) || Name.TrimStartAndEnd() != Name )
+	{
+		return false;
+	}
+	for ( int32 Index = 0; Index < Name.Len(); ++Index )
+	{
+		const char C = Name[Index]; // UTF-8 の途中のバイトはそのまま許可する。
+		if ( static_cast<uint8>( C ) < 32 || C == ':' || C == '*' || C == '?' || C == '"' || C == '<' || C == '>' || C == '|' )
+		{
+			return false;
+		}
+	}
+	const int32 Dot = Name.Find( "." ); // 予約名は拡張子を付けても使用できない。
+	const FString Stem = ( Dot == INDEX_NONE ? Name : Name.Left( Dot ) ).TrimEnd().ToUpper(); // 大文字小文字の違いも吸収する。
+	if ( Stem == "CON" || Stem == "PRN" || Stem == "AUX" || Stem == "NUL" || Stem == "CONIN$" || Stem == "CONOUT$" )
+	{
+		return false;
+	}
+	if ( Stem.StartsWith( "COM" ) || Stem.StartsWith( "LPT" ) )
+	{
+		const FString Port = Stem.Mid( 3 ); // Windows の機器名には上付き数字も使われる。
+		if ( ( Port.Len() == 1 && Port[0] >= '0' && Port[0] <= '9' ) || Port == "¹" || Port == "²" || Port == "³" )
+		{
+			return false;
+		}
+	}
+	return true;
+}

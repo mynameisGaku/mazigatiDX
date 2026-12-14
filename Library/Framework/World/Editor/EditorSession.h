@@ -101,6 +101,8 @@ public:
 
 	// 選択に寄る。選択が空・図形が無ければ false
 	bool FocusSelection( const FEditorViewport& Viewport, const IEditorAssetInfo* Assets );
+	// C++ が公開する当たり判定を含めて選択範囲に寄る。表示対象がなければ視点を変えない。
+	bool FocusSelection( FEditorShapeContext Context );
 
 	//-------------------------------------------------------------------------
 	// ギズモ

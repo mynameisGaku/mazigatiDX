@@ -10,7 +10,7 @@
 
 namespace
 {
-	constexpr DWORD PlaySignature = 0x32505847; // 共有領域の形式と版。
+	constexpr DWORD PlaySignature = 0x33505847; // 共有領域の形式と版。
 	constexpr LONG QueueSize = 1024; // ゲームの読み込み中も連続したコマ送りを順に保持する。
 	constexpr LONG InputCount = 128; // 入力は描画と別の速度で処理する。
 	constexpr LONG Ready = 1; // 初期化の結果を受け取った。
@@ -87,6 +87,9 @@ struct NPlayProcess::CSession::FShared
 	volatile LONG ImageError; // 初期化後の共有失敗も検出する。
 	volatile LONG Published; // 未取得の最新番号に 1 を足した値。0 は未公開。
 	volatile LONG InUse[SlotCount]; // 書き込み、公開待ち、表示のどれかに使用中なら 1。
+	volatile LONG CaptureResult; // 0 は未着、1 は成功、負値は保存失敗。送信中の要求は一件に限る。
+	int32 CaptureSize; // 文字列のバイト数。終端文字に依存しない。
+	char CaptureMessage[1024]; // 保存した相対名か、失敗した理由の UTF-8 文字列。
 	EAction Actions[QueueSize]; // 順に読み書きし、末尾に達したら先頭に戻る。
 };
 #endif
@@ -209,6 +212,37 @@ namespace NPlayProcess
 			InterlockedExchange( &Shared->Status, Ready | ( bPaused ? Paused : 0 ) | Failure );
 		}
 #endif
+	}
+
+	void CSession::ReportCapture( bool bSaved, const FString& Message )
+	{
+#if defined( _WIN32 )
+		if ( bGame && !ReadShared( Shared->CaptureResult ) )
+		{
+			// 長すぎる理由はゲームのログに残し、文字の途中で切れた内容は渡さない。
+			const bool bFits = Message.Len() > 0 && Message.Len() <= static_cast<int32>( sizeof( Shared->CaptureMessage ) ); // 共有領域の内側だけに書き込む。
+			Shared->CaptureSize = bFits ? Message.Len() : 0;
+			FMemory::Memcpy( Shared->CaptureMessage, *Message, static_cast<usize>( Shared->CaptureSize ) );
+			InterlockedExchange( &Shared->CaptureResult, bSaved && bFits ? 1 : -1 );
+		}
+#endif
+	}
+
+	bool CSession::ReadCapture( bool& bSaved, FString& Message )
+	{
+#if defined( _WIN32 )
+		const LONG Result = bGame ? 0 : ReadShared( Shared->CaptureResult ); // 受信側だけがコピーを終えた時点で領域を解放する。
+		if ( Result )
+		{
+			const int32 Size = Shared->CaptureSize; // 相手側から渡された長さも範囲を検査する。
+			const bool bValid = Size > 0 && Size <= static_cast<int32>( sizeof( Shared->CaptureMessage ) ); // 不正な応答は保存失敗扱いにする。
+			Message = bValid ? FString( Shared->CaptureMessage, Size ) : FString();
+			bSaved = bValid && Result == 1;
+			InterlockedExchange( &Shared->CaptureResult, 0 );
+			return true;
+		}
+#endif
+		return false;
 	}
 
 	bool CSession::IsViewport() const

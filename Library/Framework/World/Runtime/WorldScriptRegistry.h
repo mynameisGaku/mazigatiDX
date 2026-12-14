@@ -33,12 +33,18 @@ public:
 	// ゲームスレッドで指定の型に配置の値を渡して生成する。名前が空なら既定の物体、解決できなければ空の参照を返す。
 	static TSharedPtr<CGameObject> SpawnActor( CScene& Scene, const FString& Name, const FWorldObject* Definition = nullptr );
 
+	// ゲームスレッドでアクターの型から登録名を調べる。未登録または標準の CGameObject なら空。
+	static FString FindActorName( const std::type_info& Type );
+
+	// 登録した本体と部品の現在値を配置へ写す。重複する部品や復元できない値があれば出力を変えずに失敗する。
+	static bool CaptureProperties( const CGameObject& Object, FWorldObject& Out );
+
 	// 位置と標準部品がそろった配置物に定義順で付ける。未登録や重複は報告し、所有者が破棄されたら終了する。
 	static void AttachScripts( FWorldSpawnContext& Context );
 
 private:
 	using FSpawn = TSharedPtr<CGameObject> ( * )( CScene&, const FString&, const FWorldObject* ); // ゲーム本体に残すアクターの生成関数。
-	using FAttach = CComponent* ( * )( CGameObject&, const FString&, const FWorldObject& ); // ゲーム本体に残す部品の生成関数。
+	using FAttach = CComponent* ( * )( CGameObject&, const FString&, const FWorldObject&, CComponent* ); // ゲーム本体に残す部品の生成と設定。
 
 #if !defined( MAZIGATI_LIVE_CLASS_DLL )
 	// 型の代入処理を通して生成時に一度だけ値を設定する。未知の型や項目は無視する。
@@ -72,10 +78,15 @@ private:
 		return Scene.SpawnObjectInitialized<T>( Initialize );
 	}
 
-	// 所有者の標準部品がそろった後、OnAttach に先立って配置ごとの値を設定する。
+	// 本体が先に用意した部品を再利用する。新規追加の場合は OnAttach に先立って設定する。
 	template<typename T>
-	static CComponent* AttachInitialized( CGameObject& Owner, const FString& Name, const FWorldObject& Definition )
+	static CComponent* AttachInitialized( CGameObject& Owner, const FString& Name, const FWorldObject& Definition, CComponent* Existing )
 	{
+		if ( T* Instance = Cast<T>( Existing ) )
+		{
+			ApplyProperties( *Instance, Definition, Name );
+			return Instance;
+		}
 		return Owner.AddComponentInitialized<T>( [&]( T& Instance ) { ApplyProperties( Instance, Definition, Name ); } );
 	}
 #endif
@@ -90,6 +101,9 @@ private:
 
 	// 起動時に作るゲーム本体の登録表。ワールドが消えても型は使い回す。
 	static TMap<FString, FEntry>& Entries();
+
+	// 同じ型に別名がある場合は名前順で一つに決める。生成できない種類や無効な登録を除く。
+	static FString FindRegisteredName( const std::type_info& Type, bool bActor );
 
 	// マクロから受け取った型名と生成関数を対応付ける。異なる型が同じ名前を使ったら双方を無効にする。
 	static bool Add( const FString& Name, const std::type_info& Type, FSpawn Spawn, FAttach Attach );

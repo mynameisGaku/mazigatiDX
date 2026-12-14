@@ -162,6 +162,9 @@ struct FWorldObjectRef
 {
 	TSharedPtr<FWorldDefinition> World;
 	int32 ObjectId = WorldNoId;
+	bool bModelFromClass = false; // クラスの設定から再生成する表示は別のモデル部品として保存しない。
+	bool bColliderFromPlacement = false; // 配置の判定で剛体を作れたときだけ、実行中の設定を同じ配置に記録する。
+	uint64 InstanceId = 0; // 同じ定義を繰り返し配置しても、保存時に参照先を取り違えないための先頭物体の番号。
 
 	const FWorldObject* Get() const { return World.IsValid() ? World->FindObject( ObjectId ) : nullptr; }
 };

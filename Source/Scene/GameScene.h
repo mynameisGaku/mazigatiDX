@@ -3,10 +3,16 @@
 #include "Library/Framework/Scene/Scene.h"
 #include "Library/Physics/PhysicsSubsystem.h"
 
+struct FWorldDefinition;
+
 // 物理のボールと親子の軌道を表示するシーン。開発時は軌道の C++ を実行中に更新できる。
 class CGameScene : public CScene, public IPhysicsScene
 {
 	friend struct ::FLiveGameClass; // 更新と描画だけを実行中に差し替える。
+
+public:
+	// 通常起動とエディター用の出力に使う初期配置を作る。定義が不正な場合は Out を変えず理由を返す。
+	static bool BuildWorld( FWorldDefinition& Out, FString& OutError );
 
 protected:
 	// ワールドの配置を復元するか、床と物体を作る。

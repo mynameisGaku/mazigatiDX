@@ -4,6 +4,8 @@ Windows x64 の開発環境で、`Source` 以下のゲームクラスと `Source
 
 [UE のディレクトリ構成](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-directory-structure)に合わせ、再生成できるファイルはゲームの `Intermediate` に置く。通常クラスは `Intermediate/LiveClasses`、専用モジュールは `Intermediate/LiveCoding` に世代を分ける。使用中の DLL を含むため、削除するときはゲームとエディターを閉じ、ビルドの完了を待つ。設定ファイルは `Saved/Editor` に残る。
 
+[C++ から作る初期配置](WORLD_GENERATION.md)の `BuildWorld` を変更したときはゲーム本体をビルドする。実行中のワールドを残す場合は先に **配置を保存** を使う。初期配置はビルド後に更新され、ライブコーディングで既存の物体を再配置することはない。
+
 ## 普段のゲームクラスを変更する
 
 1. Visual Studio でゲーム本体をビルドし、通常どおり起動する。エディターも専用の起動引数も不要。`Debug` と `Release` の両方で使える。
