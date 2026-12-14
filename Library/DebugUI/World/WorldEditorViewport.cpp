@@ -197,7 +197,7 @@ namespace
 	}
 
 	// 入れ子のワールド（Prefab 部品）の中身を描く。HostIds は最上位から現在の親までの配置 Id。
-	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, const TArray<int32>& HostIds, TArray<FString>& Stack, TSet<int32>& SeenMeshes )
+	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, const TArray<int32>& HostIds, TArray<FString>& Stack, TSet<int32>& SeenMeshes, const FMaterialSceneState* Scene )
 	{
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		if ( Info == nullptr || Path.IsEmpty() || Stack.Num() >= WorldMaxPrefabDepth )
@@ -231,7 +231,7 @@ namespace
 			{
 				const int32 MeshKey = MakeNestedMeshKey( Key, Object.Id );
 				SeenMeshes.Add( MeshKey );
-				NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, MeshKey );
+				NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, MeshKey, Scene );
 			}
 			if ( Object.Model.IsSet() )
 			{
@@ -239,7 +239,7 @@ namespace
 				FWorldEditorModelPreviewKey PreviewKey;
 				PreviewKey.ObjectIds = HostIds;
 				PreviewKey.ObjectIds.Add( Object.Id );
-				NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw );
+				NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw, Scene );
 			}
 			if ( Object.Billboard.IsSet() )
 			{
@@ -253,14 +253,14 @@ namespace
 				// 子 Prefab の host Id を末尾へ加え、配置階層をそのまま保持する。
 				TArray<int32> ChildHostIds = HostIds;
 				ChildHostIds.Add( Object.Id );
-				RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, ChildHostIds, Stack, SeenMeshes );
+				RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, ChildHostIds, Stack, SeenMeshes, Scene );
 			}
 		}
 		Stack.RemoveAt( Stack.Num() - 1 );
 		return true;
 	}
 
-	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview = false )
+	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState* Scene )
 	{
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
@@ -298,7 +298,7 @@ namespace
 			if ( Object.Mesh.IsSet() )
 			{
 				SeenMeshes.Add( Object.Id );
-				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id ) )
+				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id, Scene ) )
 				{
 					bShownModel = true;
 				}
@@ -309,7 +309,7 @@ namespace
 				// 配置元 Prefab を鎖の先頭にして、同一Prefabの複数配置を区別する。
 				TArray<int32> HostIds;
 				HostIds.Add( Object.Id );
-				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, HostIds, Stack, SeenMeshes ) )
+				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, HostIds, Stack, SeenMeshes, Scene ) )
 				{
 					bShownModel = true;
 				}
@@ -322,7 +322,7 @@ namespace
 					// ルート配置は自身の Id だけで個体を識別する。
 					FWorldEditorModelPreviewKey PreviewKey;
 					PreviewKey.ObjectIds.Add( Object.Id );
-					if ( NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw ) )
+					if ( NWorldEditorUI::RecordModelObject( S, PreviewKey, Placed, Draw, Scene ) )
 					{
 						bShownModel = true;
 					}
@@ -517,7 +517,8 @@ namespace
 		FDrawBuffer Buffer;
 		RecordInView( Buffer, true, true, [&]( FDrawContext& Draw )
 		{
-			RecordScene( Draw, S, bPreview );
+			const FMaterialSceneState Scene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( ImGui::GetTime() ) ); // 選択したカメラの小窓にも同じ材質を描く。
+			RecordScene( Draw, S, bPreview, &Scene );
 		} );
 		Executor->Execute( FDrawSpan { Buffer.Words.GetData(), Buffer.Words.Num() } );
 
@@ -1082,6 +1083,40 @@ namespace
 		return Input;
 	}
 
+	// 表示中の最前面だけを調べる。ドラッグ中は対象スロットを示し、離したときに一度だけ文書を変更する。
+	void HandleMaterialDrop( FState& S, const FEditorRay& Ray, const FString& Path, bool bDelivery )
+	{
+		using NEditorCulture::Text;
+		FEditorPickOptions Options; // 当たり判定の箱、目印、無効な物体には割り当てない。
+		Options.bPickDisabled = false;
+		Options.bPickMaterial = true;
+		const auto Hits = NWorldEditor::PickObjects( S.Session.Document.Get(), Ray, NWorldEditorUI::MakeShapeContext( S ), Options ); // 手前の表示面から並んだ候補。
+		if ( Hits.IsEmpty() || Hits[0].MaterialIndex < 0 )
+		{
+			if ( bDelivery )
+			{
+				NWorldEditorUI::SetStatus( S, Text( "メッシュの面を指定してください", "Drop onto a mesh surface" ), true );
+			}
+			return;
+		}
+		const auto& Hit = Hits[0]; // 表示面のうち最も手前の一つ。非表示の物体は形状の列挙時に省かれる。
+		const int32 Slot = ImGui::GetIO().KeyShift ? INDEX_NONE : Hit.MaterialIndex; // Shift は同じ部品の全スロット。
+		const FString Label = Slot == INDEX_NONE ? FString( Text( "全スロット", "All slots" ) ) : FString::Printf( Text( "スロット %d", "Slot %d" ), Slot ); // 適用範囲を確定前に示す。
+		const FString Name = NWorldEditor::GetAssetDisplayName( Path ) + "  " + Label; // マテリアルと適用範囲。
+		if ( !bDelivery )
+		{
+			S.bHasDropPreview = true;
+			S.DropPreviewPosition = Ray.Origin + Ray.Direction * Hit.Distance;
+			S.DropPreviewName = Name;
+			return;
+		}
+		const bool bApplied = Hit.Surface == FEditorShape::ESurface::EditMesh ? NWorldEditorUI::SetMeshMaterialAsset( S, Hit.ObjectId, Slot, Path ) : NWorldEditorUI::SetModelMaterialAsset( S, Hit.ObjectId, Slot, Path ); // 同じ物体に両方ある場合も交差した部品だけを変更する。
+		if ( bApplied )
+		{
+			NWorldEditorUI::SetStatus( S, Name );
+		}
+	}
+
 	void HandleDrop( FState& S, const ImVec2& Origin )
 	{
 		S.bHasDropPreview = false;
@@ -1092,11 +1127,17 @@ namespace
 		const ImGuiPayload* Source = ImGui::GetDragDropPayload(); // ファイルと配置パネルで同じ位置計算を使う。
 		const bool bActor = Source && Source->IsDataType( NWorldEditorUI::PlacementPayloadType ); // 種類を表す英語名はパスとして解釈しない。
 		const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload( bActor ? NWorldEditorUI::PlacementPayloadType : NWorldEditorUI::AssetPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect );
-		if ( Payload != nullptr && Payload->Data != nullptr )
+		if ( Payload && Payload->Data && Payload->DataSize > 1 && static_cast<const char*>( Payload->Data )[Payload->DataSize - 1] == 0 )
 		{
-			const FString Path = FString( static_cast<const char*>( Payload->Data ) );
+			const FString Path( static_cast<const char*>( Payload->Data ), Payload->DataSize - 1 ); // ドラッグ元が指定した長さの範囲で読む。
 			const ImVec2 Mouse = ImGui::GetIO().MousePos;
 			const FEditorRay Ray = S.Session.Camera.ScreenToRay( S.View, Mouse.x - Origin.x, Mouse.y - Origin.y );
+			if ( !bActor && !Path.IsEmpty() && NWorld::IsValidMaterialAssetPath( Path ) )
+			{
+				HandleMaterialDrop( S, Ray, Path, Payload->IsDelivery() );
+				ImGui::EndDragDropTarget();
+				return;
+			}
 			FEditorPlacementOptions Options;
 			if ( S.Session.bSnap )
 			{
@@ -1124,7 +1165,12 @@ void NWorldEditorUI::RecordWorldScene( FWorldEditorState& S, FDrawContext& Draw 
 {
 	// ビューポートを経由しない記録でも、親の移動を含めた最新の姿勢を使う。
 	S.FrameTransforms = NWorld::ComputeAllWorldTransforms( S.Session.Document.Get() );
-	RecordScene( Draw, S );
+	const auto& Camera = S.Session.Camera; // 中間画像を使わない経路でも選択と同じ投影を使う。
+	FCamera View = FCamera::MakePerspective( Camera.GetEye(), Camera.Target, S.View.FovY ); // 編集中の視点。
+	View.Near = S.View.Near;
+	View.Far = S.View.Far;
+	const FMaterialSceneState Scene = NWorld::MakeSurfaceScene( S.Session.Document.Get().Settings.Environment, View, static_cast<int32>( S.ViewSize.x ), static_cast<int32>( S.ViewSize.y ), ImGui::GetCurrentContext() ? static_cast<float32>( ImGui::GetTime() ) : 0.0f ); // 画面なしの記録では時刻を固定。
+	RecordScene( Draw, S, false, &Scene );
 }
 
 void NWorldEditorUI::DrawViewport( FWorldEditorState& S )

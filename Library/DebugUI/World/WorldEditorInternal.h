@@ -9,6 +9,8 @@ class IDrawExecutor;
 //=============================================================================
 // ワールドエディタの画面の中で、ファイルをまたいで使うもの（WorldEditor*.cpp 専用）
 //=============================================================================
+struct FMaterialSceneState;
+
 namespace NWorldEditorUI
 {
 	// アセットを視界・アウトライナーへドラッグするときの、ImGui の Payload の種類
@@ -129,13 +131,19 @@ namespace NWorldEditorUI
 	void RecordEffectPreviews( FWorldEditorState& S, FDrawContext& Draw );
 
 	// 編集メッシュ（WorldEditorMesh.cpp）
+	// 指定した材質を編集メッシュに設定する。Slot が -1 なら全て、Path が空なら解除。対象や材質が無効なら変更せず偽。
+	bool SetMeshMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path );
+	// 静的モデルの配置ごとに設定する。指定方法は編集メッシュと同じ。静的な面を取得できないモデルには設定しない。
+	bool SetModelMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path );
+	// 詳細欄で指定したスロットへのドロップと解除を受け取る。bModel が真なら静的モデル、偽なら編集メッシュ。
+	void DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel );
 	// 形状の表示名を選択中の言語で返す。オブジェクト自体の名前には使わない。
 	const char* GetShapeLabel( EEditMeshPrimitive Kind );
 	void CreateMeshAtView( FWorldEditorState& S, EEditMeshPrimitive Kind );
 	// Mesh 部品を持つ、主な選択のオブジェクトの、編集を始める・終わる
 	void ToggleMeshEdit( FWorldEditorState& S );
 	// メッシュを、実行時と同じ FMeshRenderer で描く（内容が変わったときだけ、作り直す）。描けたら true
-	bool RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey );
+	bool RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, const FMaterialSceneState* Scene = nullptr );
 	// 記録前にmesh材質preview時計を一度だけ進める。
 	void UpdateMeshMaterialPreviews( FWorldEditorState& S, float32 DeltaTime );
 	// このフレームに見えたオブジェクトの Id 以外の、描く形を捨てる
@@ -143,7 +151,7 @@ namespace NWorldEditorUI
 	// 全配置の専用model instanceを更新・準備し、時計を記録前に進める。
 	void UpdateModelMaterialPreviews( FWorldEditorState& S, float32 DeltaTime, const IDrawExecutor* Executor );
 	// 対応する専用previewを記録し、native fallbackも含めて描画を扱えたか返す。
-	bool RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw );
+	bool RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw, const FMaterialSceneState* Scene = nullptr );
 	// このフレームに現れなかった個体preview ownerを解放する。
 	void PruneModelPreviews( FWorldEditorState& S, const TSet<FWorldEditorModelPreviewKey>& Seen );
 	// viewportとself-testが共有する、実sceneのcommand記録入口。

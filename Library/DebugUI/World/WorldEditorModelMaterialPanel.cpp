@@ -4,6 +4,7 @@
 
 #include "Library/Core/Types/CString.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/DebugUI/World/WorldEditorMeshMaterialPanel.h"
 #include "Library/DebugUI/World/WorldEditorModelPreview.h"
@@ -34,7 +35,7 @@ namespace
 		{
 			return false;
 		}
-		if ( Saved.MaterialEffect.IsSet() != Prepared.MaterialEffect.IsSet() )
+		if ( Saved.MaterialAssets != Prepared.MaterialAssets || Saved.bInvalidMaterialAssets != Prepared.bInvalidMaterialAssets || Saved.MaterialEffect.IsSet() != Prepared.MaterialEffect.IsSet() )
 		{
 			return false;
 		}
@@ -49,34 +50,35 @@ namespace
 		return Left.IsSameAs( Right );
 	}
 
-	// Model材質枠の色・借用画像の有無・section数を表示する。
-	void DrawStaticModelMaterialList( const FStaticModelSurfaceData& Data )
+	// 元モデルの材質と、この配置だけに割り当てた表面を番号順に表示する。
+	void DrawStaticModelMaterialList( FWorldEditorState& State, int32 ObjectId, const FWorldModel& Model, const FStaticModelSurfaceData& Data )
 	{
-		ImGui::SeparatorText( "Model material slots" );
+		using NEditorCulture::Text;
+		ImGui::SeparatorText( Text( "マテリアル", "Materials" ) );
 		if ( Data.Materials.IsEmpty() )
 		{
-			ImGui::TextDisabled( "No static material slots were found." );
+			ImGui::TextDisabled( Text( "スロットなし", "No material slots" ) );
 			return;
 		}
-		// 実際に取得した材質slotを番号順に表示する。
-		for ( int32 MaterialIndex = 0; MaterialIndex < Data.Materials.Num(); ++MaterialIndex )
+		TArray<int32> SectionCounts; // 全材質について一度の走査で描画範囲を数える。
+		SectionCounts.Init( 0, Data.Materials.Num() );
+		for ( const auto& Section : Data.Sections )
 		{
-			// このslotの色、画像handle、使用sectionを表示する。
-			const FStaticModelSurfaceMaterial& Material = Data.Materials[MaterialIndex];
-			// このslotを参照するsectionの数。
-			int32 SectionCount = 0;
-			// snapshotに保存されたsectionを数える。
-			for ( const FStaticModelSurfaceSection& Section : Data.Sections )
+			if ( SectionCounts.IsValidIndex( Section.MaterialIndex ) )
 			{
-				if ( Section.MaterialIndex == MaterialIndex )
-				{
-					++SectionCount;
-				}
+				++SectionCounts[Section.MaterialIndex];
 			}
-			ImGui::PushID( MaterialIndex );
-			ImGui::ColorButton( "##Diffuse", ImVec4( Material.Diffuse[0], Material.Diffuse[1], Material.Diffuse[2], Material.Diffuse[3] ), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_AlphaPreview, ImVec2( 22.0f, 16.0f ) );
+		}
+		for ( int32 Slot = 0; Slot < Data.Materials.Num(); ++Slot )
+		{
+			const auto& Material = Data.Materials[Slot]; // 上書きを解除したときの拡散色を示す。
+			ImGui::PushID( Slot );
+			ImGui::TextDisabled( "%d", Slot );
 			ImGui::SameLine();
-			ImGui::Text( "Slot %d  Diffuse %.3f, %.3f, %.3f, %.3f  Image: %s  Sections: %d", MaterialIndex, Material.Diffuse[0], Material.Diffuse[1], Material.Diffuse[2], Material.Diffuse[3], Material.BorrowedDiffuseTexture >= 0 ? "yes" : "no", SectionCount );
+			ImGui::ColorButton( "##Diffuse", ImVec4( Material.Diffuse[0], Material.Diffuse[1], Material.Diffuse[2], Material.Diffuse[3] ), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_AlphaPreview, ImVec2( 22.0f, 16.0f ) );
+			ImGui::SetItemTooltip( Text( "拡散色 %.3f, %.3f, %.3f, %.3f  画像 %s  範囲 %d", "Diffuse %.3f, %.3f, %.3f, %.3f  Image %s  Sections %d" ), Material.Diffuse[0], Material.Diffuse[1], Material.Diffuse[2], Material.Diffuse[3], Material.BorrowedDiffuseTexture >= 0 ? Text( "あり", "yes" ) : Text( "なし", "no" ), SectionCounts[Slot] );
+			ImGui::SameLine();
+			NWorldEditorUI::DrawMaterialAssetSlot( State, ObjectId, Slot, Model.MaterialAssets.IsValidIndex( Slot ) ? Model.MaterialAssets[Slot] : FString(), true );
 			ImGui::PopID();
 		}
 	}
@@ -258,7 +260,7 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 		{
 			// snapshotが保持する実材質slotを表示する。
 			const FStaticModelSurfaceData& SurfaceData = PreparedSurface->GetData();
-			DrawStaticModelMaterialList( SurfaceData );
+			DrawStaticModelMaterialList( State, ObjectId, EditedModel, SurfaceData );
 			if ( EditedModel.MaterialEffect.IsSet() )
 			{
 				// 保存値を丸めず、実slot範囲外だけを知らせる。

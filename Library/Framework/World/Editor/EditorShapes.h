@@ -23,6 +23,8 @@ struct FEditorCollisionMesh
 	int32 GetNumTriangles() const { return Indices.Num() / 3; }
 };
 
+struct FStaticModelSurfaceData;
+
 class IEditorAssetInfo : public IWorldAssetQuery
 {
 public:
@@ -32,6 +34,8 @@ public:
 	virtual bool GetTextureSize( const FString& Path, int32& OutWidth, int32& OutHeight ) const = 0;
 	// モデルの三角形（メッシュの当たり判定の枠線を出すため）。読み込めない・分からないなら nullptr（返したものは、次に Clear されるまで有効）
 	virtual const FEditorCollisionMesh* GetCollisionMesh( const FString& /*Path*/ ) const { return nullptr; }
+	// 材質を選ぶときだけ描画用の三角形と範囲を借りる。準備できなければ nullptr。次のキャッシュ消去まで有効。
+	virtual const FStaticModelSurfaceData* GetModelSurfaceData( const FString& /*Path*/ ) const { return nullptr; }
 };
 
 enum class EEditorShapeKind : uint8

@@ -120,6 +120,12 @@ TSharedPtr<const FStaticModelSurface> FAssetEditorInfo::PrepareModelSurface( con
 	return Entry.SurfaceSnapshot;
 }
 
+const FStaticModelSurfaceData* FAssetEditorInfo::GetModelSurfaceData( const FString& Path ) const
+{
+	const auto Surface = PrepareModelSurface( Path ); // 元のモデルと面は Clear まで Models が保持する。
+	return Surface ? &Surface->GetData() : nullptr;
+}
+
 TSharedPtr<const FStaticModelSurface> FAssetEditorInfo::FindPreparedModelSurface( const FString& Path ) const
 {
 	// 既存entryだけを探し、記録済みのsnapshotを返す。

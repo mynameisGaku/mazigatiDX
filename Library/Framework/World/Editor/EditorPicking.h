@@ -18,12 +18,15 @@ struct FEditorHit
 	float32 Distance = 0.0f;   // 光線の始点から（Direction が単位ベクトルなら距離）
 	EEditorShapeRole Role = EEditorShapeRole::Marker;
 	bool bProxy = false; // 実際に見えている面より後で選ぶ補助形状。
+	FEditorShape::ESurface Surface = FEditorShape::ESurface::None; // 同じ物体上にあるモデルと編集メッシュを区別する。
+	int32 MaterialIndex = INDEX_NONE; // 最も手前の三角形が使う材質。面を特定できなければ変更不可。
 };
 
 struct FEditorPickOptions
 {
 	bool bPickColliders = true;    // 当たり判定の形でも選ぶ
 	bool bPickDisabled = true;     // 無効（bEnabled = false）のオブジェクトも選ぶ
+	bool bPickMaterial = false; // 表示用の面とその材質を調べる。通常の選択では静的モデルの面を準備しない。
 };
 
 namespace NWorldEditor

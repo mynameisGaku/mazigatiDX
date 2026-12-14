@@ -10,6 +10,7 @@
 #include "Library/Framework/Asset/EditorAssetInfo.h"
 #include "Library/Framework/Asset/Model/ModelAnimationAsset.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
+#include "Library/Framework/World/Runtime/WorldRender.h"
 
 namespace
 {
@@ -48,7 +49,7 @@ namespace
 	// model path、animation、clip、speed、bindingが同じか調べる。
 	bool SameDefinition( const FWorldModel& Left, const FWorldModel& Right )
 	{
-		return Left.Path == Right.Path && Left.Animations == Right.Animations && Left.Clip == Right.Clip && SameFloatBits( Left.Speed, Right.Speed ) && SameBinding( Left.MaterialEffect, Right.MaterialEffect );
+		return Left.Path == Right.Path && Left.Animations == Right.Animations && Left.Clip == Right.Clip && SameFloatBits( Left.Speed, Right.Speed ) && Left.MaterialAssets == Right.MaterialAssets && Left.bInvalidMaterialAssets == Right.bInvalidMaterialAssets && SameBinding( Left.MaterialEffect, Right.MaterialEffect );
 	}
 
 	// 有効な材質効果がある失敗には対象材質番号を添える。
@@ -115,6 +116,10 @@ namespace
 
 		if ( !Definition.MaterialEffect.IsSet() || !Definition.MaterialEffect.GetValue().Effect.Material.bEnabled )
 		{
+			if ( !Definition.MaterialAssets.IsEmpty() && ( !Info || !NWorld::PrepareStaticModelMaterials( Preview.Animator, Definition, Info->PrepareModelSurface( Definition.Path ) ) ) )
+			{
+				Preview.FailureReason = "表面材質を準備できないため、元の材質を使用します";
+			}
 			return;
 		}
 		const FWorldModelMaterialEffect& Binding = Definition.MaterialEffect.GetValue(); // 有効な材質効果binding
@@ -221,7 +226,7 @@ void NWorldEditorUI::UpdateModelMaterialPreviews( FWorldEditorState& S, float32 
 	PruneModelPreviews( S, Seen );
 }
 
-bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw )
+bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorldEditorModelPreviewKey& Key, const FTransform& Placed, FDrawContext& Draw, const FMaterialSceneState* Scene )
 {
 	if ( Key.ObjectIds.IsEmpty() )
 	{
@@ -232,7 +237,7 @@ bool NWorldEditorUI::RecordModelObject( const FWorldEditorState& S, const FWorld
 	{
 		return false;
 	}
-	Preview->Animator.Record( Draw, Placed.ToMatrix() );
+	Preview->Animator.Record( Draw, Placed.ToMatrix(), Scene );
 	return true;
 }
 

@@ -434,6 +434,12 @@ FUIBrush Glow = FUIBrush::MakeMaterial( GlowMaterial );                 // UI �
 - 保存先には Assets からの相対パスを指定します。上書きできるのは現在の文書だけです。別名保存には未使用の名前を指定してください。`Engine:/` の組み込み素材は読み取り専用です。書き込みに失敗しても、元のファイルと編集中のグラフを保持します。
 - ブラウザで材質を改名すると、`.gxmaterialinstance` の親の参照も更新します。アセットの参照検索では、材質とインスタンスが使う画像も対象になります。
 
+## ワールドのメッシュに使う
+
+[ビューポートと詳細欄へのドロップ](EDITOR_WORKSPACE.md#メッシュにマテリアルを適用する)に対応しています。指定するのは `.gxmaterial` または `.gxmaterialinstance` です。編集メッシュは `Mesh.Materials[i].MaterialAsset`、静的モデルは `Model.MaterialAssets[i]` にパスを保存します。元のファイルは共有され、別の配置に影響しません。
+
+通常の Surface、明示した不透明・切り抜きに対応します。透明合成や背景の色・深度を必要とする材質は専用の描画パスを使います。ドロップで不適合な素材を指定した場合は、変更前の割り当てと履歴が残ります。
+
 ## エフェクトの粒子に使う（Particle ドメイン）
 
 `.gxeffect` のエミッターに `"MaterialAsset": "パス.gxmaterial"` と書くと、その四角形の粒子を、Particle ドメインのマテリアルで描きます。

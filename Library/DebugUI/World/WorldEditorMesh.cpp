@@ -5,6 +5,11 @@
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/DebugUI/World/WorldEditorMeshMaterialPanel.h"
 #include "Library/Framework/Asset/EditorAssetInfo.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Model/StaticModelSurfaceData.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Framework/Material/MaterialSubsystem.h"
+#include "Library/Platform/System/FileSystem.h"
 #include "Library/Framework/World/Mesh/EditMeshPrimitives.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
 #include "Library/Framework/World/Runtime/WorldRender.h"
@@ -54,7 +59,7 @@ namespace
 //=============================================================================
 // 描く（キャッシュつき）
 //=============================================================================
-bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey )
+bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, const FMaterialSceneState* Scene )
 {
 	if ( !Object.Mesh.IsSet() || !Object.bEnabled )
 	{
@@ -78,7 +83,7 @@ bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject&
 	{
 		return false;
 	}
-	NWorld::RecordPlacedMesh( Draw, View.Renderer, Placed );
+	NWorld::RecordPlacedMesh( Draw, View.Renderer, Placed, Scene );
 	return true;
 }
 
@@ -479,6 +484,168 @@ void NWorldEditorUI::DrawMeshToolbar( FWorldEditorState& S )
 }
 
 //=============================================================================
+// モデルと編集メッシュに共通の表面マテリアル
+//=============================================================================
+namespace
+{
+	// 確定時に一度だけ読み込む。未対応の描画や壊れたファイルで既存の割り当てと履歴を失わないようにする。
+	bool CanAssignMaterial( FState& S, const FString& Path )
+	{
+		if ( Path.IsEmpty() )
+		{
+			return true;
+		}
+		auto* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 実行時にも同じキャッシュを使う。
+		const auto Material = Materials && NWorld::IsValidMaterialAssetPath( Path ) ? Materials->LoadMaterial( Path ) : nullptr; // 不正な参照は読み込まない。
+		if ( !Material || !NWorld::CanApplyMeshSurface( *Material ) )
+		{
+			NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "メッシュに使用できないマテリアル：", "Unsupported mesh material: " ) + Path, true );
+			return false;
+		}
+		if ( Materials->GetCapabilities().bPixelShaders && !Material->PrepareShaders() )
+		{
+			NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "シェーダーを準備できません：", "Cannot prepare material shaders: " ) + Path, true );
+			return false;
+		}
+		return true;
+	}
+
+	// 詳細欄を開いた際に一度だけ候補を作り、既存のアセット再走査で更新する。
+	const TArray<FString>& GetMeshMaterialFiles( FState& S )
+	{
+		if ( const auto* Cached = S.ClassAssetFiles.Find( "MeshMaterial" ) )
+		{
+			return *Cached;
+		}
+		auto& Files = S.ClassAssetFiles.FindOrAdd( "MeshMaterial" ); // 複数のスロットやモデルから共有する一覧。
+		if ( auto* Assets = NWorldEditorUI::GetAssets() )
+		{
+			Files = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxmaterial", ".gxmaterialinstance" } );
+		}
+		return Files;
+	}
+}
+
+bool NWorldEditorUI::SetMeshMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path )
+{
+	const auto* Object = S.Session.Document.Get().FindObject( ObjectId ); // 書き込みを始める前に対象と材質を検査する。
+	if ( !Object || !Object->Mesh || Slot < INDEX_NONE )
+	{
+		return false;
+	}
+	const auto& Mesh = Object->Mesh.GetValue(); // 材質を未設定の形状はすべての面が暗黙の 0 番を使う。
+	const int32 Count = NMath::Max( Mesh.Materials.Num(), 1 ); // 未設定時は実際に割り当てるまで空のままにする。
+	if ( Slot >= Count || !CanAssignMaterial( S, Path ) )
+	{
+		return false;
+	}
+	const int32 Begin = Slot == INDEX_NONE ? 0 : Slot; // Shift ドロップは全スロットが対象。
+	const int32 End = Slot == INDEX_NONE ? Count : Slot + 1; // 書き換える範囲の終端。
+	bool bChanged = false; // 同じ材質への再ドロップでは履歴を作らない。
+	for ( int32 Index = Begin; Index < End; ++Index )
+	{
+		bChanged |= Mesh.GetMaterial( Index ).MaterialAsset != Path;
+	}
+	if ( bChanged )
+	{
+		auto& Materials = NWorldEdit::EditObject( S.Session.Document, ObjectId )->Mesh->Materials; // 全体を一手で取り消せるよう一度だけ編集を始める。
+		if ( Materials.IsEmpty() )
+		{
+			Materials.AddDefaulted();
+		}
+		for ( int32 Index = Begin; Index < End; ++Index )
+		{
+			Materials[Index].MaterialAsset = Path;
+		}
+	}
+	return true;
+}
+
+bool NWorldEditorUI::SetModelMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path )
+{
+	const auto* Object = S.Session.Document.Get().FindObject( ObjectId ); // 元ファイルには書き込まず、配置ごとの指定だけを変更する。
+	if ( !Object || !Object->Model || Slot < INDEX_NONE )
+	{
+		return false;
+	}
+	const auto& Model = Object->Model.GetValue(); // 参照切れの配置でも解除だけは可能にする。
+	int32 Count = Model.MaterialAssets.Num(); // 設定時は元の描画データにある範囲を使う。
+	if ( !Path.IsEmpty() )
+	{
+		const auto* Data = S.AssetInfo ? S.AssetInfo->GetModelSurfaceData( Model.Path ) : nullptr; // 当たり判定の範囲は使用しない。
+		if ( !Data || Data->Materials.IsEmpty() || !Model.Clip.IsEmpty() || ( Model.MaterialEffect && Model.MaterialEffect->Effect.Material.bEnabled ) )
+		{
+			SetStatus( S, NEditorCulture::Text( "静的モデルのマテリアルを変更できません", "Cannot override this model's materials" ), true );
+			return false;
+		}
+		Count = Data->Materials.Num();
+	}
+	if ( Slot >= Count || !CanAssignMaterial( S, Path ) )
+	{
+		return false;
+	}
+	TArray<FString> Changed = Model.MaterialAssets; // 空の途中要素は後ろの材質番号を保つために残す。
+	if ( Slot == INDEX_NONE )
+	{
+		Changed.Init( Path, Count );
+	}
+	else
+	{
+		if ( !Changed.IsValidIndex( Slot ) )
+		{
+			Changed.SetNum( Slot + 1 );
+		}
+		Changed[Slot] = Path;
+	}
+	while ( !Changed.IsEmpty() && Changed.Last().IsEmpty() )
+	{
+		Changed.Pop();
+	}
+	if ( Changed != Model.MaterialAssets || Model.bInvalidMaterialAssets )
+	{
+		auto& Edited = NWorldEdit::EditObject( S.Session.Document, ObjectId )->Model.GetValue(); // 全スロットをまとめて取り消せるようにする。
+		Edited.MaterialAssets = MoveTemp( Changed );
+		Edited.bInvalidMaterialAssets = false;
+	}
+	return true;
+}
+
+void NWorldEditorUI::DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel )
+{
+	using NEditorCulture::Text;
+	FString Candidate = Path; // 選択またはドロップが確定するまでは文書を編集しない。
+	ImGui::SetNextItemWidth( -FLT_MIN );
+	bool bChanged = NDebugUI::FileCombo( "##SurfaceMaterial", Candidate, GetMeshMaterialFiles( S ), Text( "既定", "Default" ), true ); // 既定を選ぶと元の色や画像が復元される。
+	ImGui::SetItemTooltip( "%s", Path.IsEmpty() ? Text( "表面マテリアル", "Surface material" ) : *Path );
+	if ( ImGui::BeginDragDropTarget() )
+	{
+		const auto* Payload = ImGui::GetDragDropPayload(); // 型違いはドロップ先として強調しない。
+		if ( Payload && Payload->IsDataType( AssetPayloadType ) && Payload->Data && Payload->DataSize > 1 )
+		{
+			const char* Data = static_cast<const char*>( Payload->Data ); // アセットブラウザーが渡した終端付きの相対パス。
+			const FString Dropped( Data, Payload->DataSize - 1 ); // 有効な長さを越えて読み込まない。
+			if ( Data[Payload->DataSize - 1] == 0 && !Dropped.IsEmpty() && NWorld::IsValidMaterialAssetPath( Dropped ) && ImGui::AcceptDragDropPayload( AssetPayloadType ) )
+			{
+				Candidate = Dropped;
+				bChanged = true;
+			}
+		}
+		ImGui::EndDragDropTarget();
+	}
+	if ( bChanged )
+	{
+		if ( bModel )
+		{
+			SetModelMaterialAsset( S, ObjectId, Slot, Candidate );
+		}
+		else
+		{
+			SetMeshMaterialAsset( S, ObjectId, Slot, Candidate );
+		}
+	}
+}
+
+//=============================================================================
 // Inspector の Mesh 部品
 //=============================================================================
 void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldObject& Object )
@@ -530,12 +697,13 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 
 	// 材質
 	SectionLabel( NEditorCulture::Text( "マテリアル", "Materials" ) );
-	if ( Mesh.Materials.IsEmpty() )
+	const int32 Count = Mesh.Materials.Num(); // ドロップで初めて 0 番を作ったフレームに、同じ入力欄を二度描かない。
+	if ( Count == 0 )
 	{
-		ImGui::TextDisabled( NEditorCulture::Text( "既定", "Default" ) );
+		DrawMaterialAssetSlot( S, Id, 0, FString(), false );
 	}
 	int32 RemoveIndex = -1;
-	for ( int32 i = 0; i < Mesh.Materials.Num(); ++i )
+	for ( int32 i = 0; i < Count; ++i )
 	{
 		ImGui::PushID( i );
 		// UI変更でmaterial配列参照を保持しないslot設定値。
@@ -553,6 +721,7 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 		}
 		if ( bOpen )
 		{
+			DrawMaterialAssetSlot( S, Id, i, Material.MaterialAsset, false );
 			FString Name = Material.Name;
 			ImGui::SetNextItemWidth( -FLT_MIN );
 			if ( NDebugUI::InputStringWithHint( "##Name", NEditorCulture::Text( "名前", "Name" ), Name ) )

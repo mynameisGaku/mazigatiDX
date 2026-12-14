@@ -28,6 +28,8 @@ public:
 	bool GetModelBounds( const FString& Path, FVector3& OutMin, FVector3& OutMax ) const override;
 	bool GetTextureSize( const FString& Path, int32& OutWidth, int32& OutHeight ) const override;
 	const FEditorCollisionMesh* GetCollisionMesh( const FString& Path ) const override;
+	// 材質の選択に使う描画用の面を借りる。静的な面を取得できない場合は nullptr。
+	const FStaticModelSurfaceData* GetModelSurfaceData( const FString& Path ) const override;
 	// 入れ子のワールド（Prefab 部品）の中身。読み込めなければ nullptr（失敗も覚える）
 	const FWorldDefinition* GetWorld( const FString& Path ) const override;
 

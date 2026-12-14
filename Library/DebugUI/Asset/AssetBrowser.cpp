@@ -29,6 +29,7 @@ namespace
 		{ ".gxworld", EAssetBrowserKind::World },
 		{ ".gxeffect", EAssetBrowserKind::Effect },
 		{ ".gxmaterial", EAssetBrowserKind::Material },
+		{ ".gxmaterialinstance", EAssetBrowserKind::MaterialInstance },
 		{ ".gxblackboard", EAssetBrowserKind::Blackboard },
 		{ ".gxstate", EAssetBrowserKind::StateMachine },
 		{ ".gxbt", EAssetBrowserKind::BehaviorTree },
@@ -57,6 +58,7 @@ namespace
 			return ImVec4( 0.55f, 0.75f, 1.0f, 1.0f );
 		case EAssetBrowserKind::Effect:
 			return ImVec4( 0.95f, 0.6f, 0.9f, 1.0f );
+		case EAssetBrowserKind::MaterialInstance:
 		case EAssetBrowserKind::Material:
 			return ImVec4( 0.25f, 0.75f, 0.25f, 1.0f );
 		case EAssetBrowserKind::Blackboard:
@@ -89,6 +91,7 @@ namespace
 		const auto Line = [&]( float X0, float Y0, float X1, float Y1 ) { Draw.AddLine( Point( X0, Y0 ), Point( X1, Y1 ), Color, 2.0f ); }; // 小さな図形でも同じ太さを保つ。
 		switch ( Kind )
 		{
+		case EAssetBrowserKind::MaterialInstance:
 		case EAssetBrowserKind::Material:
 			// 球の陰影を示す。プレビュー用の材質や GPU 資源は一覧の行ごとに作らない。
 			Draw.AddCircleFilled( Center, 18.0f, Ink );
@@ -311,7 +314,7 @@ namespace
 		case 9:
 			return Kind == EAssetBrowserKind::Sound;
 		case 10:
-			return Kind == EAssetBrowserKind::Material;
+			return Kind == EAssetBrowserKind::Material || Kind == EAssetBrowserKind::MaterialInstance;
 		default:
 			return false;
 		}
@@ -1058,6 +1061,8 @@ const char* NDebugUI::ToString( EAssetBrowserKind Kind )
 		return NEditorCulture::Text( "エフェクト", "Effect" );
 	case EAssetBrowserKind::Material:
 		return NEditorCulture::Text( "マテリアル", "Material" );
+	case EAssetBrowserKind::MaterialInstance:
+		return NEditorCulture::Text( "インスタンス", "Material Instance" );
 	case EAssetBrowserKind::Blackboard:
 		return NEditorCulture::Text( "ブラックボード", "Blackboard" );
 	case EAssetBrowserKind::StateMachine:

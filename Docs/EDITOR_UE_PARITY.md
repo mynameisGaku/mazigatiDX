@@ -33,7 +33,7 @@
 |優先|確認先|現状と差|確認する操作|
 |---|---|---|---|
 |1|[音声][15]|加工、WAV 保存、範囲再生、停止。ブラウザで同じ音を選び直すと編集中の内容を維持する。UE の Space 一時停止・再開、Shift+Space 先頭再生、Enter 停止に差がある。|加工後に同じパスを選び直し、選択範囲と Undo を確認。明示的な再読込と区別する。|
-|1|[マテリアル][14]|新規・開く操作で未保存の変更を確認する。一覧から新規作成・専用エディターでの表示が可能。グラフ編集の取り消しに差がある。|変更後の新規・開くでキャンセルと保存失敗を試し、元の定義が残るか確認する。|
+|1|[マテリアル][14]|新規・開く操作で未保存の変更を確認する。一覧から新規作成・専用エディターでの表示が可能。[面または詳細欄へのドロップ](EDITOR_WORKSPACE.md#メッシュにマテリアルを適用する)と Shift 全スロットに対応。変形中のモデル、半透明とグラフ編集の取り消しに差がある。|保存失敗時のグラフの保持、二つの個体の独立性、保存したワールドの再生時の画素を確認する。|
 |3|[AI][13]|ステートマシン、ビヘイビアツリー、ブラックボードの編集と実行の追跡。ステップは1回の更新単位。ノードごとの停止点がない。|条件が変わる前後でステップ実行し、選択ノードと変数の値を比べる。|
 |3|[エフェクト][10]|複数の発生器と再生速度に対応。Niagara の発生器タイムラインや Scratch Pad は未対応。|発生器を切り替え、停止と再生、速度変更、変更後のタブ閉鎖を試す。|
 |3|[スプライト][11]|グリッドと基準点の調整に対応。Paper 2D の当たり形状やソケットの編集には差がある。|コマと基準点を移動し、保存して開き直す。|
@@ -46,7 +46,7 @@
 |対象|実装の手がかり|
 |---|---|
 |初期配置と色|`Config/Layouts/DefaultLayout.ini`、`Editor/LevelEditor` の `SLevelEditor.cpp`、`Source/Runtime/SlateCore/Private/Styling` の `StyleColors.cpp` と `StarshipCoreStyle.cpp`|
-|配置とコンテンツ|`Editor/PlacementMode` の `SPlacementModeTools.cpp` と `PlacementModeModule.cpp`、`Editor/StatusBar` の `StatusBarSubsystem.cpp`、`Developer/ToolWidgets` の `SWidgetDrawer.cpp`、`Editor/ContentBrowser` の `ContentBrowserSingleton.cpp`、`SContentBrowser.cpp`、`SPathView.cpp`、`SAssetView.cpp`、`ContentBrowserCommands.cpp`|
+|配置とコンテンツ|`Editor/PlacementMode` の `SPlacementModeTools.cpp` と `PlacementModeModule.cpp`、`Editor/StatusBar` の `StatusBarSubsystem.cpp`、`Developer/ToolWidgets` の `SWidgetDrawer.cpp`、`Editor/UnrealEd` の `LevelEditorViewport.cpp`（[マテリアルの適用](https://dev.epicgames.com/documentation/unreal-engine/previewing-and-applying-your-materials-in-unreal-engine)）、`Editor/ContentBrowser` の `ContentBrowserSingleton.cpp`、`SContentBrowser.cpp`、`SPathView.cpp`、`SAssetView.cpp`、`ContentBrowserCommands.cpp`|
 |詳細と選択|`Editor/LevelEditor` の `SActorDetails.cpp`、`Editor/PropertyEditor` の `SDetailsView.cpp`、`Editor/DetailCustomizations` の `ComponentTransformDetails.cpp`、`Editor/SceneOutliner` の `ActorBrowsingMode.cpp`|
 |キーと表示|`Editor/UnrealEd` の `EditorViewportCommands.cpp`、`EditorActor.cpp`、`EditorComponents.cpp`、`Source/Runtime/Engine/Classes/Engine/PostProcessVolume.h`|
 |プレイと視点|`Editor/UnrealEd` の `Kismet2/DebuggerCommands.cpp` と `PlayLevel.cpp`。オンラインの操作説明では F10、手元の 5.9 の `PossessEjectPlayer` は F8。後者に合わせ、`GetLastPlaySessionCommand` と同じくシミュレート後の Alt+P は中央でプレイする。|

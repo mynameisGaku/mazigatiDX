@@ -31,6 +31,7 @@ enum class EAssetBrowserKind : uint8
 	Model,
 	Sound,
 	Material, // 表面・画面効果などのマテリアル定義。
+	MaterialInstance, // 親マテリアルの一部の値を差し替えた配置用の素材。
 };
 
 struct FAssetBrowserEntry
