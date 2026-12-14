@@ -41,9 +41,15 @@ struct FDrawBuffer
 {
 	TArray<uint32> Words;
 	FDrawResourceOwners Resources; // 記録した資源はこのバッファの最後の利用まで保持する。
+	EDrawCulling CurrentCulling = EDrawCulling::None; // 同じ命令列を複数の描画窓口で使う場合も面の設定を共有する。
 
 	// 中身を空にする（確保した領域は残す。毎フレーム使い回すため）
-	void Clear() { Words.Reset(); Resources.References.Reset(); }
+	void Clear()
+	{
+		Words.Reset();
+		Resources.References.Reset();
+		CurrentCulling = EDrawCulling::None;
+	}
 };
 
 //=============================================================================
@@ -67,12 +73,14 @@ public:
 	{
 		const int32 Begin = GetNumWords(); // 呼び出し前からある命令の終端。
 		const int32 Owners = Buffer->Resources.References.Num(); // 内側で成功したグラフも一緒に取り消す。
+		const EDrawCulling PreviousCulling = Buffer->CurrentCulling; // 取り消した命令の設定を次のメッシュへ持ち越さない。
 		if ( Record() )
 		{
 			return true;
 		}
 		Buffer->Resources.References.SetNum( Owners );
 		Buffer->Words.SetNum( Begin );
+		Buffer->CurrentCulling = PreviousCulling;
 		return false;
 	}
 

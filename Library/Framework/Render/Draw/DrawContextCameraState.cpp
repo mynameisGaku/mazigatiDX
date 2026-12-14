@@ -40,6 +40,7 @@ void FDrawContextCameraState::Culling( EDrawCulling Mode )
 	FDrawCullingData Data;
 	Data.Mode = static_cast<int32>( Mode );
 	Push( EDrawCommand::Culling, 0, Data );
+	Buffer->CurrentCulling = Mode;
 }
 
 void FDrawContextCameraState::TextureAddress( EDrawTextureAddress Mode )

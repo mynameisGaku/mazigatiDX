@@ -9,6 +9,7 @@
 #include "Library/Math/MathUtils.h"
 
 #include "Library/Core/Types/Callable.h"
+#include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Framework/World/Mesh/EditMeshBuild.h"
 
@@ -144,6 +145,50 @@ FBillboard NWorld::MakeBillboard( const FWorldBillboard& Spec, const TSharedPtr<
 		*OutRectApplied = false;
 	}
 	return Board;
+}
+
+void NWorld::RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World )
+{
+	if ( !Mesh.bVisible || !Mesh.IsValid() )
+	{
+		return;
+	}
+	// 負の軸が奇数なら面の頂点順も逆になる。両面材質は各描画命令が個別に除去を解除する。
+	const bool bMirrored = ( ( World.Scale.x < 0.0f ) != ( World.Scale.y < 0.0f ) ) != ( World.Scale.z < 0.0f ); // 縮尺の積が丸めで 0 になる場合も符号を保つ。
+	const EDrawCulling Outside = bMirrored ? EDrawCulling::FrontFaces : EDrawCulling::BackFaces; // 薄い箱の裏面で表面を上書きさせない。
+	const EDrawCulling Previous = Draw.GetCulling(); // 後続のモデルやエフェクトの設定。
+	if ( Previous != Outside )
+	{
+		Draw.Culling( Outside );
+	}
+	// 一軸だけ 0 のときは法線の逆変換が定まらない。描画に限り、平面になる直前の向きで光を当てる。
+	const FVector3& Scale = World.Scale; // 保存値や物理形状の寸法は変更しない。
+	if ( Scale.x == 0.0f || Scale.y == 0.0f || Scale.z == 0.0f )
+	{
+		FTransform Surface = World; // 残る二軸のうち短い方の丸め幅を使う。二軸以上が 0 なら面はできない。
+		const auto Limit = []( float32 A, float32 B ) { return NMath::Min( NMath::Abs( A ), NMath::Abs( B ) ) * TNumericLimits<float32>::Epsilon(); };
+		if ( Scale.x == 0.0f )
+		{
+			Surface.Scale.x = Limit( Scale.y, Scale.z );
+		}
+		else if ( Scale.y == 0.0f )
+		{
+			Surface.Scale.y = Limit( Scale.x, Scale.z );
+		}
+		else
+		{
+			Surface.Scale.z = Limit( Scale.x, Scale.y );
+		}
+		Mesh.Record( Draw, Surface );
+	}
+	else
+	{
+		Mesh.Record( Draw, World );
+	}
+	if ( Previous != Outside )
+	{
+		Draw.Culling( Previous );
+	}
 }
 
 FMeshRenderer NWorld::MakeMeshRenderer( const FEditMesh& Mesh, const TCallable<TSharedPtr<CTexture>( const FString& )>& LoadTexture )

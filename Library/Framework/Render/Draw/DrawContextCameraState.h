@@ -30,6 +30,9 @@ public:
 	// ポリゴンの裏表の描き分け（SetUseBackCulling）。表 = 画面で頂点が時計回りに見える面。Mode が範囲の外なら、何も記録しない
 	void Culling( EDrawCulling Mode );
 
+	// この描画列で最後に指定した面の向き。未指定なら両面を描く。
+	EDrawCulling GetCulling() const { return Buffer->CurrentCulling; }
+
 	// 面の画像の外側（UV が 0..1 の外）の貼り方（SetTextureAddressModeUV）。横 U と縦 V を別々に決められる。範囲の外の値は、何も記録しない
 	void TextureAddress( EDrawTextureAddress U, EDrawTextureAddress V );
 

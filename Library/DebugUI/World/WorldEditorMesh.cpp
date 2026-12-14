@@ -78,7 +78,7 @@ bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject&
 	{
 		return false;
 	}
-	View.Renderer.Record( Draw, Placed );
+	NWorld::RecordPlacedMesh( Draw, View.Renderer, Placed );
 	return true;
 }
 

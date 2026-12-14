@@ -83,7 +83,7 @@ struct FWindowSettings
 	//-------------------------------------------------------------------------
 	// 3D
 	//-------------------------------------------------------------------------
-	int32   ZBufferBitDepth = 16;
+	int32   ZBufferBitDepth = 24; // DxLib の画面と描画先の深度精度。遠くの薄い面も区別する。
 	bool    bUseZBuffer3D   = true;
 	float32 CameraNear      = 0.1f;
 	float32 CameraFar       = 10000.0f;

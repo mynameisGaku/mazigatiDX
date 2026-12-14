@@ -43,6 +43,9 @@ namespace NWorld
 	// 画像の一部（bUseRect）を使えなかったとき（画像の大きさがまだ分からない・矩形が空）は、全体を使って OutRectApplied を false にする
 	FBillboard MakeBillboard( const FWorldBillboard& Spec, const TSharedPtr<CTexture>& Texture, bool* OutRectApplied = nullptr );
 
+	// 配置の反転に合わせて外側を描き、次の描画のために面の設定を戻す。無効なメッシュは記録しない。
+	void RecordPlacedMesh( FDrawContext& Draw, const FMeshRenderer& Mesh, const FTransform& World );
+
 	// 編集メッシュから、描く FMeshRenderer を作る（描く頂点・インデックスを作って、バッファにし、材質ごとの範囲・色・画像を付ける）。
 	// LoadTexture は、材質の画像のファイル（空でないときだけ）から、画像を読み込む関数（読み込めなければ、空のポインタを返す）。nullptr でもよい（色だけで描く）。
 	// 使える面が無い・バッファが作れない（バックエンドが動いていない）ときは、結果の Buffer が空（IsValid() が false）

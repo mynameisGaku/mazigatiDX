@@ -189,6 +189,8 @@ void CDxLibBackendSubsystem::ApplyRenderState()
 {
 	// SetDrawScreen はカメラ設定をリセットするので先に呼ぶ
 	SetDrawScreen( DX_SCREEN_BACK );
+	// エディターや画面効果の中間画像も、画面と同じ精度で奥行きを比べる。
+	SetCreateDrawValidGraphZBufferBitDepth( Settings.ZBufferBitDepth );
 	// 3D の描画状態の初期値（描画のたびに、終わりで戻す先）。深度バッファの使い方・画像の貼り方は、DxLib から読めないので、ここで決めて覚えておく
 	NDxLibRenderState3D::ApplyDefaults( Settings.bUseZBuffer3D );
 	// ライティングの初期値（光の計算をする・全体の環境光は 0・材質と光の計算の仕方は DxLib の既定）。描画の終わりに戻す先として覚える

@@ -246,7 +246,7 @@ namespace
 			{
 				FLightScope Sun( Draw, NWorld::MakeSunLight( Environment ) ); // 太陽光。
 				FLightScope Sky( Draw, NWorld::MakeSkyLight( Environment ) ); // 空の明るさ。
-				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { Mesh.Record( Draw, Transform.GetWorldTransform() ); } );
+				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform() ); } );
 				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix() ); } );
 				if ( !Boards.IsEmpty() )
 				{
