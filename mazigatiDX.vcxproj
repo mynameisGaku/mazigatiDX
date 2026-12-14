@@ -76,6 +76,7 @@
     <ClInclude Include="Library\Core\Render\Photometry.h" />
     <ClInclude Include="Library\Core\Render\SceneBloom.h" />
     <ClInclude Include="Library\Core\Render\SceneExposure.h" />
+    <ClInclude Include="Library\Core\Render\SceneMeteringMask.h" />
     <ClInclude Include="Library\Core\Render\Scene\SceneDrawClass.h" />
     <ClInclude Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusion.h" />
     <ClInclude Include="Library\Framework\Render\AmbientOcclusion\AmbientOcclusionParameters.h" />
@@ -141,6 +142,7 @@
     <ClCompile Include="Library\Core\Render\SceneBloom.cpp" />
     <ClCompile Include="Library\Core\Render\Photometry.cpp" />
     <ClCompile Include="Library\Core\Render\SceneExposure.cpp" />
+    <ClCompile Include="Library\Core\Render\SceneMeteringMask.cpp" />
     <ClCompile Include="Library\Core\Render\BufferResourceHandle.cpp" />
     <ClCompile Include="Library\Core\Render\RenderLook.cpp" />
     <ClCompile Include="Library\Core\Render\RenderResourceSerial.cpp" />

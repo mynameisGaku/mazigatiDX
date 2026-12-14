@@ -19,6 +19,13 @@
 - `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
 - [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
+## 明暗別の順応と測光マスク（2026-12-14）
+
+- [カメラとボリュームの操作](EDITOR_WORKSPACE.md#自動露出)と[描画仕様と C++ の例](R7_COLOR_SPACE.md#方向別の順応と測光マスク)を参照。[Epic の自動露出](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine)と手元の UE 5.9 の `PostProcessEyeAdaptation.cpp`、`PostProcessHistogramCommon.ush` を確認した。明順応・暗順応を個別に指定できる。指定しない方向は従来の共通速度を使う。
+- `OverrideAutoSpeedUp` と `OverrideAutoSpeedDown` は `AutoSpeedUp` と `AutoSpeedDown` の有効化、`OverrideMeteringMask` は `MeteringMask` の有効化を表す。画像から取り込んだ後はワールドに濃淡を 144 個の整数で保存する。全白なら配列を省略する。
+- ゲーム、エディター、描画器を同じ版でビルドする。露出命令は固定部に方向別の速度を追加した。白以外のマスクを使うときだけ `MaskFlag` を立て、重みを 36 語追加する。シェーダーはルート定数を固定の位置から共有メモリへ写す。基本測光はマスクの有無で測る位置を変えない。
+- `RunRenderTargetTests.ps1` は幅 1 画素の光、マスクの左右反転、順応の時間分割を実機と WARP で比較する。標準表示で測光を、互換表示で変換前の描画順を検査する。`RunSelfTests.ps1 -Suite assets` は DxLib を明示し、詳細パネルでの一筆の取り消しと画像のドロップも検査する。
+
 ## ヒストグラム測光（2026-12-14）
 
 - [詳細パネルの測光モード](EDITOR_WORKSPACE.md#自動露出)に「自動（ヒストグラム）」を追加。ワールドファイルでは `OverrideAutoExposure`、`AutoExposure`、`HistogramExposure` の三つを有効にする。従来の `AutoExposure` だけのデータは基本測光のまま。`AutoLowPercent` と `AutoHighPercent` は個別に上書きできる。指定した片側が既存の範囲を越える場合、もう片側を調整して 0.1 ポイント以上を確保する。

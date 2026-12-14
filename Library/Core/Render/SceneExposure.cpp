@@ -39,6 +39,15 @@ bool FSceneExposure::IsValid() const
 	{
 		return false;
 	}
+	// 片方向ずつ共通速度に戻せる。負の値は既定の −1 だけを許可する。
+	const auto IsSpeed = []( float32 Value )
+	{
+		return Value == -1.0f || ( NMath::IsFinite( Value ) && Value >= 0.0f );
+	};
+	if ( !IsSpeed( AutoSpeedUp ) || !IsSpeed( AutoSpeedDown ) )
+	{
+		return false;
+	}
 	if ( !NMath::IsFinite( AutoLowPercent ) || !NMath::IsFinite( AutoHighPercent ) || AutoLowPercent < 0.0f || AutoHighPercent > 100.0f || AutoHighPercent < AutoLowPercent + MinPercentSpan )
 	{
 		return false;

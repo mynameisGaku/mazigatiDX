@@ -39,11 +39,21 @@ struct FWorldPostProcessSettings
 	float32 AutoLowPercent = FSceneExposure{}.AutoLowPercent; // 暗い画素から数えた測光開始位置（%）。
 	float32 AutoHighPercent = FSceneExposure{}.AutoHighPercent; // 暗い画素から数えた測光終了位置（%）。
 
+	bool bOverrideAutoSpeedUp = false; // 暗い所から明るい所へ移るときの速さを上書きする。
+	bool bOverrideAutoSpeedDown = false; // 明るい所から暗い所へ移るときの速さを上書きする。
+	float32 AutoSpeedUp = 3.0f; // 明るい環境に順応する速さ（段／秒）。
+	float32 AutoSpeedDown = 1.0f; // 暗い環境に順応する速さ（段／秒）。
+	bool bOverrideMeteringMask = false; // 視点内でどの部分を重視して測るかを上書きする。
+	FSceneMeteringMask MeteringMask; // 基本測光とヒストグラム測光に共通の重み。既定は全域が白。
+
 	// 編集や合成で測光範囲が狭くなりすぎたら、指定した側を優先して最小幅を確保する。
 	static void ConstrainHistogramRange( float32& LowPercent, float32& HighPercent, bool bKeepLow );
 
 	// 全数値が有限かつ範囲内で、両端を指定した露出と測光の範囲が正しければ真。
 	bool IsValid() const;
+
+	// 方式、測光範囲、順応速度、マスクなど自動露出の設定を一つでも上書きする場合は真。
+	bool HasAutoExposureOverrides() const;
 
 	// 強さにかかわらず、一つ以上の項目で上書きを指定していれば真。
 	bool HasOverrides() const;

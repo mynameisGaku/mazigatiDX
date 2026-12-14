@@ -1,5 +1,7 @@
 ﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Collection/Map.h"
+#include "Library/Core/Render/SceneMeteringMask.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/TypeTraits.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
@@ -651,6 +653,110 @@ namespace
 		}
 	}
 
+	// 一覧と編集欄で同じマスクを描く。白い部分ほど明るさの測定に強く反映する。
+	void DrawMeteringMaskPixels( const FSceneMeteringMask& Mask, ImVec2 Origin, ImVec2 Size, bool bGrid )
+	{
+		auto& Draw = *ImGui::GetWindowDrawList(); // 画像を GPU に登録せず、文書内の重みを直接表示する。
+		constexpr int32 Count = FSceneMeteringMask::Size; // 一辺の区画数。
+		const float32 Gap = bGrid ? 1.0f : 0.0f; // 拡大した編集欄だけ区切り線を残す。
+		for ( int32 Y = 0; Y < Count; ++Y )
+		{
+			for ( int32 X = 0; X < Count; ++X )
+			{
+				const uint8 Weight = Mask.GetWeight( X, Y ); // 暗い灰色から白までの重み。
+				const ImVec2 Min( Origin.x + Size.x * X / Count, Origin.y + Size.y * Y / Count ); // 区画の左上。
+				const ImVec2 Max( Origin.x + Size.x * ( X + 1 ) / Count - Gap, Origin.y + Size.y * ( Y + 1 ) / Count - Gap ); // 区画の右下。
+				Draw.AddRectFilled( Min, Max, ImGui::GetColorU32( IM_COL32( Weight, Weight, Weight, 255 ) ) );
+			}
+		}
+	}
+
+	// 画像のドロップを確定した時だけ読み込み、失敗した場合は編集前の値を残す。
+	bool AcceptMeteringMaskImage( FState& S, FSceneMeteringMask& Mask )
+	{
+		if ( !ImGui::BeginDragDropTarget() )
+		{
+			return false;
+		}
+		bool bLoaded = false; // プレビュー中や画像以外の項目では文書を更新しない。
+		if ( const auto* Payload = ImGui::AcceptDragDropPayload( NWorldEditorUI::AssetPayloadType ) )
+		{
+			const FString Path( static_cast<const char*>( Payload->Data ) ); // ブラウザーが渡したアセット相対パス。
+			EAssetBrowserKind Kind = EAssetBrowserKind::Texture; // 画像だけを測光の重みに変換する。
+			CAssetSubsystem* Assets = NWorldEditorUI::GetAssets(); // エディターが使っているアセットの読み込み先。
+			if ( Assets && NDebugUI::TryGetAssetBrowserKind( Path, Kind ) && Kind == EAssetBrowserKind::Texture )
+			{
+				const FPixelImage Image = Assets->LoadPixelImage( Path ); // 画像ファイルへの参照は残さない。
+				bLoaded = Image.IsValid() && Mask.SetFromImage( Image.GetPixels(), Image.GetWidth(), Image.GetHeight() );
+			}
+			if ( !bLoaded )
+			{
+				NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "測光マスクに使える画像を読み込めません", "Could not load a metering mask image" ), true );
+			}
+		}
+		ImGui::EndDragDropTarget();
+		return bLoaded;
+	}
+
+	// 拡大した測光マスクを編集する。ドラッグ中だけ同じ編集履歴にまとめる。
+	bool DrawMeteringMaskPopup( FSceneMeteringMask& Mask )
+	{
+		using NEditorCulture::Text;
+		if ( !ImGui::BeginPopup( "##MaskPalette" ) )
+		{
+			return false;
+		}
+		if ( ImGui::Button( Text( "中央重点", "Center Weighted" ) ) )
+		{
+			Mask.SetCenterWeighted();
+		}
+		ImGui::SameLine();
+		if ( ImGui::Button( Text( "白", "White" ) ) )
+		{
+			Mask.SetUniform( 255 );
+		}
+		ImGui::SameLine();
+		if ( ImGui::Button( Text( "黒", "Black" ) ) )
+		{
+			Mask.SetUniform( 0 );
+		}
+		const float32 Cell = ImGui::GetFrameHeight(); // 表示倍率に合わせた区画の大きさ。
+		const float32 Side = Cell * FSceneMeteringMask::Size; // 編集用の正方形の一辺。
+		const ImGuiID BrushId = ImGui::GetID( "##Weight" ); // 筆の濃さはワールドに保存しない。
+		int32 Brush = ImGui::GetStateStorage()->GetInt( BrushId, 255 ); // 左ボタンで塗る値。
+		ImGui::SetNextItemWidth( Side );
+		if ( ImGui::SliderInt( "##Brush", &Brush, 0, 255, Text( "重み  %d", "Weight  %d" ), ImGuiSliderFlags_AlwaysClamp ) )
+		{
+			ImGui::GetStateStorage()->SetInt( BrushId, Brush );
+		}
+		ImGui::InvisibleButton( "##MaskGrid", ImVec2( Side, Side ), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight );
+		const ImVec2 Origin = ImGui::GetItemRectMin(); // グリッド左上の画面座標。
+		const bool bPainting = ImGui::IsItemActive() && ImGui::IsItemHovered(); // 押したまま外へ出たら塗らない。
+		if ( bPainting )
+		{
+			const ImGuiIO& IO = ImGui::GetIO(); // 同じドラッグの前回位置まで補間し、速く動かしても途切れさせない。
+			const auto CellIndex = [&]( float32 Value ) { return NMath::Clamp( static_cast<int32>( Value / Cell ), 0, FSceneMeteringMask::Size - 1 ); }; // 格子の右端と下端を含める。
+			const int32 X = CellIndex( IO.MousePos.x - Origin.x ); // 今回の列。
+			const int32 Y = CellIndex( IO.MousePos.y - Origin.y ); // 今回の行。
+			const float32 LastX = IO.MousePos.x - IO.MouseDelta.x - Origin.x; // 前回の横位置。
+			const float32 LastY = IO.MousePos.y - IO.MouseDelta.y - Origin.y; // 前回の縦位置。
+			const bool bContinue = !ImGui::IsItemActivated() && LastX >= 0 && LastX < Side && LastY >= 0 && LastY < Side; // 外から戻った時は現在の区画から塗る。
+			const int32 FromX = bContinue ? CellIndex( LastX ) : X; // 塗り始めの列。
+			const int32 FromY = bContinue ? CellIndex( LastY ) : Y; // 塗り始めの行。
+			const int32 Steps = NMath::Max( NMath::Abs( X - FromX ), NMath::Abs( Y - FromY ) ); // 通過した区画数。
+			const uint8 Weight = ImGui::IsMouseDown( ImGuiMouseButton_Right ) ? 0 : static_cast<uint8>( Brush ); // 右ボタンは測光から外す。
+			for ( int32 Step = 1; Step < Steps; ++Step )
+			{
+				Mask.SetWeight( ( FromX * ( Steps - Step ) + X * Step + Steps / 2 ) / Steps, ( FromY * ( Steps - Step ) + Y * Step + Steps / 2 ) / Steps, Weight );
+			}
+			Mask.SetWeight( X, Y, Weight );
+		}
+		DrawMeteringMaskPixels( Mask, Origin, ImVec2( Side, Side ), true );
+		ImGui::SetItemTooltip( "%s", Text( "左で塗る・右で消す", "Left to paint, right to erase" ) );
+		ImGui::EndPopup();
+		return bPainting;
+	}
+
 	// カメラと領域の画面効果を編集する。各効果のチェックを外しても入力済みの値は残す。
 	template<typename TSettings>
 	void DrawPostProcessSettings( FState& S, int32 Id, TSettings Settings )
@@ -675,10 +781,13 @@ namespace
 		const bool bMinEv = bAutoGroup || MatchesSection( S, "最小 EV 最小EV 下限 min ev minev autominev" ); // 暗くできる下限。
 		const bool bMaxEv = bAutoGroup || MatchesSection( S, "最大 EV 最大EV 上限 max ev maxev automaxev" ); // 明るくできる上限。
 		const bool bKey = bAutoGroup || MatchesSection( S, "目標輝度 中間灰色 target luminance middle gray autokey" ); // 明るさの目標。
-		const bool bSpeed = bAutoGroup || MatchesSection( S, "順応速度 速さ adaptation speed autospeed" ); // 目標への追従速度。
+		const bool bSpeed = bAutoGroup || MatchesSection( S, "順応速度（共通） 速さ common speed adaptation speed autospeed" ); // 方向を指定しないときの速度。
+		const bool bSpeedUp = bAutoGroup || MatchesSection( S, "明順応速度 暗所から明所 speed up autospeedup" ); // 明るい場所へ出るとき。
+		const bool bSpeedDown = bAutoGroup || MatchesSection( S, "暗順応速度 明所から暗所 speed down autospeeddown" ); // 暗い場所へ入るとき。
+		const bool bMask = bAutoGroup || MatchesSection( S, "測光マスク 中央重点 metering mask meteringmask center weighted" ); // 画面内の重み。
 		const bool bLowPercent = bAutoGroup || MatchesSection( S, "ヒストグラム 測光下限 下限パーセント histogram low percent lowpercent autolowpercent" ); // 測光する範囲の始点。
 		const bool bHighPercent = bAutoGroup || MatchesSection( S, "ヒストグラム 測光上限 上限パーセント histogram high percent highpercent autohighpercent" ); // 測光する範囲の終点。
-		const bool bShowAuto = bMetering || bMinEv || bMaxEv || bKey || bSpeed || bLowPercent || bHighPercent; // 検索結果がないときは小見出しも隠す。
+		const bool bShowAuto = bMetering || bMinEv || bMaxEv || bKey || bSpeed || bSpeedUp || bSpeedDown || bMask || bLowPercent || bHighPercent; // 検索結果がないときは小見出しも隠す。
 		if ( !bPriority && !bRadius && !bWeight && !bEnabled && !bUnbound && !bExtent && !bExposure && !bVignette && !bDesaturation && !bBloomIntensity && !bBloomThreshold && !bShowAuto )
 		{
 			return;
@@ -703,7 +812,7 @@ namespace
 		const float32 Gap = ImGui::GetStyle().ItemSpacing.x; // 値とリセットの間隔。
 		const float32 Button = ImGui::GetFrameHeight(); // チェックとリセットの幅。
 		const float32 Width = ImGui::GetContentRegionAvail().x; // 詳細の現在幅。
-		const float32 ExposureLabelWidth = NMath::Max( ImGui::CalcTextSize( Text( "目標輝度", "Target Luminance" ) ).x, ImGui::CalcTextSize( Text( "順応速度", "Adaptation Speed" ) ).x ); // 英語表示で長い自動露出のラベル。
+		const float32 ExposureLabelWidth = NMath::Max( ImGui::CalcTextSize( Text( "目標輝度", "Target Luminance" ) ).x, ImGui::CalcTextSize( Text( "順応速度（共通）", "Common Speed" ) ).x ); // 英語表示で長い自動露出のラベル。
 		const float32 LabelWidth = NMath::Max( ImGui::CalcTextSize( Text( "ブルームしきい値", "Bloom Threshold" ) ).x, ExposureLabelWidth ); // 日英それぞれで最も長い見出しの幅。
 		const float32 Indent = NMath::Max( ImGui::CalcTextSize( Text( "ブレンドウェイト", "Blend Weight" ) ).x, LabelWidth + Button + Gap ) + Gap; // 上書き用のチェックを置いても数値欄がずれない幅。
 		// 設定の切り替えとリセットは独立した履歴にする。数値のドラッグ中は同じ項目をまとめる。
@@ -902,10 +1011,49 @@ namespace
 		DrawValue( bVolume ? "Inspector.Volume.AutoMinEv" : "Inspector.Camera.AutoMinEv", Text( "最小 EV", "Min EV" ), bMinEv, &TSettings::AutoMinEv, 0.05f, FSceneExposure::MinEv, FSceneExposure::MaxEv, "%+.2f", &TSettings::bOverrideAutoMinEv );
 		DrawValue( bVolume ? "Inspector.Volume.AutoMaxEv" : "Inspector.Camera.AutoMaxEv", Text( "最大 EV", "Max EV" ), bMaxEv, &TSettings::AutoMaxEv, 0.05f, FSceneExposure::MinEv, FSceneExposure::MaxEv, "%+.2f", &TSettings::bOverrideAutoMaxEv );
 		DrawValue( bVolume ? "Inspector.Volume.AutoKey" : "Inspector.Camera.AutoKey", Text( "目標輝度", "Target Luminance" ), bKey, &TSettings::AutoKey, 0.001f, TSettings::MinAutoKey, TSettings::MaxAutoKey, "%.3f", &TSettings::bOverrideAutoKey );
-		DrawValue( bVolume ? "Inspector.Volume.AutoSpeed" : "Inspector.Camera.AutoSpeed", Text( "順応速度", "Adaptation Speed" ), bSpeed, &TSettings::AutoSpeed, 0.05f, TSettings::MinAutoSpeed, TSettings::MaxAutoSpeed, "%.2f", &TSettings::bOverrideAutoSpeed );
+		DrawValue( bVolume ? "Inspector.Volume.AutoSpeed" : "Inspector.Camera.AutoSpeed", Text( "順応速度（共通）", "Common Speed" ), bSpeed, &TSettings::AutoSpeed, 0.05f, TSettings::MinAutoSpeed, TSettings::MaxAutoSpeed, "%.2f", &TSettings::bOverrideAutoSpeed );
+		DrawValue( bVolume ? "Inspector.Volume.AutoSpeedUp" : "Inspector.Camera.AutoSpeedUp", Text( "明順応速度", "Speed Up" ), bSpeedUp, &TSettings::AutoSpeedUp, 0.05f, TSettings::MinAutoSpeed, TSettings::MaxAutoSpeed, "%.2f EV/s", &TSettings::bOverrideAutoSpeedUp );
+		DrawValue( bVolume ? "Inspector.Volume.AutoSpeedDown" : "Inspector.Camera.AutoSpeedDown", Text( "暗順応速度", "Speed Down" ), bSpeedDown, &TSettings::AutoSpeedDown, 0.05f, TSettings::MinAutoSpeed, TSettings::MaxAutoSpeed, "%.2f EV/s", &TSettings::bOverrideAutoSpeedDown );
 		// 領域から測光方式を引き継ぐカメラでも、明るさの分布のどこを使うかだけ指定できる。
 		DrawValue( bVolume ? "Inspector.Volume.AutoLowPercent" : "Inspector.Camera.AutoLowPercent", Text( "測光下限", "Low Percent" ), bLowPercent, &TSettings::AutoLowPercent, 0.1f, 0.0f, 100.0f - FSceneExposure::MinPercentSpan, "%.1f%%", &TSettings::bOverrideAutoLowPercent );
 		DrawValue( bVolume ? "Inspector.Volume.AutoHighPercent" : "Inspector.Camera.AutoHighPercent", Text( "測光上限", "High Percent" ), bHighPercent, &TSettings::AutoHighPercent, 0.1f, FSceneExposure::MinPercentSpan, 100.0f, "%.1f%%", &TSettings::bOverrideAutoHighPercent );
+		if ( bMask )
+		{
+			const char* Key = bVolume ? "Inspector.Volume.MeteringMask" : "Inspector.Camera.MeteringMask"; // マスクの一筆をほかの項目と区別する。
+			ImGui::PushID( Key );
+			const float32 Left = ImGui::GetCursorPosX(); // 他の数値欄と同じ位置にそろえる。
+			DrawOverride( Text( "測光マスク", "Metering Mask" ), &TSettings::bOverrideMeteringMask );
+			BeginValue( Left, 64.0f );
+			ImGui::BeginDisabled( !Settings.bOverrideMeteringMask );
+			if ( ImGui::Button( "##MaskPreview", ImVec2( ImGui::CalcItemWidth(), Button ) ) )
+			{
+				ImGui::OpenPopup( "##MaskPalette" );
+			}
+			const ImVec2 Min = ImGui::GetItemRectMin(); // ボタンの内側にプレビューを収める。
+			const ImVec2 Size = ImGui::GetItemRectSize(); // 枠はホバー時も見えるように残す。
+			DrawMeteringMaskPixels( Settings.MeteringMask, ImVec2( Min.x + 2, Min.y + 2 ), ImVec2( Size.x - 4, Size.y - 4 ), false );
+			ImGui::EndDisabled();
+			ImGui::SetItemTooltip( "%s", Text( "クリックで編集・画像をドロップして読み込み", "Click to edit or drop an image" ) );
+			TSettings Edited = Settings; // 読み込み時の上書きの有効化もまとめて記録する。
+			if ( AcceptMeteringMaskImage( S, Edited.MeteringMask ) )
+			{
+				Edited.bOverrideMeteringMask = true;
+			}
+			if ( !Settings.MeteringMask.IsWhite() )
+			{
+				ImGui::SameLine( 0, Gap );
+				if ( TransformButton( false, false ) )
+				{
+					Edited.MeteringMask = Defaults.MeteringMask;
+				}
+			}
+			const bool bPainting = DrawMeteringMaskPopup( Edited.MeteringMask ); // 筆の濃さや表示だけの変更は履歴に残さない。
+			if ( Edited.bOverrideMeteringMask != Settings.bOverrideMeteringMask || Edited.MeteringMask != Settings.MeteringMask )
+			{
+				Commit( Edited, bPainting ? Key : nullptr );
+			}
+			ImGui::PopID();
+		}
 	}
 
 	void DrawComponents( FState& S, const FWorldObject& Object )

@@ -5,6 +5,8 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 
+struct FSceneExposure;
+
 // HDR の輝度を 64 区間で集計する。履歴は呼び出し側の描画先と視点に属する。
 class CDX12ExposureHistogram
 {
@@ -12,7 +14,7 @@ class CDX12ExposureHistogram
 	// 最初の利用時に集計用の資源を用意する。準備できなければ以後は基本測光に戻す。
 	bool Prepare( ID3D12Device* Device, D3D12_CPU_DESCRIPTOR_HANDLE OutputUav, D3D12_CPU_DESCRIPTOR_HANDLE OutputSrv );
 	// 入力は計算用に遷移済みの HDR 画像。指定の百分率で測り、結果を画素シェーダーから読める状態で返す。
-	void Measure( ID3D12GraphicsCommandList* Commands, ID3D12DescriptorHeap* Heap, D3D12_GPU_DESCRIPTOR_HANDLE Source, D3D12_GPU_DESCRIPTOR_HANDLE Output, float32 LowPercent, float32 HighPercent );
+	void Measure( ID3D12GraphicsCommandList* Commands, ID3D12DescriptorHeap* Heap, D3D12_GPU_DESCRIPTOR_HANDLE Source, D3D12_GPU_DESCRIPTOR_HANDLE Output, const FSceneExposure& Exposure );
 
   private:
 	// 2 段の計算パイプラインと作業用の表、結果 1 画素を作る。失敗時には記述子を書かない。

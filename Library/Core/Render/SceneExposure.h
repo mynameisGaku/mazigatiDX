@@ -3,6 +3,7 @@
 #include "Library/Core/Types/TypeDefinition.h"
 #include "Library/Core/Render/Photometry.h"
 #include "Library/Core/Render/SceneBloom.h"
+#include "Library/Core/Render/SceneMeteringMask.h"
 
 // 露出の決め方
 enum class ESceneExposureMode : uint8
@@ -34,6 +35,7 @@ struct FSceneExposure
 	// 段の範囲（これより外は、端の値にする）
 	static constexpr float32 MinEv = -16.0f;
 	static constexpr float32 MaxEv = 16.0f;
+	static constexpr float32 TransitionEv = 1.5f; // 方向別の順応を一定速度から指数減衰へ切り替える残りの段数。
 	static constexpr float32 MinPercentSpan = 0.1f; // 測光する範囲の最小幅（百分率の差）。
 
 	ESceneExposureMode Mode = ESceneExposureMode::Fixed;
@@ -45,6 +47,10 @@ struct FSceneExposure
 
 	float32 AutoLowPercent = 10.0f; // ヒストグラムで測光を始める累積割合（暗い側からの百分率）。
 	float32 AutoHighPercent = 90.0f; // 測光を終える累積割合（同じく暗い側からの百分率）。
+
+	float32 AutoSpeedUp = -1.0f; // 暗所から明所へ移ったときの段数毎秒。−1 は共通の順応速度を使う。
+	float32 AutoSpeedDown = -1.0f; // 明所から暗所へ移ったときの段数毎秒。−1 は共通の順応速度を使う。
+	FSceneMeteringMask MeteringMask; // 画面のどこを重く測るか。両方の測光方式で使う。
 
 	// 基本測光かヒストグラム測光を選んでいるかを返す。
 	bool IsAutomatic() const;

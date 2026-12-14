@@ -47,6 +47,10 @@ bool FWorldPostProcessSettings::IsValid() const
 	{
 		return false;
 	}
+	if ( !InRange( AutoSpeedUp, MinAutoSpeed, MaxAutoSpeed ) || !InRange( AutoSpeedDown, MinAutoSpeed, MaxAutoSpeed ) )
+	{
+		return false;
+	}
 	if ( !InRange( AutoMinEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) || !InRange( AutoMaxEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) || !InRange( AutoKey, MinAutoKey, MaxAutoKey ) || !InRange( AutoSpeed, MinAutoSpeed, MaxAutoSpeed ) )
 	{
 		return false;
@@ -54,7 +58,12 @@ bool FWorldPostProcessSettings::IsValid() const
 	return InRange( BlendWeight, 0.0f, 1.0f ) && InRange( ExposureEV, -4.0f, 4.0f ) && InRange( Vignette, 0.0f, 1.0f ) && InRange( Desaturation, 0.0f, 1.0f ) && InRange( BloomIntensity, 0.0f, 8.0f ) && InRange( BloomThreshold, 0.0f, 64.0f );
 }
 
+bool FWorldPostProcessSettings::HasAutoExposureOverrides() const
+{
+	return bOverrideAutoExposure || bOverrideAutoMinEv || bOverrideAutoMaxEv || bOverrideAutoKey || bOverrideAutoSpeed || bOverrideAutoLowPercent || bOverrideAutoHighPercent || bOverrideAutoSpeedUp || bOverrideAutoSpeedDown || bOverrideMeteringMask;
+}
+
 bool FWorldPostProcessSettings::HasOverrides() const
 {
-	return bOverrideExposure || bOverrideVignette || bOverrideDesaturation || bOverrideBloomIntensity || bOverrideBloomThreshold || bOverrideAutoExposure || bOverrideAutoMinEv || bOverrideAutoMaxEv || bOverrideAutoKey || bOverrideAutoSpeed || bOverrideAutoLowPercent || bOverrideAutoHighPercent;
+	return bOverrideExposure || bOverrideVignette || bOverrideDesaturation || bOverrideBloomIntensity || bOverrideBloomThreshold || HasAutoExposureOverrides();
 }

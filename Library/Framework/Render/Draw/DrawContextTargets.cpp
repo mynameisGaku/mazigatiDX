@@ -58,8 +58,22 @@ bool FDrawContextTargets::PushTargetWithExposure( FImageHandle Target, const FSc
 	}
 	const uint8 Flags = FDrawTargetWithExposureData::Flag | ( Bloom ? FDrawTargetWithBloomData::Flag : 0 ); // ブルームを上書きする場合だけ印を追加する。
 	const FDrawTargetWithBloomData Color{ Target.Value, Bloom && Bloom->bEnabled ? 1 : 0, Bloom ? Bloom->Intensity : 0.0f, Bloom ? Bloom->Threshold : 0.0f }; // 描画スレッドへポインターを持ち越さない。
-	const FDrawTargetWithExposureData Data{ Color, ViewId, static_cast<uint32>( Exposure.Mode ), Exposure.Ev, Exposure.AutoMinEv, Exposure.AutoMaxEv, Exposure.AutoKey, Exposure.AutoSpeed, Exposure.AutoLowPercent, Exposure.AutoHighPercent }; // この表示の設定一式。
-	Push( EDrawCommand::PushTarget, Flags, Data );
+	const FDrawTargetWithExposureData Data{ Color, ViewId, static_cast<uint32>( Exposure.Mode ), Exposure.Ev, Exposure.AutoMinEv, Exposure.AutoMaxEv, Exposure.AutoKey, Exposure.AutoSpeed, Exposure.AutoLowPercent, Exposure.AutoHighPercent, Exposure.AutoSpeedUp, Exposure.AutoSpeedDown }; // この表示の設定一式。
+	if ( Exposure.MeteringMask.IsWhite() )
+	{
+		Push( EDrawCommand::PushTarget, Flags, Data );
+	}
+	else
+	{
+		// 画像への参照を残さず、記録時の重みだけを命令の末尾へ複写する。
+		struct FMaskedTarget
+		{
+			FDrawTargetWithExposureData Header; // 固定部分。
+			FSceneMeteringMask Mask; // 表示中の視点の測光分布。
+		};
+		static_assert( sizeof( FMaskedTarget ) == sizeof( Data ) + sizeof( FSceneMeteringMask ) );
+		Push( EDrawCommand::PushTarget, Flags | FDrawTargetWithExposureData::MaskFlag, FMaskedTarget{ Data, Exposure.MeteringMask } );
+	}
 	return true;
 }
 

@@ -602,7 +602,7 @@ bool CDX12SceneColor::MeasureHistogram( ID3D12GraphicsCommandList* Commands, con
 	Output.ptr += static_cast<UINT64>( GetHistogramUavIndex() ) * SrvStride;
 	FSized& Set = Sets[Selected]; // ブルームや書き戻しの前に画素用へ戻す。
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE );
-	Histogram.Measure( Commands, SrvHeap.Get(), Input, Output, Exposure.AutoLowPercent, Exposure.AutoHighPercent );
+	Histogram.Measure( Commands, SrvHeap.Get(), Input, Output, Exposure );
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	return true;
 }
@@ -612,7 +612,9 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	const float32 Seconds = NMath::IsFinite( DeltaSeconds ) ? NMath::Clamp( DeltaSeconds, 0.0f, 1.0f ) : 0.0f;
 	const float32 Rate = 1.0f - NMath::Exp( -Seconds * Exposure.AutoSpeed ); // この時間で、目標へ近づく割合（対数で）
 	FExposureHistory& History = Histories[ExposureSlot]; // 同じフレームの後続パスは直前の結果をそのまま読む。
-	if ( bExposureHistory && Rate == 0.0f && History.MinEv == Exposure.AutoMinEv && History.MaxEv == Exposure.AutoMaxEv )
+	const bool bCanAdaptUp = Exposure.AutoSpeedUp < 0.0f ? Rate > 0.0f : Exposure.AutoSpeedUp > 0.0f; // 明所に入ったとき。
+	const bool bCanAdaptDown = Exposure.AutoSpeedDown < 0.0f ? Rate > 0.0f : Exposure.AutoSpeedDown > 0.0f; // 暗所に入ったとき。
+	if ( bExposureHistory && ( Seconds == 0.0f || ( !bCanAdaptUp && !bCanAdaptDown ) ) && History.MinEv == Exposure.AutoMinEv && History.MaxEv == Exposure.AutoMaxEv )
 	{
 		History.LastUse = ++ExposureUse;
 		History.Frame = ExposureFrameId;
@@ -621,11 +623,11 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	// 直接設定された極端な段数も倍率に変換できる範囲に収める。
 	const float32 MinScale = NMath::Pow( 2.0f, NMath::Clamp( Exposure.AutoMinEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) );
 	const float32 MaxScale = NMath::Pow( 2.0f, NMath::Clamp( Exposure.AutoMaxEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) );
-	const float32 Values[12] = { 1.0f, 0.0f, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, MinScale, MaxScale, 0.0f }; // 最初の測光では履歴を読まず目標に合わせる。
-	// 全範囲なら基本測光と同じ結果にし、計算用の資源も確保しない。
+	const float32 Values[12] = { FSceneExposure::TransitionEv, Seconds, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, MinScale, MaxScale, 0.0f, Exposure.AutoSpeedUp, Exposure.AutoSpeedDown }; // 方向は前回と目標の露出を比べて GPU が決める。
+	// 全範囲かつ一様な白なら従来の基本測光を使い、計算用の資源も確保しない。
 	const bool bTrim = Exposure.Mode == ESceneExposureMode::Histogram && ( Exposure.AutoLowPercent > 0.0f || Exposure.AutoHighPercent < 100.0f );
 	int32 Measurement = 3 * MaxSizes + 1; // 順応処理へ渡す 1 画素。
-	if ( bTrim && MeasureHistogram( Commands, Exposure ) )
+	if ( ( bTrim || !Exposure.MeteringMask.IsWhite() ) && MeasureHistogram( Commands, Exposure ) )
 	{
 		Measurement = GetHistogramUavIndex() + 1;
 	}

@@ -464,6 +464,7 @@ struct FDrawTargetWithBloomData
 struct FDrawTargetWithExposureData
 {
 	static constexpr uint8 Flag = 4; // ブルームを同時に指定する場合はその印も付ける。
+	static constexpr uint8 MaskFlag = 8; // 白以外のときだけ、このデータの直後に測光マスクが続く。
 	FDrawTargetWithBloomData Target; // 色の描画先と、同時に指定した場合のブルーム。
 	uint32 ViewId = 0; // 同じ画像を使う視点を区別する。
 	uint32 Mode = 0; // 固定か自動かを表す ESceneExposureMode の値。
@@ -474,6 +475,8 @@ struct FDrawTargetWithExposureData
 	float32 AutoSpeed = 0.0f; // 明るさの変化に追従する速さ。
 	float32 AutoLowPercent = 10.0f; // 暗い側から数えた測光範囲の下限。
 	float32 AutoHighPercent = 90.0f; // 暗い側から数えた測光範囲の上限。
+	float32 AutoSpeedUp = -1.0f; // 暗所から明所への順応速度。−1 なら共通値。
+	float32 AutoSpeedDown = -1.0f; // 明所から暗所への順応速度。−1 なら共通値。
 };
 
 // 色の描画先と、既存の別の描画先が所有する深度を組み合わせる。
@@ -1029,8 +1032,10 @@ inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithD
 	const bool bBloom = ( Command.Flags & FDrawTargetWithBloomData::Flag ) != 0; // 露出だけなら既定のブルームを変えない。
 	if ( bExposure || bBloom )
 	{
-		const int32 Size = bExposure ? sizeof( FDrawTargetWithExposureData ) : sizeof( FDrawTargetWithBloomData ); // 印と長さの両方を照合する。
-		if ( ( Command.Flags & ~( FDrawTargetWithBloomData::Flag | FDrawTargetWithExposureData::Flag ) ) != 0 || Command.NumDataWords != Size / 4 )
+		const bool bMask = Command.Has( FDrawTargetWithExposureData::MaskFlag ); // 測光マスクは露出のある命令だけで使う。
+		const int32 Size = bExposure ? sizeof( FDrawTargetWithExposureData ) : sizeof( FDrawTargetWithBloomData ); // 露出またはブルームの固定部分。
+		const int32 Words = Size / 4 + ( bMask ? FSceneMeteringMask::WordCount : 0 ); // 可変部分を含めた正確な長さ。
+		if ( ( bMask && !bExposure ) || ( Command.Flags & ~( FDrawTargetWithBloomData::Flag | FDrawTargetWithExposureData::Flag | FDrawTargetWithExposureData::MaskFlag ) ) != 0 || Command.NumDataWords != Words || !Command.Data )
 		{
 			return false;
 		}
@@ -1045,7 +1050,11 @@ inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithD
 			{
 				return false;
 			}
-			Exposure = { static_cast<ESceneExposureMode>( Packet.Mode ), Packet.Ev, Packet.AutoMinEv, Packet.AutoMaxEv, Packet.AutoKey, Packet.AutoSpeed, Packet.AutoLowPercent, Packet.AutoHighPercent };
+			Exposure = { static_cast<ESceneExposureMode>( Packet.Mode ), Packet.Ev, Packet.AutoMinEv, Packet.AutoMaxEv, Packet.AutoKey, Packet.AutoSpeed, Packet.AutoLowPercent, Packet.AutoHighPercent, Packet.AutoSpeedUp, Packet.AutoSpeedDown };
+			if ( bMask )
+			{
+				FMemory::Memcpy( Exposure.MeteringMask.Packed, Command.Data + Size / 4, sizeof( Exposure.MeteringMask.Packed ) );
+			}
 			if ( !Exposure.IsValid() )
 			{
 				return false;

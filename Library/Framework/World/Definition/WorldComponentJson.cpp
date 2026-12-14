@@ -146,9 +146,9 @@ namespace NWorldDefinitionJson
 		};
 
 		// 上書きの有無と設定値は独立して保持する。
-		constexpr TPostProcessField<bool> PostProcessFlags[] = { { "OverrideExposure", &FWorldPostProcessSettings::bOverrideExposure }, { "OverrideVignette", &FWorldPostProcessSettings::bOverrideVignette }, { "OverrideDesaturation", &FWorldPostProcessSettings::bOverrideDesaturation }, { "OverrideBloomIntensity", &FWorldPostProcessSettings::bOverrideBloomIntensity }, { "OverrideBloomThreshold", &FWorldPostProcessSettings::bOverrideBloomThreshold }, { "OverrideAutoExposure", &FWorldPostProcessSettings::bOverrideAutoExposure }, { "AutoExposure", &FWorldPostProcessSettings::bAutoExposure }, { "HistogramExposure", &FWorldPostProcessSettings::bHistogramExposure }, { "OverrideAutoMinEv", &FWorldPostProcessSettings::bOverrideAutoMinEv }, { "OverrideAutoMaxEv", &FWorldPostProcessSettings::bOverrideAutoMaxEv }, { "OverrideAutoKey", &FWorldPostProcessSettings::bOverrideAutoKey }, { "OverrideAutoSpeed", &FWorldPostProcessSettings::bOverrideAutoSpeed }, { "OverrideAutoLowPercent", &FWorldPostProcessSettings::bOverrideAutoLowPercent }, { "OverrideAutoHighPercent", &FWorldPostProcessSettings::bOverrideAutoHighPercent } };
+		constexpr TPostProcessField<bool> PostProcessFlags[] = { { "OverrideExposure", &FWorldPostProcessSettings::bOverrideExposure }, { "OverrideVignette", &FWorldPostProcessSettings::bOverrideVignette }, { "OverrideDesaturation", &FWorldPostProcessSettings::bOverrideDesaturation }, { "OverrideBloomIntensity", &FWorldPostProcessSettings::bOverrideBloomIntensity }, { "OverrideBloomThreshold", &FWorldPostProcessSettings::bOverrideBloomThreshold }, { "OverrideAutoExposure", &FWorldPostProcessSettings::bOverrideAutoExposure }, { "AutoExposure", &FWorldPostProcessSettings::bAutoExposure }, { "HistogramExposure", &FWorldPostProcessSettings::bHistogramExposure }, { "OverrideAutoMinEv", &FWorldPostProcessSettings::bOverrideAutoMinEv }, { "OverrideAutoMaxEv", &FWorldPostProcessSettings::bOverrideAutoMaxEv }, { "OverrideAutoKey", &FWorldPostProcessSettings::bOverrideAutoKey }, { "OverrideAutoSpeed", &FWorldPostProcessSettings::bOverrideAutoSpeed }, { "OverrideAutoLowPercent", &FWorldPostProcessSettings::bOverrideAutoLowPercent }, { "OverrideAutoHighPercent", &FWorldPostProcessSettings::bOverrideAutoHighPercent }, { "OverrideAutoSpeedUp", &FWorldPostProcessSettings::bOverrideAutoSpeedUp }, { "OverrideAutoSpeedDown", &FWorldPostProcessSettings::bOverrideAutoSpeedDown }, { "OverrideMeteringMask", &FWorldPostProcessSettings::bOverrideMeteringMask } };
 		// 共通の混合比と個々の効果の値。未指定の項目は構造体の既定値を使う。
-		constexpr TPostProcessField<float32> PostProcessNumbers[] = { { "BlendWeight", &FWorldPostProcessSettings::BlendWeight }, { "ExposureEV", &FWorldPostProcessSettings::ExposureEV }, { "Vignette", &FWorldPostProcessSettings::Vignette }, { "Desaturation", &FWorldPostProcessSettings::Desaturation }, { "BloomIntensity", &FWorldPostProcessSettings::BloomIntensity }, { "BloomThreshold", &FWorldPostProcessSettings::BloomThreshold }, { "AutoMinEv", &FWorldPostProcessSettings::AutoMinEv }, { "AutoMaxEv", &FWorldPostProcessSettings::AutoMaxEv }, { "AutoKey", &FWorldPostProcessSettings::AutoKey }, { "AutoSpeed", &FWorldPostProcessSettings::AutoSpeed }, { "AutoLowPercent", &FWorldPostProcessSettings::AutoLowPercent }, { "AutoHighPercent", &FWorldPostProcessSettings::AutoHighPercent } };
+		constexpr TPostProcessField<float32> PostProcessNumbers[] = { { "BlendWeight", &FWorldPostProcessSettings::BlendWeight }, { "ExposureEV", &FWorldPostProcessSettings::ExposureEV }, { "Vignette", &FWorldPostProcessSettings::Vignette }, { "Desaturation", &FWorldPostProcessSettings::Desaturation }, { "BloomIntensity", &FWorldPostProcessSettings::BloomIntensity }, { "BloomThreshold", &FWorldPostProcessSettings::BloomThreshold }, { "AutoMinEv", &FWorldPostProcessSettings::AutoMinEv }, { "AutoMaxEv", &FWorldPostProcessSettings::AutoMaxEv }, { "AutoKey", &FWorldPostProcessSettings::AutoKey }, { "AutoSpeed", &FWorldPostProcessSettings::AutoSpeed }, { "AutoLowPercent", &FWorldPostProcessSettings::AutoLowPercent }, { "AutoHighPercent", &FWorldPostProcessSettings::AutoHighPercent }, { "AutoSpeedUp", &FWorldPostProcessSettings::AutoSpeedUp }, { "AutoSpeedDown", &FWorldPostProcessSettings::AutoSpeedDown } };
 
 		// 省略は既定値のまま残し、数値や文字列から真偽値には変換しない。
 		bool ReadFlag( const NlohmannJson& Json, const char* Key, bool& InOutValue )
@@ -187,6 +187,31 @@ namespace NWorldDefinitionJson
 			return true;
 		}
 
+		// 左上から行ごとに並べた重みを読む。個数、型、範囲が違う場合は元の部品を残せるよう失敗を返す。
+		bool ReadMeteringMask( const NlohmannJson& Json, FSceneMeteringMask& Mask )
+		{
+			const auto It = Json.find( "MeteringMask" ); // 既存ワールドでは項目を省略できる。
+			if ( It == Json.end() )
+			{
+				return true;
+			}
+			constexpr int32 Size = FSceneMeteringMask::Size; // 1 行に含まれる重みの数。
+			if ( !It->is_array() || It->size() != Size * Size )
+			{
+				return false;
+			}
+			for ( int32 Index = 0; Index < Size * Size; ++Index )
+			{
+				const auto& Value = ( *It )[Index]; // 負数や大きすぎる整数を 1 バイトへ丸めない。
+				if ( !Value.is_number_integer() || Value < 0 || Value > 255 )
+				{
+					return false;
+				}
+				Mask.SetWeight( Index % Size, Index / Size, Value.get<uint8>() );
+			}
+			return true;
+		}
+
 		// 既定値と異なる項目だけを保存する。上書きを外した数値も保持する。
 		NlohmannJson PostProcessToJson( const FWorldPostProcessSettings& Settings )
 		{
@@ -204,6 +229,16 @@ namespace NWorldDefinitionJson
 				if ( Settings.*Field.Member != Default.*Field.Member )
 				{
 					Json[Field.Key] = Settings.*Field.Member;
+				}
+			}
+			if ( !Settings.MeteringMask.IsWhite() )
+			{
+				constexpr int32 Size = FSceneMeteringMask::Size; // 格納形式に依存せず画面の行順で保存する。
+				auto& Weights = Json["MeteringMask"]; // 上書きを外したマスクも次の編集時に復元する。
+				Weights = NlohmannJson::array();
+				for ( int32 Index = 0; Index < Size * Size; ++Index )
+				{
+					Weights.push_back( Settings.MeteringMask.GetWeight( Index % Size, Index / Size ) );
 				}
 			}
 			return Json;
@@ -230,7 +265,7 @@ namespace NWorldDefinitionJson
 					return false;
 				}
 			}
-			return true;
+			return ReadMeteringMask( Json, Settings.MeteringMask );
 		}
 	}
 

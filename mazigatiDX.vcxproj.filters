@@ -28,6 +28,9 @@
     <ClCompile Include="Library\Core\Render\SceneExposure.cpp">
       <Filter>Library\Core\Render</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Core\Render\SceneMeteringMask.cpp">
+      <Filter>Library\Core\Render</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Core\Render\BufferResourceHandle.cpp">
       <Filter>Library\Core\Render</Filter>
     </ClCompile>
@@ -2647,6 +2650,9 @@
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Render\SceneExposure.h">
+      <Filter>Library\Core\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Core\Render\SceneMeteringMask.h">
       <Filter>Library\Core\Render</Filter>
     </ClInclude>
     <ClInclude Include="Library\Core\Render\BufferResourceHandle.h">

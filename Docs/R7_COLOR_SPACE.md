@@ -170,13 +170,35 @@ PBR Neutral の足元（暗い部分を最大 0.04 引き下げる）は使わ�
 
 ## 視点別の自動露出
 
-[カメラとボリュームの設定](EDITOR_WORKSPACE.md#自動露出)は、ゲームの `IRenderLookSettings::GetSceneExposure()` を下地にする。[Epic の自動露出](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine)の Basic と Histogram を参考に、3D が触れた範囲の対数輝度を測る。既定は固定露出のまま。EV は測定後に掛ける光の倍率を 2 の指数で表す。UE の EV100 と値の向きや基準は異なる。順応速度は明暗共通の指数減衰係数。
+[カメラとボリュームの設定](EDITOR_WORKSPACE.md#自動露出)は、ゲームの `IRenderLookSettings::GetSceneExposure()` を下地にする。[Epic の自動露出](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine)の Basic と Histogram を参考に、3D が触れた範囲の対数輝度を測る。既定は固定露出のまま。EV は測定後に掛ける光の倍率を 2 の指数で表す。UE の EV100 と値の向きや基準は異なる。明暗別の速度を指定しない場合は従来の共通係数を使う。
 
 - `NWorld::PushViewTarget` に描画先、合成済みの環境と視点番号を渡す。独自の描画では `PushTargetWithExposure( Target, Exposure, ViewId, Bloom )` を使える。最後の引数は省略でき、指定した値は記録時点にコピーする。DX12 標準表示の単一 RGBA8 で適用する。深度共有とは同時指定できない。互換表示と DxLib は通常描画、Null は命令を検査する。
 - 描画先の資源番号と視点番号の組で履歴を選ぶ。同じ大きさでも違う画像やカメラの露出は使わない。初回は直接目標へ合わせ、固定に切り替えた視点は再び自動にしたときに測り直す。順応中に範囲を狭めたときは、結果を直ちに新しい上下限に収める。
 - 測光と集計の画像は共有する。履歴には視点ごとに 1 画素の画像を 2 枚ずつ使い、描画器ごとに最大 8 組まで保持する。最初の 1 組は初期化時、残りは必要になった時点で作る。満杯なら最も長く使われていない組から再利用する。記述子の書き換えや CPU への読み戻しは行わない。追加の履歴を確保できなければ、その表示は固定露出で描く。
 - 一つのフレームで時間を進めるのは各視点の最初の 3D 区間だけ。後から粒子を重ねる区間などで時間が進まず上下限も同じなら測光と集計、順応の 3 パスを省く。別の視点には同じフレームの経過時間を渡す。
 - `RunRenderTargetTests.ps1` は同じ画像を使う二つの視点、同じ視点番号の別画像、同一フレームの再描画、固定への切り替え、画面内に 3D の面がある場合とない場合の上下限の変更、8 組を超える再利用を実機と WARP で確認する。
+
+### 方向別の順応と測光マスク
+
+ゲームから画面の中央を重視して測る例。エディターの[測光マスクの編集](EDITOR_WORKSPACE.md#測光マスクの編集)でも同じ値を作れる。
+
+```cpp
+if ( auto* Look = GetAppSubsystem<IRenderLookSettings>() )
+{
+    FSceneExposure Exposure = Look->GetSceneExposure(); // 現在の範囲と補正を使う。
+    Exposure.Mode = ESceneExposureMode::Auto;
+    Exposure.AutoSpeedUp = 3.0f;
+    Exposure.AutoSpeedDown = 1.0f;
+    Exposure.MeteringMask.SetCenterWeighted();
+    Look->SetSceneExposure( Exposure );
+}
+```
+
+- `AutoSpeedUp` は暗所から明所へ移り露出倍率が下がる方向、`AutoSpeedDown` は逆方向の速度。ワールドの入力範囲は 0～20 EV/s。0 は初回の測光後にその方向の変化を止める。`FSceneExposure` の既定値 −1 はその方向に共通係数 `AutoSpeed` を使う。カメラやボリュームで項目の上書きが無効なら、それまでの設定を引き継ぐ。
+- `SceneColor.hlsl` の `ApproachExposure` は目標との差が 1.5 EV を超える間は一定速度で進む。残り 1.5 EV からは、残差に `exp(−速度 × 秒数 / 1.5)` を掛ける。切り替え点で速度が連続する。途中で境界を通過したフレームは、通過後の時間だけを指数減衰に使う。
+- `FSceneMeteringMask` は画面左上から横に並べた 12 × 12 個の 8 ビット値。`SetWeight` で個々の重み、`SetUniform` で全域の重みを変える。`SetFromImage` は赤チャンネルを各区画との重なり面積で平均する。無効な寸法や画素数なら変更せずに失敗する。ワールドには変換後の値だけを保存する。
+- マスクの合成は同じ位置の重みを混ぜ、最も近い整数へ丸める。全白の場合は命令にマスク本体を付けない。ほかのマスクでは GPU が隣接する 4 点を補間し、3D が触れた割合に掛けて集計する。基本測光でもこの場合は集計用のシェーダーを使い、範囲を 0～100% とする。ヒストグラム測光は重みを掛けてから両端を除く。
+- 有効な重みがないときは直前の倍率を使う。初回は 1 倍とし、どちらも設定した上下限に収める。マスクの黒い部分も最後の表示には同じ露出が掛かる。
 
 ### ヒストグラム測光
 
@@ -196,8 +218,8 @@ if ( auto* Look = GetAppSubsystem<IRenderLookSettings>() )
 - `AutoLowPercent` と `AutoHighPercent` は暗い側からの累積割合。既定はこのエンジン独自の 10～90%。0～100% で最小幅は 0.1 ポイント。両端が 0 と 100 のときは基本測光と共通の処理を使う。設定値が不正なら記録時と実行時の両方で拒否する。
 - `EngineContent/Shaders/DX12/ExposureHistogram.hlsl` の `BuildCS` は画面を最大 128 × 128 点で均等に測る。16 × 16 個の群がそれぞれ 8 × 8 点までを扱い、3D の面が触れた割合を重みにする。対数輝度の −14～+16 を 64 区間に分け、区間ごとに重みの和と対数輝度の加重和を持つ。小さい画像は全画素を測る。
 - `ReduceCS` は各区間と指定した範囲の重なりだけを使い、両端にかかる区間は割合で按分する。区間の代表値には実際に測った平均を使う。結果の 1 画素を基本測光と同じ `AdaptPS` へ渡す。空の画像は直前の露出を範囲内に保つ。測光モードの変更だけで履歴を消去しない。
-- `CDX12ExposureHistogram` は最初に必要になった時にパイプライン、128 KiB の集計表と 1 画素の出力を作る。描画器内で視点ごとに順番に再利用する。準備できない場合は警告を一度記録して基本測光へ戻す。処理順は [Direct3D 12 のリソースバリア](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)と[群内の同期](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/groupmemorybarrierwithgroupsync)で保証する。
-- 対象は DX12 標準表示のシーン描画。独立した `Materials` 見本の明示的な HDR 表示は既存の基本測光を使う。明暗で別々の順応速度や測光マスクは未対応。
+- `CDX12ExposureHistogram` は最初に必要になった時にパイプライン、128 KiB の集計表と 1 画素の出力を作る。描画器内で視点ごとに順番に再利用する。準備できない場合は警告を一度記録してマスクなしの基本測光へ戻す。処理順は [Direct3D 12 のリソースバリア](https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12)と[群内の同期](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/groupmemorybarrierwithgroupsync)で保証する。
+- 対象は DX12 標準表示のシーン描画。独立した `Materials` 見本の明示的な HDR 表示には、マスクなしの基本測光と共通の順応速度を使う。
 - `RunRenderTargetTests.ps1` では明暗の二分割、境界の按分、画面の 1/8 の明るい面、背景の除外、履歴の独立、空の画面と 257 × 131 の画像を画素で確かめる。
 
 ## カメラとボリュームによるブルームの調整（2026-12-14）

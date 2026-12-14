@@ -2,6 +2,7 @@
 #include "DX12ExposureHistogram.h"
 #include "MazigatiEngineShaderSources.generated.h"
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Render/SceneExposure.h"
 #include <d3dcompiler.h>
 
 DEFINE_LOG_CATEGORY_STATIC( LogDX12ExposureHistogram, Log )
@@ -15,7 +16,7 @@ bool CDX12ExposureHistogram::Prepare( ID3D12Device* Device, D3D12_CPU_DESCRIPTOR
 		if ( !bReady )
 		{
 			// 途中まで用意した資源を残さない。失敗した時点ではまだ GPU に渡していない。
-			LOG( LogDX12ExposureHistogram, Warning, "Histogram metering unavailable. Using basic metering." );
+			LOG( LogDX12ExposureHistogram, Warning, "Weighted metering unavailable. Using unmasked basic metering." );
 			Root.Reset();
 			Build.Reset();
 			Reduce.Reset();
@@ -42,7 +43,8 @@ bool CDX12ExposureHistogram::Initialize( ID3D12Device* Device, D3D12_CPU_DESCRIP
 	Parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
 	Parameters[2].DescriptorTable = { 1, &Output };
 	Parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-	Parameters[3].Constants.Num32BitValues = 2;
+	static_assert( FSceneMeteringMask::Size == 12 && FSceneMeteringMask::WordCount == 36 ); // ExposureHistogram.hlsl の 9 個の uint4 と一致させる。
+	Parameters[3].Constants.Num32BitValues = 4 + FSceneMeteringMask::WordCount;
 	D3D12_ROOT_SIGNATURE_DESC Signature = {}; // どちらの計算でも同じ資源を使う。
 	Signature.NumParameters = 4;
 	Signature.pParameters = Parameters;
@@ -104,7 +106,7 @@ bool CDX12ExposureHistogram::Initialize( ID3D12Device* Device, D3D12_CPU_DESCRIP
 	return true;
 }
 
-void CDX12ExposureHistogram::Measure( ID3D12GraphicsCommandList* Commands, ID3D12DescriptorHeap* Heap, D3D12_GPU_DESCRIPTOR_HANDLE Source, D3D12_GPU_DESCRIPTOR_HANDLE Output, float32 LowPercent, float32 HighPercent )
+void CDX12ExposureHistogram::Measure( ID3D12GraphicsCommandList* Commands, ID3D12DescriptorHeap* Heap, D3D12_GPU_DESCRIPTOR_HANDLE Source, D3D12_GPU_DESCRIPTOR_HANDLE Output, const FSceneExposure& Exposure )
 {
 	D3D12_RESOURCE_BARRIER Write = {}; // 前の視点が読んだ 1 画素を再利用する。
 	Write.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -117,8 +119,10 @@ void CDX12ExposureHistogram::Measure( ID3D12GraphicsCommandList* Commands, ID3D1
 	Commands->SetComputeRootDescriptorTable( 0, Source );
 	Commands->SetComputeRootUnorderedAccessView( 1, Partials->GetGPUVirtualAddress() );
 	Commands->SetComputeRootDescriptorTable( 2, Output );
-	const float32 Bounds[2] = { LowPercent * 0.01f, HighPercent * 0.01f }; // GPU 側は 0～1 の累積割合で処理する。
-	Commands->SetComputeRoot32BitConstants( 3, 2, Bounds, 0 );
+	const bool bTrim = Exposure.Mode == ESceneExposureMode::Histogram; // 基本測光にマスクだけを指定したときは分布全体を使う。
+	const float32 Bounds[4] = { bTrim ? Exposure.AutoLowPercent * 0.01f : 0.0f, bTrim ? Exposure.AutoHighPercent * 0.01f : 1.0f, Exposure.MeteringMask.IsWhite() ? 0.0f : 1.0f, 0.0f }; // 先頭の 4 枠の直後に重みを置く。
+	Commands->SetComputeRoot32BitConstants( 3, 4, Bounds, 0 );
+	Commands->SetComputeRoot32BitConstants( 3, FSceneMeteringMask::WordCount, Exposure.MeteringMask.Packed, 4 );
 	Commands->SetPipelineState( Build.Get() );
 	Commands->Dispatch( 16, 16, 1 );
 	D3D12_RESOURCE_BARRIER Table = {}; // 全群が書き終えた表を次の計算で読む。

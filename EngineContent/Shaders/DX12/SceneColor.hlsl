@@ -188,7 +188,28 @@ float2 ReduceLuminance()
 	return total;
 }
 
-float4 AdaptLuminance(float2 measured, float previous, bool bReset, float rate, float3 settings)
+// 明るい場所では露出倍率を下げる。目標までの残り段数が小さくなったら、速度を保ったまま指数減衰へつなぐ。
+float ApproachExposure(float previous, float target, float rate, float4 motion)
+{
+	float delta = log2(target) - log2(previous);
+	float speed = delta < 0.0 ? motion.z : motion.w;
+	if (speed < 0.0)
+	{
+		return exp2(lerp(log2(previous), log2(target), rate)); // 方向を指定していないときは従来の共通速度。
+	}
+	float travel = speed * motion.y; // このフレームで一定速度のまま進める段数。
+	if (travel <= 0.0 || delta == 0.0)
+	{
+		return previous;
+	}
+	float distanceEv = abs(delta);
+	float linearEv = max(0.0, distanceEv - motion.x);
+	// 1 フレームの途中で切り替え点を通過する場合、残り時間だけを指数減衰に使う。
+	float remaining = travel <= linearEv ? distanceEv - travel : min(distanceEv, motion.x) * exp(-(travel - linearEv) / motion.x);
+	return exp2(log2(target) - sign(delta) * remaining);
+}
+
+float4 AdaptLuminance(float2 measured, float previous, bool bReset, float rate, float3 settings, float4 motion)
 {
 	bool bFresh = bReset || !(previous > 0.0) || !(previous < 1.0e30);
 	if (measured.y < 1.0e-3)
@@ -198,7 +219,7 @@ float4 AdaptLuminance(float2 measured, float previous, bool bReset, float rate, 
 	}
 	float average = exp2(measured.x / measured.y);
 	float target = clamp(settings.x / average, settings.y, settings.z);
-	float adapted = bFresh ? target : exp2(lerp(log2(previous), log2(target), rate));
+	float adapted = bFresh ? target : ApproachExposure(previous, target, rate, motion);
 	// 領域の移動で許容範囲が狭まったら、順応中でも新しい上下限を守る。
 	return float4(clamp(adapted, settings.y, settings.z), 0.0, 0.0, 0.0);
 }
@@ -215,7 +236,7 @@ float4 ReducePS(FullScreen i) : SV_Target
 
 float4 AdaptPS(FullScreen i) : SV_Target
 {
-	return AdaptLuminance(source.Load(int3(0, 0, 0)).rg, exposureTexture.Load(int3(0, 0, 0)).r, resolveParams.z > 0.5, resolveParams.w, adaptParams.xyz);
+	return AdaptLuminance(source.Load(int3(0, 0, 0)).rg, exposureTexture.Load(int3(0, 0, 0)).r, resolveParams.z > 0.5, resolveParams.w, adaptParams.xyz, float4(resolveParams.xy, bloomParams.xy));
 }
 
 // HDR の画像全体を測る。A は通常の透明度で、区間の描画範囲ではない。
@@ -229,7 +250,7 @@ float4 HdrExposureAdaptPS(HdrDisplayInput i) : SV_Target
 {
 	bool bReset = hdrDisplayParams.w < 0.0;
 	float previous = bReset ? 1.0 : exposureTexture.Load(int3(0, 0, 0)).r;
-	return AdaptLuminance(ReduceLuminance(), previous, bReset, max(0.0, hdrDisplayParams.w), hdrDisplayParams.xyz);
+	return AdaptLuminance(ReduceLuminance(), previous, bReset, max(0.0, hdrDisplayParams.w), hdrDisplayParams.xyz, float4(1.5, 0.0, -1.0, -1.0));
 }
 
 // 書き込んだ倍率を、次のフレームが読む 1 画素へ保存する。

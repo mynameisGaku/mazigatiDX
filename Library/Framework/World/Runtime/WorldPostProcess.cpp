@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "WorldPostProcess.h"
 #include "Library/Core/Interfaces/Render/IRenderLookSettings.h"
+#include "Library/Core/Types/Numeric.h"
+#include "Library/Math/MathUtils.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Component/TransformComponent.h"
 #include "Library/Framework/World/Runtime/WorldSpawner.h"
@@ -25,10 +27,37 @@ namespace
 		return Base;
 	}
 
+	// 方向別の速さが未指定なら、共通の速さを直線と指数が切り替わる位置での段数に換算する。
+	float32 BlendAdaptationSpeed( float32 Current, float32 Common, float32 Target, float32 Weight )
+	{
+		const float64 Base = Current < 0.0f ? static_cast<float64>( Common ) * FSceneExposure::TransitionEv : Current; // ゲームから指定した大きな値も換算中にあふれさせない。
+		const float64 Speed = Base * ( 1.0 - Weight ) + Target * Weight; // 重みが 1 なら元の速さに関係なく指定値になる。
+		return static_cast<float32>( NMath::Min( Speed, static_cast<float64>( TNumericLimits<float32>::Max() ) ) );
+	}
+
+	// 画面内の同じ位置の重みを混ぜる。領域の内側などで強さが最大ならそのままコピーする。
+	void BlendMeteringMask( FSceneMeteringMask& Current, const FSceneMeteringMask& Target, float32 Weight )
+	{
+		if ( Weight >= 1.0f )
+		{
+			Current = Target;
+			return;
+		}
+		for ( int32 Y = 0; Y < FSceneMeteringMask::Size; ++Y )
+		{
+			for ( int32 X = 0; X < FSceneMeteringMask::Size; ++X )
+			{
+				const float32 Base = Current.GetWeight( X, Y ); // この位置で下位の領域まで合成した重み。
+				const float32 Value = NMath::Lerp( Base, static_cast<float32>( Target.GetWeight( X, Y ) ), Weight ); // 領域の縁とカメラの混合比を反映する。
+				Current.SetWeight( X, Y, static_cast<uint8>( NMath::RoundToInt( Value ) ) );
+			}
+		}
+	}
+
 	// 露出の方式は重みが正の領域で切り替え、数値は個別に混ぜる。ゲームが設定した補正の段数は保つ。
 	void BlendAutoExposure( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings, float32 Weight )
 	{
-		if ( !( Settings.bOverrideAutoExposure || Settings.bOverrideAutoMinEv || Settings.bOverrideAutoMaxEv || Settings.bOverrideAutoKey || Settings.bOverrideAutoSpeed || Settings.bOverrideAutoLowPercent || Settings.bOverrideAutoHighPercent ) )
+		if ( !Settings.HasAutoExposureOverrides() )
 		{
 			return;
 		}
@@ -68,6 +97,18 @@ namespace
 		if ( Settings.bOverrideAutoSpeed )
 		{
 			Exposure.AutoSpeed = Blend( Exposure.AutoSpeed, Settings.AutoSpeed );
+		}
+		if ( Settings.bOverrideAutoSpeedUp )
+		{
+			Exposure.AutoSpeedUp = BlendAdaptationSpeed( Exposure.AutoSpeedUp, Exposure.AutoSpeed, Settings.AutoSpeedUp, Weight );
+		}
+		if ( Settings.bOverrideAutoSpeedDown )
+		{
+			Exposure.AutoSpeedDown = BlendAdaptationSpeed( Exposure.AutoSpeedDown, Exposure.AutoSpeed, Settings.AutoSpeedDown, Weight );
+		}
+		if ( Settings.bOverrideMeteringMask )
+		{
+			BlendMeteringMask( Exposure.MeteringMask, Settings.MeteringMask, Weight );
 		}
 		// 上位のカメラで測光方式だけを切り替える場合に備え、領域の設定値は方式を問わず合成する。
 		if ( Settings.bOverrideAutoLowPercent )

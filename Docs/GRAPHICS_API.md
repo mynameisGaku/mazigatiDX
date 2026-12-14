@@ -38,7 +38,7 @@
 }
 ```
 
-`Rendering.Look` の省略時は `compat`。既存の見た目を保つ。`standard` では HDR 描画を使い、[カメラや領域ごとのブルーム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)や[自動露出](EDITOR_WORKSPACE.md#自動露出)を設定できる。ゲームからは `FSceneExposure::Mode` に固定の `Fixed`、基本測光の `Auto`、または [ヒストグラム測光](R7_COLOR_SPACE.md#ヒストグラム測光)の `Histogram` を選べる。`--dx12-look=compat` または `--dx12-look=standard` を明示すると起動引数が優先される。エディターへ明示した引数はそこから再生するゲームにも渡す。DxLib と Null の描画は変わらない。
+`Rendering.Look` の省略時は `compat`。既存の見た目を保つ。`standard` では HDR 描画を使い、[カメラや領域ごとのブルーム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)や[自動露出](EDITOR_WORKSPACE.md#自動露出)を設定できる。ゲームからは `FSceneExposure::Mode` に固定の `Fixed`、基本測光の `Auto`、または [ヒストグラム測光](R7_COLOR_SPACE.md#ヒストグラム測光)の `Histogram` を選べる。両方の自動測光で[明暗別の順応速度と測光マスク](R7_COLOR_SPACE.md#方向別の順応と測光マスク)を使える。`--dx12-look=compat` または `--dx12-look=standard` を明示すると起動引数が優先される。エディターへ明示した引数はそこから再生するゲームにも渡す。DxLib と Null の描画は変わらない。
 
 ## 起動の優先順位
 
