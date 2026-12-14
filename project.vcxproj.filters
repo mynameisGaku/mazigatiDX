@@ -13,6 +13,15 @@
     <ClCompile Include="Source\Object\OrbitMarker.cpp">
       <Filter>Source\Object</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Object\Mover.cpp">
+      <Filter>Source\Object</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Object\CameraControl.cpp">
+      <Filter>Source\Object</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Object\MovingActor.cpp">
+      <Filter>Source\Object</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Object\PhysicsObjects.cpp">
       <Filter>Source\Object</Filter>
     </ClCompile>
@@ -619,6 +628,15 @@
       <Filter>Source\Application</Filter>
     </ClInclude>
     <ClInclude Include="Source\Object\OrbitMarker.h">
+      <Filter>Source\Object</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Object\Mover.h">
+      <Filter>Source\Object</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Object\CameraControl.h">
+      <Filter>Source\Object</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Object\MovingActor.h">
       <Filter>Source\Object</Filter>
     </ClInclude>
     <ClInclude Include="Source\Object\PhysicsObjects.h">

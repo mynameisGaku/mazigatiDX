@@ -524,6 +524,7 @@ namespace
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Collider = FWorldCollider();
 			}
+			NWorldEditorUI::DrawScriptMenu( S, Object );
 			ImGui::EndPopup();
 		}
 	}
@@ -547,9 +548,14 @@ namespace
 			{
 				const auto Row = [&]( bool bExists, const char* Key, const char* Label )
 				{
-					if ( bExists && ImGui::Selectable( Label, S.InspectorComponent == Key ) )
+					if ( bExists )
 					{
-						S.InspectorComponent = Key;
+						ImGui::PushID( Key );
+						if ( ImGui::Selectable( Label, S.InspectorComponent == Key ) )
+						{
+							S.InspectorComponent = Key;
+						}
+						ImGui::PopID();
 					}
 				};
 				Row( Object.Model.IsSet(), "Model", Text( "モデル", "Model" ) );
@@ -561,6 +567,11 @@ namespace
 				Row( Object.Sound.IsSet(), "Sound", Text( "サウンド", "Sound" ) );
 				Row( Object.Effect.IsSet(), "Effect", Text( "エフェクト", "Effect" ) );
 				Row( Object.Collider.IsSet(), "Collider", Text( "コライダー", "Collider" ) );
+				for ( const FString& Name : Object.Scripts )
+				{
+					const FString Key = "Script." + Name; // 組み込みの部品と同じ名前でも別々に選べる。
+					Row( true, *Key, Name.IsEmpty() ? Text( "無効な型名", "Invalid class" ) : *Name );
+				}
 				ImGui::TreePop();
 			}
 		}
@@ -1595,7 +1606,8 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 		return;
 	}
 	const int32 Id = Object->Id;
-	if ( S.InspectorObject != Id )
+	// 取り消しで部品が消えたら、存在しない部品の絞り込みも解除する。
+	if ( S.InspectorObject != Id || ( S.InspectorComponent.StartsWith( "Script." ) && !Object->Scripts.Contains( S.InspectorComponent.Mid( 7 ) ) ) )
 	{
 		S.InspectorObject = Id;
 		S.InspectorComponent.Empty();
@@ -1606,7 +1618,7 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	DrawComponentTree( S, *Object );
 	if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
 	{
-		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（最後の 1 個を編集）", "%d selected (editing last)" ), Session.GetSelection().Num() );
+		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（親クラス変更・C++ 追加と削除は一括）", "%d selected (class change, script add/remove apply to all)" ), Session.GetSelection().Num() );
 	}
 	if ( !ImGui::BeginChild( "##Properties" ) )
 	{
@@ -1619,6 +1631,8 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	{
 		DrawTransformSection( S, *Object );
 	}
+	Object = Session.Document.Get().FindObject( Id );
+	NWorldEditorUI::DrawClassSettings( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
 	DrawComponents( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );

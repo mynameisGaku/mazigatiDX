@@ -268,6 +268,9 @@
     <ClCompile Include="Library\DebugUI\World\WorldEditorPanels.cpp">
       <Filter>Library\DebugUI\World</Filter>
     </ClCompile>
+    <ClCompile Include="Library\DebugUI\World\WorldEditorScripts.cpp">
+      <Filter>Library\DebugUI\World</Filter>
+    </ClCompile>
     <ClCompile Include="Library\DebugUI\World\WorldEditorViewport.cpp">
       <Filter>Library\DebugUI\World</Filter>
     </ClCompile>
@@ -1262,6 +1265,9 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
     <ClCompile Include="Library\Framework\World\Runtime\WorldSpawner.cpp">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Framework\World\Runtime\WorldScriptRegistry.cpp">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
     <ClCompile Include="Library\Json\JsonObject.cpp">
@@ -3006,6 +3012,9 @@
     <ClInclude Include="Library\DebugUI\World\WorldEditor.h">
       <Filter>Library\DebugUI\World</Filter>
     </ClInclude>
+    <ClInclude Include="Library\DebugUI\World\WorldClassChoice.h">
+      <Filter>Library\DebugUI\World</Filter>
+    </ClInclude>
     <ClInclude Include="Library\DebugUI\World\WorldPlacementHistory.h">
       <Filter>Library\DebugUI\World</Filter>
     </ClInclude>
@@ -4213,6 +4222,9 @@
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="Library\Framework\World\Runtime\WorldSpawner.h">
+      <Filter>Library\Framework\World\Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\World\Runtime\WorldScriptRegistry.h">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
     <ClInclude Include="Library\Json\JsonHelpers.h">

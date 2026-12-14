@@ -1,4 +1,6 @@
 ﻿#include "WorldSpawner.h"
+#include "WorldScriptRegistry.h"
+#include "Library/Core/Thread/GameThread.h"
 
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Log/Log.h"
@@ -264,6 +266,7 @@ void FWorldInstance::Despawn()
 //=============================================================================
 FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>& Definition, const FWorldBindings& Bindings, const FWorldSpawnOptions& Options )
 {
+	GAME_THREAD_ONLY( FWorldInstance() );
 	FWorldInstance Instance;
 	Instance.SetDefinition( Definition );
 	FWorldSpawnReport& Report = Instance.EditReport();
@@ -304,25 +307,42 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 	{
 		const FWorldObject& Definition_ = World.Objects[Index];
 
-		TSharedPtr<CGameObject> Object = Scene.SpawnObject<CGameObject>();
+		const TSharedPtr<CGameObject>* Parent = Definition_.Parent != WorldNoId ? Placed.Find( Definition_.Parent ) : nullptr; // 本当の親がない場合だけ最上位に置く。
+		CGameObject* AttachTo = Parent ? Parent->Get() : Options.AttachTo; // 入れ子の最上位はホストの子にする。
+		if ( ( Parent && !AttachTo ) || ( AttachTo && !AttachTo->IsAlive() ) )
+		{
+			// 生成中に消えた親の子孫を、親のない独立した物体として復活させない。
+			Placed.Add( Definition_.Id, TSharedPtr<CGameObject>() );
+			++Report.NumSkipped;
+			continue;
+		}
+		TSharedPtr<CGameObject> Object = CWorldScriptRegistry::SpawnActor( Scene, Definition_.ActorClass ); // OnSpawn までは通常の生成と共通。
+		const bool bUnknownActor = !Object; // クラスをまだ組み込んでいないゲームでも形状と親子関係を保つ。
+		if ( bUnknownActor )
+		{
+			Object = Scene.SpawnObject<CGameObject>();
+		}
+		Placed.Add( Definition_.Id, Object );
+		if ( !Object->IsAlive() )
+		{
+			++Report.NumSkipped;
+			continue;
+		}
 		Object->SetName( Definition_.Name );
 
-		// 位置・向き・大きさ。親があれば親からの相対（親の置き物の子）、最上位ならワールド全体の置き場所を掛ける
-		const TSharedPtr<CGameObject>* Parent = Definition_.Parent != WorldNoId ? Placed.Find( Definition_.Parent ) : nullptr;
-		FTransform Local = Definition_.Transform.ToTransform();
-		if ( Parent == nullptr && Options.AttachTo == nullptr )
+		// OnSpawn で用意済みなら、同じ部品にワールドで編集した位置を反映する。
+		CTransformComponent* Transform = Object->GetComponent<CTransformComponent>(); // 親からの相対位置を持つ部品。
+		if ( !Transform )
 		{
-			Local = FTransform::Combine( Options.Root, Local );
+			Transform = Object->AddComponent<CTransformComponent>();
 		}
-		CTransformComponent* Transform = Object->AddComponent<CTransformComponent>();
-		Transform->SetLocalTransform( Local );
-		if ( Parent != nullptr )
+		const FTransform Local = Definition_.Transform.ToTransform(); // ワールドの置き場所は最上位にだけ掛ける。
+		Transform->SetLocalTransform( AttachTo ? Local : FTransform::Combine( Options.Root, Local ) );
+		if ( !Object->AttachToParent( AttachTo ) )
 		{
-			Object->AttachToParent( Parent->Get() );
-		}
-		else if ( Options.AttachTo != nullptr )
-		{
-			Object->AttachToParent( Options.AttachTo );   // 入れ子のワールド: 最上位は、ホストの子（ホストからの相対）
+			Object->Destroy();
+			++Report.NumSkipped;
+			continue;
 		}
 
 		FWorldObjectRef Ref;
@@ -330,16 +350,28 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 		Ref.ObjectId = Definition_.Id;
 		Object->AddData( Ref );
 
-		Placed.Add( Definition_.Id, Object );
-		Instance.AddPlaceholder( Definition_.Id, Object );
-		++Report.NumSpawned;
-
-		// 部品（登録された順）
+		// 親、配置姿勢、定義への参照、組み込みの部品を先にそろえ、スクリプトの OnAttach から使えるようにする。
 		FWorldSpawnContext Context{ Scene, World, Definition_, *Object, FTransform::Combine( Options.Root, NWorld::ComputeWorldTransform( World, Definition_.Id ) ), Assets, Report };
+		if ( bUnknownActor )
+		{
+			Context.Warn( "C++ アクター '" + Definition_.ActorClass + "' を特定できないため、CGameObject として配置しました。" );
+		}
 		for ( const FWorldSpawnerRegistry::FEntry& Entry : Registry.GetEntries() )
 		{
+			if ( !Object->IsAlive() )
+			{
+				break;
+			}
 			Entry.Spawner( Context );
 		}
+		CWorldScriptRegistry::AttachScripts( Context );
+		if ( !Object->IsAlive() )
+		{
+			++Report.NumSkipped;
+			continue;
+		}
+		Instance.AddPlaceholder( Definition_.Id, Object );
+		++Report.NumSpawned;
 		for ( const FWorldRawComponent& Raw : Definition_.RawComponents )
 		{
 			if ( !Registry.Has( Raw.Type ) )
@@ -384,7 +416,9 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 				else
 				{
 					FWorldSpawnOptions Inner = Options;
-					Inner.Root = Context.WorldTransform;   // 入れ子の中の物理などが使う、ワールドでの位置
+					// スクリプトが OnAttach でホストを移動した場合も、入れ子の物理に同じ姿勢を渡す。
+					const auto* HostTransform = Object->GetComponent<CTransformComponent>(); // 取り外し予約された部品を参照しない。
+					Inner.Root = HostTransform ? HostTransform->GetWorldTransform() : Context.WorldTransform;
 					Inner.AttachTo = Object.Get();
 					Inner.PrefabStack = Stack;   // WorldPath は、そのまま（いちばん外側のワールドのファイル）
 					Inner.PrefabStack.Add( Key );
@@ -407,6 +441,10 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 		// タグに結び付けた生成物（タグの付いた順）。置き物の子になる
 		for ( const FString& Tag : Definition_.Tags )
 		{
+			if ( !Object->IsAlive() )
+			{
+				break;
+			}
 			const FWorldBindFactory* Factory = Bindings.Find( Tag );
 			if ( Factory == nullptr )
 			{
@@ -414,7 +452,7 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 			}
 			const FWorldBindContext BindContext{ Scene, World, Definition_, *Object, Tag };
 			TSharedPtr<CGameObject> Bound = ( *Factory )( BindContext );
-			if ( !Bound.IsValid() )
+			if ( !Bound.IsValid() || !Bound->IsAlive() )
 			{
 				Context.Warn( "the binding for the tag '" + Tag + "' did not create an object" );
 				continue;
@@ -440,7 +478,7 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 		}
 		const FWorldEffect& Spec = Object.Effect.GetValue();
 		TSharedPtr<CGameObject>* Owner = Placed.Find( Object.Id );
-		if ( Owner == nullptr || !Owner->IsValid() )
+		if ( Owner == nullptr || !Owner->IsValid() || !( *Owner )->IsAlive() )
 		{
 			continue;
 		}
@@ -452,7 +490,7 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 		}
 		TSharedPtr<CGameObject>* Target = Spec.Target != Object.Id ? Placed.Find( Spec.Target ) : nullptr;
 		const bool bOffsetFinite = NMath::IsFinite( Spec.TargetOffset.x ) && NMath::IsFinite( Spec.TargetOffset.y ) && NMath::IsFinite( Spec.TargetOffset.z );
-		if ( Target == nullptr || !Target->IsValid() || !bOffsetFinite )
+		if ( Target == nullptr || !Target->IsValid() || !( *Target )->IsAlive() || !bOffsetFinite )
 		{
 			const FString Message = FString::Printf( "world object #%d ('%s'): the effect's target #%d is the object itself, was not placed, or has an offset that is not finite; the end stays at its fallback", Object.Id, *Object.Name, Spec.Target );
 			Report.Warnings.Add( Message );

@@ -55,6 +55,16 @@ namespace NWorldEditorUI
 	void ReleaseViewport( FWorldEditorState& S );
 	void DrawOutliner( FWorldEditorState& S );
 	void DrawInspector( FWorldEditorState& S );
+	// 追加メニューに登録済みの C++ スクリプトを表示する。
+	void DrawScriptMenu( FWorldEditorState& S, const FWorldObject& Object );
+	// 配置物の親クラスとスクリプトの選択、削除、順序変更を描く。
+	void DrawClassSettings( FWorldEditorState& S, const FWorldObject& Object );
+	// 固定中は指定したアクターだけ、通常は選択中の全員に適用する。空の親クラスは標準に戻す。
+	bool SetActorClass( FWorldEditorState& S, int32 Id, const FString& Name );
+	// 選択中の各アクターに足りないスクリプトだけを追加する。無効な型や変更なしでは偽。
+	bool AddScript( FWorldEditorState& S, int32 Id, const FString& Name );
+	// 指定した部品を持つ選択対象から取り外す。登録を失った型も削除できる。
+	bool RemoveScript( FWorldEditorState& S, int32 Id, const FString& Name );
 	// クラス名を渡しても、実際にドロップされるまでは文書を変更しない。
 	constexpr const char* PlacementPayloadType = "WORLD_PLACEMENT";
 	// 検索と分類を含むアクター配置用の独立したウィンドウを描く。

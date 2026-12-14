@@ -41,6 +41,9 @@ public:
 	// 非表示のタブや閉じたパネルに入力が残らないようにする。
 	void EndWorkspace( bool bOpen );
 
+	// 同じ構成で再生できるゲームの型情報のパスを返す。対象がないか複数ある場合は空。
+	static FString FindGameManifest( const FString& ProjectRoot );
+
 	// Assets を持つプロジェクトを選ぶ。画面を作らない検査ではゲーム側も同じ条件で起動する。
 	void Initialize( const FString& ProjectRoot, bool bHeadless = false );
 	// 未保存の変更と視点を複製して実行する。失敗時はワールドに原因を表示する。

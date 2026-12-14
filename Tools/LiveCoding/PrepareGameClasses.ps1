@@ -83,6 +83,7 @@ function Test-SourceRule([string] $Relative, [string[]] $Rules) {
     return $false
 }
 
+. (Join-Path $PSScriptRoot 'WorldClasses.ps1')
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName.TrimEnd('\') + '\'
 $source = Join-Path $root 'Source'
 $settings = Join-Path $root 'LiveCoding.json' # ゲームごとに任意で置く。配布用の Config には含めない。
@@ -106,6 +107,7 @@ if (!$automatic) {
     if ($config.PSObject.Properties['Exclude']) { $exclude = @(Get-SourceRules $config.Exclude 'Exclude') }
 }
 $sources = [Collections.Generic.List[string]]::new() # ビルドに参加しているファイルだけが候補。
+$worldClasses = [Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal) # 登録順や表示言語にかかわらず型名順に公開する。
 $owner = '' # 監視一覧を一度だけ組み込む登録クラスの実装ファイル。
 $selected = [Collections.Generic.List[string]]::new() # 自分で登録していない通常のゲームソース。
 $excludedSources = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase) # 未登録の既存ファイルと、構成ごとに外した実装。
@@ -121,8 +123,13 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
         continue
     }
     # コメントと文字列を除き、行頭から始まる登録だけを対象とする。
-    $code = [regex]::Replace([IO.File]::ReadAllText($path), '(?s:/\*.*?\*/)|//[^\r\n]*|"(?:\\.|[^"\\])*"', ' ')
-    if ($code -cmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_CLASS[ \t]*\([ \t]*[a-zA-Z_]\w*(?:::\w+)*[ \t]*\)[ \t]*;?[ \t]*\r?$') {
+    $code = Get-LiveGameCode $path
+    $entries = @(Get-LiveWorldClasses $code $relative)
+    foreach ($entry in $entries) {
+        if ($worldClasses.ContainsKey($entry.Name)) { throw "Duplicate world class '$($entry.Name)' in $relative" }
+        $worldClasses.Add($entry.Name, $entry)
+    }
+    if ($entries.Count -or $code -cmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_CLASS[ \t]*\([ \t]*[a-zA-Z_]\w*(?:::\w+)*[ \t]*\)[ \t]*;?[ \t]*\r?$') {
         if (!$owner) { $owner = $path }
     }
     elseif ($code -cnotmatch '(?m)^[ \t]*REGISTER_LIVE_GAME_SOURCE[ \t]*\([ \t]*\)[ \t]*;?[ \t]*\r?$') {
@@ -198,6 +205,7 @@ $manifest = [ordered]@{
     Configuration = $Configuration
     SourceSelectionHash = $selectionHash
     Sources = $relativeSources
+    WorldClasses = @($worldClasses.Values)
     Headers = $headers
     FrameworkRoot = (Get-Item -LiteralPath $FrameworkRoot).FullName
     ProjectRoot = $root.TrimEnd('\')

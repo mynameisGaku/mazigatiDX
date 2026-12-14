@@ -1,5 +1,6 @@
 ﻿#include "WorldValidate.h"
 
+#include "Library/Core/Collection/Set.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
 
@@ -38,6 +39,9 @@ const char* ToString( EWorldIssueCode Code )
 	case EWorldIssueCode::MissingAsset: return "MissingAsset";
 	case EWorldIssueCode::BadCamera: return "BadCamera";
 	case EWorldIssueCode::BadPostProcessVolume: return "BadPostProcessVolume";
+	case EWorldIssueCode::BadActorClass: return "BadActorClass";
+	case EWorldIssueCode::BadScript: return "BadScript";
+	case EWorldIssueCode::DuplicateScript: return "DuplicateScript";
 	case EWorldIssueCode::BadBillboard: return "BadBillboard";
 	case EWorldIssueCode::BadSound: return "BadSound";
 	case EWorldIssueCode::BadEffect: return "BadEffect";
@@ -172,6 +176,24 @@ namespace
 		else if ( Object.Transform.Scale.x == 0.0f || Object.Transform.Scale.y == 0.0f || Object.Transform.Scale.z == 0.0f )
 		{
 			Report.Warning( EWorldIssueCode::ZeroScale, Id, "the scale has a 0 component (the object collapses to a plane or a point)" );
+		}
+
+		// 型名の書式だけを調べる。実行中のゲームで生成できるかは配置時に判定する。
+		if ( !Object.ActorClass.IsEmpty() && !NWorld::IsValidClassName( Object.ActorClass ) )
+		{
+			Report.Error( EWorldIssueCode::BadActorClass, Id, "アクターの型名が不正です「" + Object.ActorClass + "」" );
+		}
+		TSet<FString> Scripts; // 同じアクターに指定済みのスクリプト。
+		for ( const FString& Script : Object.Scripts )
+		{
+			if ( !NWorld::IsValidClassName( Script ) )
+			{
+				Report.Error( EWorldIssueCode::BadScript, Id, "スクリプトの型名が不正です「" + Script + "」" );
+			}
+			else if ( !Scripts.Add( Script ) )
+			{
+				Report.Error( EWorldIssueCode::DuplicateScript, Id, "同じスクリプトが重複しています「" + Script + "」" );
+			}
 		}
 
 		// タグ

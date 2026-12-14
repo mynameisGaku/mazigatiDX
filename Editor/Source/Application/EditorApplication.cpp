@@ -10,6 +10,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Engine/GraphicsSettings.h"
 #include "Library/Framework/Engine/ScreenConfig.h"
+#include "Library/Framework/World/Definition/WorldDefinition.h"
 #include "Library/Json/JsonObject.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
@@ -76,6 +77,7 @@ void CEditorApplication::OnInit()
 	bShowConsole = NCommandLine::HasFlag( "console" );
 	EditorConsole.bFocusInput = bShowConsole;
 #endif
+	RefreshWorldClasses();
 	NEditorWorkspace::ApplyStyle();
 	Overlay.OnDrawWindows = [this]()
 	{
@@ -150,6 +152,65 @@ void CEditorApplication::CompileLiveModule()
 	{
 		const bool bStarted = LiveCoding.Compile( Assets->GetRootDirectory() / "..", Play.GetLiveSessionKey() ); // 起動中のゲームと同じプロジェクトを指定する。
 		NWorldEditorUI::SetStatus( Tools.WorldEditor, LiveCoding.GetStatus(), !bStarted );
+	}
+}
+
+void CEditorApplication::RefreshWorldClasses()
+{
+	WorldClassDelay = 1.0f;
+	const auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // --assets が指すゲームのビルドだけを参照する。
+	const FString Root = Assets ? NFileSystem::GetFullPath( Assets->GetRootDirectory() / ".." ) : FString(); // ゲームのルート。
+	const FString Path = CEditorPlaySession::FindGameManifest( Root ); // 読み込むのは実行ファイルの隣の JSON だけ。
+	FFileTime Time; // 前回と異なるプロジェクトなら同じ時刻でも読み直す。
+	const bool bExists = !Path.IsEmpty() && NFileSystem::GetLastWriteTime( Path, Time ); // 削除された記録は候補から外す。
+	const FString Stamp = bExists ? Time.ToFileNameString() : FString(); // 更新時刻の精度は秒単位。
+	if ( Path == WorldClassPath && Stamp == WorldClassStamp )
+	{
+		return;
+	}
+	auto& World = Tools.WorldEditor; // 配置済みの名前は維持し、選択肢だけを更新する。
+	World.ActorClasses.Reset();
+	World.ScriptClasses.Reset();
+	WorldClassPath = Path;
+	WorldClassStamp.Empty();
+	if ( !bExists )
+	{
+		return;
+	}
+	NJson::CJsonObject Manifest; // ビルド中の一時的な読み取り失敗は次回再試行する。
+	if ( !Manifest.LoadFromFile( Path ) )
+	{
+		return;
+	}
+	// 同じ秒の間に続けて更新された場合に備え、次の秒に一度だけ確かめ直す。
+	if ( Stamp != NFileSystem::GetCurrentLocalTime().ToFileNameString() )
+	{
+		WorldClassStamp = Stamp;
+	}
+	const auto Entries = Manifest.Get( "WorldClasses" ); // 旧形式の記録に登録一覧はない。
+	if ( !Entries.is_array() )
+	{
+		return;
+	}
+	for ( const auto& Entry : Entries )
+	{
+		if ( !Entry.is_object() || !Entry.contains( "Name" ) || !Entry["Name"].is_string() || !Entry.contains( "Parent" ) || !Entry["Parent"].is_string() || !Entry.contains( "Kind" ) )
+		{
+			continue;
+		}
+		FWorldClassChoice Choice{ Entry["Name"].get<FString>(), Entry["Parent"].get<FString>() }; // 生成する型と継承元。
+		if ( !NWorld::IsValidClassName( Choice.Name ) || !NWorld::IsValidClassName( Choice.Parent ) )
+		{
+			continue;
+		}
+		if ( Entry["Kind"] == "Actor" )
+		{
+			World.ActorClasses.Add( MoveTemp( Choice ) );
+		}
+		else if ( Entry["Kind"] == "Script" )
+		{
+			World.ScriptClasses.Add( MoveTemp( Choice ) );
+		}
 	}
 }
 
@@ -355,6 +416,11 @@ void CEditorApplication::OnTick( float32 DeltaTime )
 		CompileLiveModule();
 	}
 	bIDEShortcutDown = bShortcutDown;
+	WorldClassDelay -= DeltaTime;
+	if ( WorldClassDelay <= 0.0f )
+	{
+		RefreshWorldClasses();
+	}
 	Play.Tick( Tools.WorldEditor );
 	LiveCoding.Tick( Tools.WorldEditor, DeltaTime );
 	Overlay.Tick();

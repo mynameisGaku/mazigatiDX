@@ -54,6 +54,9 @@ enum class EWorldIssueCode : uint8
 	UnsupportedComponent,
 	BadCamera, // カメラの画角、描画距離、または画面効果が無効。
 	BadPostProcessVolume, // 画面効果を上書きする領域の大きさか設定値が無効。
+	BadActorClass, // アクターの C++ 型名の書式が無効。
+	BadScript, // スクリプトの C++ 型名が空か書式が無効。
+	DuplicateScript, // 同じアクターに同じ型のスクリプトを複数回指定している。
 };
 
 const char* ToString( EWorldIssueSeverity Severity );

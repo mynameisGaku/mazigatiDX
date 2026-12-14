@@ -3,6 +3,7 @@
 #define FRAMEWORK_DEBUGUI_WORLDEDITOR_H
 #include "Library/Core/Collection/Array.h"
 #include "Library/DebugUI/World/WorldPlacementHistory.h"
+#include "Library/DebugUI/World/WorldClassChoice.h"
 #include "Library/DebugUI/World/IWorldPlayViewport.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Collection/Set.h"
@@ -179,6 +180,9 @@ struct FWorldEditorState
 	bool bUniformScale = false; // X、Y、Z の比率を保って拡縮する。
 	int32 PinnedObject = WorldNoId; // 固定中の詳細パネルが参照する項目。
 	int32 InspectorObject = WorldNoId; // コンポーネントの選択が属する項目。
+	TArray<FWorldClassChoice> ActorClasses; // 配置物の生成に使えるゲームのクラス。
+	TArray<FWorldClassChoice> ScriptClasses; // 配置物に追加できるゲームの部品。
+	FString ClassFilter; // 開いているクラス選択欄の絞り込み。
 	FString InspectorFilter; // 詳細に表示するカテゴリやプロパティの検索語。
 	FString InspectorComponent; // 空ならアクター全体を表示する。
 	int32 LastClickedId = WorldNoId;

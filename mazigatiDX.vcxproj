@@ -222,6 +222,7 @@
     <ClCompile Include="Library\DebugUI\World\WorldEditorModels.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditorOutliner.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditorPanels.cpp" />
+    <ClCompile Include="Library\DebugUI\World\WorldEditorScripts.cpp" />
     <ClCompile Include="Library\DebugUI\World\WorldEditorViewport.cpp" />
     <ClCompile Include="Library\Framework\AI\AIBlackboardSetup.cpp" />
     <ClCompile Include="Library\Framework\AI\AIHotReload.cpp" />
@@ -554,6 +555,7 @@
     <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySnapshot.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldPlaySubsystem.cpp" />
     <ClCompile Include="Library\Framework\World\Runtime\WorldSpawner.cpp" />
+    <ClCompile Include="Library\Framework\World\Runtime\WorldScriptRegistry.cpp" />
     <ClCompile Include="Library\Json\JsonObject.cpp" />
     <ClCompile Include="Library\Math\Color.cpp" />
     <ClCompile Include="Library\Math\Easing.cpp" />
@@ -1130,6 +1132,7 @@
     <ClInclude Include="Library\DebugUI\Profiler\ProfilerWindow.h" />
     <ClInclude Include="Library\DebugUI\World\IWorldPlayViewport.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditor.h" />
+    <ClInclude Include="Library\DebugUI\World\WorldClassChoice.h" />
     <ClInclude Include="Library\DebugUI\World\WorldPlacementHistory.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditorInternal.h" />
     <ClInclude Include="Library\DebugUI\World\WorldEditorMeshMaterialPanel.h" />
@@ -1533,6 +1536,7 @@
     <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySnapshot.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldPlaySubsystem.h" />
     <ClInclude Include="Library\Framework\World\Runtime\WorldSpawner.h" />
+    <ClInclude Include="Library\Framework\World\Runtime\WorldScriptRegistry.h" />
     <ClInclude Include="Library\Json\JsonHelpers.h" />
     <ClInclude Include="Library\Json\JsonObject.h" />
     <ClInclude Include="Library\Json\JsonObject.inl" />

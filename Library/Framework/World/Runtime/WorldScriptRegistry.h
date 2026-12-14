@@ -1,0 +1,61 @@
+﻿// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "Library/Core/Collection/Map.h"
+#include "Library/Framework/LiveCoding/LiveGameClass.h"
+
+struct FWorldSpawnContext;
+
+// ゲームが起動時に登録した型だけを、配置物の本体またはその部品として生成する。
+class CWorldScriptRegistry
+{
+public:
+	// 引数なしで生成できるアクターを登録する。名前が不正か登録済みなら失敗する。
+	template<typename T, typename TParent>
+	static bool RegisterActor( const FString& Name )
+	{
+		static_assert( !bIsSame<T, TParent> && bIsBaseOf<CGameObject, TParent> && bIsConvertible<T*, TParent*> && bIsDefaultConstructible<T>, "A world actor needs a public game object base and a default constructor" );
+		return Add( Name, typeid( T ), []( CScene& Scene ) { return TSharedPtr<CGameObject>( Scene.SpawnObject<T>() ); }, nullptr );
+	}
+
+	// 配置物に付けて更新する部品を登録する。名前が不正か登録済みなら失敗する。
+	template<typename T, typename TParent>
+	static bool RegisterScript( const FString& Name )
+	{
+		static_assert( !bIsSame<T, TParent> && bIsBaseOf<CComponent, TParent> && bIsConvertible<T*, TParent*> && bIsConvertible<T*, ITickable*> && bIsDefaultConstructible<T>, "A world script needs public component and tickable bases and a default constructor" );
+		return Add( Name, typeid( T ), nullptr, []( CGameObject& Owner ) -> CComponent* { return Owner.AddComponent<T>(); } );
+	}
+
+	// ゲームスレッドで指定の型をシーンに生成する。名前が空なら既定の物体、解決できなければ空の参照を返す。
+	static TSharedPtr<CGameObject> SpawnActor( CScene& Scene, const FString& Name );
+
+	// 位置と標準部品がそろった配置物に定義順で付ける。未登録や重複は報告し、所有者が破棄されたら終了する。
+	static void AttachScripts( FWorldSpawnContext& Context );
+
+private:
+	using FSpawn = TSharedPtr<CGameObject> ( * )( CScene& ); // ゲーム本体に残すアクターの生成関数。
+	using FAttach = CComponent* ( * )( CGameObject& ); // ゲーム本体に残す部品の生成関数。
+
+	// 種類が一致する生成関数だけを呼び出す。名前の衝突時には両方を空にする。
+	struct FEntry
+	{
+		const std::type_info* Type = nullptr; // 既存の部品と型が完全に一致するか調べる。
+		FSpawn Spawn = nullptr; // アクターの生成。
+		FAttach Attach = nullptr; // 部品の追加。
+	};
+
+	// 起動時に作るゲーム本体の登録表。ワールドが消えても型は使い回す。
+	static TMap<FString, FEntry>& Entries();
+
+	// マクロから受け取った型名と生成関数を対応付ける。異なる型が同じ名前を使ったら双方を無効にする。
+	static bool Add( const FString& Name, const std::type_info& Type, FSpawn Spawn, FAttach Attach );
+};
+
+// 更新と描画は本体・差し替え先の両方に登録し、生成と破棄は常にゲーム本体に残す。
+#if defined( MAZIGATI_LIVE_CLASS_DLL )
+#define REGISTER_WORLD_ACTOR( Type, Parent ) REGISTER_LIVE_GAME_CLASS( Type )
+#define REGISTER_WORLD_SCRIPT( Type, Parent ) REGISTER_LIVE_GAME_CLASS( Type )
+#else
+#define REGISTER_WORLD_ACTOR( Type, Parent ) REGISTER_LIVE_GAME_CLASS( Type ) static const bool MAZIGATI_LIVE_JOIN( GRegisteredWorldActor, __LINE__ ) = CWorldScriptRegistry::RegisterActor<Type, Parent>( #Type );
+#define REGISTER_WORLD_SCRIPT( Type, Parent ) REGISTER_LIVE_GAME_CLASS( Type ) static const bool MAZIGATI_LIVE_JOIN( GRegisteredWorldScript, __LINE__ ) = CWorldScriptRegistry::RegisterScript<Type, Parent>( #Type );
+#endif

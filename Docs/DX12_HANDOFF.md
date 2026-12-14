@@ -19,6 +19,13 @@
 - `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
 - [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
+## 配置したアクターの C++ クラスとスクリプト（2026-12-14）
+
+- [詳細パネルの使い方](EDITOR_WORKSPACE.md#配置したアクターに-c-を付ける)と[登録例](EDITOR_LIVE_CODING.md#配置したアクターから使うクラス)を参照。[UE のコンポーネント](https://dev.epicgames.com/documentation/en-us/unreal-engine/components-in-unreal-engine)と UE 5.9 の `SSubobjectEditor.cpp`、`ActorComponent.h` を照合した。
+- `FWorldObject` の `ActorClass` と `Scripts` を省略すると従来と同じ。配置物の親子関係は `Parent` に保つ。ワールドの保存、複製、エディターの未保存の再生、入れ子のプレハブで同じデータを使う。選択肢はゲーム本体のビルド時に登録から抽出し、エディターが `.live.json` を読み込む。
+- `NWorld::Spawn` が [登録表](../Library/Framework/World/Runtime/WorldScriptRegistry.h) を引き、実行クラスの生成、親と位置・定義の設定、標準部品の追加、スクリプトの追加の順に進む。同じ型の部品を二重に付けない。生成や破棄は本体、更新関数の差し替えは既存の Live Coding が扱う。
+- `RunSelfTests.ps1 -Suite world` は定義・生成・破棄・カメラの追従、`RunEditorPlayTests.ps1` は一括変更と取り消し、`RunEditorViewportSmokeTests.ps1` は選択したカメラでの更新、`RunLiveGameClassTests.ps1` は登録変更時の拒否と復旧を調べる。
+
 ## 明暗別の順応と測光マスク（2026-12-14）
 
 - [カメラとボリュームの操作](EDITOR_WORKSPACE.md#自動露出)と[描画仕様と C++ の例](R7_COLOR_SPACE.md#方向別の順応と測光マスク)を参照。[Epic の自動露出](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine)と手元の UE 5.9 の `PostProcessEyeAdaptation.cpp`、`PostProcessHistogramCommon.ush` を確認した。明順応・暗順応を個別に指定できる。指定しない方向は従来の共通速度を使う。

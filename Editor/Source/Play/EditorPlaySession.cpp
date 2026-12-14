@@ -96,6 +96,13 @@ namespace
 	}
 }
 
+FString CEditorPlaySession::FindGameManifest( const FString& ProjectRoot )
+{
+	FString Error; // ゲームの未ビルドは、再生を要求したときにだけ通知する。
+	const FString Exe = FindGame( ProjectRoot, Error ); // エディターやほかの構成の情報を拾わない。
+	return Exe.IsEmpty() ? FString() : Exe.LeftChop( 4 ) + ".live.json";
+}
+
 void CEditorPlaySession::Initialize( const FString& ProjectRoot, bool bHeadless )
 {
 	if ( !Connection )

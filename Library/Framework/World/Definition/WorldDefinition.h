@@ -239,6 +239,9 @@ struct FWorldObject
 	TArray<FWorldRawComponent> RawComponents;
 	NlohmannJson Extra;               // 知らない項目（書き戻すとき、そのまま出す）
 
+	FString ActorClass;               // 実行時に作る C++ アクターの型名。空なら通常の CGameObject。
+	TArray<FString> Scripts;          // このアクターに追加する C++ 部品の型名。追加順を保ち、同じ型は一つだけ。
+
 	// タグは大文字小文字を区別する（コードの文字列定数と同じ綴りで探すため）
 	bool HasTag( const FString& Tag ) const;
 	bool AddTag( const FString& Tag );     // 空・前後の空白だけ・すでにある場合は false
@@ -251,7 +254,7 @@ struct FWorldObject
 
 	const FWorldRawComponent* FindRawComponent( const FString& Type ) const;
 
-	// 付いている部品の名前（"Model" "Billboard" "Camera" "PostProcessVolume" "Sound" "Effect" "Collider" "Mesh" "Prefab" と、知らない種類）
+	// 付いている部品の名前（"Model" "Billboard" "Camera" "PostProcessVolume" "Sound" "Effect" "Collider" "Mesh" "Prefab" と、知らない種類、C++ スクリプト）
 	TArray<FString> GetComponentNames() const;
 };
 
@@ -302,6 +305,9 @@ struct FWorldDefinition
 
 namespace NWorld
 {
+	// ワールドから指定できる C++ の型名かを調べる。名前空間の区切りは :: で、空の名前は認めない。
+	bool IsValidClassName( const FString& Name );
+
 	// アセットのパスを、比べられる形にする（区切りは / 、大文字小文字は区別しない。Windows のファイルの扱いに合わせる）
 	FString NormalizeAssetPath( const FString& Path );
 

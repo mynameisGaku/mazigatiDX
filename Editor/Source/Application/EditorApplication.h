@@ -19,6 +19,8 @@ protected:
 private:
 	// ユーザーの要求でのみ、開いているプロジェクトの C++ をビルドする。
 	void CompileLiveModule();
+	// 開いているゲームのビルド記録が変わったら、配置に使える型を読み直す。未ビルドなら候補を空にする。
+	void RefreshWorldClasses();
 	// プロジェクト設定と各編集ツールの入口を表示する。
 	void DrawMenuBar();
 	// 編集対象の Assets と同じプロジェクトに、次回起動時の描画 API と描画品質を保存する。
@@ -32,6 +34,9 @@ private:
 	FConsoleWindowState EditorConsole; // ゲーム用のデバッグ機能が無効でもエディターでは入力を受け付ける。
 	bool bShowConsole = false; // 配布用のエディターだけが管理する表示状態。
 #endif
+	FString WorldClassPath; // 前回読み込んだゲームのビルド記録。プロジェクトの変更も区別する。
+	FString WorldClassStamp; // 読み込み済みの更新日時。変化がなければ JSON の解析を省く。
+	float32 WorldClassDelay = 0.0f; // 次にビルドの更新を確認するまでの秒数。
 	FString GraphicsConfigPath; // メニューを開いたときに読み込んだ対象ファイル。
 	FString ProjectGraphicsAPI; // 次回起動時の設定。読めない場合は空。
 	FString ProjectRenderLook; // 次回 DX12 起動時の見た目。読めない場合は空。

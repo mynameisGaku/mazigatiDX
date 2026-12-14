@@ -27,6 +27,8 @@
 //         "Name": "Torch",
 //         "Parent": 1,                                    // 省略なら最上位
 //         "Enabled": false,                               // 省略なら true。false なら実行時に置かない
+//         "ActorClass": "Game::CTorch",                   // 省略なら CGameObject
+//         "Scripts": [ "CMover", "Game::CGlow" ],         // この順にアクターへ追加する
 //         "Tags": [ "Light", "Interactable" ],
 //         "Props": { "Damage": 5, "Speed": 2.5, "Label": "x", "Offset": [0, 1, 0], "Next": { "Object": 4 }, "Sound": { "Asset": "Sounds/a.wav" } },
 //         "Transform": { "Position": [0, 1, 0], "Rotation": [0, 90, 0], "Scale": [1, 1, 1] },   // 角度は度（Pitch, Yaw, Roll）。省略した項目は既定値
@@ -144,8 +146,30 @@ bool TryParse( const FString& Text, EWorldCollisionMode& Out )
 }
 
 //=============================================================================
-// 色
+// 型名・パス・色
 //=============================================================================
+bool NWorld::IsValidClassName( const FString& Name )
+{
+	bool bFirst = true; // 先頭と :: の直後には数字を置けない。
+	for ( int32 Index = 0; Index < Name.Len(); ++Index )
+	{
+		const char Letter = Name[Index]; // ビルド時に登録対象として読み取る識別子と同じ文字に限定する。
+		if ( Letter == ':' && !bFirst && Name.IsValidIndex( Index + 1 ) && Name[Index + 1] == ':' )
+		{
+			++Index;
+			bFirst = true;
+			continue;
+		}
+		const bool bLetter = ( Letter >= 'A' && Letter <= 'Z' ) || ( Letter >= 'a' && Letter <= 'z' ); // 英字はどの位置でも使える。
+		if ( !bLetter && Letter != '_' && ( bFirst || Letter < '0' || Letter > '9' ) )
+		{
+			return false;
+		}
+		bFirst = false;
+	}
+	return !bFirst;
+}
+
 FString NWorld::NormalizeAssetPath( const FString& Path )
 {
 	return Path.TrimStartAndEnd().Replace( "\\", "/" ).ToLower();
@@ -496,6 +520,7 @@ TArray<FString> FWorldObject::GetComponentNames() const
 	{
 		Names.Add( Raw.Type );
 	}
+	Names.Append( Scripts );
 	return Names;
 }
 

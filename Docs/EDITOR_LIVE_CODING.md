@@ -119,6 +119,60 @@ void CStageScene::OnTick( float32 DeltaTime )
 - `ForEach` の中では値だけを更新する。付け外しは走査の前後に行い、取得したポインターは付け外し後に取り直す。型番号と保管場所の生成は [EcsWorld.h](../Library/Framework/Ecs/EcsWorld.h) で本体に集約している。
 - `Build.log` の `LiveTypeId` は未公開の型や配置の不一致、`GetOrCreateStorageSlow` は生成処理の不足を示す。コピーに特別な処理が必要な型の使用とシステム登録はコンパイル時に `Live ECS` で始まる診断が出る。いずれも直前の世代が動き続ける。
 
+### 配置したアクターから使うクラス
+
+[詳細パネルから選ぶ](EDITOR_WORKSPACE.md#配置したアクターに-c-を付ける) C++ 型は、通常のゲームクラスに次のどちらかを一度だけ記述する。どちらも Live Coding に登録されるので、同じ型に `REGISTER_LIVE_GAME_CLASS` を重ねる必要はない。
+
+|目的|継承と登録|付属ゲームの実装|
+|---|---|---|
+|すでにあるアクターに処理を足す|`CComponent` と `ITickable` を継承し、`REGISTER_WORLD_SCRIPT( CMover, CComponent )`|[CMover](../Source/Object/Mover.cpp)、[CCameraControl](../Source/Object/CameraControl.cpp)|
+|配置物そのものの生成型を選ぶ|`CGameObject` を継承し、`REGISTER_WORLD_ACTOR( CMovingActor, CGameObject )`|[CMovingActor](../Source/Object/MovingActor.cpp)|
+
+例えば回転を追加する場合、ゲームの `Source` 以下に次の二つのファイルを用意する。プロジェクトのビルド対象に含める。
+
+**Spin.h**
+
+```cpp
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "Library/Core/Interfaces/Tickable/ITickable.h"
+#include "Library/Framework/Component/Component.h"
+
+// 所有者を毎秒 45 度ずつ回す。
+class CSpin : public CComponent, public ITickable
+{
+public:
+    // 回転を持つ所有者なら経過秒数に応じて回す。
+    void Tick( float32 DeltaTime ) override;
+};
+```
+
+**Spin.cpp**
+
+```cpp
+// SPDX-License-Identifier: MIT
+#include "Spin.h"
+#include "Library/Framework/Component/TransformComponent.h"
+#include "Library/Framework/World/Runtime/WorldScriptRegistry.h"
+
+REGISTER_WORLD_SCRIPT( CSpin, CComponent )
+
+void CSpin::Tick( float32 DeltaTime )
+{
+    if ( auto* Transform = GetOwner()->GetComponent<CTransformComponent>() )
+    {
+        const auto Turn = FQuaternion::FromAxisAngle( FVector3::Up, NMath::ToRadians( 45.0f * DeltaTime ) ); // このフレームの回転。
+        Transform->SetLocalRotation( ( Turn * Transform->GetLocalRotation() ).Normalized() );
+    }
+}
+```
+
+- 型は引数なしで生成でき、更新などの登録対象の関数を公開する。第 2 引数は実際に公開継承している型。派生スクリプトは `REGISTER_WORLD_SCRIPT( Game::CFastSpin, CSpin )` のように書ける。登録は名前空間と条件コンパイルの外で、ビルド対象の `.cpp` に 1 行 1 件。英数字と下線の識別子、区切りの `::` を使い、異なる型には別々の名前を付ける。
+- `OnSpawn` の後にワールドの親と位置が決まる。配置された位置を使う処理は部品の `OnAttach` や `Tick` に書く。アクターのプロパティは `GetOwner()->GetData<FWorldObjectRef>()` の結果と `Get()` を確認してから `FindProp` で読める。`FWorldObjectRef` の宣言は [WorldSpawner.h](../Library/Framework/World/Runtime/WorldSpawner.h)。
+- エディターを使わない場合も、`FWorldObject::ActorClass` に名前を設定し、`Scripts.Add( "CSpin" )` を呼んで `NWorld::Spawn` する。ゲーム本体が型を生成し、通常のコンポーネントと同じ寿命・更新順で処理する。タグから子を生成する `FWorldBindings` とも併用できる。
+- ゲームのビルドで `.live.json` の `WorldClasses` が更新される。エディターは型名、継承元、種類を読む。配布版は本体に登録した生成関数を使う。ワールドファイルが指定した DLL やソースをロードする処理はない。
+- `Tick` などの本体だけの変更は **Ctrl+Alt+F11**。登録の追加・削除、型名・継承元・ヘッダーの変更にはゲーム本体の再ビルドと再起動が必要。既存ワールドの型名は自動改名されない。名前を解決できない場合は警告を記録し、アクターは標準の `CGameObject`、スクリプトは未追加で他の部品を保つ。
+
 ### コンポーネントの処理を変更する
 
 `CComponent` と `ITickable` を継承した部品も同じマクロで登録できる。所有者を登録していなくてもよい。例えば `Source/Component/StaminaComponent.cpp` に次のように書く。

@@ -1,5 +1,6 @@
 ﻿#include "WorldDefinitionJson.h"
 
+#include "Library/Core/Collection/Set.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Math/MathUtils.h"
 
@@ -126,6 +127,18 @@ namespace NWorldDefinitionJson
 		{
 			Json["Enabled"] = false;
 		}
+		if ( !Object.ActorClass.IsEmpty() )
+		{
+			Json["ActorClass"] = Object.ActorClass;
+		}
+		if ( !Object.Scripts.IsEmpty() )
+		{
+			auto& Scripts = Json["Scripts"] = NlohmannJson::array(); // 部品を付ける順序を保持する。
+			for ( const FString& Script : Object.Scripts )
+			{
+				Scripts.push_back( Script );
+			}
+		}
 		if ( !Object.Tags.IsEmpty() )
 		{
 			NlohmannJson Tags = NlohmannJson::array();
@@ -215,6 +228,45 @@ namespace NWorldDefinitionJson
 		Object.bEnabled = NJson::GetOr<bool>( Json, "Enabled", true );
 		const FString Where = FString::Printf( "object #%d ('%s')", Index, *Object.Name );
 
+		// 型の登録はゲームに依存する。エディターで見つからない型名も維持する。
+		if ( Json.contains( "ActorClass" ) )
+		{
+			if ( Json["ActorClass"].is_string() )
+			{
+				Object.ActorClass = NJson::FromJsonString( Json["ActorClass"].get<NJson::FJsonString>() );
+			}
+			else
+			{
+				Warn( Warnings, Where + ": ActorClass が文字列でないため既定のアクターを使います" );
+			}
+		}
+		if ( Json.contains( "Scripts" ) )
+		{
+			const auto& Scripts = Json["Scripts"]; // 型名の配列だけを読み取る。
+			if ( Scripts.is_array() )
+			{
+				TSet<FString> Seen; // 重複した型は先頭の指定だけを使う。
+				for ( const auto& Item : Scripts )
+				{
+					if ( !Item.is_string() )
+					{
+						Warn( Warnings, Where + ": 文字列でないスクリプトを読み飛ばしました" );
+						continue;
+					}
+					const FString Name = NJson::FromJsonString( Item.get<NJson::FJsonString>() ); // 名前空間と大文字小文字を保持する。
+					if ( !Seen.Add( Name ) )
+					{
+						Warn( Warnings, Where + ": 重複するスクリプト " + Name + " を読み飛ばしました" );
+						continue;
+					}
+					Object.Scripts.Add( Name );
+				}
+			}
+			else
+			{
+				Warn( Warnings, Where + ": Scripts が配列でないため読み飛ばしました" );
+			}
+		}
 		if ( Json.contains( "Tags" ) && Json["Tags"].is_array() )
 		{
 			for ( const NlohmannJson& Item : Json["Tags"] )

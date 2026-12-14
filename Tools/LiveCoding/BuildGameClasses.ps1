@@ -11,6 +11,7 @@ Set-StrictMode -Version Latest
 # 非表示で起動した MSBuild の日本語診断を、専用コンソールと同じ UTF-8 で受け取る。
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'WorldClasses.ps1')
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName # 今回実行しているゲームのルート。
 $source = Join-Path $root 'Source' # ゲームの通常のソースのみを対象にする。
 $saved = Join-Path $root 'Saved'
@@ -103,8 +104,8 @@ function Get-AdditionalGameFiles([hashtable] $Files) {
 
 # DLL の初期化時点で本体に登録を残す処理や、オブジェクトの寿命を変える処理は追加しない。
 function Confirm-AdditionalGameFile([string] $Path, [string] $Relative) {
-    $code = [regex]::Replace([IO.File]::ReadAllText($Path), '(?s:/\*.*?\*/)|//[^\r\n]*|"(?:\\.|[^"\\])*"', ' ')
-    if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add|REGISTER_LIVE_GAME_CLASS|REGISTER_LIVE_GAME_SOURCE|OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') {
+    $code = Get-LiveGameCode $Path
+    if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add|REGISTER_LIVE_GAME_CLASS|REGISTER_LIVE_GAME_SOURCE|REGISTER_WORLD_ACTOR|REGISTER_WORLD_SCRIPT|OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') {
         throw "Added game entry or lifetime hook. Rebuild and restart the game: $Relative"
     }
 }
@@ -157,6 +158,11 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
         $files.Add($relative, $file)
     }
     $added = Get-AdditionalGameFiles $files
+    # 起動中の本体が持つ生成関数だけを使う。既存の .cpp に追加・変更された登録も検出する。
+    $worldClasses = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    if ($Snapshot -and $info.PSObject.Properties['WorldClasses']) {
+        foreach ($entry in $info.WorldClasses) { $worldClasses.Add($entry.Name, $entry) }
+    }
     $remaining = $registered.Clone() # 削除された登録ソースを検出する。
     $expected = $headers.Clone() # 本体で使ったヘッダーの削除・内容変更は引き続き拒否する。
     $pending = $sourceHashes.Clone() # ビルド中に消えた追加ファイルを見落とさない。
@@ -181,6 +187,14 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
             [IO.File]::Copy($file.FullName, $path)
             if ($added.ContainsKey($relative)) { Confirm-AdditionalGameFile $path $relative }
+            elseif ($file.Extension -eq '.cpp') {
+                foreach ($entry in Get-LiveWorldClasses (Get-LiveGameCode $path) $relative) {
+                    if (!$worldClasses.ContainsKey($entry.Name) -or $worldClasses[$entry.Name].Parent -cne $entry.Parent -or $worldClasses[$entry.Name].Kind -cne $entry.Kind) {
+                        throw "World class changed. Rebuild and restart the game: $relative"
+                    }
+                    [void]$worldClasses.Remove($entry.Name)
+                }
+            }
         }
         $hash = Get-GameFileHash $path
         if (!$expected.ContainsKey($relative)) {
@@ -195,6 +209,7 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
             $expected.Remove($relative)
         }
     }
+    if ($worldClasses.Count) { throw "World class removed. Rebuild and restart the game: $($worldClasses.Keys -join ', ')" }
     if ($remaining.Count -or $expected.Count) {
         throw "Source or header missing. Rebuild and restart the game: $($remaining.Keys -join ', ') $($expected.Keys -join ', ')"
     }

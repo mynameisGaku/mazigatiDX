@@ -81,6 +81,9 @@
     <ClCompile Include="Source\Application\GameApplication.cpp" />
     <ClCompile Include="Source\Application\StartupHook.cpp" />
     <ClCompile Include="Source\Object\OrbitMarker.cpp" />
+    <ClCompile Include="Source\Object\Mover.cpp" />
+    <ClCompile Include="Source\Object\CameraControl.cpp" />
+    <ClCompile Include="Source\Object\MovingActor.cpp" />
     <ClCompile Include="Source\Object\PhysicsObjects.cpp" />
     <ClCompile Include="Source\Scene\GameScene.cpp" />
     <ClCompile Include="Source\Scene\TitleScene.cpp" />
@@ -286,6 +289,9 @@
     <ClInclude Include="Source\Application\GameApplication.h" />
     <ClInclude Include="Source\Application\StartupHook.h" />
     <ClInclude Include="Source\Object\OrbitMarker.h" />
+    <ClInclude Include="Source\Object\Mover.h" />
+    <ClInclude Include="Source\Object\CameraControl.h" />
+    <ClInclude Include="Source\Object\MovingActor.h" />
     <ClInclude Include="Source\Object\PhysicsObjects.h" />
     <ClInclude Include="Source\Scene\GameScene.h" />
     <ClInclude Include="Source\Scene\TitleScene.h" />
