@@ -108,6 +108,8 @@ if (!$automatic) {
 }
 $sources = [Collections.Generic.List[string]]::new() # ビルドに参加しているファイルだけが候補。
 $worldClasses = [Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal) # 登録順や表示言語にかかわらず型名順に公開する。
+$worldProperties = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal) # クラス内で宣言された初期値と編集範囲。
+$worldPropertyHashes = [ordered]@{} # 実装ファイルで宣言する項目の順序と内容を差し替え前に照合する。
 $owner = '' # 監視一覧を一度だけ組み込む登録クラスの実装ファイル。
 $selected = [Collections.Generic.List[string]]::new() # 自分で登録していない通常のゲームソース。
 $excludedSources = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase) # 未登録の既存ファイルと、構成ごとに外した実装。
@@ -143,6 +145,11 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
         elseif (!(Test-SourceRule $relative $include) -or (Test-SourceRule $relative $exclude)) { continue }
         $selected.Add($relative)
     }
+    $propertyLines = @(Get-LiveWorldPropertyLines $code)
+    if ($propertyLines.Count) {
+        Add-LiveWorldProperties $worldProperties $propertyLines $relative
+        $worldPropertyHashes[$relative] = Get-LiveWorldPropertyHash $propertyLines
+    }
     $sources.Add($path)
     if (!$output) { throw "Missing ObjectFileName for $relative" }
     if (![IO.Path]::IsPathRooted($output)) { $output = Join-Path $root $output }
@@ -170,9 +177,13 @@ while ($directories.Count) {
         } elseif ($item.Extension -in '.h','.hpp','.inl','.hxx') {
             $relative = $item.FullName.Substring($root.Length).Replace('\','/')
             $algorithm = [Security.Cryptography.SHA256]::Create()
-            $stream = $item.OpenRead()
-            try { $headers[$relative] = [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
-            finally { $stream.Dispose(); $algorithm.Dispose() }
+            $bytes = [IO.File]::ReadAllBytes($item.FullName) # 署名を取った内容と同じ宣言を使う。
+            try { $headers[$relative] = [BitConverter]::ToString($algorithm.ComputeHash($bytes)).Replace('-', '') }
+            finally { $algorithm.Dispose() }
+            $text = $utf8.GetString($bytes).TrimStart([char]0xFEFF)
+            if ($text.Contains('WORLD_')) {
+                Add-LiveWorldProperties $worldProperties @(Get-LiveWorldPropertyLines (Get-LiveGameCode $item.FullName $text)) $relative
+            }
         }
     }
 }
@@ -201,14 +212,16 @@ if ($automatic -or $selected.Count) {
 else {
     Write-LiveFile 'WatchOwner.txt' ''
 }
+Set-LiveWorldProperties $worldClasses $worldProperties
 $manifest = [ordered]@{
     Configuration = $Configuration
     SourceSelectionHash = $selectionHash
     Sources = $relativeSources
     WorldClasses = @($worldClasses.Values)
+    WorldPropertyHashes = $worldPropertyHashes
     Headers = $headers
     FrameworkRoot = (Get-Item -LiteralPath $FrameworkRoot).FullName
     ProjectRoot = $root.TrimEnd('\')
 }
 if ($automatic) { $manifest['ExcludedSources'] = @($excludedSources) }
-Write-LiveFile 'Host.json' ($manifest | ConvertTo-Json -Depth 4)
+Write-LiveFile 'Host.json' ($manifest | ConvertTo-Json -Depth 8)

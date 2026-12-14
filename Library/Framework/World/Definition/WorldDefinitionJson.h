@@ -10,7 +10,7 @@
 namespace NWorldDefinitionJson
 {
 	inline constexpr const char* KnownWorldKeys[] = { "Version", "Name", "NextId", "Settings", "Objects" };
-	inline constexpr const char* KnownObjectKeys[] = { "Id", "Name", "Parent", "Enabled", "ActorClass", "Scripts", "Tags", "Props", "Transform", "Collision", "Components" };
+	inline constexpr const char* KnownObjectKeys[] = { "Id", "Name", "Parent", "Enabled", "ActorClass", "Scripts", "ClassProperties", "Tags", "Props", "Transform", "Collision", "Components" };
 	inline constexpr const char* KnownComponentTypes[] = { "Model", "Billboard", "Camera", "PostProcessVolume", "Sound", "Effect", "Collider", "Mesh", "Prefab" };
 
 	template<size_t N>

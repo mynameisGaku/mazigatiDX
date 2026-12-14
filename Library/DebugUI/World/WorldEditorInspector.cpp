@@ -1580,6 +1580,11 @@ namespace
 	}
 }
 
+bool NWorldEditorUI::DrawResetButton()
+{
+	return TransformButton( false, false );
+}
+
 void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 {
 	if ( !BeginPanel( S, NEditorCulture::Text( "詳細###World Inspector", "Details###World Inspector" ), &S.bShowInspector, 0.60f, 0.38f, 0.39f, 0.60f ) )
@@ -1618,7 +1623,7 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	DrawComponentTree( S, *Object );
 	if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
 	{
-		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（親クラス変更・C++ 追加と削除は一括）", "%d selected (class change, script add/remove apply to all)" ), Session.GetSelection().Num() );
+		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（クラスと C++ 設定は一括）", "%d selected (class and C++ settings apply to selection)" ), Session.GetSelection().Num() );
 	}
 	if ( !ImGui::BeginChild( "##Properties" ) )
 	{

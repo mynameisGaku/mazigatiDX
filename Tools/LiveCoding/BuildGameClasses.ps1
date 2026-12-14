@@ -52,6 +52,10 @@ $headers = @{} # 本体のビルド時に読んだヘッダーとその SHA-256�
 foreach ($header in $info.Headers.PSObject.Properties) {
     $headers.Add($header.Name, $header.Value)
 }
+$propertyHashes = @{} # ヘッダー外で宣言した項目は実装だけを直す場合と区別する。
+if ($info.PSObject.Properties['WorldPropertyHashes']) {
+    foreach ($item in $info.WorldPropertyHashes.PSObject.Properties) { $propertyHashes.Add($item.Name, $item.Value) }
+}
 # 以前の本体には除外一覧がないので、新規と既存の対象外ファイルを区別できるときだけ追加を許可する。
 $automatic = !$selectionHash -and $info.PSObject.Properties['ExcludedSources'] -and $info.ExcludedSources -is [array]
 $excluded = @{} # ビルド対象外、登録外、または本体だけで使う実装。
@@ -105,7 +109,7 @@ function Get-AdditionalGameFiles([hashtable] $Files) {
 # DLL の初期化時点で本体に登録を残す処理や、オブジェクトの寿命を変える処理は追加しない。
 function Confirm-AdditionalGameFile([string] $Path, [string] $Relative) {
     $code = Get-LiveGameCode $Path
-    if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add|REGISTER_LIVE_GAME_CLASS|REGISTER_LIVE_GAME_SOURCE|REGISTER_WORLD_ACTOR|REGISTER_WORLD_SCRIPT|OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') {
+    if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add|REGISTER_LIVE_GAME_CLASS|REGISTER_LIVE_GAME_SOURCE|REGISTER_WORLD_ACTOR|REGISTER_WORLD_SCRIPT|WORLD_(?:FLOAT|INT|BOOL|VECTOR3)|OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') {
         throw "Added game entry or lifetime hook. Rebuild and restart the game: $Relative"
     }
 }
@@ -188,11 +192,17 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
             [IO.File]::Copy($file.FullName, $path)
             if ($added.ContainsKey($relative)) { Confirm-AdditionalGameFile $path $relative }
             elseif ($file.Extension -eq '.cpp') {
-                foreach ($entry in Get-LiveWorldClasses (Get-LiveGameCode $path) $relative) {
+                $code = Get-LiveGameCode $path
+                foreach ($entry in Get-LiveWorldClasses $code $relative) {
                     if (!$worldClasses.ContainsKey($entry.Name) -or $worldClasses[$entry.Name].Parent -cne $entry.Parent -or $worldClasses[$entry.Name].Kind -cne $entry.Kind) {
                         throw "World class changed. Rebuild and restart the game: $relative"
                     }
                     [void]$worldClasses.Remove($entry.Name)
+                }
+                $lines = @(Get-LiveWorldPropertyLines $code)
+                $signature = if ($lines.Count) { Get-LiveWorldPropertyHash $lines } else { $null }
+                if ($propertyHashes[$relative] -cne $signature) {
+                    throw "World property changed. Rebuild and restart the game: $relative"
                 }
             }
         }

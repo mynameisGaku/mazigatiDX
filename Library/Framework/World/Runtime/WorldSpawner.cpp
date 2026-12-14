@@ -316,7 +316,7 @@ FWorldInstance NWorld::Spawn( CScene& Scene, const TSharedPtr<FWorldDefinition>&
 			++Report.NumSkipped;
 			continue;
 		}
-		TSharedPtr<CGameObject> Object = CWorldScriptRegistry::SpawnActor( Scene, Definition_.ActorClass ); // OnSpawn までは通常の生成と共通。
+		TSharedPtr<CGameObject> Object = CWorldScriptRegistry::SpawnActor( Scene, Definition_.ActorClass, &Definition_ ); // OnSpawn の前にこの配置の値を渡す。
 		const bool bUnknownActor = !Object; // クラスをまだ組み込んでいないゲームでも形状と親子関係を保つ。
 		if ( bUnknownActor )
 		{

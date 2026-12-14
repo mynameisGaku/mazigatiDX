@@ -9,14 +9,9 @@ void CMovingActor::Tick( float32 DeltaTime )
 {
 	if ( auto* Transform = GetComponent<CTransformComponent>() )
 	{
-		constexpr float32 Amplitude = 0.5f; // 上下に動く最大距離。
 		const float32 Previous = NMath::Sin( Phase ); // 他の部品が行った移動に今回の差分だけを加える。
-		Phase += DeltaTime * NMath::PI;
-		if ( Phase >= 2.0f * NMath::PI )
-		{
-			Phase -= 2.0f * NMath::PI;
-		}
-		const float32 Distance = ( NMath::Sin( Phase ) - Previous ) * Amplitude; // 1 周期は 2 秒。
-		Transform->SetLocalPosition( Transform->GetLocalPosition() + FVector3::Up * Distance );
+		constexpr float32 Cycle = 2.0f * NMath::PI; // 短い周期で一度に複数周進む場合も角度を 1 周に収める。
+		Phase = NMath::Fmod( Phase + DeltaTime * Cycle / Period, Cycle );
+		Transform->SetLocalPosition( Transform->GetLocalPosition() + Offset * ( NMath::Sin( Phase ) - Previous ) );
 	}
 }

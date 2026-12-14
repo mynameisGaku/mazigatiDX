@@ -345,7 +345,7 @@ int32 NWorldEdit::GroupObjects( TWorldDocument& Document, const TArray<int32>& I
 bool NWorldEdit::UngroupObject( TWorldDocument& Document, int32 GroupId )
 {
 	const FWorldObject* Group = Document.Get().FindObject( GroupId );
-	if ( Group == nullptr || !Group->ActorClass.IsEmpty() || !Group->Scripts.IsEmpty() || Group->Model.IsSet() || Group->Billboard.IsSet() || Group->Camera.IsSet() || Group->PostProcessVolume.IsSet() || Group->Sound.IsSet() || Group->Effect.IsSet() || Group->Collider.IsSet() || Group->Mesh.IsSet() || Group->Prefab.IsSet() || !Group->RawComponents.IsEmpty() )
+	if ( Group == nullptr || !Group->ActorClass.IsEmpty() || !Group->Scripts.IsEmpty() || !Group->ClassProperties.IsEmpty() || Group->Model.IsSet() || Group->Billboard.IsSet() || Group->Camera.IsSet() || Group->PostProcessVolume.IsSet() || Group->Sound.IsSet() || Group->Effect.IsSet() || Group->Collider.IsSet() || Group->Mesh.IsSet() || Group->Prefab.IsSet() || !Group->RawComponents.IsEmpty() )
 	{
 		return false;
 	}

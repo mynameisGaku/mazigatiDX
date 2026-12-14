@@ -29,6 +29,7 @@
 //         "Enabled": false,                               // 省略なら true。false なら実行時に置かない
 //         "ActorClass": "Game::CTorch",                   // 省略なら CGameObject
 //         "Scripts": [ "CMover", "Game::CGlow" ],         // この順にアクターへ追加する
+//         "ClassProperties": { "CMover": { "Speed": 2.5 }, "Game::CGlow": { "Enabled": true } },
 //         "Tags": [ "Light", "Interactable" ],
 //         "Props": { "Damage": 5, "Speed": 2.5, "Label": "x", "Offset": [0, 1, 0], "Next": { "Object": 4 }, "Sound": { "Asset": "Sounds/a.wav" } },
 //         "Transform": { "Position": [0, 1, 0], "Rotation": [0, 90, 0], "Scale": [1, 1, 1] },   // 角度は度（Pitch, Yaw, Roll）。省略した項目は既定値
@@ -168,6 +169,26 @@ bool NWorld::IsValidClassName( const FString& Name )
 		bFirst = false;
 	}
 	return !bFirst;
+}
+
+bool NWorld::IsValidClassProp( const FWorldProp& Prop )
+{
+	if ( !IsValidClassName( Prop.Name ) || Prop.Name.Contains( "::" ) )
+	{
+		return false;
+	}
+	switch ( Prop.Type )
+	{
+	case EWorldPropType::Bool:
+	case EWorldPropType::Int:
+		return true;
+	case EWorldPropType::Float:
+		return NMath::IsFinite( Prop.FloatValue );
+	case EWorldPropType::Vector3:
+		return NMath::IsFinite( Prop.VectorValue.x ) && NMath::IsFinite( Prop.VectorValue.y ) && NMath::IsFinite( Prop.VectorValue.z );
+	default:
+		return false;
+	}
 }
 
 FString NWorld::NormalizeAssetPath( const FString& Path )
@@ -463,6 +484,73 @@ bool FWorldObject::RemoveProp( const FString& PropName )
 		}
 	}
 	return false;
+}
+
+const FWorldProp* FWorldObject::FindClassProp( const FString& ClassName, const FString& PropName ) const
+{
+	const auto* Values = ClassProperties.Find( ClassName ); // 同じ名前でも別の型の値は参照しない。
+	return Values ? Values->FindByPredicate( [&]( const FWorldProp& Prop ) { return Prop.Name == PropName; } ) : nullptr;
+}
+
+// 未使用の欄の値に影響されず、配置に保存する値だけを比較する。
+bool NWorld::IsSameClassValue( const FWorldProp& A, const FWorldProp& B )
+{
+	if ( A.Type != B.Type )
+	{
+		return false;
+	}
+	switch ( A.Type )
+	{
+	case EWorldPropType::Bool: return A.bValue == B.bValue;
+	case EWorldPropType::Int: return A.IntValue == B.IntValue;
+	case EWorldPropType::Float: return A.FloatValue == B.FloatValue;
+	case EWorldPropType::Vector3: return A.VectorValue == B.VectorValue;
+	default: return false;
+	}
+}
+
+bool FWorldObject::SetClassProp( const FString& ClassName, const FWorldProp& Prop )
+{
+	if ( !NWorld::IsValidClassName( ClassName ) || !NWorld::IsValidClassProp( Prop ) )
+	{
+		return false;
+	}
+	auto& Values = ClassProperties.FindOrAdd( ClassName ); // 初回の変更時にだけ型ごとの保存先を作る。
+	for ( FWorldProp& Existing : Values )
+	{
+		if ( Existing.Name == Prop.Name )
+		{
+			if ( NWorld::IsSameClassValue( Existing, Prop ) )
+			{
+				return false;
+			}
+			Existing = Prop;
+			return true;
+		}
+	}
+	Values.Add( Prop );
+	return true;
+}
+
+bool FWorldObject::RemoveClassProp( const FString& ClassName, const FString& PropName )
+{
+	auto* Values = ClassProperties.Find( ClassName ); // 最後の項目を消した型は、保存先ごと取り除く。
+	const int32 Index = Values ? Values->IndexOfByPredicate( [&]( const FWorldProp& Prop ) { return Prop.Name == PropName; } ) : INDEX_NONE; // 削除する一項目。
+	if ( Index == INDEX_NONE )
+	{
+		return false;
+	}
+	Values->RemoveAt( Index );
+	if ( Values->IsEmpty() )
+	{
+		ClearClassProps( ClassName );
+	}
+	return true;
+}
+
+bool FWorldObject::ClearClassProps( const FString& ClassName )
+{
+	return ClassProperties.Remove( ClassName ) != 0;
 }
 
 const FWorldRawComponent* FWorldObject::FindRawComponent( const FString& Type ) const

@@ -3,6 +3,7 @@
 
 #include "Library/Core/Collection/Map.h"
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
+#include "Library/Framework/World/Runtime/WorldProperty.h"
 
 struct FWorldSpawnContext;
 
@@ -10,12 +11,18 @@ struct FWorldSpawnContext;
 class CWorldScriptRegistry
 {
 public:
+#if !defined( MAZIGATI_LIVE_CLASS_DLL )
 	// 引数なしで生成できるアクターを登録する。名前が不正か登録済みなら失敗する。
 	template<typename T, typename TParent>
 	static bool RegisterActor( const FString& Name )
 	{
 		static_assert( !bIsSame<T, TParent> && bIsBaseOf<CGameObject, TParent> && bIsConvertible<T*, TParent*> && bIsDefaultConstructible<T>, "A world actor needs a public game object base and a default constructor" );
-		return Add( Name, typeid( T ), []( CScene& Scene ) { return TSharedPtr<CGameObject>( Scene.SpawnObject<T>() ); }, nullptr );
+		if ( !Add( Name, typeid( T ), &SpawnInitialized<T>, nullptr ) )
+		{
+			return false;
+		}
+		TWorldProperty<T>::template RegisterParent<TParent>();
+		return true;
 	}
 
 	// 配置物に付けて更新する部品を登録する。名前が不正か登録済みなら失敗する。
@@ -23,18 +30,47 @@ public:
 	static bool RegisterScript( const FString& Name )
 	{
 		static_assert( !bIsSame<T, TParent> && bIsBaseOf<CComponent, TParent> && bIsConvertible<T*, TParent*> && bIsConvertible<T*, ITickable*> && bIsDefaultConstructible<T>, "A world script needs public component and tickable bases and a default constructor" );
-		return Add( Name, typeid( T ), nullptr, []( CGameObject& Owner ) -> CComponent* { return Owner.AddComponent<T>(); } );
+		if ( !Add( Name, typeid( T ), nullptr, &AttachInitialized<T> ) )
+		{
+			return false;
+		}
+		TWorldProperty<T>::template RegisterParent<TParent>();
+		return true;
 	}
+#endif
 
-	// ゲームスレッドで指定の型をシーンに生成する。名前が空なら既定の物体、解決できなければ空の参照を返す。
-	static TSharedPtr<CGameObject> SpawnActor( CScene& Scene, const FString& Name );
+	// ゲームスレッドで指定の型に配置の値を渡して生成する。名前が空なら既定の物体、解決できなければ空の参照を返す。
+	static TSharedPtr<CGameObject> SpawnActor( CScene& Scene, const FString& Name, const FWorldObject* Definition = nullptr );
 
 	// 位置と標準部品がそろった配置物に定義順で付ける。未登録や重複は報告し、所有者が破棄されたら終了する。
 	static void AttachScripts( FWorldSpawnContext& Context );
 
 private:
-	using FSpawn = TSharedPtr<CGameObject> ( * )( CScene& ); // ゲーム本体に残すアクターの生成関数。
-	using FAttach = CComponent* ( * )( CGameObject& ); // ゲーム本体に残す部品の生成関数。
+	using FSpawn = TSharedPtr<CGameObject> ( * )( CScene&, const FString&, const FWorldObject* ); // ゲーム本体に残すアクターの生成関数。
+	using FAttach = CComponent* ( * )( CGameObject&, const FString&, const FWorldObject& ); // ゲーム本体に残す部品の生成関数。
+
+#if !defined( MAZIGATI_LIVE_CLASS_DLL )
+	// 配置データがある場合だけ、OnSpawn に先立って宣言済みの項目を設定する。
+	template<typename T>
+	static TSharedPtr<CGameObject> SpawnInitialized( CScene& Scene, const FString& Name, const FWorldObject* Definition )
+	{
+		const auto Initialize = [&]( T& Instance ) // 配置を指定しない直接生成では宣言時の値を保つ。
+		{
+			if ( Definition )
+			{
+				TWorldProperty<T>::Apply( Instance, *Definition, Name );
+			}
+		};
+		return Scene.SpawnObjectInitialized<T>( Initialize );
+	}
+
+	// 所有者の標準部品がそろった後、OnAttach に先立って配置ごとの値を設定する。
+	template<typename T>
+	static CComponent* AttachInitialized( CGameObject& Owner, const FString& Name, const FWorldObject& Definition )
+	{
+		return Owner.AddComponentInitialized<T>( [&]( T& Instance ) { TWorldProperty<T>::Apply( Instance, Definition, Name ); } );
+	}
+#endif
 
 	// 種類が一致する生成関数だけを呼び出す。名前の衝突時には両方を空にする。
 	struct FEntry

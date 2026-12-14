@@ -78,8 +78,16 @@ public:
 #endif
 	TSharedPtr<T> SpawnObject( Args&&... args )
 	{
+		return SpawnObjectInitialized<T>( []( T& ) {}, Forward<Args>( args )... );
+	}
+
+	// ゲーム本体で T を構築し、シーンに所属して OnSpawn が呼ばれる前に初期値を渡す。
+	template<typename T, typename TInitialize, typename... Args>
+	FORCEINLINE TSharedPtr<T> SpawnObjectInitialized( TInitialize&& Initialize, Args&&... args )
+	{
 		static_assert( bIsBaseOf<CGameObject, T>, "SpawnObject<T>: T must derive from CGameObject" );
-		TSharedPtr<T> Object = MakeShared<T>( Forward<Args>( args )... );
+		TSharedPtr<T> Object = MakeShared<T>( Forward<Args>( args )... ); // 初期化中はまだシーンから参照できない。
+		Initialize( *Object );
 		AddObject( Object );
 		return Object;
 	}

@@ -196,6 +196,26 @@ namespace
 			}
 		}
 
+		for ( const auto& [ClassName, Values] : Object.ClassProperties )
+		{
+			if ( !NWorld::IsValidClassName( ClassName ) )
+			{
+				Report.Error( EWorldIssueCode::BadPropValue, Id, "配置設定の型名が不正です「" + ClassName + "」" );
+			}
+			TSet<FString> Names; // 同じ型でのみ重複を調べ、通常のプロパティとも区別する。
+			for ( const FWorldProp& Prop : Values )
+			{
+				if ( !NWorld::IsValidClassProp( Prop ) )
+				{
+					Report.Error( EWorldIssueCode::BadPropValue, Id, "配置設定の名前または値が不正です「" + ClassName + "." + Prop.Name + "」" );
+				}
+				else if ( !Names.Add( Prop.Name ) )
+				{
+					Report.Error( EWorldIssueCode::DuplicatePropName, Id, "配置設定が重複しています「" + ClassName + "." + Prop.Name + "」" );
+				}
+			}
+		}
+
 		// タグ
 		for ( int32 i = 0; i < Object.Tags.Num(); ++i )
 		{

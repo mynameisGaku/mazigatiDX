@@ -19,7 +19,7 @@ void CMover::Tick( float32 DeltaTime )
 	const FVector3 Direction( Axis( EKey::Right, EKey::Left ), 0.0f, Axis( EKey::Up, EKey::Down ) ); // ワールドの XZ 平面。
 	if ( Direction.LengthSquared() > 0.0f )
 	{
-		constexpr float32 Speed = 4.0f; // 斜めでも 1 秒に進む距離を一定にする。
-		Transform->SetWorldPosition( Transform->GetWorldPosition() + Direction.Normalized() * ( Speed * DeltaTime ) );
+		const int32 Multiplier = Input->IsKeyDown( EKey::LeftShift ) || Input->IsKeyDown( EKey::RightShift ) ? SprintMultiplier : 1; // 左右の同時押しでも倍率は一度だけ掛ける。
+		Transform->SetWorldPosition( Transform->GetWorldPosition() + Direction.Normalized() * ( Speed * Multiplier * DeltaTime ) );
 	}
 }

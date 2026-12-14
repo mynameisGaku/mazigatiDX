@@ -65,6 +65,18 @@ namespace NWorldEditorUI
 	bool AddScript( FWorldEditorState& S, int32 Id, const FString& Name );
 	// 指定した部品を持つ選択対象から取り外す。登録を失った型も削除できる。
 	bool RemoveScript( FWorldEditorState& S, int32 Id, const FString& Name );
+	// ゲームの登録名を完全一致で探す。一致しなければ nullptr。
+	const FWorldClassChoice* FindClassChoice( const TArray<FWorldClassChoice>& Choices, const FString& Name );
+	// 値の型と範囲を確認し、同じクラスを持つ選択対象だけを編集する。変更なしは偽。
+	bool SetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FWorldProp& Value );
+	// 指定項目の上書きを外す。上書きがない場合は偽。
+	bool ResetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FString& Name );
+	// 詳細の検索語に項目名が一致するか調べる。未登録なら偽。
+	bool MatchesClassProperty( const FWorldClassChoice* Choice, const FString& Filter );
+	// 選択したクラスの編集項目と既定値に戻すボタンを並べる。未登録の値は保持する。
+	void DrawClassProperties( FWorldEditorState& S, const FWorldObject& Object, const FWorldClassChoice* Choice, bool bShowAll );
+	// ほかの詳細欄と同じ矢印を描き、押されたら真を返す。
+	bool DrawResetButton();
 	// クラス名を渡しても、実際にドロップされるまでは文書を変更しない。
 	constexpr const char* PlacementPayloadType = "WORLD_PLACEMENT";
 	// 検索と分類を含むアクター配置用の独立したウィンドウを描く。

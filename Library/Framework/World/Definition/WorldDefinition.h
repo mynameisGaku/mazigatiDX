@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/Map.h"
 #include "Library/Core/Collection/Optional.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Framework/World/Definition/WorldCamera.h"
@@ -242,6 +243,18 @@ struct FWorldObject
 	FString ActorClass;               // 実行時に作る C++ アクターの型名。空なら通常の CGameObject。
 	TArray<FString> Scripts;          // このアクターに追加する C++ 部品の型名。追加順を保ち、同じ型は一つだけ。
 
+	// 配置ごとの上書き値。アクターと各スクリプトで同名の項目を持てるよう、型名で分ける。
+	TMap<FString, TArray<FWorldProp>> ClassProperties;
+
+	// 型名と項目名から上書き値を探す。既定値のままなら nullptr。
+	const FWorldProp* FindClassProp( const FString& ClassName, const FString& Name ) const;
+	// 配置に値を設定する。名前や型が不正な場合と値が変わらない場合は false。
+	bool SetClassProp( const FString& ClassName, const FWorldProp& Prop );
+	// 一つの項目を既定値に戻す。上書きがなければ false。
+	bool RemoveClassProp( const FString& ClassName, const FString& Name );
+	// 指定した型の上書きをすべて消す。上書きがなければ false。
+	bool ClearClassProps( const FString& ClassName );
+
 	// タグは大文字小文字を区別する（コードの文字列定数と同じ綴りで探すため）
 	bool HasTag( const FString& Tag ) const;
 	bool AddTag( const FString& Tag );     // 空・前後の空白だけ・すでにある場合は false
@@ -307,6 +320,10 @@ namespace NWorld
 {
 	// ワールドから指定できる C++ の型名かを調べる。名前空間の区切りは :: で、空の名前は認めない。
 	bool IsValidClassName( const FString& Name );
+	// 配置ごとに上書きできる項目かを調べる。識別子以外の名前や、数値が有限でない値は認めない。
+	bool IsValidClassProp( const FWorldProp& Prop );
+	// 項目名と未使用の欄を除き、配置に保存する型と値が等しいかを調べる。
+	bool IsSameClassValue( const FWorldProp& A, const FWorldProp& B );
 
 	// アセットのパスを、比べられる形にする（区切りは / 、大文字小文字は区別しない。Windows のファイルの扱いに合わせる）
 	FString NormalizeAssetPath( const FString& Path );

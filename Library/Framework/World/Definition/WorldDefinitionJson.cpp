@@ -1,6 +1,7 @@
 ﻿#include "WorldDefinitionJson.h"
 
 #include "Library/Core/Collection/Set.h"
+#include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Types/Utility.h"
 #include "Library/Math/MathUtils.h"
 
@@ -103,6 +104,49 @@ namespace NWorldDefinitionJson
 		return Transform;
 	}
 
+	// 微小な移動量や感度を保つため、配置値には位置の保存用の丸めを適用しない。
+	static NlohmannJson ClassValueToJson( const FWorldProp& Prop )
+	{
+		if ( Prop.Type == EWorldPropType::Float )
+		{
+			return NlohmannJson( Prop.FloatValue );
+		}
+		if ( Prop.Type == EWorldPropType::Vector3 )
+		{
+			return NlohmannJson::array( { Prop.VectorValue.x, Prop.VectorValue.y, Prop.VectorValue.z } );
+		}
+		return Prop.ValueToJson();
+	}
+
+	// 不正な値があっても、ほかの項目とゲーム側のみに存在する型の値は残す。
+	static void ReadClassProperties( const NlohmannJson& Classes, FWorldObject& Object, TArray<FString>* Warnings, const FString& Where )
+	{
+		if ( !Classes.is_object() )
+		{
+			Warn( Warnings, Where + " の ClassProperties は型ごとの項目ではないため読み飛ばしました" );
+			return;
+		}
+		for ( auto Type = Classes.begin(); Type != Classes.end(); ++Type )
+		{
+			const FString ClassName = NJson::FromJsonString( Type.key() ); // 名前空間を含む登録名。
+			if ( !NWorld::IsValidClassName( ClassName ) || !Type->is_object() )
+			{
+				Warn( Warnings, Where + " の設定「" + ClassName + "」は型名または形式が不正なため読み飛ばしました" );
+				continue;
+			}
+			for ( auto Item = Type->begin(); Item != Type->end(); ++Item )
+			{
+				const FString PropName = NJson::FromJsonString( Item.key() ); // 型の中で一意の変数名。
+				const bool bOverflow = Item->is_number_unsigned() && Item->get<uint64>() > static_cast<uint64>( TNumericLimits<int64>::Max() ); // 符号付きの値への変換で負になる整数を除く。
+				FWorldProp Prop; // 型と値を検査してから配置へ反映する。
+				if ( bOverflow || !FWorldProp::FromJsonValue( PropName, Item.value(), Prop ) || !Object.SetClassProp( ClassName, Prop ) )
+				{
+					Warn( Warnings, Where + " の設定「" + ClassName + "." + PropName + "」は名前または値が不正なため読み飛ばしました" );
+				}
+			}
+		}
+	}
+
 	NlohmannJson ObjectToJson( const FWorldObject& Object )
 	{
 		NlohmannJson Json = NlohmannJson::object();
@@ -137,6 +181,13 @@ namespace NWorldDefinitionJson
 			for ( const FString& Script : Object.Scripts )
 			{
 				Scripts.push_back( Script );
+			}
+		}
+		for ( const auto& [ClassName, Values] : Object.ClassProperties )
+		{
+			for ( const FWorldProp& Prop : Values )
+			{
+				Json["ClassProperties"][NJson::ToJsonString( ClassName )][NJson::ToJsonString( Prop.Name )] = ClassValueToJson( Prop );
 			}
 		}
 		if ( !Object.Tags.IsEmpty() )
@@ -266,6 +317,10 @@ namespace NWorldDefinitionJson
 			{
 				Warn( Warnings, Where + ": Scripts が配列でないため読み飛ばしました" );
 			}
+		}
+		if ( Json.contains( "ClassProperties" ) )
+		{
+			ReadClassProperties( Json["ClassProperties"], Object, Warnings, Where );
 		}
 		if ( Json.contains( "Tags" ) && Json["Tags"].is_array() )
 		{

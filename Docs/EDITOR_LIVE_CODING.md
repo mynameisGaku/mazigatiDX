@@ -138,12 +138,17 @@ void CStageScene::OnTick( float32 DeltaTime )
 #include "Library/Core/Interfaces/Tickable/ITickable.h"
 #include "Library/Framework/Component/Component.h"
 
-// 所有者を毎秒 45 度ずつ回す。
+#include "Library/Framework/World/Runtime/WorldProperty.h"
+
+// 配置ごとに指定した速さで所有者を回す。
 class CSpin : public CComponent, public ITickable
 {
 public:
     // 回転を持つ所有者なら経過秒数に応じて回す。
     void Tick( float32 DeltaTime ) override;
+
+private:
+    WORLD_FLOAT( CSpin, Speed, 45.0f, -360.0f, 360.0f ); // 毎秒の角度。負なら逆回転。
 };
 ```
 
@@ -161,7 +166,7 @@ void CSpin::Tick( float32 DeltaTime )
 {
     if ( auto* Transform = GetOwner()->GetComponent<CTransformComponent>() )
     {
-        const auto Turn = FQuaternion::FromAxisAngle( FVector3::Up, NMath::ToRadians( 45.0f * DeltaTime ) ); // このフレームの回転。
+        const auto Turn = FQuaternion::FromAxisAngle( FVector3::Up, NMath::ToRadians( Speed * DeltaTime ) ); // このフレームの回転。
         Transform->SetLocalRotation( ( Turn * Transform->GetLocalRotation() ).Normalized() );
     }
 }
@@ -170,8 +175,33 @@ void CSpin::Tick( float32 DeltaTime )
 - 型は引数なしで生成でき、更新などの登録対象の関数を公開する。第 2 引数は実際に公開継承している型。派生スクリプトは `REGISTER_WORLD_SCRIPT( Game::CFastSpin, CSpin )` のように書ける。登録は名前空間と条件コンパイルの外で、ビルド対象の `.cpp` に 1 行 1 件。英数字と下線の識別子、区切りの `::` を使い、異なる型には別々の名前を付ける。
 - `OnSpawn` の後にワールドの親と位置が決まる。配置された位置を使う処理は部品の `OnAttach` や `Tick` に書く。アクターのプロパティは `GetOwner()->GetData<FWorldObjectRef>()` の結果と `Get()` を確認してから `FindProp` で読める。`FWorldObjectRef` の宣言は [WorldSpawner.h](../Library/Framework/World/Runtime/WorldSpawner.h)。
 - エディターを使わない場合も、`FWorldObject::ActorClass` に名前を設定し、`Scripts.Add( "CSpin" )` を呼んで `NWorld::Spawn` する。ゲーム本体が型を生成し、通常のコンポーネントと同じ寿命・更新順で処理する。タグから子を生成する `FWorldBindings` とも併用できる。
-- ゲームのビルドで `.live.json` の `WorldClasses` が更新される。エディターは型名、継承元、種類を読む。配布版は本体に登録した生成関数を使う。ワールドファイルが指定した DLL やソースをロードする処理はない。
+- ゲームのビルドで `.live.json` の `WorldClasses` が更新される。エディターは型名、継承元、種類、公開項目の型と既定値・範囲を読む。配布版は本体に登録した生成関数を使う。ワールドファイルが指定した DLL やソースをロードする処理はない。
 - `Tick` などの本体だけの変更は **Ctrl+Alt+F11**。登録の追加・削除、型名・継承元・ヘッダーの変更にはゲーム本体の再ビルドと再起動が必要。既存ワールドの型名は自動改名されない。名前を解決できない場合は警告を記録し、アクターは標準の `CGameObject`、スクリプトは未追加で他の部品を保つ。
+
+### 配置ごとに編集できるメンバー
+
+[WorldProperty.h](../Library/Framework/World/Runtime/WorldProperty.h) の宣言がそのまま C++ のメンバーになる。上の例で `Speed` に 90 を指定した箱は 4 秒で一周する。別の箱は指定しなければ 8 秒で一周する。
+
+|宣言|メンバー型|入力|
+|---|---|---|
+|`WORLD_FLOAT( CSpin, Speed, 45.0f, -360.0f, 360.0f );`|`float32`|既定値、最小、最大|
+|`WORLD_INT( CSpin, Turns, 1, 0, 10 );`|`int32`|既定値、最小、最大|
+|`WORLD_BOOL( CSpin, Reverse, false );`|`bool`|真偽の既定値|
+|`WORLD_VECTOR3( CSpin, Axis, 0.0f, 1.0f, 0.0f );`|`FVector3`|既定値の X、Y、Z|
+
+クラスの中に 1 行 1 件で書く。`private` でもよい。第 1 引数は登録と同じ完全修飾名を使う。数値は十進数のリテラル、真偽値は `true` か `false` にする。式や条件コンパイルの展開には対応していない。登録済みの親から引き継いだ項目も表示する。同じ継承系列の項目名の重複や範囲外の既定値は、ビルドでエラーになる。
+
+エディターを通さず配置する場合も同じ設定を使える。
+
+```cpp
+FWorldObject& Box = Definition.Objects[0]; // 作成済みの最初の箱。
+Box.Scripts.Add( "CSpin" );
+Box.SetClassProp( "CSpin", FWorldProp::MakeFloat( "Speed", 90.0 ) );
+```
+
+- 通常の `Props` と別に、`ClassProperties` に配置クラス名とメンバー名の組で保存する。派生型で継承した項目にも派生型の登録名を使う。エディターで既定値に戻すと保存項目が消え、以降はゲーム側の既定値に追従する。
+- `NWorld::Spawn` はコンストラクターの後、アクターの `OnSpawn` と部品の `OnAttach` より前にそれぞれの値を代入する。数値は範囲に収める。小数には整数も渡せる。型が合わない値は適用しない。先にコードから同型の部品を追加済みなら、二重に追加せず既存の部品の値を保つ。
+- 再生中のメンバーはゲームが更新できる。Live Coding で関数だけを差し替えても値を初期化し直さない。`WORLD_*` の追加、削除、並べ替え、既定値や範囲の変更はゲーム本体をビルドし直す。型や項目を改名しても古い保存値は移行されない。
 
 ### コンポーネントの処理を変更する
 

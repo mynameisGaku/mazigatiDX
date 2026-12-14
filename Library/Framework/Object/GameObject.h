@@ -112,9 +112,17 @@ public:
 #endif
 	T* AddComponent( Args&&... args )
 	{
+		return AddComponentInitialized<T>( []( T& ) {}, Forward<Args>( args )... );
+	}
+
+	// ゲーム本体で T を構築し、所有者が決まって OnAttach が呼ばれる前に初期値を渡す。
+	template<typename T, typename TInitialize, typename... Args>
+	FORCEINLINE T* AddComponentInitialized( TInitialize&& Initialize, Args&&... args )
+	{
 		static_assert( bIsBaseOf<CComponent, T>, "AddComponent<T>: T must derive from CComponent" );
-		TUniquePtr<T> Component = MakeUnique<T>( Forward<Args>( args )... );
-		T* Raw = Component.Get();
+		TUniquePtr<T> Component = MakeUnique<T>( Forward<Args>( args )... ); // 所有権を渡すまではこの関数が保有する。
+		T* Raw = Component.Get(); // 所有者に移した部品を呼び出し元が参照するためのポインター。
+		Initialize( *Raw );
 		AddComponentInternal( TUniquePtr<CComponent>( MoveTemp( Component ) ) );
 		return Raw;
 	}

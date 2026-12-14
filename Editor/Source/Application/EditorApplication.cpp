@@ -5,6 +5,7 @@
 
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Render/RenderLook.h"
+#include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Console/BuiltinCommands.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -12,6 +13,7 @@
 #include "Library/Framework/Engine/ScreenConfig.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
 #include "Library/Json/JsonObject.h"
+#include "Library/Math/MathUtils.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Platform/System/LiveModule.h"
 #include "Library/Framework/Scene/SceneManager.h"
@@ -33,6 +35,59 @@ namespace
 		Tools.WorldEditor.bShowPlacement = true;
 		Tools.WorldEditor.bShowAssets = false;
 		Tools.WorldEditor.bShowIssues = false;
+	}
+
+	// ワールドの編集欄で使える型と範囲だけを受け付ける。古い記録や壊れた項目は読み飛ばす。
+	bool ReadClassProperty( const NlohmannJson& Entry, FWorldClassProperty& Out )
+	{
+		if ( !Entry.is_object() || !Entry.contains( "Name" ) || !Entry["Name"].is_string() || !Entry.contains( "Type" ) || !Entry.contains( "Default" ) )
+		{
+			return false;
+		}
+		const FString Name = Entry["Name"].get<FString>(); // メンバー名には名前空間を含めない。
+		if ( !NWorld::IsValidClassName( Name ) || Name.Contains( ":" ) )
+		{
+			return false;
+		}
+		const auto& Value = Entry["Default"]; // 配置時の指定を解除したときに使う初期値。
+		if ( Entry["Type"] == "Bool" && Value.is_boolean() )
+		{
+			Out.Default = FWorldProp::MakeBool( Name, Value.get<bool>() );
+			return true;
+		}
+		if ( Entry["Type"] == "Vector3" && Value.is_array() && Value.size() == 3 )
+		{
+			for ( const auto& Axis : Value )
+			{
+				if ( !Axis.is_number() || !NMath::IsFinite( Axis.get<float64>() ) || NMath::Abs( Axis.get<float64>() ) > TNumericLimits<float32>::Max() )
+				{
+					return false;
+				}
+			}
+			return FWorldProp::FromJsonValue( Name, Value, Out.Default );
+		}
+		if ( !Value.is_number() || !Entry.contains( "Min" ) || !Entry["Min"].is_number() || !Entry.contains( "Max" ) || !Entry["Max"].is_number() )
+		{
+			return false;
+		}
+		const float64 Initial = Value.get<float64>(); // 狭い型に変換する前に範囲を調べる。
+		Out.Min = Entry["Min"].get<float64>();
+		Out.Max = Entry["Max"].get<float64>();
+		if ( !NMath::IsFinite( Initial ) || !NMath::IsFinite( Out.Min ) || !NMath::IsFinite( Out.Max ) || Initial < Out.Min || Initial > Out.Max )
+		{
+			return false;
+		}
+		if ( Entry["Type"] == "Float" && Out.Min >= -TNumericLimits<float32>::Max() && Out.Max <= TNumericLimits<float32>::Max() )
+		{
+			Out.Default = FWorldProp::MakeFloat( Name, Initial );
+			return true;
+		}
+		if ( Entry["Type"] == "Int" && Value.is_number_integer() && Entry["Min"].is_number_integer() && Entry["Max"].is_number_integer() && Out.Min >= TNumericLimits<int32>::Min() && Out.Max <= TNumericLimits<int32>::Max() )
+		{
+			Out.Default = FWorldProp::MakeInt( Name, Value.get<int32>() );
+			return true;
+		}
+		return false;
 	}
 }
 
@@ -202,6 +257,17 @@ void CEditorApplication::RefreshWorldClasses()
 		if ( !NWorld::IsValidClassName( Choice.Name ) || !NWorld::IsValidClassName( Choice.Parent ) )
 		{
 			continue;
+		}
+		if ( Entry.contains( "Properties" ) && Entry["Properties"].is_array() )
+		{
+			for ( const auto& Field : Entry["Properties"] )
+			{
+				FWorldClassProperty Property; // 同じ名前で複数の編集欄を作らない。
+				if ( ReadClassProperty( Field, Property ) && !Choice.Properties.ContainsByPredicate( [&]( const FWorldClassProperty& Existing ) { return Existing.Default.Name == Property.Default.Name; } ) )
+				{
+					Choice.Properties.Add( MoveTemp( Property ) );
+				}
+			}
 		}
 		if ( Entry["Kind"] == "Actor" )
 		{

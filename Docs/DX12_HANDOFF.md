@@ -19,6 +19,13 @@
 - `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
 - [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
+## 配置ごとの C++ メンバー編集（2026-12-14）
+
+- [宣言とエディターを使わない設定例](EDITOR_LIVE_CODING.md#配置ごとに編集できるメンバー)を参照。UE 5.9 の `ObjectMacros.h` と `PropertyHandleImpl.cpp`、[プロパティ指定](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-uproperties) の `EditInstanceOnly` と範囲指定、[アクター生成の順序](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-actor-lifecycle)を確認した。
+- [WorldProperty.h](../Library/Framework/World/Runtime/WorldProperty.h) はメンバーを宣言し、ゲーム本体に型ごとの代入関数を登録する。[WorldClasses.ps1](../Tools/LiveCoding/WorldClasses.ps1) がヘッダーと対象の実装から編集情報を抽出する。エディターはゲームの DLL を読み込まず、登録済みの親から継承した項目を含む `WorldClasses[].Properties` を使う。
+- [詳細の編集](../Library/DebugUI/World/WorldEditorClassProperties.cpp) と生成処理は型の検査と範囲制限を共有する。変更した値は配置物の `ClassProperties` に保存し、生成直後に一度だけ代入する。クラスを明示的に交換・削除したときは元の型の値も取り消し履歴に入れる。未登録の型や項目の値は保存したままにする。
+- 検査は `world` で微小な値の保存・継承・生成時の反映、`RunEditorPlayTests.ps1` で複数選択・固定・復元と単体起動、同じ検査の `-LiveCoding` で配置スクリプトの状態を保った差し替え、`RunEditorViewportSmokeTests.ps1` で同名の項目を持つカメラと部品への受け渡し、`RunLiveGameClassTests.ps1` で宣言の変更を含む 13 世代を確認する。
+
 ## 配置したアクターの C++ クラスとスクリプト（2026-12-14）
 
 - [詳細パネルの使い方](EDITOR_WORKSPACE.md#配置したアクターに-c-を付ける)と[登録例](EDITOR_LIVE_CODING.md#配置したアクターから使うクラス)を参照。[UE のコンポーネント](https://dev.epicgames.com/documentation/en-us/unreal-engine/components-in-unreal-engine)と UE 5.9 の `SSubobjectEditor.cpp`、`ActorComponent.h` を照合した。

@@ -2,22 +2,22 @@
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
 
+const FWorldClassChoice* NWorldEditorUI::FindClassChoice( const TArray<FWorldClassChoice>& Choices, const FString& Name )
+{
+	for ( const auto& Choice : Choices )
+	{
+		if ( Choice.Name == Name )
+		{
+			return &Choice;
+		}
+	}
+	return nullptr;
+}
+
 namespace
 {
 	using NEditorCulture::Text;
-
-	// 選択肢の名前はゲームと同じ大文字小文字で照合し、削除された型を別の型へ置き換えない。
-	const FWorldClassChoice* FindChoice( const TArray<FWorldClassChoice>& Choices, const FString& Name )
-	{
-		for ( const auto& Choice : Choices )
-		{
-			if ( Choice.Name == Name )
-			{
-				return &Choice;
-			}
-		}
-		return nullptr;
-	}
+	using NWorldEditorUI::FindClassChoice;
 
 	// 選択中のアクターに共通して実行できる編集。
 	enum class EClassEdit
@@ -48,6 +48,7 @@ namespace
 			auto& Edited = *NWorldEdit::EditObject( Document, Target ); // モデルや親子関係は保持する。
 			if ( Edit == EClassEdit::Remove )
 			{
+				Edited.ClearClassProps( Name );
 				Edited.Scripts.RemoveAt( Index );
 			}
 			else if ( Edit == EClassEdit::Add )
@@ -56,6 +57,7 @@ namespace
 			}
 			else
 			{
+				Edited.ClearClassProps( Edited.ActorClass );
 				Edited.ActorClass = Name;
 			}
 			return true;
@@ -107,7 +109,7 @@ namespace
 	{
 		const FString Name = Object.Scripts[Index]; // 編集で元の配列が変わる前に確保する。
 		const int32 Id = Object.Id; // 編集対象のアクター。
-		const bool bKnown = FindChoice( S.ScriptClasses, Name ) != nullptr; // 未登録の名前も保存したまま直せる。
+		const bool bKnown = FindClassChoice( S.ScriptClasses, Name ) != nullptr; // 未登録の名前も保存したまま直せる。
 		const FString Title = bKnown ? Name : Name + Text( "（未登録）", " (missing)" ); // 不一致は該当する行だけに示す。
 		const float32 Button = ImGui::GetFrameHeight(); // 順序と削除の各ボタンを正方形にする。
 		ImGui::SetNextItemWidth( NMath::Max( 40.0f, ImGui::GetContentRegionAvail().x - 3.0f * ( Button + ImGui::GetStyle().ItemSpacing.x ) ) );
@@ -119,7 +121,9 @@ namespace
 			{
 				if ( ClassRow( S, Choice, Choice.Name == Name, Object.Scripts.Contains( Choice.Name ) ) )
 				{
-					NWorldEdit::EditObject( S.Session.Document, Id )->Scripts[Index] = Choice.Name;
+					auto& Edited = *NWorldEdit::EditObject( S.Session.Document, Id ); // 取り消したときは元の設定も復元する。
+					Edited.ClearClassProps( Name );
+					Edited.Scripts[Index] = Choice.Name;
 					if ( !S.InspectorComponent.IsEmpty() )
 					{
 						S.InspectorComponent = "Script." + Choice.Name;
@@ -160,12 +164,12 @@ namespace
 
 bool NWorldEditorUI::SetActorClass( FWorldEditorState& S, int32 Id, const FString& Name )
 {
-	return ( Name.IsEmpty() || FindChoice( S.ActorClasses, Name ) ) && ApplyClass( S, Id, Name, EClassEdit::SetParent );
+	return ( Name.IsEmpty() || FindClassChoice( S.ActorClasses, Name ) ) && ApplyClass( S, Id, Name, EClassEdit::SetParent );
 }
 
 bool NWorldEditorUI::AddScript( FWorldEditorState& S, int32 Id, const FString& Name )
 {
-	return !Name.IsEmpty() && FindChoice( S.ScriptClasses, Name ) && ApplyClass( S, Id, Name, EClassEdit::Add );
+	return !Name.IsEmpty() && FindClassChoice( S.ScriptClasses, Name ) && ApplyClass( S, Id, Name, EClassEdit::Add );
 }
 
 bool NWorldEditorUI::RemoveScript( FWorldEditorState& S, int32 Id, const FString& Name )
@@ -198,10 +202,12 @@ void NWorldEditorUI::DrawScriptMenu( FWorldEditorState& S, const FWorldObject& O
 void NWorldEditorUI::DrawClassSettings( FWorldEditorState& S, const FWorldObject& Object )
 {
 	const auto Matches = [&]( const FString& Label ) { return S.InspectorFilter.IsEmpty() || Label.Contains( S.InspectorFilter, ESearchCase::IgnoreCase ); }; // 名前と日英の項目名で探す。
-	if ( S.InspectorComponent.IsEmpty() && ( Matches( "親クラス 継承元 C++ parent class actor class" ) || Matches( Object.ActorClass ) ) )
+	const auto* Actor = FindClassChoice( S.ActorClasses, Object.ActorClass ); // 標準の配置物には追加の項目がない。
+	const bool bShowActor = Matches( "親クラス 継承元 C++ parent class actor class" ) || Matches( Object.ActorClass ); // 型名に一致した場合は全項目を表示する。
+	if ( S.InspectorComponent.IsEmpty() && ( bShowActor || MatchesClassProperty( Actor, S.InspectorFilter ) ) )
 	{
 		const bool bDefault = Object.ActorClass.IsEmpty(); // 未指定なら従来どおりの置き物。
-		const bool bKnown = bDefault || FindChoice( S.ActorClasses, Object.ActorClass ); // 不明な型を勝手に置き換えない。
+		const bool bKnown = bDefault || Actor; // 不明な型を勝手に置き換えない。
 		const FString Title = bDefault ? FString( "CGameObject" ) : ( bKnown ? Object.ActorClass : Object.ActorClass + Text( "（未登録）", " (missing)" ) ); // 現在の生成クラス。
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted( Text( "親クラス", "Parent Class" ) );
@@ -228,12 +234,15 @@ void NWorldEditorUI::DrawClassSettings( FWorldEditorState& S, const FWorldObject
 			ImGui::EndCombo();
 			return;
 		}
+		DrawClassProperties( S, Object, Actor, bShowActor );
 	}
 	bool bHeading = false; // 絞り込みで何も残らない場合は見出しも消す。
 	for ( int32 Index = 0; Index < Object.Scripts.Num(); ++Index )
 	{
 		const FString& Name = Object.Scripts[Index]; // 一覧の選択は入れ替えても型名で維持する。
-		if ( ( !S.InspectorComponent.IsEmpty() && S.InspectorComponent != "Script." + Name ) || !( Matches( "C++ スクリプト script" ) || Matches( Name ) ) )
+		const auto* Script = FindClassChoice( S.ScriptClasses, Name ); // 未登録でも行の削除と差し替えはできる。
+		const bool bShowScript = Matches( "C++ スクリプト script" ) || Matches( Name ); // 項目で検索したときはその項目だけに絞る。
+		if ( ( !S.InspectorComponent.IsEmpty() && S.InspectorComponent != "Script." + Name ) || ( !bShowScript && !MatchesClassProperty( Script, S.InspectorFilter ) ) )
 		{
 			continue;
 		}
@@ -244,6 +253,10 @@ void NWorldEditorUI::DrawClassSettings( FWorldEditorState& S, const FWorldObject
 		}
 		ImGui::PushID( Index );
 		const bool bChanged = DrawScriptRow( S, Object, Index ); // 配列の長さが変わり得る。
+		if ( !bChanged )
+		{
+			DrawClassProperties( S, Object, Script, bShowScript );
+		}
 		ImGui::PopID();
 		if ( bChanged )
 		{

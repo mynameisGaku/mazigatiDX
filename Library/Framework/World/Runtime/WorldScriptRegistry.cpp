@@ -30,7 +30,7 @@ bool CWorldScriptRegistry::Add( const FString& Name, const std::type_info& Type,
 	return true;
 }
 
-TSharedPtr<CGameObject> CWorldScriptRegistry::SpawnActor( CScene& Scene, const FString& Name )
+TSharedPtr<CGameObject> CWorldScriptRegistry::SpawnActor( CScene& Scene, const FString& Name, const FWorldObject* Definition )
 {
 	GAME_THREAD_ONLY( TSharedPtr<CGameObject>() );
 	if ( Name.IsEmpty() || Name == "CGameObject" )
@@ -39,7 +39,7 @@ TSharedPtr<CGameObject> CWorldScriptRegistry::SpawnActor( CScene& Scene, const F
 	}
 	const FEntry* Entry = Entries().Find( Name ); // 読み込んだ名前から外部コードを探さず、登録済みの型だけを使う。
 	const FSpawn Spawn = Entry ? Entry->Spawn : nullptr; // OnSpawn で登録表が移動しても生成処理を続けられる。
-	return Spawn ? Spawn( Scene ) : TSharedPtr<CGameObject>();
+	return Spawn ? Spawn( Scene, Name, Definition ) : TSharedPtr<CGameObject>();
 }
 
 void CWorldScriptRegistry::AttachScripts( FWorldSpawnContext& Context )
@@ -74,6 +74,6 @@ void CWorldScriptRegistry::AttachScripts( FWorldSpawnContext& Context )
 			continue;
 		}
 		const FAttach Attach = Entry->Attach; // OnAttach が戻った後は登録表のアドレスを参照しない。
-		Attach( Owner );
+		Attach( Owner, Name, Context.Definition );
 	}
 }
