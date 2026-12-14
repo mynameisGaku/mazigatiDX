@@ -913,6 +913,8 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root 
 	}
 	State.ScannedRoot = Root;
 	State.Entries.Reset();
+	State.VisibleCategory = -1;
+	State.VisibleEntries.Reset();
 	State.Folders.Reset();
 	State.Folders.Add( FString() );
 	const auto& Files = NFileSystem::GetPlatformFileSystem(); // フォルダーと対応ファイルを同じ走査で集める。
@@ -1078,16 +1080,27 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 	const ImGuiViewport* MainViewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos( ImVec2( MainViewport->Pos.x + 20.0f, MainViewport->Pos.y + 44.0f ), ImGuiCond_FirstUseEver );
 	ImGui::SetNextWindowSize( ImVec2( NMath::Min( 560.0f, MainViewport->Size.x - 40.0f ), NMath::Min( 640.0f, MainViewport->Size.y - 60.0f ) ), ImGuiCond_FirstUseEver );
-	if ( !ImGui::Begin( NEditorCulture::Text( "コンテンツブラウザ###Project", "Content Browser###Project" ), pOpen ) )
+	State.bActiveView = false;
+	if ( State.bFocusWindow )
 	{
-		ImGui::End();
-		return;
+		ImGui::SetNextWindowCollapsed( false );
+		ImGui::SetNextWindowFocus();
+		State.bFocusWindow = false;
 	}
-	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
+	if ( ImGui::Begin( NEditorCulture::Text( "コンテンツブラウザ###Project", "Content Browser###Project" ), pOpen ) )
+	{
+		DrawAssetBrowserContents( State, OnOpen, IsOpenInEditor );
+	}
+	ImGui::End();
+}
+
+void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCallable<bool( const FString& )>& OnOpen, const TCallable<bool( const FString& )>& IsOpenInEditor )
+{
+	State.bActiveView = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
+	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>(); // エディターとゲームの共通アセット管理。
 	if ( Assets == nullptr )
 	{
 		ImGui::TextUnformatted( NEditorCulture::Text( "アセットを取得できません", "Assets unavailable" ) );
-		ImGui::End();
 		return;
 	}
 	Rescan( State, false );
@@ -1105,9 +1118,7 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 	const bool bOpenSelection = bAllowShortcuts && ImGui::Shortcut( ImGuiMod_Ctrl | ImGuiKey_E ); // 選択が絞り込み結果に残っている場合だけ開く。
 	const bool bEnter = bAllowShortcuts && ImGui::IsKeyChordPressed( ImGuiKey_Enter ); // 絞り込みや履歴のボタンでは通常の決定操作を使う。
 
-	ImGuiStorage* Storage = ImGui::GetStateStorage(); // 表示方法は Project ウィンドウごとに保存する。
-	const ImGuiID ModeKey = ImGui::GetID( "##browsergridmode" ); // 初回だけドッキングの有無から決める。
-	bool bGrid = *Storage->GetBoolRef( ModeKey, ImGui::GetWindowDockID() != 0 ); // 以後はウィンドウを外しても選択を維持する。
+	bool bGrid = State.ViewMode < 0 ? ImGui::GetWindowDockID() != 0 : State.ViewMode == 1; // 窓の移動や再表示で表示形式を変えない。
 	using NEditorCulture::Text;
 	const float Width = ImGui::GetContentRegionAvail().x; // ドッキングの幅に応じて左の二列をメニューに畳む。
 	const float Gap = ImGui::GetStyle().ItemSpacing.x; // 操作の間隔。
@@ -1147,7 +1158,7 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 	{
 		bGrid = false;
 	}
-	Storage->SetBool( ModeKey, bGrid );
+	State.ViewMode = bGrid ? 1 : 0;
 	ImGui::Separator();
 
 	const float Height = NMath::Max( 90.0f, ImGui::GetContentRegionAvail().y ); // 一覧と両脇の枠を同じ高さにする。
@@ -1191,17 +1202,30 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 	}
 	ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f );
 	ImGui::SetNextItemWidth( NMath::Min( 430.0f, ImGui::GetContentRegionAvail().x ) );
+	if ( State.bFocusSearch )
+	{
+		ImGui::SetKeyboardFocusHere();
+		State.bFocusSearch = false;
+	}
 	NDebugUI::InputStringWithHint( "##browserfilter", Text( "  コンテンツを検索", "  Search content" ), State.Filter );
 	ImGui::PopStyleVar();
 
-	TArray<int32> Visible; // 選択した階層以下を対象に、検索結果を両表示で共有。
-	Visible.Reserve( State.Entries.Num() );
-	for ( int32 Index = 0; Index < State.Entries.Num(); ++Index )
+	// タイルと表で同じ一覧を使う。スクロールやドロワーのアニメーションのたびに全件を検索しない。
+	auto& Visible = State.VisibleEntries; // 再走査で添字が変わる場合は ScanAssetBrowser が無効にする。
+	if ( State.VisibleCategory != State.Category || State.VisibleFilter != State.Filter || State.VisibleFolder != State.Folder )
 	{
-		const FAssetBrowserEntry& Entry = State.Entries[Index]; // フォルダー、種類、名前の順に絞る。
-		if ( ( State.Folder.IsEmpty() || Entry.Path.StartsWith( State.Folder ) ) && InCategory( State.Category, Entry.Kind ) && ( State.Filter.IsEmpty() || Entry.Path.Contains( State.Filter, ESearchCase::IgnoreCase ) ) )
+		State.VisibleCategory = State.Category;
+		State.VisibleFilter = State.Filter;
+		State.VisibleFolder = State.Folder;
+		Visible.Reset();
+		Visible.Reserve( State.Entries.Num() );
+		for ( int32 Index = 0; Index < State.Entries.Num(); ++Index )
 		{
-			Visible.Add( Index );
+			const FAssetBrowserEntry& Entry = State.Entries[Index]; // フォルダー、種類、名前の順に絞る。
+			if ( ( State.Folder.IsEmpty() || Entry.Path.StartsWith( State.Folder ) ) && InCategory( State.Category, Entry.Kind ) && ( State.Filter.IsEmpty() || Entry.Path.Contains( State.Filter, ESearchCase::IgnoreCase ) ) )
+			{
+				Visible.Add( Index );
+			}
 		}
 	}
 	const int32 NumShown = Visible.Num(); // 検索で表示する件数。
@@ -1352,28 +1376,44 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 		ImGui::TableSetupColumn( NEditorCulture::Text( "種類", "Type" ), ImGuiTableColumnFlags_WidthFixed, 110.0f );
 		ImGui::TableSetupColumn( NEditorCulture::Text( "サイズ", "Size" ), ImGuiTableColumnFlags_WidthFixed, 70.0f );
 		ImGui::TableHeadersRow();
-		for ( const int32 Index : Visible )
+		ImGuiListClipper Rows; // 表も画面内の行を優先し、指定された項目だけ画面外でも処理する。
+		Rows.Begin( NumShown );
+		if ( State.bRevealCreated )
 		{
-			const FAssetBrowserEntry& Entry = State.Entries[Index]; // 表示対象のファイル。
-			ImGui::PushID( UI_TEXT( Entry.Path ) );
-			ImGui::TableNextRow();
-			ImGui::TableSetColumnIndex( 0 );
-			const bool bEditable = NDebugUI::HasEditor( Entry.Kind ); // 開けない項目は表では淡い文字にする。
-			if ( !bEditable )
+			for ( int32 Row = 0; Row < NumShown; ++Row )
 			{
-				ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+				if ( State.Entries[Visible[Row]].Path == State.SelectedPath )
+				{
+					Rows.IncludeItemByIndex( Row );
+					break;
+				}
 			}
-			const bool bPressed = ImGui::Selectable( UI_TEXT( Entry.Path ), Entry.Path == State.SelectedPath, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick ); // 行全体で操作を受ける。
-			if ( !bEditable )
+		}
+		while ( Rows.Step() )
+		{
+			for ( int32 Row = Rows.DisplayStart; Row < Rows.DisplayEnd; ++Row )
 			{
-				ImGui::PopStyleColor();
+				const FAssetBrowserEntry& Entry = State.Entries[Visible[Row]]; // 表示対象のファイル。
+				ImGui::PushID( UI_TEXT( Entry.Path ) );
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex( 0 );
+				const bool bEditable = NDebugUI::HasEditor( Entry.Kind ); // 開けない項目は表では淡い文字にする。
+				if ( !bEditable )
+				{
+					ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+				}
+				const bool bPressed = ImGui::Selectable( UI_TEXT( Entry.Path ), Entry.Path == State.SelectedPath, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick ); // 行全体で操作を受ける。
+				if ( !bEditable )
+				{
+					ImGui::PopStyleColor();
+				}
+				HandleEntry( Entry, bPressed );
+				ImGui::TableSetColumnIndex( 1 );
+				ImGui::TextColored( KindColor( Entry.Kind ), "%s", NDebugUI::ToString( Entry.Kind ) );
+				ImGui::TableSetColumnIndex( 2 );
+				ImGui::TextUnformatted( UI_TEXT( NDebugUI::FormatBytes( Entry.Size ) ) );
+				ImGui::PopID();
 			}
-			HandleEntry( Entry, bPressed );
-			ImGui::TableSetColumnIndex( 1 );
-			ImGui::TextColored( KindColor( Entry.Kind ), "%s", NDebugUI::ToString( Entry.Kind ) );
-			ImGui::TableSetColumnIndex( 2 );
-			ImGui::TextUnformatted( UI_TEXT( NDebugUI::FormatBytes( Entry.Size ) ) );
-			ImGui::PopID();
 		}
 		DrawNewFolderMenu( State, State.Folder, true );
 		ImGui::EndTable();
@@ -1396,5 +1436,4 @@ void NDebugUI::DrawAssetBrowser( FAssetBrowserState& State, const TCallable<bool
 	ImGui::EndGroup();
 	DrawManageDialog( State, *Assets );
 	DrawNewFolderDialog( State );
-	ImGui::End();
 }

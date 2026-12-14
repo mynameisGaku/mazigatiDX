@@ -43,14 +43,22 @@ struct FAssetBrowserEntry
 struct FAssetBrowserState
 {
 	FString Filter;
+	int32 ViewMode = -1; // -1 は初回、0 は表、1 はタイル。固定する際に現在の表示を引き継ぐ。
+	bool bFocusSearch = false; // 表示直後の一度だけ検索へ入力を移す。
+	bool bActiveView = false; // 現在の一覧での選択を詳細パネルに渡すか。
+	bool bFocusWindow = false; // 別のタブの後ろにある一覧を次回の描画時に手前へ出す。
 	FString Folder; // Assets からの相対パス。ルートは空、それ以外は末尾に / を含む。
 	TArray<FString> Folders; // 空のフォルダーを含め、実際の階層を親から順に保持する。
 	TArray<FString> Back; // 戻る操作の移動先。
 	TArray<FString> Forward; // 進む操作の移動先。
 	bool bRevealFolder = false; // フォルダーの変更直後だけ一覧の先頭を表示する。
-	// 分類（0 全部 / 1 エディタがあるもの / 2 スプライトシート / 3 アニメーション / 4 ワールド / 5 エフェクト / 6 AI / 7 画像 / 8 モデル / 9 音）
+	// 分類（0 全部 / 1 エディタがあるもの / 2 スプライトシート / 3 アニメーション / 4 ワールド / 5 エフェクト / 6 AI / 7 画像 / 8 モデル / 9 音 / 10 マテリアル）
 	int32 Category = 0;
 	TArray<FAssetBrowserEntry> Entries;
+	TArray<int32> VisibleEntries; // 走査または絞り込み条件の変更時に更新する一覧の添字。
+	FString VisibleFilter; // 最後に適用した検索文字列。
+	FString VisibleFolder; // 一覧を作った時点のフォルダー。
+	int32 VisibleCategory = -1; // -1 は未計算または再走査直後。
 	double LastScanTime = -100.0;
 	FString ScannedRoot;
 	FString SelectedPath;
@@ -97,6 +105,9 @@ namespace NDebugUI
 	void RequestOpenAssetInEditor( const FString& AssetPath );
 	// 覚えている要求を取り出す（取り出すと空になる）。無ければ false
 	bool TakeOpenAssetRequest( FString& OutPath );
+
+	// 固定タブとドロワーで共通の中身を描く。ウィンドウの作成と終了は呼び出し側で行う。
+	void DrawAssetBrowserContents( FAssetBrowserState& State, const TCallable<bool( const FString& )>& OnOpen, const TCallable<bool( const FString& )>& IsOpenInEditor );
 
 	// ウィンドウを 1 つ出す。OnOpen( パス ) は、エディタで開く処理（開けなければ false。理由は Status に出してよい）。
 	// IsOpenInEditor( パス ) は、そのファイルが、どれかのエディタで開かれているか（開かれているファイルは、改名・削除させない）

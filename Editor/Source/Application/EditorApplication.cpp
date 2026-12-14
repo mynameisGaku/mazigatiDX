@@ -204,7 +204,7 @@ void CEditorApplication::OnInit()
 #else
 		auto& Console = EditorConsole; // Release のゲームには影響しない。
 #endif
-		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog, LiveCoding, Play ); // Debug の F3 入力は既存の表示処理が受け取る。
+		bool bToggle = NEditorWorkspace::Draw( Tools, bResetLayout, Console, bShowOutputLog, LiveCoding, Play, &ContentDrawer ); // Debug の F3 入力は既存の表示処理が受け取る。
 #if !COG_DEBUG_CONSOLE
 		bToggle |= ImGui::IsKeyPressed( ImGuiKey_F3, false );
 #endif

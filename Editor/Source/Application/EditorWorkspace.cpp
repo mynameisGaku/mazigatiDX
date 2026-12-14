@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Common/EditorCommon.h"
 #include "EditorWorkspace.h"
 #include "Source/LiveCoding/EditorLiveCoding.h"
 #include "Source/Play/EditorPlaySession.h"
@@ -217,14 +218,210 @@ namespace
 	}
 
 	// キーを押した瞬間に一度だけ反応し、同じ入力をワールド編集へ渡さない。
-	bool PlayKey( ImGuiKey Key, ImGuiKeyChord Modifiers = 0 )
+	bool ConsumeShortcut( ImGuiKey Key, ImGuiKeyChord Modifiers = 0 )
 	{
 		if ( !ImGui::IsKeyChordPressed( Modifiers | Key ) )
 		{
 			return false;
 		}
-		ImGui::SetKeyOwner( Key, ImGui::GetID( "##PlayCommands" ), ImGuiInputFlags_LockUntilRelease );
+		ImGui::SetKeyOwner( Key, ImGui::GetID( "##WorkspaceCommands" ), ImGuiInputFlags_LockUntilRelease );
 		return true;
+	}
+
+	constexpr const char* DrawerSettings = "ContentDrawer"; // プロジェクトの ImGui 配置ファイルに同居する設定。
+
+	// 開く途中のウィンドウ寸法は保存しない。画面の解像度が変わっても、指定した高さの割合だけを再現する。
+	void RegisterDrawerSettings()
+	{
+		if ( ImGui::FindSettingsHandler( DrawerSettings ) )
+		{
+			return;
+		}
+
+		// 配置の最終書き込みはエディター本体の終了後に行われるため、この値だけ ImGui と同じ寿命にする。
+		auto* Height = IM_NEW( int32 )( 330 ); // 画面の高さを 1000 とした整数。小数点の地域設定に依存しない。
+		ImGuiSettingsHandler Handler; // ドロワーの開閉や検索語は次回起動に持ち越さない。
+		Handler.TypeName = DrawerSettings;
+		Handler.TypeHash = ImHashStr( DrawerSettings );
+		Handler.UserData = Height;
+		Handler.ReadOpenFn = []( ImGuiContext*, ImGuiSettingsHandler* Settings, const char* Name ) -> void*
+		{
+			return FString( Name ) == "Layout" ? Settings->UserData : nullptr;
+		};
+		Handler.ReadLineFn = []( ImGuiContext*, ImGuiSettingsHandler*, void* Entry, const char* Line )
+		{
+			const FString Text( Line ); // 未知の設定や破損した数値は読み飛ばす。
+			if ( Text.StartsWith( "Height=" ) )
+			{
+				const auto Value = Text.Mid( 7 ).TryParseInt(); // 画面外に広がる値は採用しない。
+				if ( Value && *Value > 0 && *Value <= 900 )
+				{
+					*static_cast<int32*>( Entry ) = static_cast<int32>( *Value );
+				}
+			}
+		};
+		Handler.WriteAllFn = []( ImGuiContext*, ImGuiSettingsHandler* Settings, ImGuiTextBuffer* Out )
+		{
+			Out->appendf( "[%s][Layout]\nHeight=%d\n\n", Settings->TypeName, *static_cast<int32*>( Settings->UserData ) );
+		};
+		ImGui::AddSettingsHandler( &Handler );
+		ImGuiContextHook Release; // 配置を書き出した後に解放する。
+		Release.Type = ImGuiContextHookType_Shutdown;
+		Release.UserData = Height;
+		Release.Callback = []( ImGuiContext*, ImGuiContextHook* Hook ) { IM_DELETE( static_cast<int32*>( Hook->UserData ) ); };
+		ImGui::AddContextHook( ImGui::GetCurrentContext(), &Release );
+	}
+
+	// 入力を戻す場合だけ、開く直前まで表示されていたパネルへフォーカスを返す。
+	void CloseContentDrawer( FContentDrawerState& Drawer, bool bReturnFocus )
+	{
+		Drawer.bOpen = false;
+		Drawer.Browser.bFocusSearch = false;
+		if ( bReturnFocus && Drawer.ReturnWindow )
+		{
+			if ( ImGuiWindow* Previous = ImGui::FindWindowByID( Drawer.ReturnWindow ); Previous && Previous->WasActive && !Previous->Hidden )
+			{
+				ImGui::FocusWindow( Previous );
+			}
+		}
+		Drawer.ReturnWindow = 0;
+	}
+
+	// 固定タブが開いていればそのまま手前へ出す。閉じていれば、ダイアログや走査結果を除く表示設定を引き継ぐ。
+	void DockContentDrawer( FAssetToolsState& Tools, FContentDrawerState& Drawer )
+	{
+		auto& Target = Tools.Browser; // 配置は既存の Project タブを再利用する。
+		if ( !Tools.bShowBrowser )
+		{
+			const auto& From = Drawer.Browser; // 新しいタブを開いても一時表示側の設定を残す。
+			Target.ScannedRoot = From.ScannedRoot;
+			Target.LastScanTime = -100.0;
+			Target.Filter = From.Filter;
+			Target.Folder = From.Folder;
+			Target.Back = From.Back;
+			Target.Forward = From.Forward;
+			Target.Category = From.Category;
+			Target.ViewMode = From.ViewMode;
+			Target.SelectedPath = From.SelectedPath;
+			Target.bRevealFolder = true;
+			Target.bRevealCreated = !Target.SelectedPath.IsEmpty();
+			Tools.bShowBrowser = true;
+		}
+		Target.bFocusWindow = true;
+		Tools.WorldEditor.BrowserSelection = Target.SelectedPath;
+		CloseContentDrawer( Drawer, false );
+	}
+
+	// ステータスバーの上に重ねる。画面を分割せず、上辺のドラッグだけで高さを変える。
+	void DrawContentDrawer( FContentDrawerState& Drawer, FAssetToolsState& Tools, const ImGuiViewport& View, float32 Bottom, bool bButtonHovered )
+	{
+		using NEditorCulture::Text;
+		const auto& IO = ImGui::GetIO(); // 表示面積とポインターはメイン画面と同じ座標系で扱う。
+		constexpr const char* Name = "###ContentDrawer"; // 表示言語を切り替えても配置は引き継ぐ。
+		constexpr float32 Duration = 0.15f; // 下から開き切るまでの秒数。
+		if ( View.Size.y <= 0 || View.Size.x <= 20 )
+		{
+			return;
+		}
+		if ( !Drawer.bHeightLoaded )
+		{
+			Drawer.bHeightLoaded = true;
+			if ( const auto* Settings = ImGui::FindSettingsHandler( DrawerSettings ) )
+			{
+				Drawer.HeightRatio = *static_cast<const int32*>( Settings->UserData ) / 1000.0f;
+			}
+		}
+		const float32 MaxHeight = NMath::Max( 1.0f, NMath::Min( View.Size.y * 0.90f, Bottom - View.Pos.y ) ); // 小さな画面でも上辺をつかめる範囲。
+		const float32 MinHeight = NMath::Min( MaxHeight, ImGui::GetFrameHeightWithSpacing() * 6.0f ); // 操作列と検索が残る最小の高さ。
+		const float32 Height = NMath::Clamp( View.Size.y * Drawer.HeightRatio, MinHeight, MaxHeight ); // 画面を縮めたときも保存値は変えない。
+		const bool bOpening = Drawer.Elapsed == 0.0f; // 開いたボタンの入力で同じフレームに閉じない。
+		Drawer.Elapsed = NMath::Min( Duration, Drawer.Elapsed + IO.DeltaTime );
+		const float32 Remaining = 1.0f - Drawer.Elapsed / Duration; // 止まる直前ほど移動量を小さくする。
+		const float32 Display = Height * ( 1.0f - Remaining * Remaining ); // 一時表示がステータスバーを覆わないようにする。
+		const ImVec2 Origin( View.Pos.x + 10, Bottom - Display ); // 左右に同じ余白を残す。
+		const ImVec2 Size( View.Size.x - 20, Display ); // 下辺の位置は固定する。
+		const bool bPopup = ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ); // 作成・改名・確認中はダイアログが先に入力を処理する。
+		const bool bOutside = !ImGui::IsMouseHoveringRect( Origin, ImVec2( Origin.x + Size.x, Bottom ), false ); // クリックを奪わずに閉じる。
+		const auto* Drag = ImGui::GetDragDropPayload(); // 外へ出た後も ImGui がコピー済みのパスをドロップ先へ渡す。
+		const bool bPlacing = Drag && Drag->IsDataType( NDebugUI::WorldAssetPayloadType ); // ほかの種類のドラッグでは閉じない。
+		if ( bPlacing )
+		{
+			Tools.bShowWorldEditor = true;
+		}
+		if ( !bOpening && !bPopup && bOutside && ( bPlacing || ( !bButtonHovered && ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) ) ) ) )
+		{
+			CloseContentDrawer( Drawer, false );
+			return;
+		}
+
+		ImGui::SetNextWindowViewport( View.ID );
+		ImGui::SetNextWindowPos( Origin );
+		ImGui::SetNextWindowSize( Size );
+		if ( bOpening )
+		{
+			ImGui::SetNextWindowFocus();
+		}
+		const ImGuiWindowFlags Flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings; // アニメーション中の座標や高さを記録しない。
+		ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( 8, 0 ) );
+		const bool bDraw = ImGui::Begin( Name, nullptr, Flags ); // 子の一覧には通常の余白を使う。
+		ImGui::PopStyleVar();
+		if ( bDraw )
+		{
+			ImGui::InvisibleButton( "##DrawerHeight", ImVec2( ImGui::GetContentRegionAvail().x, 5.0f ) );
+			if ( ImGui::IsItemHovered() || ImGui::IsItemActive() )
+			{
+				ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeNS );
+				ImGui::GetWindowDrawList()->AddRectFilled( ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32( ImGuiCol_SeparatorHovered ) );
+			}
+			if ( ImGui::IsItemActivated() )
+			{
+				Drawer.ResizeStart = Height;
+			}
+			if ( ImGui::IsItemActive() )
+			{
+				Drawer.HeightRatio = NMath::Clamp( Drawer.ResizeStart - ImGui::GetMouseDragDelta( ImGuiMouseButton_Left, 0 ).y, MinHeight, MaxHeight ) / View.Size.y;
+				if ( auto* Settings = ImGui::FindSettingsHandler( DrawerSettings ) )
+				{
+					*static_cast<int32*>( Settings->UserData ) = static_cast<int32>( Drawer.HeightRatio * 1000.0f + 0.5f );
+					ImGui::MarkIniSettingsDirty();
+				}
+			}
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted( Text( "コンテンツドロワー", "Content Drawer" ) );
+			const char* Label = Text( "レイアウトにドッキング", "Dock in Layout" ); // 狭い画面でもボタンを押せる幅を確保する。
+			const float32 ButtonWidth = NMath::Max( 128.0f, ImGui::CalcTextSize( Label ).x + 18.0f ); // 既存のメニューと同じ文字倍率。
+			if ( Size.x > ButtonWidth + ImGui::GetItemRectSize().x + 28 )
+			{
+				ImGui::SameLine( Size.x - ButtonWidth - 8 );
+			}
+			if ( ImGui::Button( Label, ImVec2( ButtonWidth, 0 ) ) )
+			{
+				DockContentDrawer( Tools, Drawer );
+			}
+			if ( Drawer.bOpen )
+			{
+				ImGui::Separator();
+				const auto Open = [&]( const FString& Path )
+				{
+					if ( !NDebugUI::OpenAssetInEditor( Tools, Path ) )
+					{
+						return false;
+					}
+					CloseContentDrawer( Drawer, false );
+					return true;
+				};
+				NDebugUI::DrawAssetBrowserContents( Drawer.Browser, Open, [&]( const FString& Path ) { return NDebugUI::IsAssetOpenInEditor( Tools, Path ); } );
+				if ( Drawer.Browser.bActiveView )
+				{
+					Tools.WorldEditor.BrowserSelection = Drawer.Browser.SelectedPath;
+				}
+				if ( !bOpening && !bButtonHovered && !Drawer.Browser.bActiveView && !bPopup && !Drag && !ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ) )
+				{
+					CloseContentDrawer( Drawer, false );
+				}
+			}
+		}
+		ImGui::End();
 	}
 
 	// プレイとシミュレーションの共通操作。起動と再開、視点の切り替えは同時に行わない。
@@ -321,7 +518,7 @@ namespace
 			ImGui::TextDisabled( "%s", bStopping ? Text( "停止中…", "Stopping…" ) : Text( "起動中…", "Starting…" ) );
 		}
 
-		if ( bCanStop && ( bStop || ( bUseKeys && PlayKey( ImGuiKey_Escape ) ) ) )
+		if ( bCanStop && ( bStop || ( bUseKeys && ConsumeShortcut( ImGuiKey_Escape ) ) ) )
 		{
 			Play.Stop();
 		}
@@ -329,7 +526,7 @@ namespace
 		{
 			Play.Step();
 		}
-		else if ( bReady && ( bPrimary || ( bUseKeys && PlayKey( ImGuiKey_Pause ) ) ) )
+		else if ( bReady && ( bPrimary || ( bUseKeys && ConsumeShortcut( ImGuiKey_Pause ) ) ) )
 		{
 			if ( bPaused )
 			{
@@ -340,18 +537,18 @@ namespace
 				Play.Pause();
 			}
 		}
-		else if ( bViewport && ( bSwitch || ( bUseKeys && ( PlayKey( ImGuiKey_F8 ) || ( !bObserver && PlayKey( ImGuiKey_S, ImGuiMod_Alt ) ) ) ) ) )
+		else if ( bViewport && ( bSwitch || ( bUseKeys && ( ConsumeShortcut( ImGuiKey_F8 ) || ( !bObserver && ConsumeShortcut( ImGuiKey_S, ImGuiMod_Alt ) ) ) ) ) )
 		{
 			Play.ToggleObserver();
 		}
-		else if ( bViewport && bUseKeys && PlayKey( ImGuiKey_F1, ImGuiMod_Shift ) )
+		else if ( bViewport && bUseKeys && ConsumeShortcut( ImGuiKey_F1, ImGuiMod_Shift ) )
 		{
 			Play.ReleaseInput();
 		}
 		else if ( bCanStart )
 		{
-			const bool bStartSimulation = bCanEmbed && ( bSimulate || ( bUseKeys && PlayKey( ImGuiKey_S, ImGuiMod_Alt ) ) ); // 起動直後から自由カメラにする。
-			if ( bSelected || bStartSimulation || bPrimary || ( bUseKeys && PlayKey( ImGuiKey_P, ImGuiMod_Alt ) ) )
+			const bool bStartSimulation = bCanEmbed && ( bSimulate || ( bUseKeys && ConsumeShortcut( ImGuiKey_S, ImGuiMod_Alt ) ) ); // 起動直後から自由カメラにする。
+			if ( bSelected || bStartSimulation || bPrimary || ( bUseKeys && ConsumeShortcut( ImGuiKey_P, ImGuiMod_Alt ) ) )
 			{
 				Play.SetMode( bStartSimulation ? EMode::Simulate : Mode );
 				Play.Start( Tools.WorldEditor );
@@ -447,6 +644,7 @@ void NEditorWorkspace::ApplyStyle()
 	{
 		return;
 	}
+	RegisterDrawerSettings();
 	auto& Style = ImGui::GetStyle(); // ゲームや見本の ImGui とは別のコンテキスト。
 	Style.FramePadding = ImVec2( 5, 2 );
 	Style.ItemSpacing = ImVec2( 4, 3 );
@@ -478,14 +676,25 @@ void NEditorWorkspace::ApplyStyle()
 	Colors[ImGuiCol_HeaderActive] = Colors[ImGuiCol_ButtonActive] = Accent;
 }
 
-bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindowState& Console, bool& bShowLog, CEditorLiveCoding& LiveCoding, CEditorPlaySession& Play )
+bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindowState& Console, bool& bShowLog, CEditorLiveCoding& LiveCoding, CEditorPlaySession& Play, FContentDrawerState* Drawer )
 {
 	bool bToggleConsole = false; // 常に既存のコンソールと同じ履歴と入力欄を使う。
 	auto* View = ImGui::GetMainViewport(); // メニュー、操作欄、編集領域を同じ画面で分ける。
 	const auto& IO = ImGui::GetIO(); // 文字入力中にショートカットを奪わない。
-	if ( !Play.HasInput() && !IO.WantTextInput && ImGui::Shortcut( ImGuiMod_Ctrl | ImGuiKey_Space, ImGuiInputFlags_RouteGlobal ) )
+	const auto* Previous = ImGui::GetCurrentContext()->NavWindow; // ボタンの押下で入力先が移る前に保存する。
+	if ( Drawer && !Drawer->bOpen && Previous && Previous->ID != ImHashStr( "##EditorStatus" ) && Previous->RootWindow->ID != ImHashStr( "###ContentDrawer" ) )
 	{
-		ToggleContent( Tools );
+		// ステータスバーのボタンは押すとフォーカスが移り、離すと開く。押す前の作業先を識別子で保持する。
+		Drawer->ReturnWindow = Previous->ID;
+	}
+	const bool bPopup = ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ); // モーダルとメニューを先に処理する。
+	const bool bShortcut = ImGui::Shortcut( ImGuiMod_Ctrl | ImGuiKey_Space, ImGuiInputFlags_RouteGlobal ); // ブラウザー内の検索中も同じキーで閉じられる。
+	bool bToggleDrawer = Drawer && bShortcut && !Play.HasInput() && !bPopup && !ImGui::GetDragDropPayload() && ( Drawer->bOpen || !IO.WantTextInput ); // ステータスバーからの操作も後でまとめる。
+	bool bButtonHovered = false; // 閉じるボタン自身のクリックは外側クリックと区別する。
+	float32 Bottom = View->Pos.y + View->Size.y; // ステータスバーが描けない場合の下端。
+	if ( Drawer && Drawer->bOpen && ( bReset || Play.HasInput() || ( !bPopup && !ImGui::GetDragDropPayload() && ConsumeShortcut( ImGuiKey_Escape ) ) ) )
+	{
+		CloseContentDrawer( *Drawer, !bReset && !Play.HasInput() );
 	}
 	const ImGuiWindowFlags Flags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoDocking; // 操作欄を画面下に固定する。
 	using NEditorCulture::Text;
@@ -494,10 +703,19 @@ bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindo
 	if ( ImGui::BeginViewportSideBar( "##EditorStatus", View, ImGuiDir_Down, ImGui::GetFrameHeight() + 8, Flags ) )
 	{
 		ImGui::PushStyleColor( ImGuiCol_Button, ImVec4( 0, 0, 0, 0 ) );
+		Bottom = ImGui::GetWindowPos().y;
 		if ( ToolButton( EToolIcon::Folder, "Ctrl+Space", Text( "コンテンツドロワー", "Content Drawer" ) ) )
 		{
-			ToggleContent( Tools );
+			if ( Drawer )
+			{
+				bToggleDrawer = !Play.HasInput();
+			}
+			else
+			{
+				ToggleContent( Tools );
+			}
 		}
+		bButtonHovered = ImGui::IsItemHovered();
 		ImGui::SameLine();
 		if ( ImGui::Button( Text( "出力ログ", "Output Log" ) ) )
 		{
@@ -535,6 +753,27 @@ bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindo
 	}
 	ImGui::End();
 	ImGui::PopStyleVar();
+	if ( Drawer && bToggleDrawer )
+	{
+		if ( Drawer->bOpen )
+		{
+			CloseContentDrawer( *Drawer, true );
+		}
+		else
+		{
+			Drawer->bOpen = true;
+			Drawer->Elapsed = 0;
+			Drawer->Browser.bFocusSearch = true;
+			if ( Drawer->Browser.ViewMode < 0 )
+			{
+				Drawer->Browser.ViewMode = 1;
+			}
+		}
+	}
+	if ( Drawer && Drawer->bOpen )
+	{
+		DrawContentDrawer( *Drawer, Tools, *View, Bottom, bButtonHovered );
+	}
 	if ( ( IO.ConfigFlags & ImGuiConfigFlags_DockingEnable ) == 0 )
 	{
 		return bToggleConsole;

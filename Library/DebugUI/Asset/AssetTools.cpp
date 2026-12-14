@@ -554,6 +554,7 @@ void NDebugUI::DrawAssetTools( FAssetToolsState& State )
 		State.Browser.StatusMessage = bOpened ? "Opened " + OpenRequest : "Could not open '" + OpenRequest + "' (the editor has unsaved changes: save or discard them first).";
 		State.Browser.bStatusIsError = !bOpened;
 		State.Browser.SelectedPath = OpenRequest;
+		State.WorldEditor.BrowserSelection = OpenRequest;
 	}
 	NDebugUI::TickImGuiTextureCache();
 
@@ -586,10 +587,6 @@ void NDebugUI::DrawAssetTools( FAssetToolsState& State )
 	}
 	if ( State.bShowWorldEditor )
 	{
-		if ( State.WorldEditor.BrowserSelection != State.Browser.SelectedPath )
-		{
-			State.WorldEditor.BrowserSelection = State.Browser.SelectedPath;
-		}
 		DrawWorldEditor( State.WorldEditor, &State.bShowWorldEditor );
 	}
 	if ( State.bShowAIDebugger )
@@ -607,12 +604,17 @@ void NDebugUI::DrawAssetTools( FAssetToolsState& State )
 		}
 		Requested.Empty();
 		State.bShowBrowser = true;
-		ImGui::SetNextWindowCollapsed( false );
-		ImGui::SetNextWindowFocus();
+		State.Browser.bFocusWindow = true;
+		State.WorldEditor.BrowserSelection = State.Browser.SelectedPath;
 	}
 	if ( State.bShowBrowser )
 	{
+		const FString Previous = State.Browser.SelectedPath; // 選択を変えた一覧からだけ詳細パネルへ引き継ぐ。
 		DrawAssetBrowser( State.Browser, [&State]( const FString& Path ) { return OpenAssetInEditor( State, Path ); }, [&State]( const FString& Path ) { return IsAssetOpenInEditor( State, Path ); }, &State.bShowBrowser );
+		if ( State.Browser.bActiveView || Previous != State.Browser.SelectedPath )
+		{
+			State.WorldEditor.BrowserSelection = State.Browser.SelectedPath;
+		}
 		// コンテンツだけで起動した場合にも、ドラッグ中は既存のワールドを配置先として開く。
 		const ImGuiPayload* Drag = ImGui::GetDragDropPayload();
 		if ( Drag && Drag->IsDataType( NDebugUI::WorldAssetPayloadType ) )

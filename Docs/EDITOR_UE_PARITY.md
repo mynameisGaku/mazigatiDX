@@ -25,7 +25,7 @@
 |2|[詳細][6]|名前、追加・固定、部品の階層、検索、値の順。検索はカテゴリ・部品のキーワードが中心。[C++ の親クラス選択とスクリプト](EDITOR_WORKSPACE.md#配置したアクターに-c-を付ける)は[UE のコンポーネント](https://dev.epicgames.com/documentation/en-us/unreal-engine/components-in-unreal-engine)を参考に、選択物への一括追加・削除と一括の親クラス変更に対応。[UE の配置ごとの編集指定](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-uproperties)に合わせ、[GX リフレクション](GX_REFLECTION.md)で小数・整数・真偽値・三次元ベクトル・列挙型・構造体を公開できる。表示名、階層カテゴリ、ツールチップ、読み取り専用、検索、範囲制限、既定値への復元、複数選択に対応。C++ ソースの継承宣言の書き換え、未公開メンバーの自動表示、その他の項目の一括変更、お気に入りは未対応。|A を固定し B を選ぶ。編集先が A のままか確かめ、固定解除と A 削除も試す。部品を選んで絞り込み、幅を狭める。C++ の部品を一括追加して一度で取り消し、詳細の絞り込みが残らないことも確かめる。速度が違う箱をまとめて編集し、元の値へ一度で戻せるか試す。|
 |2|[変形][4]・[移動][3]|Q で選択のみ、W/E/R で移動・回転・拡縮、Space で切替。3軸の色、比率固定、変更した行のリセットを用意。X は既存の座標軸切替。正投影や軸別のスナップ設定に差がある。|非均一な拡縮を固定し、ゼロをまたいでドラッグする。行のリセットと Undo を確認し、右ボタン移動時や名前の入力中にモードが変わらないことを試す。|
 |2|[アクター配置][2]|シェイプは立方体・球・円柱・円錐・平面。お気に入りと最近の配置20件に対応。「基本」はアクター、カメラ、箱と球のトリガー。Character、Pawn、Point Light、Player Start やアセットを含む配置履歴には差がある。|検索後に項目をドラッグし、途中で中断、配置、取り消し。別プロジェクトの履歴と混ざらないか確認する。|
-|2|[コンテンツ][7]|空フォルダー、パンくずと履歴、種類の絞り込み、タイル・表、作成と配置。Ctrl+Space は固定タブの開閉。一時ドロワー、複数選択、コレクション、外部取り込み、実画像プレビューは未対応。|余白・親フォルダーの右クリックと Ctrl+Shift+N から作成する。空のまま更新し、重複名・取消・親移動・戻るを確認。選択を検索で隠したまま Ctrl+E を押す。|
+|2|[コンテンツ][7]|空フォルダー、パンくずと履歴、種類の絞り込み、タイル・表、作成と配置。Ctrl+Space で一時ドロワーを開閉。固定タブとは検索と選択を別々に保持する。複数の固定ブラウザ、複数選択、コレクション、外部取り込み、実画像プレビューは未対応。|余白・親フォルダーの右クリックと Ctrl+Shift+N から作成する。空のまま更新し、重複名・取消・親移動・戻るを確認。選択を検索で隠したまま Ctrl+E を押す。|
 |2|[太陽光][9]・[画面効果][8]|新規ワールドには固定方向の太陽、空の補助光、全域の露出補正・周辺減光・彩度低下を用意。空はグラデーション、補助光は近似。[配置できるボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は回転する箱と全域に対応。優先度・ブレンド半径・ウェイト・項目別の上書きを使える。UE で順序が未定義の同順位は、このエンジンでは定義順に合成する。[ブルーム](https://dev.epicgames.com/documentation/en-us/unreal-engine/bloom-in-unreal-engine)は DX12 の標準表示で強度としきい値に対応。[自動露出](EDITOR_WORKSPACE.md#自動露出)は基本測光、64 区間のヒストグラム測光と測光範囲、明るさの上下限、目標輝度と明暗別の順応速度に対応。[測光マスク](EDITOR_WORKSPACE.md#測光マスクの編集)は 12 × 12 の重みを手描きまたは画像から取り込む。元の画像との自動同期と被写界深度の調整は未対応。設定のない既存ワールドはゲーム側の従来の描画が残る。|同じ視点で配置前・配置後・削除後を撮り、背景と格子の範囲を比較する。カメラだけを回して拡散光の向きが固定か確認。箱の境界をカメラで横切り、プレビュー・プレイ・F8 の視点ごとの補正を確認する。選択カメラだけブルームを 0 にし、編集視点に影響しないことを確かめる。同じ画像を使う二つの視点に別の目標輝度を設定し、互いの履歴が混ざらないことを調べる。画面の左右で明暗が異なる場合にマスクを反転し、明順応と暗順応の片方ずつ速度を 0 にして比べる。|
 
 ## 個別ツール
@@ -33,7 +33,7 @@
 |優先|確認先|現状と差|確認する操作|
 |---|---|---|---|
 |1|[音声][15]|加工、WAV 保存、範囲再生、停止。ブラウザで同じ音を選び直すと編集中の内容を維持する。UE の Space 一時停止・再開、Shift+Space 先頭再生、Enter 停止に差がある。|加工後に同じパスを選び直し、選択範囲と Undo を確認。明示的な再読込と区別する。|
-|1|[マテリアル][14]|新規・開く操作で未保存の変更を確認する。ブラウザと専用エディターの接続やグラフ編集の取り消しに差がある。|変更後の新規・開くでキャンセルと保存失敗を試し、元の定義が残るか確認する。|
+|1|[マテリアル][14]|新規・開く操作で未保存の変更を確認する。一覧から新規作成・専用エディターでの表示が可能。グラフ編集の取り消しに差がある。|変更後の新規・開くでキャンセルと保存失敗を試し、元の定義が残るか確認する。|
 |3|[AI][13]|ステートマシン、ビヘイビアツリー、ブラックボードの編集と実行の追跡。ステップは1回の更新単位。ノードごとの停止点がない。|条件が変わる前後でステップ実行し、選択ノードと変数の値を比べる。|
 |3|[エフェクト][10]|複数の発生器と再生速度に対応。Niagara の発生器タイムラインや Scratch Pad は未対応。|発生器を切り替え、停止と再生、速度変更、変更後のタブ閉鎖を試す。|
 |3|[スプライト][11]|グリッドと基準点の調整に対応。Paper 2D の当たり形状やソケットの編集には差がある。|コマと基準点を移動し、保存して開き直す。|
@@ -46,7 +46,7 @@
 |対象|実装の手がかり|
 |---|---|
 |初期配置と色|`Config/Layouts/DefaultLayout.ini`、`Editor/LevelEditor` の `SLevelEditor.cpp`、`Source/Runtime/SlateCore/Private/Styling` の `StyleColors.cpp` と `StarshipCoreStyle.cpp`|
-|配置とコンテンツ|`Editor/PlacementMode` の `SPlacementModeTools.cpp` と `PlacementModeModule.cpp`、`Editor/ContentBrowser` の `SContentBrowser.cpp`、`SPathView.cpp`、`SAssetView.cpp`、`ContentBrowserCommands.cpp`|
+|配置とコンテンツ|`Editor/PlacementMode` の `SPlacementModeTools.cpp` と `PlacementModeModule.cpp`、`Editor/StatusBar` の `StatusBarSubsystem.cpp`、`Developer/ToolWidgets` の `SWidgetDrawer.cpp`、`Editor/ContentBrowser` の `ContentBrowserSingleton.cpp`、`SContentBrowser.cpp`、`SPathView.cpp`、`SAssetView.cpp`、`ContentBrowserCommands.cpp`|
 |詳細と選択|`Editor/LevelEditor` の `SActorDetails.cpp`、`Editor/PropertyEditor` の `SDetailsView.cpp`、`Editor/DetailCustomizations` の `ComponentTransformDetails.cpp`、`Editor/SceneOutliner` の `ActorBrowsingMode.cpp`|
 |キーと表示|`Editor/UnrealEd` の `EditorViewportCommands.cpp`、`EditorActor.cpp`、`EditorComponents.cpp`、`Source/Runtime/Engine/Classes/Engine/PostProcessVolume.h`|
 |プレイと視点|`Editor/UnrealEd` の `Kismet2/DebuggerCommands.cpp` と `PlayLevel.cpp`。オンラインの操作説明では F10、手元の 5.9 の `PossessEjectPlayer` は F8。後者に合わせ、`GetLastPlaySessionCommand` と同じくシミュレート後の Alt+P は中央でプレイする。|

@@ -62,9 +62,17 @@ Windows x64 でエディターとゲームを同じ構成（Debug または Rele
 - [NWorld::AttachPlayView](../Library/Framework/World/Runtime/WorldView.h) が配置したカメラを追い、メッシュ、モデル、画像板、粒子を同じ視点で描く。`NWorld::GetViewCamera( Scene, Out, false )` で自由カメラを除いたゲーム側の視点を取得できる。`NWorld::AttachView` を呼ぶと追従を解除して指定した視点に切り替わる。ゲームが追加で描く物体や UI はワールドの色補正の対象外。再生の一時停止中も描画とゲームインスタンスのサブシステムは動く。シーンの更新と物理は止まる。
 - ビルド時に `Source/Application/GameApplication.cpp` のあるゲームの隣に `.play` が生成される。配置保存を含む通信の版は `3`。古いゲームはエディターと同じ構成で再ビルドする。手編集は不要。独自のフォルダー構成では MSBuild の `MazigatiPlay` を `true` にする。エディターは `Intermediate/Binaries/x64/<構成>` で対応するゲームが一つのときだけ起動する。見つからないときはゲームを再ビルドする。
 
+## コンテンツドロワー
+
+左下の「コンテンツドロワー」または **Ctrl+Space** で、編集画面の下に一時的な一覧を重ねる。開いたらそのまま検索できる。上辺をドラッグすると高さを変えられる。画面に対する高さの割合は次回起動時も復元する。**Ctrl+Space** または **Esc** で閉じると元のパネルに入力が戻る。別のパネルをクリックすると、そのパネルに移る。確認ダイアログやメニューを開いている間は、先にそちらの操作を終える。
+
+右上の **レイアウトにドッキング** で固定ブラウザを表示する。固定タブが閉じていれば、ドロワーの現在地、履歴、検索、種類、表示方法、選択を引き継ぐ。既に開いていればそのタブの表示を変えずに手前へ出す。次回のドロワーは前回の状態から使える。上部ツールバーのフォルダーと「ウィンドウ」→「コンテンツ」は固定タブを操作する。
+
+[UE のコンテンツブラウザ](https://dev.epicgames.com/documentation/en-us/unreal-engine/content-browser-in-unreal-engine)と同様、一覧からアセットを外へドラッグするとドロワーが閉じる。マウスを押したまま、ビューポートまたは対応する詳細の参照欄へ運ぶ。
+
 ## ワールドにアセットを置く
 
-1. 左下の「コンテンツドロワー」または **Ctrl+Space** でブラウザを開閉する。タイルと表のどちらも使用できる。フォルダー、種類、名前で絞り込む。タイルの図柄は種類を示す。
+1. 固定タブまたはドロワーでアセットを選ぶ。タイルと表のどちらも使用できる。フォルダー、種類、名前で絞り込む。タイルの図柄は種類を示す。
 2. 項目を中央のビューポートにドラッグする。地面または手前の面に配置位置が表示される。スナップを有効にすると設定した間隔に位置が揃う。
 3. ボタンを離すと一つ配置され、選択した項目のプロパティが右下の「詳細」に出る。配置を取り消すには **Ctrl+Z**。アウトライナーの項目に落とすと、その項目の子になる。
 
@@ -76,7 +84,7 @@ Windows x64 でエディターとゲームを同じ構成（Debug または Rele
 |`.gxeffect`|エフェクト|
 |`.gxworld`|入れ子のワールド。編集中のワールド自身は配置できない|
 
-配置できない形式はドラッグを開始しない。ダブルクリックは専用エディターで開く操作。右クリックでパスのコピー、名前の変更、削除ができる。変更と削除には参照先の確認があり、編集中の対象を保護する。「表示」から開く「ワールドの素材」パネルも引き続き利用できる。
+配置できない種類でも型が一致すれば C++ の参照欄へドロップできる。ダブルクリックは専用エディターで開く操作。右クリックでパスのコピー、名前の変更、削除ができる。変更と削除には参照先の確認があり、編集中の対象を保護する。「表示」から開く「ワールドの素材」パネルも引き続き利用できる。
 
 ## アクターを配置
 
@@ -87,7 +95,7 @@ Windows x64 でエディターとゲームを同じ構成（Debug または Rele
 - 「最近」にはこのパネルから配置した種類を重複なしで新しい順に最大20件表示する。履歴、お気に入り、ラベルの設定はプロジェクトの `Saved/Editor/Placement.json` に記録する。
 - 右上のアウトライナーは名前のほか `tag:Enemy`、`comp:Model`、`#12` で検索できる。右下の詳細は選択対象に合わせて変わる。メッシュ編集中は `1` / `2` / `3` で頂点・辺・面、`L` で連結選択、`Tab` で終了する。
 
-配置と操作の参照先は Epic の [アクタの配置](https://dev.epicgames.com/documentation/en-us/unreal-engine/placing-actors-in-unreal-engine) と [エディターのインターフェース](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-editor-interface)。UE 5.9 の `DefaultLayout.ini`、`SLevelEditor.cpp`、`SPlacementModeTools.cpp`、`PlacementModeModule.cpp` でパネルの初期状態・項目の順序・操作も確認した。対応する種類はこのフレームワークのワールドに保存できるものに限る。UE の全クラスや一時表示のコンテンツドロワーは未実装。
+配置と操作の参照先は Epic の [アクタの配置](https://dev.epicgames.com/documentation/en-us/unreal-engine/placing-actors-in-unreal-engine) と [エディターのインターフェース](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-editor-interface)。UE 5.9 の `DefaultLayout.ini`、`SLevelEditor.cpp`、`SPlacementModeTools.cpp`、`PlacementModeModule.cpp` でパネルの初期状態・項目の順序・操作も確認した。対応する種類はこのフレームワークのワールドに保存できるものに限る。
 
 ## 選択と詳細
 
