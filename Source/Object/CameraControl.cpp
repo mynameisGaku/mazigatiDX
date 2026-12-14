@@ -18,8 +18,8 @@ void CCameraControl::Tick( float32 DeltaTime )
 	const FMouseState& Mouse = Input->GetMouseState(); // 移動量にはフレーム時間を重ねて掛けない。
 	if ( Input->IsMouseButtonDown( EMouseButton::Right ) && ( Mouse.DeltaX || Mouse.DeltaY ) )
 	{
-		const auto Yaw = FQuaternion::FromAxisAngle( FVector3::Up, Sensitivity * Mouse.DeltaX ); // 親の上方向を軸に左右へ向く。
-		const auto Pitch = FQuaternion::FromAxisAngle( FVector3::Right, ( InvertY ? -Sensitivity : Sensitivity ) * Mouse.DeltaY ); // カメラ自身の右方向を軸に上下へ向く。
+		const auto Yaw = FQuaternion::FromAxisAngle( FVector3::Up, Sensitivity * AxisScale.Horizontal * Mouse.DeltaX ); // 親の上方向を軸に左右へ向く。
+		const auto Pitch = FQuaternion::FromAxisAngle( FVector3::Right, ( InvertY ? -Sensitivity : Sensitivity ) * AxisScale.Vertical * Mouse.DeltaY ); // カメラ自身の右方向を軸に上下へ向く。
 		const auto Horizontal = ( Yaw * Transform->GetLocalRotation() ).Normalized(); // ほぼ真上や真下での反転を避ける。
 		const auto Rotation = ( Horizontal * Pitch ).Normalized(); // 元の配置と傾きを基準にする。
 		const float32 Vertical = NMath::Abs( Rotation.GetForward().y ); // 真上や真下に近い初期姿勢から離れる操作は許す。

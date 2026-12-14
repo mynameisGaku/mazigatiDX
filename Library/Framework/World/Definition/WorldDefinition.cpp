@@ -173,7 +173,8 @@ bool NWorld::IsValidClassName( const FString& Name )
 
 bool NWorld::IsValidClassProp( const FWorldProp& Prop )
 {
-	if ( !IsValidClassName( Prop.Name ) || Prop.Name.Contains( "::" ) )
+	// 構造体の中はドットで区切る。空の区間や名前空間を含むパスは受け取らない。
+	if ( Prop.Name.Contains( ":" ) || !IsValidClassName( Prop.Name.Replace( ".", "::" ) ) )
 	{
 		return false;
 	}

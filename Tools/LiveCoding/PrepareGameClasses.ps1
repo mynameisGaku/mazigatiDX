@@ -84,6 +84,8 @@ function Test-SourceRule([string] $Relative, [string[]] $Rules) {
 }
 
 . (Join-Path $PSScriptRoot 'WorldClasses.ps1')
+. (Join-Path $PSScriptRoot '..\Reflection\GXHeaderTool.ps1')
+$gxInputs = [Collections.Generic.SortedDictionary[string,string]]::new([StringComparer]::Ordinal) # ハッシュを求めたゲームのヘッダーだけを解析する。
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName.TrimEnd('\') + '\'
 $source = Join-Path $root 'Source'
 $settings = Join-Path $root 'LiveCoding.json' # ゲームごとに任意で置く。配布用の Config には含めない。
@@ -108,8 +110,6 @@ if (!$automatic) {
 }
 $sources = [Collections.Generic.List[string]]::new() # ビルドに参加しているファイルだけが候補。
 $worldClasses = [Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal) # 登録順や表示言語にかかわらず型名順に公開する。
-$worldProperties = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal) # クラス内で宣言された初期値と編集範囲。
-$worldPropertyHashes = [ordered]@{} # 実装ファイルで宣言する項目の順序と内容を差し替え前に照合する。
 $owner = '' # 監視一覧を一度だけ組み込む登録クラスの実装ファイル。
 $selected = [Collections.Generic.List[string]]::new() # 自分で登録していない通常のゲームソース。
 $excludedSources = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase) # 未登録の既存ファイルと、構成ごとに外した実装。
@@ -126,6 +126,7 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
     }
     # コメントと文字列を除き、行頭から始まる登録だけを対象とする。
     $code = Get-LiveGameCode $path
+    if ($code -cmatch '\bGX(?:PROPERTY|CLASS|ENUM|STRUCT)\s*\(') { throw "GX declarations require a header: $relative" }
     $entries = @(Get-LiveWorldClasses $code $relative)
     foreach ($entry in $entries) {
         if ($worldClasses.ContainsKey($entry.Name)) { throw "Duplicate world class '$($entry.Name)' in $relative" }
@@ -144,11 +145,6 @@ foreach ($inputLine in [IO.File]::ReadAllLines((Join-Path $Directory 'Inputs.txt
         }
         elseif (!(Test-SourceRule $relative $include) -or (Test-SourceRule $relative $exclude)) { continue }
         $selected.Add($relative)
-    }
-    $propertyLines = @(Get-LiveWorldPropertyLines $code)
-    if ($propertyLines.Count) {
-        Add-LiveWorldProperties $worldProperties $propertyLines $relative
-        $worldPropertyHashes[$relative] = Get-LiveWorldPropertyHash $propertyLines
     }
     $sources.Add($path)
     if (!$output) { throw "Missing ObjectFileName for $relative" }
@@ -181,9 +177,7 @@ while ($directories.Count) {
             try { $headers[$relative] = [BitConverter]::ToString($algorithm.ComputeHash($bytes)).Replace('-', '') }
             finally { $algorithm.Dispose() }
             $text = $utf8.GetString($bytes).TrimStart([char]0xFEFF)
-            if ($text.Contains('WORLD_')) {
-                Add-LiveWorldProperties $worldProperties @(Get-LiveWorldPropertyLines (Get-LiveGameCode $item.FullName $text)) $relative
-            }
+            if ($text -cmatch '\bGX(?:CLASS|STRUCT|ENUM|PROPERTY)\s*\(') { $gxInputs.Add($relative, $text) }
         }
     }
 }
@@ -212,16 +206,20 @@ if ($automatic -or $selected.Count) {
 else {
     Write-LiveFile 'WatchOwner.txt' ''
 }
-Set-LiveWorldProperties $worldClasses $worldProperties
+$gxDirectory = Join-Path $Directory 'GX'
+$gxTypes = @(Invoke-GXHeaderTool $gxDirectory $gxInputs $true)
+$gxSource = if ($gxTypes.Count) { Join-Path $gxDirectory 'GXReflection.generated.cpp' } else { '' }
+Write-LiveFile 'GXSource.txt' $gxSource
+Add-GXClassProperties $gxTypes $worldClasses
 $manifest = [ordered]@{
     Configuration = $Configuration
     SourceSelectionHash = $selectionHash
     Sources = $relativeSources
     WorldClasses = @($worldClasses.Values)
-    WorldPropertyHashes = $worldPropertyHashes
+    ReflectionTypes = $gxTypes
     Headers = $headers
     FrameworkRoot = (Get-Item -LiteralPath $FrameworkRoot).FullName
     ProjectRoot = $root.TrimEnd('\')
 }
 if ($automatic) { $manifest['ExcludedSources'] = @($excludedSources) }
-Write-LiveFile 'Host.json' ($manifest | ConvertTo-Json -Depth 8)
+Write-LiveFile 'Host.json' ($manifest | ConvertTo-Json -Depth 12)

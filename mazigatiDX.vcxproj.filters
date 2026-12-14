@@ -1276,6 +1276,12 @@
     <ClCompile Include="Library\Framework\World\Runtime\WorldProperty.cpp">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClCompile>
+    <ClCompile Include="Library\Framework\Reflection\GXReflection.cpp">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="Library\Framework\Reflection\GXType.cpp">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClCompile>
     <ClCompile Include="Library\Json\JsonObject.cpp">
       <Filter>Library\Json</Filter>
     </ClCompile>
@@ -4239,6 +4245,24 @@
     <ClInclude Include="Library\Framework\World\Runtime\WorldProperty.h">
       <Filter>Library\Framework\World\Runtime</Filter>
     </ClInclude>
+    <ClInclude Include="Library\Framework\Reflection\GXMacros.h">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Reflection\GXReflection.h">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Reflection\GXProperty.h">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Reflection\GXEnumValue.h">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Reflection\GXType.h">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="Library\Framework\Reflection\GXTypeKind.h">
+      <Filter>Library\Framework\Reflection</Filter>
+    </ClInclude>
     <ClInclude Include="Library\Json\JsonHelpers.h">
       <Filter>Library\Json</Filter>
     </ClInclude>
@@ -6586,6 +6610,9 @@
     </Filter>
     <Filter Include="Library\Framework\UI\Widgets">
       <UniqueIdentifier>{A8BFFC02-C462-F68E-89D2-E3104A3C54BC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library\Framework\Reflection">
+      <UniqueIdentifier>{F763E9CA-4339-4B94-A501-85FCC942831D}</UniqueIdentifier>
     </Filter>
     <Filter Include="Library\Framework\World">
       <UniqueIdentifier>{2C0212B2-57A7-9272-B467-54D4E8580558}</UniqueIdentifier>

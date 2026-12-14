@@ -290,7 +290,9 @@
     <ClInclude Include="Source\Application\StartupHook.h" />
     <ClInclude Include="Source\Object\OrbitMarker.h" />
     <ClInclude Include="Source\Object\Mover.h" />
+    <ClInclude Include="Source\Object\MovePlane.h" />
     <ClInclude Include="Source\Object\CameraControl.h" />
+    <ClInclude Include="Source\Object\CameraAxisScale.h" />
     <ClInclude Include="Source\Object\MovingActor.h" />
     <ClInclude Include="Source\Object\PhysicsObjects.h" />
     <ClInclude Include="Source\Scene\GameScene.h" />

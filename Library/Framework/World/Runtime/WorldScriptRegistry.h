@@ -3,6 +3,7 @@
 
 #include "Library/Core/Collection/Map.h"
 #include "Library/Framework/LiveCoding/LiveGameClass.h"
+#include "Library/Framework/Reflection/GXReflection.h"
 #include "Library/Framework/World/Runtime/WorldProperty.h"
 
 struct FWorldSpawnContext;
@@ -17,12 +18,7 @@ public:
 	static bool RegisterActor( const FString& Name )
 	{
 		static_assert( !bIsSame<T, TParent> && bIsBaseOf<CGameObject, TParent> && bIsConvertible<T*, TParent*> && bIsDefaultConstructible<T>, "A world actor needs a public game object base and a default constructor" );
-		if ( !Add( Name, typeid( T ), &SpawnInitialized<T>, nullptr ) )
-		{
-			return false;
-		}
-		TWorldProperty<T>::template RegisterParent<TParent>();
-		return true;
+		return Add( Name, typeid( T ), &SpawnInitialized<T>, nullptr );
 	}
 
 	// 配置物に付けて更新する部品を登録する。名前が不正か登録済みなら失敗する。
@@ -30,12 +26,7 @@ public:
 	static bool RegisterScript( const FString& Name )
 	{
 		static_assert( !bIsSame<T, TParent> && bIsBaseOf<CComponent, TParent> && bIsConvertible<T*, TParent*> && bIsConvertible<T*, ITickable*> && bIsDefaultConstructible<T>, "A world script needs public component and tickable bases and a default constructor" );
-		if ( !Add( Name, typeid( T ), nullptr, &AttachInitialized<T> ) )
-		{
-			return false;
-		}
-		TWorldProperty<T>::template RegisterParent<TParent>();
-		return true;
+		return Add( Name, typeid( T ), nullptr, &AttachInitialized<T> );
 	}
 #endif
 
@@ -50,6 +41,23 @@ private:
 	using FAttach = CComponent* ( * )( CGameObject&, const FString&, const FWorldObject& ); // ゲーム本体に残す部品の生成関数。
 
 #if !defined( MAZIGATI_LIVE_CLASS_DLL )
+	// 型の代入処理を通して生成時に一度だけ値を設定する。未知の型や項目は無視する。
+	template<typename T>
+	static void ApplyProperties( T& Instance, const FWorldObject& Definition, const FString& Name )
+	{
+		const auto* Values = Definition.ClassProperties.Find( Name ); // 別のクラスの同名の項目とは共有しない。
+		if ( Values )
+		{
+			if ( const auto* Type = NGXReflection::FindType<T>() )
+			{
+				for ( const auto& Value : *Values )
+				{
+					Type->SetProperty( Instance, Value );
+				}
+			}
+		}
+	}
+
 	// 配置データがある場合だけ、OnSpawn に先立って宣言済みの項目を設定する。
 	template<typename T>
 	static TSharedPtr<CGameObject> SpawnInitialized( CScene& Scene, const FString& Name, const FWorldObject* Definition )
@@ -58,7 +66,7 @@ private:
 		{
 			if ( Definition )
 			{
-				TWorldProperty<T>::Apply( Instance, *Definition, Name );
+				ApplyProperties( Instance, *Definition, Name );
 			}
 		};
 		return Scene.SpawnObjectInitialized<T>( Initialize );
@@ -68,7 +76,7 @@ private:
 	template<typename T>
 	static CComponent* AttachInitialized( CGameObject& Owner, const FString& Name, const FWorldObject& Definition )
 	{
-		return Owner.AddComponentInitialized<T>( [&]( T& Instance ) { TWorldProperty<T>::Apply( Instance, Definition, Name ); } );
+		return Owner.AddComponentInitialized<T>( [&]( T& Instance ) { ApplyProperties( Instance, Definition, Name ); } );
 	}
 #endif
 

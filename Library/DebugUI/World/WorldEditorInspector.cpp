@@ -570,7 +570,9 @@ namespace
 				for ( const FString& Name : Object.Scripts )
 				{
 					const FString Key = "Script." + Name; // 組み込みの部品と同じ名前でも別々に選べる。
-					Row( true, *Key, Name.IsEmpty() ? Text( "無効な型名", "Invalid class" ) : *Name );
+					const auto* Script = NWorldEditorUI::FindClassChoice( S.ScriptClasses, Name ); // 再ビルドで表示名が変わっても部品の選択は保持する。
+					const FString& Label = Script && !Script->DisplayName.IsEmpty() ? Script->DisplayName : Name; // 詳細のクラス選択欄と同じ表示。
+					Row( true, *Key, Label.IsEmpty() ? Text( "無効な型名", "Invalid class" ) : *Label );
 				}
 				ImGui::TreePop();
 			}

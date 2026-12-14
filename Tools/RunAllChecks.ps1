@@ -151,6 +151,7 @@ Invoke-Step 'source format check (self)' (Join-Path $selfTest 'RunSourceFormatCh
 Invoke-Step 'Clean.bat' (Join-Path $selfTest 'RunCleanTest.ps1')
 
 Write-Host '== self tests'
+Invoke-Step 'GX header parser' (Join-Path $selfTest 'RunGXHeaderParserTests.ps1') @('-FrameworkRoot', $frameworkRoot)
 Invoke-Step 'editor live module' (Join-Path $selfTest 'RunEditorLiveModuleTests.ps1') @('-FrameworkRoot', $frameworkRoot)
 foreach ($configuration in $Configurations)
 {

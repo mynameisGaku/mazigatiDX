@@ -137,18 +137,21 @@ void CStageScene::OnTick( float32 DeltaTime )
 #pragma once
 #include "Library/Core/Interfaces/Tickable/ITickable.h"
 #include "Library/Framework/Component/Component.h"
-
-#include "Library/Framework/World/Runtime/WorldProperty.h"
+#include "Spin.generated.h"
 
 // 配置ごとに指定した速さで所有者を回す。
+GXCLASS( DisplayName="回転" )
 class CSpin : public CComponent, public ITickable
 {
+    GXGENERATED_BODY()
+
 public:
     // 回転を持つ所有者なら経過秒数に応じて回す。
     void Tick( float32 DeltaTime ) override;
 
 private:
-    WORLD_FLOAT( CSpin, Speed, 45.0f, -360.0f, 360.0f ); // 毎秒の角度。負なら逆回転。
+    GXPROPERTY( Min=-360.0, Max=360.0, Default=45.0, DisplayName="角速度", Category="回転" )
+    float32 Speed; // 毎秒の角度。負なら逆回転。
 };
 ```
 
@@ -180,16 +183,7 @@ void CSpin::Tick( float32 DeltaTime )
 
 ### 配置ごとに編集できるメンバー
 
-[WorldProperty.h](../Library/Framework/World/Runtime/WorldProperty.h) の宣言がそのまま C++ のメンバーになる。上の例で `Speed` に 90 を指定した箱は 4 秒で一周する。別の箱は指定しなければ 8 秒で一周する。
-
-|宣言|メンバー型|入力|
-|---|---|---|
-|`WORLD_FLOAT( CSpin, Speed, 45.0f, -360.0f, 360.0f );`|`float32`|既定値、最小、最大|
-|`WORLD_INT( CSpin, Turns, 1, 0, 10 );`|`int32`|既定値、最小、最大|
-|`WORLD_BOOL( CSpin, Reverse, false );`|`bool`|真偽の既定値|
-|`WORLD_VECTOR3( CSpin, Axis, 0.0f, 1.0f, 0.0f );`|`FVector3`|既定値の X、Y、Z|
-
-クラスの中に 1 行 1 件で書く。`private` でもよい。第 1 引数は登録と同じ完全修飾名を使う。数値は十進数のリテラル、真偽値は `true` か `false` にする。式や条件コンパイルの展開には対応していない。登録済みの親から引き継いだ項目も表示する。同じ継承系列の項目名の重複や範囲外の既定値は、ビルドでエラーになる。
+[GX リフレクション](GX_REFLECTION.md)で、通常の C++ メンバーの前に `GXPROPERTY(...)` を書く。上の例で `Speed` に 90 を指定した箱は 4 秒で一周する。別の箱は指定しなければ 8 秒で一周する。生成された `Spin.generated.h` はビルドの中間フォルダーにあり、自分で作成したり編集したりする必要はない。
 
 エディターを通さず配置する場合も同じ設定を使える。
 
@@ -201,7 +195,7 @@ Box.SetClassProp( "CSpin", FWorldProp::MakeFloat( "Speed", 90.0 ) );
 
 - 通常の `Props` と別に、`ClassProperties` に配置クラス名とメンバー名の組で保存する。派生型で継承した項目にも派生型の登録名を使う。エディターで既定値に戻すと保存項目が消え、以降はゲーム側の既定値に追従する。
 - `NWorld::Spawn` はコンストラクターの後、アクターの `OnSpawn` と部品の `OnAttach` より前にそれぞれの値を代入する。数値は範囲に収める。小数には整数も渡せる。型が合わない値は適用しない。先にコードから同型の部品を追加済みなら、二重に追加せず既存の部品の値を保つ。
-- 再生中のメンバーはゲームが更新できる。Live Coding で関数だけを差し替えても値を初期化し直さない。`WORLD_*` の追加、削除、並べ替え、既定値や範囲の変更はゲーム本体をビルドし直す。型や項目を改名しても古い保存値は移行されない。
+- 再生中のメンバーはゲームが更新できる。Live Coding で関数だけを差し替えても値を初期化し直さない。`GXPROPERTY` の追加、削除、並べ替え、既定値や範囲の変更はゲーム本体をビルドし直す。型や項目を改名しても古い保存値は移行されない。
 
 ### コンポーネントの処理を変更する
 

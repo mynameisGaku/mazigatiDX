@@ -37,6 +37,40 @@ namespace
 		Tools.WorldEditor.bShowIssues = false;
 	}
 
+	// 以前の記録に表示用の文字列が無いときは、C++ の名前で表示する。
+	FString ReadLabel( const NlohmannJson& Entry, const char* Key )
+	{
+		const auto Found = Entry.find( Key ); // 型が異なる説明文も省略扱いにする。
+		return Found != Entry.end() && Found->is_string() ? Found->get<FString>() : FString();
+	}
+
+	// 列挙値の表示名だけを差し替えられるよう、選択肢と保存値の対応を確認する。
+	bool ReadEnumValues( const NlohmannJson& Values, FWorldClassProperty& Out )
+	{
+		if ( !Values.is_array() || Values.empty() )
+		{
+			return false;
+		}
+		bool bHasDefault = false; // 既定値も必ず選び直せることを確認する。
+		for ( const auto& Item : Values )
+		{
+			if ( !Item.is_object() || !Item.contains( "Value" ) || !Item["Value"].is_number_integer() )
+			{
+				return false;
+			}
+			const float64 Number = Item["Value"].get<float64>(); // 符号なしの巨大な値を小さな整数へ変換しない。
+			const FString Name = ReadLabel( Item, "Name" ); // 表示名の重複は許すが、列挙子と数値は一意とする。
+			if ( !NWorld::IsValidClassName( Name ) || Number < Out.Min || Number > Out.Max || Out.EnumValues.ContainsByPredicate( [&]( const auto& Other ) { return Other.Value == Number || Other.Name == Name; } ) )
+			{
+				return false;
+			}
+			const int32 Value = static_cast<int32>( Number ); // 下限と上限はすでに int32 の範囲内。
+			bHasDefault |= Value == Out.Default.IntValue;
+			Out.EnumValues.Add( FWorldClassProperty::FEnumValue{ Name, ReadLabel( Item, "DisplayName" ), Value } );
+		}
+		return bHasDefault;
+	}
+
 	// ワールドの編集欄で使える型と範囲だけを受け付ける。古い記録や壊れた項目は読み飛ばす。
 	bool ReadClassProperty( const NlohmannJson& Entry, FWorldClassProperty& Out )
 	{
@@ -44,10 +78,23 @@ namespace
 		{
 			return false;
 		}
-		const FString Name = Entry["Name"].get<FString>(); // メンバー名には名前空間を含めない。
-		if ( !NWorld::IsValidClassName( Name ) || Name.Contains( ":" ) )
+		const FString Name = Entry["Name"].get<FString>(); // 構造体の項目はメンバーをドットでつないだ名前。
+		if ( ( Entry.contains( "ReadOnly" ) && !Entry["ReadOnly"].is_boolean() ) || ( Entry.contains( "Hidden" ) && !Entry["Hidden"].is_boolean() ) || ( Entry.contains( "EnumValues" ) && Entry["Type"] != "Int" ) )
 		{
 			return false;
+		}
+		Out.DisplayName = ReadLabel( Entry, "DisplayName" );
+		Out.Category = ReadLabel( Entry, "Category" );
+		Out.ToolTip = ReadLabel( Entry, "ToolTip" );
+		Out.bReadOnly = Entry.contains( "ReadOnly" ) && Entry["ReadOnly"].get<bool>();
+		Out.bHidden = Entry.contains( "Hidden" ) && Entry["Hidden"].get<bool>();
+		if ( Entry.contains( "Step" ) && Entry["Step"].is_number() )
+		{
+			const float64 Step = Entry["Step"].get<float64>(); // 無効な指定は型ごとの既定の刻みに戻す。
+			if ( Step > 0.0 && Step <= TNumericLimits<float32>::Max() )
+			{
+				Out.Step = static_cast<float32>( Step );
+			}
 		}
 		const auto& Value = Entry["Default"]; // 配置時の指定を解除したときに使う初期値。
 		if ( Entry["Type"] == "Bool" && Value.is_boolean() )
@@ -85,7 +132,7 @@ namespace
 		if ( Entry["Type"] == "Int" && Value.is_number_integer() && Entry["Min"].is_number_integer() && Entry["Max"].is_number_integer() && Out.Min >= TNumericLimits<int32>::Min() && Out.Max <= TNumericLimits<int32>::Max() )
 		{
 			Out.Default = FWorldProp::MakeInt( Name, Value.get<int32>() );
-			return true;
+			return !Entry.contains( "EnumValues" ) || ReadEnumValues( Entry["EnumValues"], Out );
 		}
 		return false;
 	}
@@ -258,17 +305,20 @@ void CEditorApplication::RefreshWorldClasses()
 		{
 			continue;
 		}
+		Choice.DisplayName = ReadLabel( Entry, "DisplayName" );
+		Choice.ToolTip = ReadLabel( Entry, "ToolTip" );
 		if ( Entry.contains( "Properties" ) && Entry["Properties"].is_array() )
 		{
 			for ( const auto& Field : Entry["Properties"] )
 			{
 				FWorldClassProperty Property; // 同じ名前で複数の編集欄を作らない。
-				if ( ReadClassProperty( Field, Property ) && !Choice.Properties.ContainsByPredicate( [&]( const FWorldClassProperty& Existing ) { return Existing.Default.Name == Property.Default.Name; } ) )
+				if ( ReadClassProperty( Field, Property ) && NWorld::IsValidClassProp( Property.Default ) && !Choice.Properties.ContainsByPredicate( [&]( const FWorldClassProperty& Existing ) { return Existing.Default.Name == Property.Default.Name; } ) )
 				{
 					Choice.Properties.Add( MoveTemp( Property ) );
 				}
 			}
 		}
+		NWorldEditorUI::BuildClassCategories( Choice );
 		if ( Entry["Kind"] == "Actor" )
 		{
 			World.ActorClasses.Add( MoveTemp( Choice ) );

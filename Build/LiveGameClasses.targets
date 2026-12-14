@@ -6,6 +6,12 @@
     <_LiveGameTool>$(MazigatiRoot)Tools\LiveCoding\PrepareGameClasses.ps1</_LiveGameTool>
     <_LiveGameShell>$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe</_LiveGameShell>
   </PropertyGroup>
+  <!-- 通常ビルド以外でも直前の生成ヘッダーからメンバーを補完する。 -->
+  <ItemDefinitionGroup Condition="'$(DesignTimeBuild)' == 'true' or '$(SelectedFiles)' != ''">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IntDir)LiveGameClasses\GX;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <Target Name="CollectLiveGameClasses" BeforeTargets="ClCompile"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(SelectedFiles)' == '' and Exists('$(ProjectDir)Source')">
     <PropertyGroup>
@@ -15,6 +21,19 @@
     <WriteLinesToFile File="$(_LiveGameDir)\Inputs.txt" Encoding="UTF-8" Overwrite="true" WriteOnlyWhenDifferent="true"
                       Lines="@(ClCompile->'%(FullPath)|%(ObjectFileName)|%(ExcludedFromBuild)')" />
     <Exec Command="&quot;$(_LiveGameShell)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(_LiveGameTool)&quot; -Directory &quot;$(_LiveGameDir)&quot; -ProjectRoot &quot;$(MSBuildProjectDirectory)&quot; -FrameworkRoot &quot;$(MazigatiRoot).&quot; -Configuration &quot;$(Configuration)&quot;" />
+    <!-- ゲーム本体だけに型情報とメンバーへのアクセスを組み込む。 -->
+    <ReadLinesFromFile File="$(_LiveGameDir)\GXSource.txt">
+      <Output TaskParameter="Lines" ItemName="_GXSource" />
+    </ReadLinesFromFile>
+    <ItemGroup Condition="'@(_GXSource)' != ''">
+      <ClCompile Include="@(_GXSource)">
+        <ObjectFileName>$(_LiveGameDir)\GX\GXReflection.generated.obj</ObjectFileName>
+        <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      </ClCompile>
+      <ClCompile>
+        <AdditionalIncludeDirectories>$(_LiveGameDir)\GX;%(ClCompile.AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      </ClCompile>
+    </ItemGroup>
     <ReadLinesFromFile File="$(_LiveGameDir)\Sources.txt">
       <Output TaskParameter="Lines" ItemName="_RegisteredGameSource" />
     </ReadLinesFromFile>

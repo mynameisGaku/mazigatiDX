@@ -16,7 +16,9 @@ void CMover::Tick( float32 DeltaTime )
 		return;
 	}
 	const auto Axis = [&]( EKey Plus, EKey Minus ) { return float32( Input->IsKeyDown( Plus ) ) - float32( Input->IsKeyDown( Minus ) ); }; // 逆向きの同時押しは相殺する。
-	const FVector3 Direction( Axis( EKey::Right, EKey::Left ), 0.0f, Axis( EKey::Up, EKey::Down ) ); // ワールドの XZ 平面。
+	const float32 Horizontal = Axis( EKey::Right, EKey::Left ); // 右を正とする移動量。
+	const float32 Vertical = Axis( EKey::Up, EKey::Down ); // 上を正とする移動量。
+	const FVector3 Direction = Plane == EMovePlane::XZ ? FVector3( Horizontal, 0, Vertical ) : ( Plane == EMovePlane::XY ? FVector3( Horizontal, Vertical, 0 ) : FVector3( 0, Vertical, Horizontal ) ); // 選択した平面の二軸へ振り分ける。
 	if ( Direction.LengthSquared() > 0.0f )
 	{
 		const int32 Multiplier = Input->IsKeyDown( EKey::LeftShift ) || Input->IsKeyDown( EKey::RightShift ) ? SprintMultiplier : 1; // 左右の同時押しでも倍率は一度だけ掛ける。

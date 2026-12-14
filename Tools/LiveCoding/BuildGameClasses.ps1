@@ -12,6 +12,7 @@ Set-StrictMode -Version Latest
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WorldClasses.ps1')
+. (Join-Path $PSScriptRoot '..\Reflection\GXHeaderTool.ps1')
 $root = (Get-Item -LiteralPath $ProjectRoot).FullName # 今回実行しているゲームのルート。
 $source = Join-Path $root 'Source' # ゲームの通常のソースのみを対象にする。
 $saved = Join-Path $root 'Saved'
@@ -51,10 +52,6 @@ foreach ($file in $info.Sources) {
 $headers = @{} # 本体のビルド時に読んだヘッダーとその SHA-256。
 foreach ($header in $info.Headers.PSObject.Properties) {
     $headers.Add($header.Name, $header.Value)
-}
-$propertyHashes = @{} # ヘッダー外で宣言した項目は実装だけを直す場合と区別する。
-if ($info.PSObject.Properties['WorldPropertyHashes']) {
-    foreach ($item in $info.WorldPropertyHashes.PSObject.Properties) { $propertyHashes.Add($item.Name, $item.Value) }
 }
 # 以前の本体には除外一覧がないので、新規と既存の対象外ファイルを区別できるときだけ追加を許可する。
 $automatic = !$selectionHash -and $info.PSObject.Properties['ExcludedSources'] -and $info.ExcludedSources -is [array]
@@ -109,7 +106,7 @@ function Get-AdditionalGameFiles([hashtable] $Files) {
 # DLL の初期化時点で本体に登録を残す処理や、オブジェクトの寿命を変える処理は追加しない。
 function Confirm-AdditionalGameFile([string] $Path, [string] $Relative) {
     $code = Get-LiveGameCode $Path
-    if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add|REGISTER_LIVE_GAME_CLASS|REGISTER_LIVE_GAME_SOURCE|REGISTER_WORLD_ACTOR|REGISTER_WORLD_SCRIPT|WORLD_(?:FLOAT|INT|BOOL|VECTOR3)|OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') {
+    if ($code -cmatch '\b(?:w?main|w?WinMain|DllMain|REGISTER_SUBSYSTEM|NStartupHook\s*::\s*Add|REGISTER_LIVE_GAME_CLASS|REGISTER_LIVE_GAME_SOURCE|REGISTER_WORLD_ACTOR|REGISTER_WORLD_SCRIPT|GX(?:CLASS|STRUCT|ENUM|PROPERTY)|OnSpawn|OnDestroy|OnEnter|OnExit)\s*\(') {
         throw "Added game entry or lifetime hook. Rebuild and restart the game: $Relative"
     }
 }
@@ -199,11 +196,7 @@ function Confirm-GameClassFiles([switch] $Snapshot) {
                     }
                     [void]$worldClasses.Remove($entry.Name)
                 }
-                $lines = @(Get-LiveWorldPropertyLines $code)
-                $signature = if ($lines.Count) { Get-LiveWorldPropertyHash $lines } else { $null }
-                if ($propertyHashes[$relative] -cne $signature) {
-                    throw "World property changed. Rebuild and restart the game: $relative"
-                }
+                if ($code -cmatch '\bGX(?:PROPERTY|CLASS|ENUM|STRUCT)\s*\(') { throw "GX declarations require a header: $relative" }
             }
         }
         $hash = Get-GameFileHash $path
@@ -232,6 +225,15 @@ $work = (New-Item -Path (Join-Path $stage 'Work') -ItemType Directory).FullName
 try {
     $objects = (New-Item -Path (Join-Path $work 'obj') -ItemType Directory).FullName
     Confirm-GameClassFiles -Snapshot
+    # 本体と同じハッシュのコピーだけを使い、DLL には型登録用の実装を含めない。
+    if ($info.PSObject.Properties['ReflectionTypes'] -and $info.ReflectionTypes.Count) {
+        $gxInputs = [Collections.Generic.SortedDictionary[string,string]]::new([StringComparer]::Ordinal)
+        foreach ($relative in $headers.Keys) {
+            $text = [IO.File]::ReadAllText((Join-Path $work $relative))
+            if ($text -cmatch '\bGX(?:CLASS|STRUCT|ENUM|PROPERTY)\s*\(') { $gxInputs.Add($relative, $text) }
+        }
+        Invoke-GXHeaderTool (Join-Path $objects 'GX') $gxInputs $false
+    }
     [IO.File]::Copy($imports, (Join-Path $objects 'GameHost.lib'))
     $locator = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
     $builder = & $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1

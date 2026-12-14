@@ -22,7 +22,8 @@
 ## 配置ごとの C++ メンバー編集（2026-12-14）
 
 - [宣言とエディターを使わない設定例](EDITOR_LIVE_CODING.md#配置ごとに編集できるメンバー)を参照。UE 5.9 の `ObjectMacros.h` と `PropertyHandleImpl.cpp`、[プロパティ指定](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-uproperties) の `EditInstanceOnly` と範囲指定、[アクター生成の順序](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-actor-lifecycle)を確認した。
-- [WorldProperty.h](../Library/Framework/World/Runtime/WorldProperty.h) はメンバーを宣言し、ゲーム本体に型ごとの代入関数を登録する。[WorldClasses.ps1](../Tools/LiveCoding/WorldClasses.ps1) がヘッダーと対象の実装から編集情報を抽出する。エディターはゲームの DLL を読み込まず、登録済みの親から継承した項目を含む `WorldClasses[].Properties` を使う。
+- [GX リフレクション](GX_REFLECTION.md) に宣言を統一した。`Tools/Reflection` でゲームのヘッダーを読み、`Build/LiveGameClasses.targets` が宣言用の生成ヘッダーと本体専用の型登録コードをコンパイルする。クラス候補と編集欄は `WorldClasses[].Properties`、公開した型は `ReflectionTypes`。ゲームの DLL をエディターにロードする必要はない。
+- `NGXReflection` は型名または C++ 型から検索できる。ワールドには表示名を保存せず、構造体は `AxisScale.Vertical` のような名前で扱う。以前の `Speed` などの保存名は保った。メンバーの追加は `GXPROPERTY` と通常の宣言を使う。旧形式の型別マクロは削除した。
 - [詳細の編集](../Library/DebugUI/World/WorldEditorClassProperties.cpp) と生成処理は型の検査と範囲制限を共有する。変更した値は配置物の `ClassProperties` に保存し、生成直後に一度だけ代入する。クラスを明示的に交換・削除したときは元の型の値も取り消し履歴に入れる。未登録の型や項目の値は保存したままにする。
 - 検査は `world` で微小な値の保存・継承・生成時の反映、`RunEditorPlayTests.ps1` で複数選択・固定・復元と単体起動、同じ検査の `-LiveCoding` で配置スクリプトの状態を保った差し替え、`RunEditorViewportSmokeTests.ps1` で同名の項目を持つカメラと部品への受け渡し、`RunLiveGameClassTests.ps1` で宣言の変更を含む 13 世代を確認する。
 

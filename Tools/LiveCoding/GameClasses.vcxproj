@@ -37,7 +37,7 @@
       <ConformanceMode>true</ConformanceMode>
       <!-- 本体と同じ確保元でフレームワークの配列と文字列を扱う。 -->
       <PreprocessorDefinitions>MAZIGATI_HOST_ALLOCATOR=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(LiveStage);$(MSBuildProjectDirectory)\..\..;$(MSBuildProjectDirectory)\..\..\VendorModules;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LiveStage)\obj\GX;$(LiveStage);$(MSBuildProjectDirectory)\..\..;$(MSBuildProjectDirectory)\..\..\VendorModules;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
       <PreprocessorDefinitions Condition="'$(Configuration)' == 'Debug'">MAZIGATI_LIVE_CLASS_DLL=1;MAZIGATI_LIVE_IMPORT=__declspec(dllimport);JPH_ENABLE_ASSERTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>

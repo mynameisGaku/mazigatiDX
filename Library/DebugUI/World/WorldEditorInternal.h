@@ -71,7 +71,9 @@ namespace NWorldEditorUI
 	bool SetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FWorldProp& Value );
 	// 指定項目の上書きを外す。上書きがない場合は偽。
 	bool ResetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FString& Name );
-	// 詳細の検索語に項目名が一致するか調べる。未登録なら偽。
+	// ゲームの登録情報を読み直したときに、公開項目を階層ごとにまとめ直す。
+	void BuildClassCategories( FWorldClassChoice& Choice );
+	// 詳細の検索語を公開項目の名前、表示名、分類と照合する。未登録なら偽。
 	bool MatchesClassProperty( const FWorldClassChoice* Choice, const FString& Filter );
 	// 選択したクラスの編集項目と既定値に戻すボタンを並べる。未登録の値は保持する。
 	void DrawClassProperties( FWorldEditorState& S, const FWorldObject& Object, const FWorldClassChoice* Choice, bool bShowAll );

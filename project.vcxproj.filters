@@ -633,7 +633,13 @@
     <ClInclude Include="Source\Object\Mover.h">
       <Filter>Source\Object</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Object\MovePlane.h">
+      <Filter>Source\Object</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Object\CameraControl.h">
+      <Filter>Source\Object</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Object\CameraAxisScale.h">
       <Filter>Source\Object</Filter>
     </ClInclude>
     <ClInclude Include="Source\Object\MovingActor.h">
