@@ -671,12 +671,14 @@ namespace
 		const bool bBloomIntensity = bAll || MatchesSection( S, "画面効果 上書き ブルーム強度 にじみ override bloom intensity bloomintensity" ); // 光のにじみの強さ。
 		const bool bBloomThreshold = bAll || MatchesSection( S, "画面効果 上書き ブルームしきい値 閾値 にじみ override bloom threshold bloomthreshold" ); // 光がにじみ始める明るさ。
 		const bool bAutoGroup = bAll || MatchesSection( S, "画面効果 上書き 自動露出 順応 override auto exposure autoexposure eye adaptation" ); // 自動露出を検索したら全項目を表示する。
-		const bool bMetering = bAutoGroup || MatchesSection( S, "測光モード 固定 自動（基本） metering mode fixed auto (basic) auto basic" ); // 明るさの測り方。
+		const bool bMetering = bAutoGroup || MatchesSection( S, "測光モード 固定 自動（基本） 自動（ヒストグラム） metering mode fixed auto (basic) auto basic auto (histogram) auto histogram histogramexposure" ); // 明るさの測り方。
 		const bool bMinEv = bAutoGroup || MatchesSection( S, "最小 EV 最小EV 下限 min ev minev autominev" ); // 暗くできる下限。
 		const bool bMaxEv = bAutoGroup || MatchesSection( S, "最大 EV 最大EV 上限 max ev maxev automaxev" ); // 明るくできる上限。
 		const bool bKey = bAutoGroup || MatchesSection( S, "目標輝度 中間灰色 target luminance middle gray autokey" ); // 明るさの目標。
 		const bool bSpeed = bAutoGroup || MatchesSection( S, "順応速度 速さ adaptation speed autospeed" ); // 目標への追従速度。
-		const bool bShowAuto = bMetering || bMinEv || bMaxEv || bKey || bSpeed; // 検索結果がないときは小見出しも隠す。
+		const bool bLowPercent = bAutoGroup || MatchesSection( S, "ヒストグラム 測光下限 下限パーセント histogram low percent lowpercent autolowpercent" ); // 測光する範囲の始点。
+		const bool bHighPercent = bAutoGroup || MatchesSection( S, "ヒストグラム 測光上限 上限パーセント histogram high percent highpercent autohighpercent" ); // 測光する範囲の終点。
+		const bool bShowAuto = bMetering || bMinEv || bMaxEv || bKey || bSpeed || bLowPercent || bHighPercent; // 検索結果がないときは小見出しも隠す。
 		if ( !bPriority && !bRadius && !bWeight && !bEnabled && !bUnbound && !bExtent && !bExposure && !bVignette && !bDesaturation && !bBloomIntensity && !bBloomThreshold && !bShowAuto )
 		{
 			return;
@@ -718,6 +720,11 @@ namespace
 				{
 					Edited.AutoMinEv = Edited.AutoMaxEv;
 				}
+			}
+			if ( Edited.bOverrideAutoLowPercent && Edited.bOverrideAutoHighPercent )
+			{
+				const bool bKeepLow = !Settings.bOverrideAutoLowPercent || Edited.AutoLowPercent != Settings.AutoLowPercent; // 新しく指定・変更した側を優先する。
+				FWorldPostProcessSettings::ConstrainHistogramRange( Edited.AutoLowPercent, Edited.AutoHighPercent, bKeepLow );
 			}
 			if ( Edited.IsValid() )
 			{
@@ -871,14 +878,14 @@ namespace
 			ImGui::PushID( bVolume ? "Inspector.Volume.AutoExposure" : "Inspector.Camera.AutoExposure" );
 			const float32 Left = ImGui::GetCursorPosX(); // 数値と同じ左位置にそろえる。
 			DrawOverride( Text( "測光モード", "Metering Mode" ), &TSettings::bOverrideAutoExposure );
-			const char* const Modes[] = { Text( "固定", "Fixed" ), Text( "自動（基本）", "Auto (Basic)" ) }; // 3D の明るさの対数平均を使う方式。
-			int32 Mode = Settings.bAutoExposure ? 1 : 0; // 上書きしないときも直前の選択を表示する。
+			const char* const Modes[] = { Text( "固定", "Fixed" ), Text( "自動（基本）", "Auto (Basic)" ), Text( "自動（ヒストグラム）", "Auto (Histogram)" ) }; // 固定と二つの測光方式。
+			int32 Mode = Settings.bAutoExposure ? ( Settings.bHistogramExposure ? 2 : 1 ) : 0; // 上書きしないときも直前の選択を表示する。
 			ImGui::BeginDisabled( !Settings.bOverrideAutoExposure );
-			BeginValue( Left, ImGui::CalcTextSize( Modes[1] ).x + Button + Gap );
+			BeginValue( Left, ImGui::CalcTextSize( Modes[2] ).x + Button + Gap );
 			const bool bChanged = ImGui::Combo( "##value", &Mode, Modes, IM_ARRAYSIZE( Modes ) ); // 選択の確定後に一度だけ記録する。
 			ImGui::EndDisabled();
 			bool bReset = false; // 数値と同様に上書きの有無を変えずモードだけ戻す。
-			if ( Settings.bAutoExposure != Defaults.bAutoExposure )
+			if ( Settings.bAutoExposure != Defaults.bAutoExposure || Settings.bHistogramExposure != Defaults.bHistogramExposure )
 			{
 				ImGui::SameLine( 0, Gap );
 				bReset = TransformButton( false, false );
@@ -887,6 +894,7 @@ namespace
 			{
 				TSettings Edited = Settings; // ほかの領域から継承する値には触れない。
 				Edited.bAutoExposure = bReset ? Defaults.bAutoExposure : Mode != 0;
+				Edited.bHistogramExposure = bReset ? Defaults.bHistogramExposure : Mode == 2;
 				Commit( Edited, nullptr );
 			}
 			ImGui::PopID();
@@ -895,6 +903,9 @@ namespace
 		DrawValue( bVolume ? "Inspector.Volume.AutoMaxEv" : "Inspector.Camera.AutoMaxEv", Text( "最大 EV", "Max EV" ), bMaxEv, &TSettings::AutoMaxEv, 0.05f, FSceneExposure::MinEv, FSceneExposure::MaxEv, "%+.2f", &TSettings::bOverrideAutoMaxEv );
 		DrawValue( bVolume ? "Inspector.Volume.AutoKey" : "Inspector.Camera.AutoKey", Text( "目標輝度", "Target Luminance" ), bKey, &TSettings::AutoKey, 0.001f, TSettings::MinAutoKey, TSettings::MaxAutoKey, "%.3f", &TSettings::bOverrideAutoKey );
 		DrawValue( bVolume ? "Inspector.Volume.AutoSpeed" : "Inspector.Camera.AutoSpeed", Text( "順応速度", "Adaptation Speed" ), bSpeed, &TSettings::AutoSpeed, 0.05f, TSettings::MinAutoSpeed, TSettings::MaxAutoSpeed, "%.2f", &TSettings::bOverrideAutoSpeed );
+		// 領域から測光方式を引き継ぐカメラでも、明るさの分布のどこを使うかだけ指定できる。
+		DrawValue( bVolume ? "Inspector.Volume.AutoLowPercent" : "Inspector.Camera.AutoLowPercent", Text( "測光下限", "Low Percent" ), bLowPercent, &TSettings::AutoLowPercent, 0.1f, 0.0f, 100.0f - FSceneExposure::MinPercentSpan, "%.1f%%", &TSettings::bOverrideAutoLowPercent );
+		DrawValue( bVolume ? "Inspector.Volume.AutoHighPercent" : "Inspector.Camera.AutoHighPercent", Text( "測光上限", "High Percent" ), bHighPercent, &TSettings::AutoHighPercent, 0.1f, FSceneExposure::MinPercentSpan, 100.0f, "%.1f%%", &TSettings::bOverrideAutoHighPercent );
 	}
 
 	void DrawComponents( FState& S, const FWorldObject& Object )

@@ -472,6 +472,8 @@ struct FDrawTargetWithExposureData
 	float32 AutoMaxEv = 0.0f; // 自動で選ぶ段数の上限。
 	float32 AutoKey = 0.0f; // 目標の明るさ。
 	float32 AutoSpeed = 0.0f; // 明るさの変化に追従する速さ。
+	float32 AutoLowPercent = 10.0f; // 暗い側から数えた測光範囲の下限。
+	float32 AutoHighPercent = 90.0f; // 暗い側から数えた測光範囲の上限。
 };
 
 // 色の描画先と、既存の別の描画先が所有する深度を組み合わせる。
@@ -1038,11 +1040,12 @@ inline bool TryReadDrawTarget( const FDrawCommandView& Command, FDrawTargetWithD
 		if ( bExposure )
 		{
 			const auto Packet = Command.Read<FDrawTargetWithExposureData>(); // 記録時点の露出と描画先。
-			if ( Packet.Mode != static_cast<uint32>( ESceneExposureMode::Fixed ) && Packet.Mode != static_cast<uint32>( ESceneExposureMode::Auto ) )
+			// 1 バイトの列挙値へ変換する前に検査し、大きな番号が有効な方式に化けるのを防ぐ。
+			if ( Packet.Mode > static_cast<uint32>( ESceneExposureMode::Histogram ) )
 			{
 				return false;
 			}
-			Exposure = { static_cast<ESceneExposureMode>( Packet.Mode ), Packet.Ev, Packet.AutoMinEv, Packet.AutoMaxEv, Packet.AutoKey, Packet.AutoSpeed };
+			Exposure = { static_cast<ESceneExposureMode>( Packet.Mode ), Packet.Ev, Packet.AutoMinEv, Packet.AutoMaxEv, Packet.AutoKey, Packet.AutoSpeed, Packet.AutoLowPercent, Packet.AutoHighPercent };
 			if ( !Exposure.IsValid() )
 			{
 				return false;

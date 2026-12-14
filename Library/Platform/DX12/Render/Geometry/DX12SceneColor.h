@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
+#include "DX12ExposureHistogram.h"
 #include "Library/Core/Render/SceneExposure.h"
 #include "Library/Core/Render/SceneBloom.h"
 #include "Library/Core/Collection/Array.h"
@@ -104,6 +105,10 @@ class CDX12SceneColor
 	// 視点に対応する履歴を探し、必要なら最も長く使っていない組を再利用する。
 	bool SelectExposureHistory( bool bAuto, float32& InOutSeconds );
 	D3D12_CPU_DESCRIPTOR_HANDLE GetExposureRtv( int32 Index ) const;
+	// ヒストグラムの結果を書き込む記述子。直後の 2 枠は読み出し用の表。
+	int32 GetHistogramUavIndex() const;
+	// 必要な資源が作れなければ false を返し、基本測光へ戻す。
+	bool MeasureHistogram( ID3D12GraphicsCommandList* Commands, const FSceneExposure& Exposure );
 	// 自動露出: 選んだ組の HDR の画像を測り、いまの露出を目標へ近づける
 	void Adapt( ID3D12GraphicsCommandList *Commands, const FSceneExposure &Exposure, float32 DeltaSeconds );
 
@@ -133,6 +138,7 @@ class CDX12SceneColor
 	};
 	static constexpr int32 MaxExposureViews = 8; // 視点数が増えても履歴は上限内で再利用する。
 	static constexpr int32 NumExposureTextures = 2 + 2 * MaxExposureViews; // 共通の測光用 2 枚と視点ごとの履歴。
+	CDX12ExposureHistogram Histogram; // 利用する視点で共用する測光用の作業領域。
 	FExposureHistory Histories[MaxExposureViews]; // 各視点の直近の明るさ。
 	uint64 ExposureUse = 0; // 使用順の通し番号。
 	uint64 ExposureTargetId = 0; // 今回の描画先。

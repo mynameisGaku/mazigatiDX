@@ -52,13 +52,13 @@ bool FDrawContextTargets::PushTargetWithBloom( FImageHandle Target, const FScene
 
 bool FDrawContextTargets::PushTargetWithExposure( FImageHandle Target, const FSceneExposure& Exposure, uint32 ViewId, const FSceneBloom* Bloom )
 {
-	if ( !Target.IsValid() || !Exposure.IsValid() || ( Exposure.Mode != ESceneExposureMode::Fixed && Exposure.Mode != ESceneExposureMode::Auto ) || ( Bloom && !Bloom->IsValid() ) )
+	if ( !Target.IsValid() || !Exposure.IsValid() || ( Bloom && !Bloom->IsValid() ) )
 	{
 		return false;
 	}
 	const uint8 Flags = FDrawTargetWithExposureData::Flag | ( Bloom ? FDrawTargetWithBloomData::Flag : 0 ); // ブルームを上書きする場合だけ印を追加する。
 	const FDrawTargetWithBloomData Color{ Target.Value, Bloom && Bloom->bEnabled ? 1 : 0, Bloom ? Bloom->Intensity : 0.0f, Bloom ? Bloom->Threshold : 0.0f }; // 描画スレッドへポインターを持ち越さない。
-	const FDrawTargetWithExposureData Data{ Color, ViewId, static_cast<uint32>( Exposure.Mode ), Exposure.Ev, Exposure.AutoMinEv, Exposure.AutoMaxEv, Exposure.AutoKey, Exposure.AutoSpeed }; // この表示の設定一式。
+	const FDrawTargetWithExposureData Data{ Color, ViewId, static_cast<uint32>( Exposure.Mode ), Exposure.Ev, Exposure.AutoMinEv, Exposure.AutoMaxEv, Exposure.AutoKey, Exposure.AutoSpeed, Exposure.AutoLowPercent, Exposure.AutoHighPercent }; // この表示の設定一式。
 	Push( EDrawCommand::PushTarget, Flags, Data );
 	return true;
 }

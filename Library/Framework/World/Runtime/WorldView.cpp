@@ -201,7 +201,7 @@ namespace
 			FCamera ViewCamera; // 空と物体に同じ向きと投影を使う。
 			uint32 ViewId = 0; // 描画先が同じでも視点ごとに明るさを追う。
 			const FWorldEnvironment Post = GetViewEnvironment( true, ViewCamera, &ViewId ); // 実際に表示する視点とその効果を一緒に選ぶ。
-			const bool bUsePost = Post.bOverrideExposure || Post.Exposure.Mode == ESceneExposureMode::Auto || Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
+			const bool bUsePost = Post.bOverrideExposure || Post.Exposure.IsAutomatic() || Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
 			PrepareTarget( bUsePost ); // 一時停止中の画面サイズ変更も描画前に反映する。
 			const bool bOffscreen = bUsePost && Target && NWorld::PushViewTarget( Draw, Target, Post, ViewId ); // 色補正の前に全体を合成する。
 			if ( bOffscreen )

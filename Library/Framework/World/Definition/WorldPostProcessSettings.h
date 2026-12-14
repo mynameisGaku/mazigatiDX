@@ -24,6 +24,7 @@ struct FWorldPostProcessSettings
 	static constexpr float32 MaxAutoSpeed = 20.0f; // 明るさの変化に追従する速さの上限。
 	bool bOverrideAutoExposure = false; // 露出を自動で調整するかを上書きする。
 	bool bAutoExposure = false; // 3D の明るさを測って露出を調整する。
+	bool bHistogramExposure = false; // 自動のとき、明るさの分布から指定範囲だけを測る。
 	bool bOverrideAutoMinEv = false; // 自動露出の下限を上書きする。
 	bool bOverrideAutoMaxEv = false; // 自動露出の上限を上書きする。
 	bool bOverrideAutoKey = false; // 目標の明るさを上書きする。
@@ -33,7 +34,15 @@ struct FWorldPostProcessSettings
 	float32 AutoKey = FSceneExposure{}.AutoKey; // 3D の平均の明るさをこの輝度に近づける。
 	float32 AutoSpeed = FSceneExposure{}.AutoSpeed; // 目標の露出に近づく速さ（毎秒）。
 
-	// 全数値が有限かつ範囲内で、上下限をともに上書きするなら下限が上限以下のときに真。
+	bool bOverrideAutoLowPercent = false; // 測光する範囲の暗い側を上書きする。
+	bool bOverrideAutoHighPercent = false; // 測光する範囲の明るい側を上書きする。
+	float32 AutoLowPercent = FSceneExposure{}.AutoLowPercent; // 暗い画素から数えた測光開始位置（%）。
+	float32 AutoHighPercent = FSceneExposure{}.AutoHighPercent; // 暗い画素から数えた測光終了位置（%）。
+
+	// 編集や合成で測光範囲が狭くなりすぎたら、指定した側を優先して最小幅を確保する。
+	static void ConstrainHistogramRange( float32& LowPercent, float32& HighPercent, bool bKeepLow );
+
+	// 全数値が有限かつ範囲内で、両端を指定した露出と測光の範囲が正しければ真。
 	bool IsValid() const;
 
 	// 強さにかかわらず、一つ以上の項目で上書きを指定していれば真。

@@ -1,7 +1,31 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "WorldPostProcessSettings.h"
 
-#include "Library/Core/Types/Numeric.h"
+#include "Library/Math/MathUtils.h"
+
+void FWorldPostProcessSettings::ConstrainHistogramRange( float32& LowPercent, float32& HighPercent, bool bKeepLow )
+{
+	constexpr float32 Span = FSceneExposure::MinPercentSpan; // 端での補間誤差も含め、測光に必要な幅を残す。
+	LowPercent = NMath::Clamp( LowPercent, 0.0f, 100.0f - Span );
+	HighPercent = NMath::Clamp( HighPercent, Span, 100.0f );
+	if ( HighPercent >= LowPercent + Span )
+	{
+		return;
+	}
+	if ( bKeepLow )
+	{
+		HighPercent = LowPercent + Span;
+	}
+	else
+	{
+		LowPercent = HighPercent - Span;
+		// 引いた幅を足し直すと上限を超える場合だけ、下限を一つ小さい表現可能な値へ寄せる。
+		if ( LowPercent + Span > HighPercent )
+		{
+			LowPercent = NMath::NextAfter( LowPercent, 0.0f );
+		}
+	}
+}
 
 bool FWorldPostProcessSettings::IsValid() const
 {
@@ -15,6 +39,14 @@ bool FWorldPostProcessSettings::IsValid() const
 	{
 		return false;
 	}
+	if ( !InRange( AutoLowPercent, 0.0f, 100.0f - FSceneExposure::MinPercentSpan ) || !InRange( AutoHighPercent, FSceneExposure::MinPercentSpan, 100.0f ) )
+	{
+		return false;
+	}
+	if ( bOverrideAutoLowPercent && bOverrideAutoHighPercent && AutoHighPercent < AutoLowPercent + FSceneExposure::MinPercentSpan )
+	{
+		return false;
+	}
 	if ( !InRange( AutoMinEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) || !InRange( AutoMaxEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) || !InRange( AutoKey, MinAutoKey, MaxAutoKey ) || !InRange( AutoSpeed, MinAutoSpeed, MaxAutoSpeed ) )
 	{
 		return false;
@@ -24,5 +56,5 @@ bool FWorldPostProcessSettings::IsValid() const
 
 bool FWorldPostProcessSettings::HasOverrides() const
 {
-	return bOverrideExposure || bOverrideVignette || bOverrideDesaturation || bOverrideBloomIntensity || bOverrideBloomThreshold || bOverrideAutoExposure || bOverrideAutoMinEv || bOverrideAutoMaxEv || bOverrideAutoKey || bOverrideAutoSpeed;
+	return bOverrideExposure || bOverrideVignette || bOverrideDesaturation || bOverrideBloomIntensity || bOverrideBloomThreshold || bOverrideAutoExposure || bOverrideAutoMinEv || bOverrideAutoMaxEv || bOverrideAutoKey || bOverrideAutoSpeed || bOverrideAutoLowPercent || bOverrideAutoHighPercent;
 }

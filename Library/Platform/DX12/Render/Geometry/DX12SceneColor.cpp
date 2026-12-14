@@ -107,7 +107,7 @@ bool CDX12SceneColor::Initialize( ID3D12Device *InDevice )
 	D3D12_DESCRIPTOR_HEAP_DESC SrvDesc = {};
 	SrvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 	// bloom の最後の段と FXAA の表の間に、bloom 用の空の記述子を1つ置く。
-	SrvDesc.NumDescriptors = GetFxaaSrvIndex( 0 ) + 2 * MaxSizes;
+	SrvDesc.NumDescriptors = GetHistogramUavIndex() + 3; // 集計結果の書き込み用 1 枠と、画素側の t0・t1 用の 2 枠。
 	SrvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if ( FAILED( InDevice->CreateDescriptorHeap( &RtvDesc, IID_PPV_ARGS( &RtvHeap ) ) ) || FAILED( InDevice->CreateDescriptorHeap( &SrvDesc, IID_PPV_ARGS( &SrvHeap ) ) ) )
 	{
@@ -581,6 +581,32 @@ bool CDX12SceneColor::Promote( ID3D12GraphicsCommandList *Commands, ID3D12Resour
 	return true;
 }
 
+int32 CDX12SceneColor::GetHistogramUavIndex() const
+{
+	return GetFxaaSrvIndex( 0 ) + 2 * MaxSizes;
+}
+
+bool CDX12SceneColor::MeasureHistogram( ID3D12GraphicsCommandList* Commands, const FSceneExposure& Exposure )
+{
+	D3D12_CPU_DESCRIPTOR_HANDLE Write = SrvHeap->GetCPUDescriptorHandleForHeapStart(); // 計算結果を 1 画素に書く。
+	Write.ptr += static_cast<SIZE_T>( GetHistogramUavIndex() ) * SrvStride;
+	D3D12_CPU_DESCRIPTOR_HANDLE Read = Write; // 直後の表から順応処理が同じ画素を読む。
+	Read.ptr += SrvStride;
+	if ( !Histogram.Prepare( Device.Get(), Write, Read ) )
+	{
+		return false;
+	}
+	D3D12_GPU_DESCRIPTOR_HANDLE Input = SrvHeap->GetGPUDescriptorHandleForHeapStart(); // 表示中の HDR 画像。
+	D3D12_GPU_DESCRIPTOR_HANDLE Output = Input; // 順応前の測光値。
+	Input.ptr += static_cast<UINT64>( 3 * Selected + 1 ) * SrvStride;
+	Output.ptr += static_cast<UINT64>( GetHistogramUavIndex() ) * SrvStride;
+	FSized& Set = Sets[Selected]; // ブルームや書き戻しの前に画素用へ戻す。
+	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE );
+	Histogram.Measure( Commands, SrvHeap.Get(), Input, Output, Exposure.AutoLowPercent, Exposure.AutoHighPercent );
+	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	return true;
+}
+
 void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneExposure &Exposure, float32 DeltaSeconds )
 {
 	const float32 Seconds = NMath::IsFinite( DeltaSeconds ) ? NMath::Clamp( DeltaSeconds, 0.0f, 1.0f ) : 0.0f;
@@ -596,18 +622,27 @@ void CDX12SceneColor::Adapt( ID3D12GraphicsCommandList *Commands, const FSceneEx
 	const float32 MinScale = NMath::Pow( 2.0f, NMath::Clamp( Exposure.AutoMinEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) );
 	const float32 MaxScale = NMath::Pow( 2.0f, NMath::Clamp( Exposure.AutoMaxEv, FSceneExposure::MinEv, FSceneExposure::MaxEv ) );
 	const float32 Values[12] = { 1.0f, 0.0f, bExposureHistory ? 0.0f : 1.0f, Rate, Exposure.AutoKey, MinScale, MaxScale, 0.0f }; // 最初の測光では履歴を読まず目標に合わせる。
-	// 測る: HDR の画像を 16 x 16 のブロックに分けて、触れた割合で重み付けした輝度の対数を足す
-	Transition( Commands, ExposureTextures[0].Get(), ExposureStates[0], D3D12_RESOURCE_STATE_RENDER_TARGET );
-	DrawPass( Commands, MeasurePipeline.Get(), GetExposureRtv( 0 ), MeasureSize, MeasureSize, 3 * Selected + 1, Values );
-	// 1 画素へ足す
-	Transition( Commands, ExposureTextures[0].Get(), ExposureStates[0], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
-	Transition( Commands, ExposureTextures[1].Get(), ExposureStates[1], D3D12_RESOURCE_STATE_RENDER_TARGET );
-	DrawPass( Commands, ReducePipeline.Get(), GetExposureRtv( 1 ), 1, 1, 3 * MaxSizes, Values );
-	// いまの露出（t2）から、目標へ近づけた露出を、もう 1 枚へ書く
-	Transition( Commands, ExposureTextures[1].Get(), ExposureStates[1], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	// 全範囲なら基本測光と同じ結果にし、計算用の資源も確保しない。
+	const bool bTrim = Exposure.Mode == ESceneExposureMode::Histogram && ( Exposure.AutoLowPercent > 0.0f || Exposure.AutoHighPercent < 100.0f );
+	int32 Measurement = 3 * MaxSizes + 1; // 順応処理へ渡す 1 画素。
+	if ( bTrim && MeasureHistogram( Commands, Exposure ) )
+	{
+		Measurement = GetHistogramUavIndex() + 1;
+	}
+	else
+	{
+		// 基本測光は 16 × 16 の領域ごとに輝度の対数を足し、1 画素へ集計する。
+		Transition( Commands, ExposureTextures[0].Get(), ExposureStates[0], D3D12_RESOURCE_STATE_RENDER_TARGET );
+		DrawPass( Commands, MeasurePipeline.Get(), GetExposureRtv( 0 ), MeasureSize, MeasureSize, 3 * Selected + 1, Values );
+		Transition( Commands, ExposureTextures[0].Get(), ExposureStates[0], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+		Transition( Commands, ExposureTextures[1].Get(), ExposureStates[1], D3D12_RESOURCE_STATE_RENDER_TARGET );
+		DrawPass( Commands, ReducePipeline.Get(), GetExposureRtv( 1 ), 1, 1, 3 * MaxSizes, Values );
+		Transition( Commands, ExposureTextures[1].Get(), ExposureStates[1], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
+	}
+	// いまの露出（t2）から、目標へ近づけた露出を、もう 1 枚へ書く。
 	const int32 Next = CurrentExposure ^ 1; // この視点の偶数・奇数の 2 枚だけを交互に使う。
 	Transition( Commands, ExposureTextures[Next].Get(), ExposureStates[Next], D3D12_RESOURCE_STATE_RENDER_TARGET );
-	DrawPass( Commands, AdaptPipeline.Get(), GetExposureRtv( Next ), 1, 1, 3 * MaxSizes + 1, Values );
+	DrawPass( Commands, AdaptPipeline.Get(), GetExposureRtv( Next ), 1, 1, Measurement, Values );
 	Transition( Commands, ExposureTextures[Next].Get(), ExposureStates[Next], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
 	CurrentExposure = Next;
 	History = { ExposureTargetId, ExposureViewId, Exposure.AutoMinEv, ++ExposureUse, ExposureFrameId, Next, Exposure.AutoMaxEv };
@@ -622,7 +657,7 @@ bool CDX12SceneColor::Resolve( ID3D12GraphicsCommandList *Commands, D3D12_CPU_DE
 	}
 	FSized &Set = Sets[Selected];
 	Transition( Commands, Set.Hdr.Get(), Set.HdrState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE );
-	const bool bAuto = SelectExposureHistory( Exposure.Mode == ESceneExposureMode::Auto && Exposure.IsValid() && ExposureTextures[0], DeltaSeconds );
+	const bool bAuto = SelectExposureHistory( Exposure.IsAutomatic() && Exposure.IsValid() && ExposureTextures[0], DeltaSeconds );
 	if ( bAuto )
 	{
 		Adapt( Commands, Exposure, DeltaSeconds );
@@ -713,6 +748,7 @@ void CDX12SceneColor::ResetAfterGPUIdle()
 	{
 		History = {};
 	}
+	Histogram = {};
 	ExposureUse = 0;
 	CurrentExposure = 2;
 	bExposureHistory = false;

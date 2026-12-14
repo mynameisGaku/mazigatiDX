@@ -8,7 +8,8 @@
 enum class ESceneExposureMode : uint8
 {
 	Fixed, // Ev の段のまま（既定）
-	Auto,  // 3D の明るさを測って、AutoKey へ寄せる（屋内と屋外の行き来など、明るさが大きく変わるゲーム向け）。Ev は、その上に足す補正
+	Auto,  // 3D の全測光点の輝度を対数で平均する。Ev は、その上に足す補正。
+	Histogram, // 暗い順に並べたときに指定した割合の範囲にある輝度だけを使う。
 };
 
 //=============================================================================
@@ -33,6 +34,7 @@ struct FSceneExposure
 	// 段の範囲（これより外は、端の値にする）
 	static constexpr float32 MinEv = -16.0f;
 	static constexpr float32 MaxEv = 16.0f;
+	static constexpr float32 MinPercentSpan = 0.1f; // 測光する範囲の最小幅（百分率の差）。
 
 	ESceneExposureMode Mode = ESceneExposureMode::Fixed;
 	float32 Ev = DefaultEv;     // 露出の段（0 = 1 倍、1 = 2 倍、-1 = 半分）。自動露出では、測って決めた露出に足す補正
@@ -41,6 +43,12 @@ struct FSceneExposure
 	float32 AutoKey = 0.18f;    // 自動露出: 3D の明るさ（幾何平均）を、この線形の明るさへ寄せる（中間の灰色）
 	float32 AutoSpeed = 2.0f;   // 自動露出: 近づく速さ（1 秒で、残りの差（段）が e の -AutoSpeed 乗になる）
 
+	float32 AutoLowPercent = 10.0f; // ヒストグラムで測光を始める累積割合（暗い側からの百分率）。
+	float32 AutoHighPercent = 90.0f; // 測光を終える累積割合（同じく暗い側からの百分率）。
+
+	// 基本測光かヒストグラム測光を選んでいるかを返す。
+	bool IsAutomatic() const;
+
 	// カメラの EV100 で露出を決める（Ev = ReferenceEv100 - EV100。物理の露出の式と同じ）。有限でない値は何もしない。自動露出では、Ev は補正なので、測った露出の上に足される
 	void SetCameraEv100( float32 CameraEv100 );
 	// 今の Ev を、カメラの EV100 で読む（ReferenceEv100 - Ev）。自動露出では、補正を除いた基準からの差
@@ -48,7 +56,7 @@ struct FSceneExposure
 
 	// 3D の光に掛ける倍率（2 の Ev 乗。段は MinEv〜MaxEv に収める。有限でない段は 0 段 = 1 倍）
 	float32 GetMultiplier() const;
-	// 値がすべて有限で、AutoMinEv <= AutoMaxEv、AutoKey > 0、AutoSpeed >= 0 か
+	// 方式、段数、目標、速さと百分率が有効で、測光区間に必要な幅があるかを返す。
 	bool IsValid() const;
 };
 

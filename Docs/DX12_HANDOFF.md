@@ -19,6 +19,12 @@
 - `Source/SelfTest/RunEditorPlayTests.ps1` は画面を開かずにツールバーとゲームの操作を検査する。`-LiveCoding` で Minimal の実行中に更新処理を変更する。`RunSharedViewportTests.ps1` はプロセス間の共有画像を ImGui で表示して画素を照合する。`RunEditorViewportSmokeTests.ps1` は検査専用のデスクトップ上で配置、プレビュー、中央再生と F8 の切り替えを確認する。ゲームの `.play` が 1 のままならゲーム側を再ビルドする。
 - [ポストプロセスボリューム](EDITOR_WORKSPACE.md#ポストプロセスボリューム)は新規ワールドに全域用を一つ配置する。エディターは表示ごとに `NWorld::ResolvePostProcess` を呼び、ゲームは `CWorldPostProcess` に領域と優先順を保持し、親を含む現在の姿勢を使う。太陽光や空には元の環境を渡す。`NWorld::GetViewEnvironment` で再生中の補正を取得できる。最上位のワールドに置く箱と全域を対象とし、入れ子のプレハブ内の領域は含めない。参照は [Epic の画面効果](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) と UE 5.9 の `Runtime/Engine/Private/World.cpp`。
 
+## ヒストグラム測光（2026-12-14）
+
+- [詳細パネルの測光モード](EDITOR_WORKSPACE.md#自動露出)に「自動（ヒストグラム）」を追加。ワールドファイルでは `OverrideAutoExposure`、`AutoExposure`、`HistogramExposure` の三つを有効にする。従来の `AutoExposure` だけのデータは基本測光のまま。`AutoLowPercent` と `AutoHighPercent` は個別に上書きできる。指定した片側が既存の範囲を越える場合、もう片側を調整して 0.1 ポイント以上を確保する。
+- [描画の仕組みと C++ の使用例](R7_COLOR_SPACE.md#ヒストグラム測光)を参照。UE 5.9 の `PostProcessEyeAdaptation.cpp`、`PostProcessHistogram.usf`、`PostProcessHistogramCommon.ush` で測光範囲と区間の扱いを確認した。既存の固定露出と基本測光は維持。新しいシェーダーは初回のヒストグラム測光時に用意する。
+- `FSceneExposure` と描画命令のデータが増えたため、ゲームとエディターを同じ版でビルドする。古いサイズの命令は拒否する。
+
 ## カメラとボリュームの自動露出（2026-12-14）
 
 - [自動露出の使い方](EDITOR_WORKSPACE.md#自動露出)と[描画先ごとの履歴](R7_COLOR_SPACE.md#視点別の自動露出)を参照。測光方式は [Epic の基本測光](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine)、項目の合成順は UE 5.9 の `SceneView.cpp` と `PostProcessEyeAdaptation.cpp` を参照した。

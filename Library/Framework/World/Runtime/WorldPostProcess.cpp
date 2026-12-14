@@ -28,7 +28,7 @@ namespace
 	// 露出の方式は重みが正の領域で切り替え、数値は個別に混ぜる。ゲームが設定した補正の段数は保つ。
 	void BlendAutoExposure( FWorldEnvironment& InOut, const FWorldPostProcessSettings& Settings, float32 Weight )
 	{
-		if ( !( Settings.bOverrideAutoExposure || Settings.bOverrideAutoMinEv || Settings.bOverrideAutoMaxEv || Settings.bOverrideAutoKey || Settings.bOverrideAutoSpeed ) )
+		if ( !( Settings.bOverrideAutoExposure || Settings.bOverrideAutoMinEv || Settings.bOverrideAutoMaxEv || Settings.bOverrideAutoKey || Settings.bOverrideAutoSpeed || Settings.bOverrideAutoLowPercent || Settings.bOverrideAutoHighPercent ) )
 		{
 			return;
 		}
@@ -36,7 +36,8 @@ namespace
 		FSceneExposure& Exposure = InOut.Exposure; // この視点だけに反映し、アプリの設定は変更しない。
 		if ( Settings.bOverrideAutoExposure )
 		{
-			Exposure.Mode = Settings.bAutoExposure ? ESceneExposureMode::Auto : ESceneExposureMode::Fixed;
+			const ESceneExposureMode AutoMode = Settings.bHistogramExposure ? ESceneExposureMode::Histogram : ESceneExposureMode::Auto; // 旧ワールドは基本測光を維持する。
+			Exposure.Mode = Settings.bAutoExposure ? AutoMode : ESceneExposureMode::Fixed;
 		}
 		// 重みが 1 のときは、元の値が大きくても指定した小さな目標輝度を失わない。
 		const auto Blend = [Weight]( float32 Current, float32 Target ) { return Current * ( 1.0f - Weight ) + Target * Weight; };
@@ -67,6 +68,19 @@ namespace
 		if ( Settings.bOverrideAutoSpeed )
 		{
 			Exposure.AutoSpeed = Blend( Exposure.AutoSpeed, Settings.AutoSpeed );
+		}
+		// 上位のカメラで測光方式だけを切り替える場合に備え、領域の設定値は方式を問わず合成する。
+		if ( Settings.bOverrideAutoLowPercent )
+		{
+			Exposure.AutoLowPercent = Blend( Exposure.AutoLowPercent, Settings.AutoLowPercent );
+		}
+		if ( Settings.bOverrideAutoHighPercent )
+		{
+			Exposure.AutoHighPercent = Blend( Exposure.AutoHighPercent, Settings.AutoHighPercent );
+		}
+		if ( Settings.bOverrideAutoLowPercent || Settings.bOverrideAutoHighPercent )
+		{
+			FWorldPostProcessSettings::ConstrainHistogramRange( Exposure.AutoLowPercent, Exposure.AutoHighPercent, Settings.bOverrideAutoLowPercent );
 		}
 	}
 

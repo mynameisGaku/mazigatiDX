@@ -599,6 +599,7 @@
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12HierarchicalDepth.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12MainHierarchicalDepth.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.cpp" />
+    <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12ExposureHistogram.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Target\DX12SharedViewport.cpp" />
     <ClCompile Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.cpp" />
@@ -1600,6 +1601,7 @@
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\Occlusion\DX12MainHierarchicalDepth.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12Topology.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12GeometryRenderer.h" />
+    <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12ExposureHistogram.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Geometry\DX12SceneColor.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Target\DX12SharedViewport.h" />
     <ClInclude Include="Library\Platform\DX12\Render\Target\DX12RenderTargetPass.h" />
@@ -2236,6 +2238,7 @@
     <None Include="EngineContent\Shaders\DX12\Geometry.hlsl" />
     <None Include="EngineContent\Shaders\DX12\LightModel.hlsli" />
     <None Include="EngineContent\Shaders\DX12\Fxaa.hlsl" />
+    <None Include="EngineContent\Shaders\DX12\ExposureHistogram.hlsl" />
     <None Include="EngineContent\Shaders\DX12\SceneColor.hlsl" />
     <None Include="EngineContent\Shaders\Deferred\GBufferRead.hlsli" />
     <None Include="EngineContent\Shaders\Deferred\GBufferWrite.hlsli" />

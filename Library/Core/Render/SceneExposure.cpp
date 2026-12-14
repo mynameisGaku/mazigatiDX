@@ -28,8 +28,21 @@ FSceneExposure MakeNeutralSceneExposure()
 	return Exposure;
 }
 
+bool FSceneExposure::IsAutomatic() const
+{
+	return Mode == ESceneExposureMode::Auto || Mode == ESceneExposureMode::Histogram;
+}
+
 bool FSceneExposure::IsValid() const
 {
+	if ( Mode != ESceneExposureMode::Fixed && !IsAutomatic() )
+	{
+		return false;
+	}
+	if ( !NMath::IsFinite( AutoLowPercent ) || !NMath::IsFinite( AutoHighPercent ) || AutoLowPercent < 0.0f || AutoHighPercent > 100.0f || AutoHighPercent < AutoLowPercent + MinPercentSpan )
+	{
+		return false;
+	}
 	return NMath::IsFinite( Ev ) && NMath::IsFinite( AutoMinEv ) && NMath::IsFinite( AutoMaxEv ) && NMath::IsFinite( AutoKey ) && NMath::IsFinite( AutoSpeed )
 		&& AutoMinEv <= AutoMaxEv && AutoKey > 0.0f && AutoSpeed >= 0.0f;
 }

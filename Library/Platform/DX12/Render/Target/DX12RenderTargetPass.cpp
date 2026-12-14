@@ -430,7 +430,7 @@ bool CDX12RenderTargetPass::ClearColorAttachment( const FDX12TextureBinding &Tar
 
 bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 {
-	if ( Desc.bOverrideSceneExposure && ( !Desc.SceneExposure.IsValid() || ( Desc.SceneExposure.Mode != ESceneExposureMode::Fixed && Desc.SceneExposure.Mode != ESceneExposureMode::Auto ) ) )
+	if ( Desc.bOverrideSceneExposure && !Desc.SceneExposure.IsValid() )
 	{
 		return false;
 	}
