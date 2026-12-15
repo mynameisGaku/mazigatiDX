@@ -164,7 +164,7 @@ private:
 	FORCEINLINE T& Ref() noexcept { return *Launder( reinterpret_cast<T*>( Storage ) ); }
 	FORCEINLINE const T& Ref() const noexcept { return *Launder( reinterpret_cast<const T*>( Storage ) ); }
 
-	alignas( T ) unsigned char Storage[sizeof( T )];
+	alignas( T ) unsigned char Storage[sizeof( T )]{};
 	bool bIsSet = false;
 };
 
