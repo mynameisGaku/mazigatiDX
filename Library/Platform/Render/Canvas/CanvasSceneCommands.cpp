@@ -30,7 +30,8 @@ void CCanvasSceneCommands::Execute( const FDrawCommandView& View )
 	}
 	if ( View.Type == EDrawCommand::SharedShaderMesh3D )
 	{
-		const int32 NumParts = Run.Span.ShaderMesh ? Run.Span.ShaderMesh->GetNumParts() : 0; // 一つの描画項目の中で全ての部分を再生する。
+		const auto* Mesh = FShaderMeshSnapshot::Find( Run.Span, View ); // 通常の範囲と、複数形状を持つ範囲の両方を扱う。
+		const int32 NumParts = Mesh ? Mesh->GetNumParts() : 0; // 一つの描画項目の中で全ての部分を再生する。
 		if ( NumParts == 0 )
 		{
 			FCanvasExecution::Unsupported( View, "Invalid shared shader mesh" );

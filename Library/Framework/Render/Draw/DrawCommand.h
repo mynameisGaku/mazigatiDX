@@ -160,7 +160,7 @@ enum class EDrawCommand : uint8
 	BeginScene3D, // payloadなし。明示的な並べ替え範囲を開始する。入れ子は不可。
 	EndScene3D, // payloadなし。現在の並べ替え範囲を閉じる。
 	SceneDrawKey3D, // FDrawSceneKeyData。直後の固定長3D描画の分類と奥行き。
-	SharedShaderMesh3D, // 固定データなし。実行範囲が借りる不変のシェーダー形状を描く。
+	SharedShaderMesh3D, // 通常は範囲に付いた単一形状。MeshIndex 付きは資源表の番号を1ワードで渡す。
 	ModelPoseSnapshot3D, // 固定データなし。現在のWorldで実行範囲の不変モデル姿勢を描く。
 	Dispatch, // FDrawDispatchData + 計算ごとの中身（DrawDispatchData.h）。ここまでの描画を確定してから、計算シェーダーを順に実行する。
 	BeginGpuTimestamp, // FGpuTimestampHandle。同じ描画先の GPU 区間の始点。
@@ -307,6 +307,7 @@ struct FCustomBlend
 
 struct FDrawFlag
 {
+	static constexpr uint8 MeshIndex = 1 << 0; // SharedShaderMesh3D 専用。実行範囲の形状表を参照する。
 	static constexpr uint8 Fill = 1 << 0;    // 塗りつぶし
 	static constexpr uint8 FlipX = 1 << 1;   // 左右反転
 	static constexpr uint8 FlipY = 1 << 2;   // 上下反転

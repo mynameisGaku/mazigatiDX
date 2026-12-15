@@ -411,6 +411,7 @@ void CScene::DrawObjectsAndScene( const TCallable<bool( const CGameObject& )>* F
 
 			// オブジェクトごとに一つの独立した範囲を作る。何も記録しなかったオブジェクトは実行先を呼ばない。
 			Commands.Clear();
+			Commands.bShareShaderMeshes = true; // 実行先と追加パスには GetCommands で不変形状の所有も渡す。
 			FDrawContext CommandList( Commands );
 			Object->DrawObject( CommandList );
 			if ( ObjectExecutor != nullptr && CommandList.GetNumWords() > 0 )

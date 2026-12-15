@@ -641,7 +641,8 @@ void CDxLibDrawExecutorSubsystem::Execute( const FDrawSpan& Input )
 		// 同じシェーダーと状態で、元の三角形順のまま全部分を描く。
 		if ( bSharedMesh )
 		{
-			const int32 NumParts = Span.ShaderMesh ? Span.ShaderMesh->GetNumParts() : 0; // 未添付の参照は描かない。
+			const auto* Mesh = FShaderMeshSnapshot::Find( Span, Command ); // 番号付きの形状も同じ三角形描画へ渡す。
+			const int32 NumParts = Mesh ? Mesh->GetNumParts() : 0; // 未添付の参照は描かない。
 			for ( int32 PartIndex = 0; PartIndex < NumParts; ++PartIndex )
 			{
 				FDrawCommandView Part = Command; // 既存の頂点付き描画へ解決する。

@@ -3,6 +3,7 @@
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -264,6 +265,7 @@ namespace
 	// 主画面・小窓・反射で同じ配置を集める。半透明を描く時点は呼び出し元で決める。
 	void RecordGeometry( FDrawContext& Draw, FState& S, bool bPreview, CMeshSurfacePass& Surfaces )
 	{
+		PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Geometry" );
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		const FEditorShapeContext Context = NWorldEditorUI::MakeShapeContext( S );
@@ -285,22 +287,32 @@ namespace
 		{
 			const FWorldObject& Object = World.Objects[Index];
 			const FTransform& Placed = S.FrameTransforms[Index];
+			TOptional<FEditorShape>* Box = nullptr; // 外部の配置やカメラ依存の目印には前の箱を使わない。
+			if ( Object.Mesh.IsSet() )
+			{
+				auto& View = S.MeshViews.FindOrAdd( Object.Id ); // 親を動かした場合も文書の版が進む。
+				// 入力後に小窓が先に新しい版を描いても、前の主画面の箱を残さない。
+				if ( !View.Revision.IsSet() || View.Revision.GetValue() != S.Session.Document.GetRevision() )
+				{
+					View.SelectionBox.Reset();
+				}
+				Box = &View.SelectionBox;
+			}
 			if ( !bPreview )
 			{
-				S.FrameShapes.Add( NWorldEditor::GatherShapes( Object, Placed, Context ) );
+				S.FrameShapes.Add( NWorldEditor::GatherShapes( Object, Placed, Context, Box ) );
 			}
 			if ( S.HiddenInEditor.Contains( Object.Id ) || ( bPreview && !Object.bEnabled ) )
 			{
 				continue;
 			}
-			const TArray<FEditorShape>& Shapes = S.FrameShapes[Index];
 			const bool bSelected = S.Session.IsSelected( Object.Id );
 			bool bShownModel = false;
 			bool bShownBoard = false;
 			if ( Object.Mesh.IsSet() )
 			{
 				SeenMeshes.Add( Object.Id );
-				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id, &Surfaces ) )
+				if ( NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, Object.Id, &Surfaces, S.Session.Document.GetRevision() ) )
 				{
 					bShownModel = true;
 				}
@@ -343,7 +355,7 @@ namespace
 			{
 				continue; // 確認画像に選択やコライダーなどの目印を重ねない。
 			}
-			for ( const FEditorShape& Shape : Shapes )
+			for ( const FEditorShape& Shape : S.FrameShapes[Index] )
 			{
 				switch ( Shape.Role )
 				{
@@ -442,10 +454,12 @@ namespace
 	// 各視点の深度を分け、反射を撮り終えてから主画面のガラスを描く。
 	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View )
 	{
+		PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Scene" );
 		CMeshSurfacePass Surfaces( View, bPreview ? S.CameraPreview.Get() : S.ViewTarget.Get(), bPreview ? &S.CameraCapture : &S.ViewCapture ); // 小窓の画像を反射の作業用に使わない。
 		RecordGeometry( Draw, S, bPreview, Surfaces );
 		Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size, CMeshSurfacePass& Reflected )
 		{
+			PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Reflection" );
 			const auto& Environment = S.Session.Document.Get().Settings.Environment; // 選択線やグリッドを含めず、同じ太陽と空を使う。
 			NWorld::DrawSky( Draw, Environment, Size, Size, Camera );
 			if ( !Draw.PushCamera( Camera ) )
@@ -463,6 +477,7 @@ namespace
 	// 主画面と選択カメラの描画を共通にし、色補正前後の画像だけ別々に保持する。
 	void RenderScene( FState& S, const FCamera& ViewCamera, const FWorldCamera* PreviewLens, uint32 ViewId )
 	{
+		PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Render" );
 		const bool bPreview = PreviewLens != nullptr; // 選択カメラの調整を中央の自由視点に反映しない。
 		auto& Target = bPreview ? S.CameraPreview : S.ViewTarget; // 深度と色の描画先。
 		auto& ColorTarget = bPreview ? S.CameraPost : S.PostTarget; // 色補正後の画像。
@@ -538,24 +553,28 @@ namespace
 		}
 
 		FDrawBuffer Buffer;
+		Buffer.bShareShaderMeshes = true; // 主画面・反射の六面・深度に同じ頂点列を使う。
 		RecordInView( Buffer, true, true, [&]( FDrawContext& Draw )
 		{
 			const FMaterialSceneState Scene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( ImGui::GetTime() ) ); // 選択したカメラの小窓にも同じ材質を描く。
 			RecordScene( Draw, S, bPreview, Scene );
 		} );
-		Executor->Execute( FDrawSpan { Buffer.Words.GetData(), Buffer.Words.Num() } );
+		Executor->Execute( FDrawContext( Buffer ).GetCommands() );
 
 		// エフェクトは、深度を書かない 2 回目で（半透明・加算の粒子が、後ろの粒子を隠さないように）。深度の比較は残るので、モデルの後ろでは隠れる
 		if ( !bPreview )
 		{
 			NWorldEditorUI::UpdateEffectPreviews( S, ImGui::GetIO().DeltaTime );
 		}
-		FDrawBuffer EffectBuffer;
-		RecordInView( EffectBuffer, false, false, [&]( FDrawContext& Draw )
+		if ( !S.EffectPreviews.IsEmpty() )
 		{
-			NWorldEditorUI::RecordEffectPreviews( S, Draw );
-		} );
-		Executor->Execute( FDrawSpan { EffectBuffer.Words.GetData(), EffectBuffer.Words.Num() } );
+			FDrawBuffer EffectBuffer;
+			RecordInView( EffectBuffer, false, false, [&]( FDrawContext& Draw )
+			{
+				NWorldEditorUI::RecordEffectPreviews( S, Draw );
+			} );
+			Executor->Execute( FDrawSpan { EffectBuffer.Words.GetData(), EffectBuffer.Words.Num() } );
+		}
 
 		// 光と粒子の合成が終わった時点で、選択枠や操作軸を含めずに色を補正する。
 		if ( !NWorld::HasPostProcess( PostSettings ) )
@@ -824,7 +843,7 @@ namespace
 	}
 
 	// カメラを選んでいる間だけ、ゲームの縦横比と配置したレンズで小さい確認画像を描く。
-	void DrawCameraPreview( FState& S, ImDrawList* Draw, const ImVec2& Start, const ImVec2& End, float32 Line )
+	void DrawCameraPreview( FState& S, ImDrawList* Draw, const ImVec2& Start, const ImVec2& End, float32 Line, uint32 ViewRevision )
 	{
 		const auto& World = S.Session.Document.Get(); // 選択後の削除や Undo を反映する。
 		const auto* Selected = World.FindObject( S.Session.GetPrimary() ); // 複数選択でも最後の一台だけを表示する。
@@ -835,6 +854,11 @@ namespace
 			S.CameraPost.Reset();
 			S.CameraColor.Reset();
 			return;
+		}
+		if ( ViewRevision != S.Session.Document.GetRevision() )
+		{
+			// カメラとその子を同じ編集状態から撮影し、反射にも古い姿勢を残さない。
+			S.FrameTransforms = NWorld::ComputeAllWorldTransforms( World );
 		}
 		const FCamera Camera = Selected->Camera->MakeCamera( NWorld::ComputeWorldTransform( World, Selected->Id ) ); // 親の移動や回転を含む再生時と同じ計算。
 		if ( !Camera.IsValid() )
@@ -931,6 +955,7 @@ namespace
 
 	void DrawOverlay( FState& S, ImDrawList* DrawList, const ImVec2& Origin, const ImVec2& Size )
 	{
+		PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Overlay" );
 		const FOverlay O { S, DrawList, Origin };
 		const FWorldDefinition& World = S.Session.Document.Get();
 		DrawList->PushClipRect( Origin, ImVec2( Origin.x + Size.x, Origin.y + Size.y ), true );
@@ -1218,6 +1243,7 @@ void NWorldEditorUI::RecordWorldScene( FWorldEditorState& S, FDrawContext& Draw 
 
 void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 {
+	PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Viewport" );
 	const ImVec2 Origin = ImGui::GetCursorScreenPos();
 	ImVec2 Size = ImGui::GetContentRegionAvail();
 	Size.y -= ImGui::GetFrameHeightWithSpacing() + 4.0f;   // 下の状態表示のぶん
@@ -1241,6 +1267,7 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	FCamera ViewCamera = FCamera::MakePerspective( Camera.GetEye(), Camera.Target, S.View.FovY ); // ギズモや選択と共通の視点。
 	ViewCamera.Near = S.View.Near;
 	ViewCamera.Far = S.View.Far;
+	const uint32 ViewRevision = S.Session.Document.GetRevision(); // 主画面を描いた後にもドロップや操作で配置が変わり得る。
 	RenderScene( S, ViewCamera, nullptr, 0 );
 
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
@@ -1277,7 +1304,7 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 	}
 	NDebugUI::ProcessWorldEditorInput( S, CaptureInput( S, Origin, bHovered ) );
 	DrawOverlay( S, DrawList, Origin, Size );
-	DrawCameraPreview( S, DrawList, Start, End, Line );
+	DrawCameraPreview( S, DrawList, Start, End, Line, ViewRevision );
 }
 
 void NWorldEditorUI::ReleaseViewport( FWorldEditorState& S )

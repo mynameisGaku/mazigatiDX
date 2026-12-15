@@ -22,6 +22,8 @@ public:
 	int32 GetNumParts() const { return Parts ? Parts->Num() : 0; }
 	// 全ての部分を連続して記録するのに必要なワード数。未作成なら0。
 	int32 GetNumWords() const;
+	// 単一形状または番号付きの命令から形状を借りる。形式や番号が不正なら nullptr。
+	static const FShaderMeshSnapshot* Find( const FDrawSpan& Span, const FDrawCommandView& Command );
 	// 指定の部分を既存の頂点付き描画へ解決する。不正な参照や範囲ではInOutを変更しない。
 	static bool Resolve( const FDrawSpan& Span, FDrawCommandView& InOut, int32 PartIndex = 0 );
 

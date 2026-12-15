@@ -40,6 +40,7 @@ void CDX12QueueCompletion::ResetAfterGPUIdle()
 		CloseHandle( FenceEvent );
 		FenceEvent = nullptr;
 	}
+	NotifiedFence.Reset();
 	Fence.Reset();
 	Queue.Reset();
 	Device.Reset();
@@ -57,15 +58,32 @@ bool CDX12QueueCompletion::Wait( uint32 TimeoutMs )
 	{
 		return false;
 	}
+	return WaitForSubmission( Fence.Get(), FenceValue, TimeoutMs );
+}
+
+bool CDX12QueueCompletion::WaitForSubmission( ID3D12Fence* SubmissionFence, uint64 Value, uint32 TimeoutMs )
+{
+	if ( !IsInitialized() || !SubmissionFence || Value == UINT64_MAX || TimeoutMs > 60000 )
+	{
+		return false;
+	}
+	if ( SubmissionFence != Fence.Get() && SubmissionFence != NotifiedFence.Get() )
+	{
+		Microsoft::WRL::ComPtr<ID3D12Device> Owner; // 完了番号とデバイス喪失を同じGPUで照合する。
+		if ( FAILED( SubmissionFence->GetDevice( IID_PPV_ARGS( &Owner ) ) ) || Owner.Get() != Device.Get() )
+		{
+			return false;
+		}
+	}
 	const uint64 Started = GetTickCount64(); // 古い通知で起こされても今回の期限は延長しない。
 	for ( ;; )
 	{
-		const uint64 Completed = Fence->GetCompletedValue(); // 喪失を通常の完了番号と混同しない。
+		const uint64 Completed = SubmissionFence->GetCompletedValue(); // 喪失を通常の完了番号と混同しない。
 		if ( Completed == UINT64_MAX || FAILED( Device->GetDeviceRemovedReason() ) )
 		{
 			return false;
 		}
-		if ( Completed >= FenceValue )
+		if ( Completed >= Value )
 		{
 			return true;
 		}
@@ -74,13 +92,15 @@ bool CDX12QueueCompletion::Wait( uint32 TimeoutMs )
 		{
 			return false;
 		}
-		if ( NotifiedValue == 0 || Completed >= NotifiedValue )
+		// 同じ通知を重ねて登録しない。以前より小さい番号を待つ場合は先に起きられるよう登録し直す。
+		if ( SubmissionFence != NotifiedFence.Get() || Completed >= NotifiedValue || Value < NotifiedValue )
 		{
-			if ( FAILED( Fence->SetEventOnCompletion( FenceValue, FenceEvent ) ) )
+			if ( FAILED( SubmissionFence->SetEventOnCompletion( Value, FenceEvent ) ) )
 			{
 				return false;
 			}
-			NotifiedValue = FenceValue;
+			NotifiedFence = SubmissionFence;
+			NotifiedValue = Value;
 		}
 		const DWORD Result = WaitForSingleObject( FenceEvent, static_cast<DWORD>( TimeoutMs - Elapsed ) ); // 残り時間だけ待つ。
 		if ( Result != WAIT_OBJECT_0 && Result != WAIT_TIMEOUT )

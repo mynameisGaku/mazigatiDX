@@ -31,7 +31,7 @@ class CDX12RenderTargetPass : public IRenderSurface
 	void ResetAfterGPUIdle();
 	// 最大60000msの範囲で完了を待って終了を試す。
 	bool TryShutdown( uint32 TimeoutMs = 10000 );
-	// 描画先パスを開始する。不正な番号・寸法不一致・二重開始はfalse。
+	// 描画先パスを開始する。不正な番号・寸法不一致・二重開始・提出枠の待機失敗はfalse。
 	bool Begin( const FRenderTargetPassDesc &Desc );
 	// 描画先パスの命令を閉じて同じDIRECTキューへ提出する。自己参照競合・記録失敗時は提出せずfalse。
 	bool End();
@@ -96,6 +96,8 @@ class CDX12RenderTargetPass : public IRenderSurface
 	};
 	// 完了済みの提出レコードを回収する。
 	bool CollectCompleted();
+	// 提出枠を一つ確保する。満杯なら最古の完了番号を待ち、通知失敗・期限超過・GPU喪失でfalse。
+	bool EnsureSubmissionCapacity();
 	// フェンス番号がCompleted以下の提出レコードから、記録領域と命令列を、再利用の置き場へ移す（GPUが完了した分だけを渡す）。
 	void RecycleRecordings( uint64 Completed );
 	// パスの記録領域と命令列を、再利用の置き場から取る（なければ作る）。記録できる状態で返す。

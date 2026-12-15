@@ -1,6 +1,7 @@
 ﻿
 #include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Core/Types/Numeric.h"
+#include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/DebugUI/World/WorldEditorMeshMaterialPanel.h"
@@ -60,8 +61,9 @@ namespace
 //=============================================================================
 // 描く（キャッシュつき）
 //=============================================================================
-bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, CMeshSurfacePass* Scene )
+bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, CMeshSurfacePass* Scene, TOptional<uint32> Revision )
 {
+	PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "Mesh" );
 	if ( !Object.Mesh.IsSet() || !Object.bEnabled )
 	{
 		return false;
@@ -72,13 +74,18 @@ bool NWorldEditorUI::RecordMeshObject( FWorldEditorState& S, const FWorldObject&
 		return false;
 	}
 
-	const uint64 Hash = Object.Mesh.GetValue().ComputeHash();
 	FState::FMeshView& View = S.MeshViews.FindOrAdd( CacheKey );
-	if ( !View.bBuilt || View.Hash != Hash )
+	if ( !Revision.IsSet() || !View.Revision.IsSet() || View.Revision.GetValue() != Revision.GetValue() )
 	{
-		View.Renderer = NWorld::MakeMeshRenderer( Object.Mesh.GetValue(), [Info]( const FString& Path ) { return Info->GetTexture( Path ); } );
-		View.Hash = Hash;
-		View.bBuilt = true;
+		const uint64 Hash = Object.Mesh.GetValue().ComputeHash(); // 姿勢だけが変わった場合は描画用の形状を維持する。
+		if ( !View.bBuilt || View.Hash != Hash )
+		{
+			PROFILE_SCOPE_OWNER( NProfileCategory::Debug, "WorldEditor", "BuildMesh" );
+			View.Renderer = NWorld::MakeMeshRenderer( Object.Mesh.GetValue(), [Info]( const FString& Path ) { return Info->GetTexture( Path ); } );
+			View.Hash = Hash;
+			View.bBuilt = true;
+		}
+		View.Revision = Revision;
 	}
 	if ( !View.Renderer.IsValid() )
 	{

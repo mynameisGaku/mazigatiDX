@@ -43,11 +43,14 @@ struct FDrawBuffer
 	FDrawResourceOwners Resources; // 記録した資源はこのバッファの最後の利用まで保持する。
 	EDrawCulling CurrentCulling = EDrawCulling::None; // 同じ命令列を複数の描画窓口で使う場合も面の設定を共有する。
 
+	bool bShareShaderMeshes = false; // GetCommands で資源ごと渡す場合に限り、頂点の代わりに形状番号を記録する。
+
 	// 中身を空にする（確保した領域は残す。毎フレーム使い回すため）
 	void Clear()
 	{
 		Words.Reset();
 		Resources.References.Reset();
+		Resources.ShaderMeshes.Reset();
 		CurrentCulling = EDrawCulling::None;
 	}
 };
@@ -65,7 +68,7 @@ public:
 	// これまでに記録したワード数（システムの実行機構が、オブジェクトごとの範囲を決めるのに使う）
 	FORCEINLINE int32 GetNumWords() const { return Buffer->Words.Num(); }
 	// 現在の記録を読み取り専用で借りる。この記録先を次に変更するまで有効。
-	FDrawSpan GetCommands() const { return { Buffer->Words.GetData(), Buffer->Words.Num(), nullptr, nullptr, Buffer->Resources.References.IsEmpty() ? nullptr : &Buffer->Resources }; }
+	FDrawSpan GetCommands() const { return { Buffer->Words.GetData(), Buffer->Words.Num(), nullptr, nullptr, Buffer->Resources.IsEmpty() ? nullptr : &Buffer->Resources }; }
 
 	// 一連の命令を末尾へ記録する。処理が false を返したときは今回追加した命令だけを取り消す。
 	template<typename TRecord>
@@ -74,11 +77,13 @@ public:
 		const int32 Begin = GetNumWords(); // 呼び出し前からある命令の終端。
 		const int32 Owners = Buffer->Resources.References.Num(); // 内側で成功したグラフも一緒に取り消す。
 		const EDrawCulling PreviousCulling = Buffer->CurrentCulling; // 取り消した命令の設定を次のメッシュへ持ち越さない。
+		const int32 Meshes = Buffer->Resources.ShaderMeshes.Num(); // 失敗した記録が追加した形状だけを解放する。
 		if ( Record() )
 		{
 			return true;
 		}
 		Buffer->Resources.References.SetNum( Owners );
+		Buffer->Resources.ShaderMeshes.SetNum( Meshes );
 		Buffer->Words.SetNum( Begin );
 		Buffer->CurrentCulling = PreviousCulling;
 		return false;

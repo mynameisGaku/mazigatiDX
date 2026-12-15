@@ -122,13 +122,33 @@ FShaderMeshSnapshot FShaderMeshSnapshot::Create( TArrayView<const FShaderVertex3
 	return Result;
 }
 
+const FShaderMeshSnapshot* FShaderMeshSnapshot::Find( const FDrawSpan& Span, const FDrawCommandView& Command )
+{
+	if ( Command.Type != EDrawCommand::SharedShaderMesh3D )
+	{
+		return nullptr;
+	}
+	if ( Command.Flags == 0 && Command.NumDataWords == 0 )
+	{
+		return Span.ShaderMesh;
+	}
+	if ( Command.Flags != FDrawFlag::MeshIndex || Command.NumDataWords != 1 || !Command.Data || !Span.Resources )
+	{
+		return nullptr;
+	}
+	const auto& Meshes = Span.Resources->ShaderMeshes; // この範囲が所有する形状の表。
+	const uint32 Index = Command.Data[0]; // 符号なしで比較し、巨大な番号も範囲外とする。
+	return Index < static_cast<uint32>( Meshes.Num() ) ? Meshes[static_cast<int32>( Index )].Get() : nullptr;
+}
+
 bool FShaderMeshSnapshot::Resolve( const FDrawSpan& Span, FDrawCommandView& InOut, int32 PartIndex )
 {
-	if ( InOut.Type != EDrawCommand::SharedShaderMesh3D || InOut.Flags != 0 || InOut.NumDataWords != 0 || !Span.ShaderMesh || PartIndex < 0 || PartIndex >= Span.ShaderMesh->GetNumParts() )
+	const FShaderMeshSnapshot* Mesh = Find( Span, InOut ); // 頂点の所有元は実行中の範囲に付属する。
+	if ( !Mesh || PartIndex < 0 || PartIndex >= Mesh->GetNumParts() )
 	{
 		return false;
 	}
-	const TArray<uint32>& MeshWords = ( *Span.ShaderMesh->Parts )[PartIndex]; // 呼び出し中はSpanの所有元が保持する。
+	const TArray<uint32>& MeshWords = ( *Mesh->Parts )[PartIndex]; // 呼び出し中はSpanの所有元が保持する。
 	InOut = { EDrawCommand::PrimitiveShader3D, 0, MeshWords.GetData() + 1, MeshWords.Num() - 1 };
 	return true;
 }
@@ -151,6 +171,18 @@ bool FDrawContextShaders::PrimitiveShader3D( const FShaderMeshSnapshot& Mesh )
 	if ( !Mesh.IsValid() || Mesh.GetNumWords() > TNumericLimits<int32>::Max() - GetNumWords() )
 	{
 		return false;
+	}
+	if ( Buffer->bShareShaderMeshes )
+	{
+		auto& Meshes = Buffer->Resources.ShaderMeshes; // 形状ごとの所有を記録し、各パスには番号だけを渡す。
+		constexpr int32 MaxMeshes = 65536; // 表の上限を超えた分は通常の頂点付き命令で描く。
+		if ( Meshes.Num() < MaxMeshes )
+		{
+			const int32 Index = Meshes.Add( MakeShared<FShaderMeshSnapshot>( Mesh ) ); // 頂点・添字の共有所有だけを複写する。
+			Buffer->Words.Add( NDrawCommand::MakeHeader( EDrawCommand::SharedShaderMesh3D, FDrawFlag::MeshIndex, 2 ) );
+			Buffer->Words.Add( static_cast<uint32>( Index ) );
+			return true;
+		}
 	}
 	for ( const TArray<uint32>& Part : *Mesh.Parts )
 	{

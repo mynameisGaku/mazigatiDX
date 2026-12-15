@@ -164,8 +164,8 @@ namespace NWorldEditorUI
 	void CreateMeshAtView( FWorldEditorState& S, EEditMeshPrimitive Kind );
 	// Mesh 部品を持つ、主な選択のオブジェクトの、編集を始める・終わる
 	void ToggleMeshEdit( FWorldEditorState& S );
-	// メッシュを、実行時と同じ FMeshRenderer で描く（内容が変わったときだけ、作り直す）。描けたら true
-	bool RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, CMeshSurfacePass* Scene = nullptr );
+	// 実行時と同じ形状で描けたら true。外部の配置は版を渡さず、ファイルの変更も確認する。
+	bool RecordMeshObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, CMeshSurfacePass* Scene = nullptr, TOptional<uint32> Revision = {} );
 	// 記録前にmesh材質preview時計を一度だけ進める。
 	void UpdateMeshMaterialPreviews( FWorldEditorState& S, float32 DeltaTime );
 	// このフレームに見えたオブジェクトの Id 以外の、描く形を捨てる

@@ -171,6 +171,8 @@ struct FWorldEditorState
 	struct FMeshView
 	{
 		uint64 Hash = 0;
+		TOptional<uint32> Revision; // 編集中のワールド直下で、形状を最後に確認した版。外部の配置は版を共有しない。
+		TOptional<FEditorShape> SelectionBox; // 同じ版での選択用の箱。カメラに依存する目印は含めない。
 		bool bBuilt = false;
 		FMeshRenderer Renderer;
 	};

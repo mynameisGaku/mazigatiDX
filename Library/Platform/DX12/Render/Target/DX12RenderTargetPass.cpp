@@ -7,6 +7,7 @@
 #include "Library/Platform/DX12/Resource/Timestamp/DX12GpuSegmentTimer.h"
 #include "Library/Platform/DX12/Resource/Timestamp/DX12TimestampStore.h"
 #include "Library/Platform/DX12/Resource/Upload/DX12UploadArena.h"
+#include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Platform/System/CommandLine.h"
 #include <d3dcompiler.h>
@@ -70,6 +71,23 @@ bool CDX12RenderTargetPass::CollectCompleted()
 	RecycleRecordings( Completed );
 	Pending.RemoveAll( [Completed]( const FSubmissionRecord& Record ) { return Record.Value <= Completed; } );
 	return true;
+}
+
+bool CDX12RenderTargetPass::EnsureSubmissionCapacity()
+{
+	if ( !CollectCompleted() )
+	{
+		return false;
+	}
+	if ( Pending.Num() < MaxPending )
+	{
+		return true;
+	}
+
+	PROFILE_SCOPE_OWNER( NProfileCategory::Platform, "DX12RenderTargetPass", "WaitOldestSubmission" );
+	// 提出順を保ったまま完了分を除いている。残りのGPU処理やキューの末尾は待たない。
+	const uint64 Oldest = Pending[0].Value; // 一枠空く最初の完了番号。
+	return Completion.WaitForSubmission( Fence.Get(), Oldest ) && CollectCompleted() && Pending.Num() < MaxPending;
 }
 
 void CDX12RenderTargetPass::RecycleRecordings( uint64 Completed )
@@ -438,7 +456,7 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 	{
 		return false;
 	}
-	if ( bActive || bClosing || !bHealthy || !Device || !Textures || !Text || !CollectCompleted() || Pending.Num() >= MaxPending || NextFenceValue >= TNumericLimits<uint64>::Max() - 1 || !NMath::IsFinite( Desc.Scale ) || Desc.Scale <= 0.0f || Desc.Scale > 16384.0f || ( Desc.bClearDepth && ( !NMath::IsFinite( Desc.ClearDepth ) || Desc.ClearDepth < 0.0f || Desc.ClearDepth > 1.0f ) ) )
+	if ( bActive || bClosing || !bHealthy || !Device || !Textures || !Text || NextFenceValue >= TNumericLimits<uint64>::Max() - 1 || !NMath::IsFinite( Desc.Scale ) || Desc.Scale <= 0.0f || Desc.Scale > 16384.0f || ( Desc.bClearDepth && ( !NMath::IsFinite( Desc.ClearDepth ) || Desc.ClearDepth < 0.0f || Desc.ClearDepth > 1.0f ) ) )
 	{
 		return false;
 	}
@@ -467,6 +485,10 @@ bool CDX12RenderTargetPass::Begin( const FRenderTargetPassDesc &Desc )
 	for ( int32 i = 0; i < RequestedColors.Num(); ++i )
 	{
 		Handles[i] = RequestedColors[i].Target;
+	}
+	if ( !EnsureSubmissionCapacity() )
+	{
+		return false;
 	}
 	TArray<FDX12TextureBinding> ColorBindings; // 検証済みの色描画先群。
 	FDX12TextureBinding DepthBinding; // 検証済みの任意深度。

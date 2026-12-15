@@ -182,7 +182,7 @@ float3 SubstrateProbeParallax( float3 direction, float3 offset, float radius )
 }
 
 // 距離そのものを補間すると空との間に存在しない壁ができるため、四隅ごとに求めた方向を補間する。
-float3 SubstrateCorrectReflection( float3 direction, float3 offset, int size, int layerY )
+float3 SubstrateCorrectReflection( float3 direction, float3 offset, int size, int layerY, out float4 unchanged )
 {
 	float3 extent = abs( direction );
 	int axis = extent.x >= max( extent.y, extent.z ) ? 0 : ( extent.y >= extent.z ? 1 : 2 );
@@ -194,13 +194,20 @@ float3 SubstrateCorrectReflection( float3 direction, float3 offset, int size, in
 	int2 last = min( first + 1, origin + size - 1 );
 	float2 fraction = frac( pixel );
 	// 四隅の実距離を一度だけ読む。遠景で距離の記録がなければ方向を変えない。
-	float4 radius;
-	radius.x = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first, 0 ) ).a;
-	radius.y = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last.x, first.y, 0 ) ).a;
-	radius.z = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first.x, last.y, 0 ) ).a;
-	radius.w = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last, 0 ) ).a;
+	float4 topLeft = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first, 0 ) ); // 左上の光と距離。
+	float4 topRight = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last.x, first.y, 0 ) ); // 右上。
+	float4 bottomLeft = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first.x, last.y, 0 ) ); // 左下。
+	float4 bottomRight = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last, 0 ) ); // 右下。
+	float4 radius = float4( topLeft.a, topRight.a, bottomLeft.a, bottomRight.a );
+	unchanged = float4( 0.0, 0.0, 0.0, -1.0 ); // 負なら補正した向きで改めて色を読む。
 	if ( !any( radius > 0.0 ) )
 	{
+		// 方向が変わらず、隣の面が混ざらない場合は、距離と一緒に読んだ四隅の光を使う。
+		// 距離がなくても反射光は残り得るので、色をゼロ扱いしない。
+		if ( ( 0.5 - max( abs( uv.x - 0.5 ), abs( uv.y - 0.5 ) ) ) * size > 1.0 )
+		{
+			unchanged = float4( lerp( lerp( topLeft.rgb, topRight.rgb, fraction.x ), lerp( bottomLeft.rgb, bottomRight.rgb, fraction.x ), fraction.y ), 0.0 );
+		}
 		return direction;
 	}
 
@@ -246,7 +253,7 @@ float4 SubstrateProbeBilinear( int2 first, int2 last, float2 fraction )
 }
 
 // 反射方向を撮影した面に投影する。境界の半画素だけ隣の面も読み、角では三面を混ぜる。
-float4 SubstrateProbeDirection( float3 direction, int size, int layerY, bool readLoss, out float4 loss )
+float4 SubstrateProbeDirection( float3 direction, int size, int layerY, int secondOffset, out float4 second )
 {
 	// 最大成分が 1 になるように揃え、各面の端までの距離から重みを求める。
 	float3 extent = abs( direction );
@@ -255,7 +262,7 @@ float4 SubstrateProbeDirection( float3 direction, int size, int layerY, bool rea
 	// 二面の重みを正規化したとき、隣の画素の寄与が境界で 1/2、画素中心で 0 になる。
 	weight /= 2.0 - weight;
 	float4 color = 0.0;
-	loss = 0.0;
+	second = 0.0;
 	[loop]
 	for ( int axis = 0; axis < 3; ++axis )
 	{
@@ -271,16 +278,16 @@ float4 SubstrateProbeDirection( float3 direction, int size, int layerY, bool rea
 			int2 last = min( first + 1, origin + size - 1 );
 			float2 fraction = frac( pixel );
 			color += weight[axis] * SubstrateProbeBilinear( first, last, fraction );
-			if ( readLoss )
+			if ( secondOffset > 0 )
 			{
-				// 背景との差は透過光の真下。方向の投影や面の選び直しをせず、同じ画素範囲から読む。
-				int2 shift = int2( 0, 4 * size );
-				loss += weight[axis] * SubstrateProbeBilinear( first + shift, last + shift, fraction );
+				// 同じ方向の反射光または透過で失った光は、面と補間の重みをそのまま使う。
+				int2 shift = int2( 0, secondOffset ); // 同じ画素に対応する別の段。
+				second += weight[axis] * SubstrateProbeBilinear( first + shift, last + shift, fraction );
 			}
 		}
 	}
 	float sum = weight.x + weight.y + weight.z;
-	loss /= sum;
+	second /= sum;
 	return color / sum;
 }
 
@@ -294,20 +301,22 @@ float3 SubstrateProbeRay( float3 ray, float radius, int tap )
 }
 
 // 内部反射と間接光では撮影方向を変えず、背景との差も読まない。
-float3 SubstrateProbeEnvironment( float3 direction, float blur, int size, int layerY )
+float3 SubstrateProbeEnvironment( float3 direction, float blur, int size, bool layered )
 {
 	float3 ray = SubstrateSafeNormalize( direction, float3( 0.0, 0.0, 1.0 ) );
 	float roughness = saturate( blur );
 	float radius = max( 0.0, 0.5 * roughness * roughness - 1.0 / size );
 	int count = radius > 0.0 ? 4 : 1;
 	float3 color = 0.0;
+	float3 reflected = 0.0; // 二つの段を別々に平均し、透過と反射を足す順序を保つ。
 	[loop]
 	for ( int tap = 0; tap < count; ++tap )
 	{
-		float4 unused;
-		color += SubstrateProbeDirection( SubstrateProbeRay( ray, radius, tap ), size, layerY, false, unused ).rgb;
+		float4 surface; // 同じ撮影方向にあるガラスの反射光。背景だけならゼロ。
+		color += SubstrateProbeDirection( SubstrateProbeRay( ray, radius, tap ), size, 0, layered ? 2 * size : 0, surface ).rgb;
+		reflected += surface.rgb;
 	}
-	return color / count;
+	return color / count + reflected / count;
 }
 
 // One level of the environment atlas, read with a bilinear filter (wraps around sideways, stops at the top and the bottom)
@@ -345,7 +354,7 @@ float3 SubstrateCorrectTransmission( float3 transmitted, float4 loss, float3 nea
 	{
 		// 手前の位置では色ごとの減衰率だけを測る。奥の模様の色差を板と一緒に移動させない。
 		float4 nearLoss; // 手前の位置で失われた光と板が覆う割合。
-		float3 nearLight = SubstrateProbeDirection( nearRay, size, 0, true, nearLoss ).rgb;
+		float3 nearLight = SubstrateProbeDirection( nearRay, size, 0, 4 * size, nearLoss ).rgb;
 		float3 fraction = saturate( nearLoss.rgb / max( nearLight + nearLoss.rgb, 1.0e-6 ) );
 		return transmitted * ( 1.0 - fraction * ( change / max( coverage, 1.0e-6 ) ) );
 	}
@@ -366,14 +375,26 @@ float3 SubstrateGlassProbeReflection( float3 reflected, float3 offset, float rou
 	for ( int tap = 0; tap < count; ++tap )
 	{
 		float3 ray = SubstrateSafeNormalize( SubstrateProbeRay( reflected, radius, tap ), reflected ); // 距離の補正には単位方向を使う。
-		float3 farRay = SubstrateCorrectReflection( ray, offset, size, 0 ); // 奥の不透明面を撮影した方向。
+		float4 background; // 距離がない画素では補正前の色も取得済み。
+		float3 farRay = SubstrateCorrectReflection( ray, offset, size, 0, background ); // 奥の不透明面を撮影した方向。
 		float4 loss; // 奥の位置で失われた光とガラスが覆う割合。
-		float3 light = SubstrateProbeDirection( farRay, size, 0, readLoss, loss ).rgb;
+		float3 light = background.rgb; // 下段の差分が必要なら上段と一緒に読む。
+		loss = 0.0;
+		[branch]
+		if ( readLoss || background.a < 0.0 )
+		{
+			light = SubstrateProbeDirection( farRay, size, 0, readLoss ? 4 * size : 0, loss ).rgb;
+		}
 		if ( layered )
 		{
-			float3 nearRay = SubstrateCorrectReflection( ray, offset, size, 2 * size ); // 手前のガラスを撮影した方向。
-			float4 unused;
-			float4 surface = SubstrateProbeDirection( nearRay, size, 2 * size, false, unused ); // 手前の反射光と板が覆う割合。
+			float4 surface; // 手前の反射光と板が覆う割合。
+			float3 nearRay = SubstrateCorrectReflection( ray, offset, size, 2 * size, surface ); // 手前のガラスを撮影した方向。
+			[branch]
+			if ( surface.a < 0.0 )
+			{
+				float4 unused; // 手前の段に対応する差分画像はない。
+				surface = SubstrateProbeDirection( nearRay, size, 2 * size, 0, unused );
+			}
 			if ( readLoss )
 			{
 				light = SubstrateCorrectTransmission( light, loss, nearRay, surface.a, size );
@@ -396,11 +417,7 @@ float3 SubstrateEnvironment( float3 direction, float blur, SubstrateLighting lig
 	{
 		// 内部反射や間接光は方向を変えず、分けた二つの光を元どおり足す。
 		int size = ( int )lighting.Environment.x;
-		float3 light = SubstrateProbeEnvironment( direction, blur, size, 0 );
-		if ( lighting.Environment.y > lighting.Environment.x )
-		{
-			light += SubstrateProbeEnvironment( direction, blur, size, 2 * size );
-		}
+		float3 light = SubstrateProbeEnvironment( direction, blur, size, lighting.Environment.y > lighting.Environment.x );
 		return light * lighting.Environment.w;
 	}
 	float position = saturate( blur ) * ( lighting.Environment.z - 1.0 );

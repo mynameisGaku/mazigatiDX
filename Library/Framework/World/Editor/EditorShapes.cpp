@@ -216,7 +216,7 @@ FEditorShape NWorldEditor::MakeColliderShape( const FWorldCollider& Collider, co
 	return Shape;
 }
 
-TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, const FTransform& WorldTransform, const FEditorShapeContext& Context )
+TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, const FTransform& WorldTransform, const FEditorShapeContext& Context, TOptional<FEditorShape>* CachedMeshBox )
 {
 	TArray<FEditorShape> Shapes;
 	if ( Context.HiddenObjects != nullptr && Context.HiddenObjects->Contains( Object.Id ) )
@@ -228,9 +228,14 @@ TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, con
 	{
 		Shapes.Add( MakeBoundsBox( EEditorShapeRole::Model, Object.Model.GetValue().Path, WorldTransform, Context ) );
 	}
+	int32 MeshBox = INDEX_NONE; // 表示と当たり判定で同じメッシュを使うときは一度だけ全ての面を調べる。
 	if ( Object.Mesh.IsSet() )
 	{
-		Shapes.Add( MakeEditMeshBox( EEditorShapeRole::Model, Object.Mesh.GetValue(), WorldTransform ) );
+		MeshBox = Shapes.Add( CachedMeshBox && CachedMeshBox->IsSet() ? CachedMeshBox->GetValue() : MakeEditMeshBox( EEditorShapeRole::Model, Object.Mesh.GetValue(), WorldTransform ) );
+		if ( CachedMeshBox && !CachedMeshBox->IsSet() )
+		{
+			*CachedMeshBox = Shapes[MeshBox];
+		}
 	}
 	if ( Object.Prefab.IsSet() )
 	{
@@ -282,9 +287,11 @@ TArray<FEditorShape> NWorldEditor::GatherShapes( const FWorldObject& Object, con
 	if ( Object.Collider.IsSet() && Shapes.Num() == FirstCollider )
 	{
 		// メッシュの当たり判定も箱で候補を絞り、選ぶときだけ面を調べる。
-		if ( NWorld::UsesEditMeshCollider( Object ) )
+		if ( MeshBox != INDEX_NONE && NWorld::UsesEditMeshCollider( Object ) )
 		{
-			Shapes.Add( MakeEditMeshBox( EEditorShapeRole::Collider, Object.Mesh.GetValue(), WorldTransform ) );
+			FEditorShape Collider = Shapes[MeshBox]; // 箱の位置と大きさは表示用と同じ。
+			Collider.Role = EEditorShapeRole::Collider;
+			Shapes.Add( Collider );
 		}
 		else if ( Object.Collider.GetValue().Shape == EWorldColliderShape::Mesh )
 		{

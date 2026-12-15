@@ -17,7 +17,7 @@ bool FSceneDrawSnapshot::Replay( IDrawExecutor& Executor ) const
 	}
 	for ( const FSceneDrawSnapshotData::FItem& Item : Playing->Items )
 	{
-		Executor.Execute( { Item.Words.GetData(), Item.Words.Num(), Item.ShaderMesh.IsValid() ? &Item.ShaderMesh : nullptr, Item.ModelPose.IsValid() ? &Item.ModelPose : nullptr, Item.Resources.References.IsEmpty() ? nullptr : &Item.Resources } );
+		Executor.Execute( { Item.Words.GetData(), Item.Words.Num(), Item.ShaderMesh.IsValid() ? &Item.ShaderMesh : nullptr, Item.ModelPose.IsValid() ? &Item.ModelPose : nullptr, Item.Resources.IsEmpty() ? nullptr : &Item.Resources } );
 	}
 	return true;
 }

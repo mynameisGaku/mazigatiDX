@@ -82,7 +82,7 @@ namespace
 				{
 					return false;
 				}
-				bUsesMesh = true;
+				bUsesMesh |= Command.Flags == 0; // 番号付きの形状は Resources と一緒に複写する。
 				bHasDraw = true;
 			}
 			else if ( Command.Type == EDrawCommand::ModelPoseSnapshot3D )

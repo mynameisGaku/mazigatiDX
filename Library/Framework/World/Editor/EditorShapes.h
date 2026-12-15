@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "Library/Core/Collection/Array.h"
+#include "Library/Core/Collection/Optional.h"
 #include "Library/Core/Collection/Set.h"
 #include "Library/Core/Types/Callable.h"
 #include "Library/Framework/World/Editor/EditorCamera.h"
@@ -95,8 +96,8 @@ struct FEditorShapeContext
 
 namespace NWorldEditor
 {
-	// 1 つのオブジェクト自身の図形（子は含まない）。WorldTransform は、そのオブジェクトのワールドでの姿勢
-	TArray<FEditorShape> GatherShapes( const FWorldObject& Object, const FTransform& WorldTransform, const FEditorShapeContext& Context );
+	// 自身の表示・選択用の図形を集める。形状とワールド姿勢が同じ間だけ、編集メッシュの箱を再利用できる。
+	TArray<FEditorShape> GatherShapes( const FWorldObject& Object, const FTransform& WorldTransform, const FEditorShapeContext& Context, TOptional<FEditorShape>* CachedMeshBox = nullptr );
 
 	// 図形を囲む箱（軸に平行）。図形が無ければ false
 	bool ComputeShapesBounds( const TArray<FEditorShape>& Shapes, FVector3& OutMin, FVector3& OutMax );
