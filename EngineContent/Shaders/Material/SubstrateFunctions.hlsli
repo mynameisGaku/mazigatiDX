@@ -230,8 +230,23 @@ float3 SubstrateCorrectReflection( float3 direction, float3 offset, int size, in
 }
 #endif
 
+// 距離を補間する前にガラスの有無へ変換し、色と同じ範囲で面積の割合を求める。
+float4 SubstrateProbeTexel( int2 pixel )
+{
+	float4 texel = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( pixel, 0 ) );
+	return float4( texel.rgb, texel.a > 0.0 ? 1.0 : 0.0 );
+}
+
+// 同じ面の四隅で色とガラスが覆う割合を補間する。下段は上段と同じ座標と重みを使う。
+float4 SubstrateProbeBilinear( int2 first, int2 last, float2 fraction )
+{
+	float4 top = lerp( SubstrateProbeTexel( first ), SubstrateProbeTexel( int2( last.x, first.y ) ), fraction.x );
+	float4 bottom = lerp( SubstrateProbeTexel( int2( first.x, last.y ) ), SubstrateProbeTexel( last ), fraction.x );
+	return lerp( top, bottom, fraction.y );
+}
+
 // 反射方向を撮影した面に投影する。境界の半画素だけ隣の面も読み、角では三面を混ぜる。
-float3 SubstrateProbeDirection( float3 direction, int size, int layerY )
+float4 SubstrateProbeDirection( float3 direction, int size, int layerY, bool readLoss, out float4 loss )
 {
 	// 最大成分が 1 になるように揃え、各面の端までの距離から重みを求める。
 	float3 extent = abs( direction );
@@ -239,7 +254,8 @@ float3 SubstrateProbeDirection( float3 direction, int size, int layerY )
 	float3 weight = saturate( 1.0 - ( major - extent ) * ( ( float )size / major ) );
 	// 二面の重みを正規化したとき、隣の画素の寄与が境界で 1/2、画素中心で 0 になる。
 	weight /= 2.0 - weight;
-	float3 color = 0.0;
+	float4 color = 0.0;
+	loss = 0.0;
 	[loop]
 	for ( int axis = 0; axis < 3; ++axis )
 	{
@@ -254,19 +270,33 @@ float3 SubstrateProbeDirection( float3 direction, int size, int layerY )
 			int2 first = origin + ( int2 )pixel;
 			int2 last = min( first + 1, origin + size - 1 );
 			float2 fraction = frac( pixel );
-			float3 top = lerp( SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first, 0 ) ).rgb, SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last.x, first.y, 0 ) ).rgb, fraction.x );
-			float3 bottom = lerp( SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first.x, last.y, 0 ) ).rgb, SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last, 0 ) ).rgb, fraction.x );
-			color += weight[axis] * lerp( top, bottom, fraction.y );
+			color += weight[axis] * SubstrateProbeBilinear( first, last, fraction );
+			if ( readLoss )
+			{
+				// 背景との差は透過光の真下。方向の投影や面の選び直しをせず、同じ画素範囲から読む。
+				int2 shift = int2( 0, 4 * size );
+				loss += weight[axis] * SubstrateProbeBilinear( first + shift, last + shift, fraction );
+			}
 		}
 	}
-	return color / ( weight.x + weight.y + weight.z );
+	float sum = weight.x + weight.y + weight.z;
+	loss /= sum;
+	return color / sum;
 }
 
-// 粗さに応じて反射方向を広げる。正四面体の頂点を接平面に移し、撮影面が変わっても同じ向きでぼかす。
+// 正四面体の頂点を接平面に移し、撮影面が変わっても同じ向きでぼかす。
+float3 SubstrateProbeRay( float3 ray, float radius, int tap )
+{
+	float x = ( tap & 1 ) == 0 ? 1.0 : -1.0;
+	float y = ( tap & 2 ) == 0 ? 1.0 : -1.0;
+	float3 offset = float3( x, y, x * y );
+	return ray + radius * ( offset - ray * dot( ray, offset ) );
+}
+
+// 内部反射と間接光では撮影方向を変えず、背景との差も読まない。
 float3 SubstrateProbeEnvironment( float3 direction, float blur, int size, int layerY )
 {
 	float3 ray = SubstrateSafeNormalize( direction, float3( 0.0, 0.0, 1.0 ) );
-	// 半画素より狭い反射は中心の一回だけで済ませる。
 	float roughness = saturate( blur );
 	float radius = max( 0.0, 0.5 * roughness * roughness - 1.0 / size );
 	int count = radius > 0.0 ? 4 : 1;
@@ -274,11 +304,8 @@ float3 SubstrateProbeEnvironment( float3 direction, float blur, int size, int la
 	[loop]
 	for ( int tap = 0; tap < count; ++tap )
 	{
-		// 符号の積が正になる四方向を使う。半径が 0 のときは常に中心を読む。
-		float x = ( tap & 1 ) == 0 ? 1.0 : -1.0;
-		float y = ( tap & 2 ) == 0 ? 1.0 : -1.0;
-		float3 offset = float3( x, y, x * y );
-		color += SubstrateProbeDirection( ray + radius * ( offset - ray * dot( ray, offset ) ), size, layerY );
+		float4 unused;
+		color += SubstrateProbeDirection( SubstrateProbeRay( ray, radius, tap ), size, layerY, false, unused ).rgb;
 	}
 	return color / count;
 }
@@ -300,6 +327,62 @@ float3 SubstrateEnvironmentLevel( float3 direction, int level, float4 environmen
 	float3 top = lerp( SUBSTRATE_ENVIRONMENT_MAP.Load( int3( x0, y0, 0 ) ).rgb, SUBSTRATE_ENVIRONMENT_MAP.Load( int3( x1, y0, 0 ) ).rgb, x - floorX );
 	float3 bottom = lerp( SUBSTRATE_ENVIRONMENT_MAP.Load( int3( x0, y1, 0 ) ).rgb, SUBSTRATE_ENVIRONMENT_MAP.Load( int3( x1, y1, 0 ) ).rgb, x - floorX );
 	return lerp( top, bottom, y - floorY );
+}
+#endif
+
+#if defined( SUBSTRATE_GLASS_TRANSMISSION ) && defined( SUBSTRATE_ENVIRONMENT_MAP )
+// 背景の模様は奥の位置に残し、板の縁をまたいだ分だけ透過光を補正する。
+float3 SubstrateCorrectTransmission( float3 transmitted, float4 loss, float3 nearRay, float coverage, int size )
+{
+	float change = coverage - loss.a; // 手前の板が新たに覆う割合。負なら背景が現れる。
+	[branch]
+	if ( change < 0.0 )
+	{
+		return max( 0.0, transmitted - loss.rgb * ( change / max( loss.a, 1.0e-6 ) ) );
+	}
+	[branch]
+	if ( change > 0.0 )
+	{
+		// 手前の位置では色ごとの減衰率だけを測る。奥の模様の色差を板と一緒に移動させない。
+		float4 nearLoss; // 手前の位置で失われた光と板が覆う割合。
+		float3 nearLight = SubstrateProbeDirection( nearRay, size, 0, true, nearLoss ).rgb;
+		float3 fraction = saturate( nearLoss.rgb / max( nearLight + nearLoss.rgb, 1.0e-6 ) );
+		return transmitted * ( 1.0 - fraction * ( change / max( coverage, 1.0e-6 ) ) );
+	}
+	return transmitted;
+}
+
+// ぼけの各方向で板の有無を調べ、透過光と反射光を合成してから平均する。
+// 中心の奥行きだけで全方向をずらすと、中心が板を外れたときに元の位置にもう一つ縁が出る。
+float3 SubstrateGlassProbeReflection( float3 reflected, float3 offset, float roughness, float4 environment )
+{
+	int size = ( int )environment.x; // 一面の幅。
+	bool layered = environment.y > size; // 他のガラスを撮影した地点だけが手前の距離を持つ。
+	bool readLoss = environment.y > 2 * size; // 三段目に保存した背景との差を使えるか。
+	float radius = max( 0.0, 0.5 * roughness * roughness - 1.0 / size ); // 半画素より狭ければ中心だけを読む。
+	int count = radius > 0.0 ? 4 : 1;
+	float3 color = 0.0;
+	[loop]
+	for ( int tap = 0; tap < count; ++tap )
+	{
+		float3 ray = SubstrateSafeNormalize( SubstrateProbeRay( reflected, radius, tap ), reflected ); // 距離の補正には単位方向を使う。
+		float3 farRay = SubstrateCorrectReflection( ray, offset, size, 0 ); // 奥の不透明面を撮影した方向。
+		float4 loss; // 奥の位置で失われた光とガラスが覆う割合。
+		float3 light = SubstrateProbeDirection( farRay, size, 0, readLoss, loss ).rgb;
+		if ( layered )
+		{
+			float3 nearRay = SubstrateCorrectReflection( ray, offset, size, 2 * size ); // 手前のガラスを撮影した方向。
+			float4 unused;
+			float4 surface = SubstrateProbeDirection( nearRay, size, 2 * size, false, unused ); // 手前の反射光と板が覆う割合。
+			if ( readLoss )
+			{
+				light = SubstrateCorrectTransmission( light, loss, nearRay, surface.a, size );
+			}
+			light += surface.rgb;
+		}
+		color += light;
+	}
+	return color * ( environment.w / count );
 }
 #endif
 
@@ -432,17 +515,7 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	[branch]
 	if ( lighting.Environment.z == 0.0 )
 	{
-		// 同じ視線でも手前の板と透けた遠景は別々の点を映す。色は各方向の補正が済んでから足す。
-		int size = ( int )lighting.Environment.x;
-		float3 offset = geometry.Position - lighting.ReflectionOrigin;
-		float3 farRay = SubstrateCorrectReflection( reflected, offset, size, 0 );
-		environmentReflection = SubstrateProbeEnvironment( farRay, roughness, size, 0 );
-		if ( lighting.Environment.y > lighting.Environment.x )
-		{
-			float3 nearRay = SubstrateCorrectReflection( reflected, offset, size, 2 * size );
-			environmentReflection += SubstrateProbeEnvironment( nearRay, roughness, size, 2 * size );
-		}
-		environmentReflection *= lighting.Environment.w;
+		environmentReflection = SubstrateGlassProbeReflection( reflected, geometry.Position - lighting.ReflectionOrigin, roughness, lighting.Environment );
 	}
 	else
 #endif
@@ -461,11 +534,23 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	environmentFresnel = lerp( environmentFresnel, glassFresnel, s.GlassWeight );
 #endif
 	// the diffuse light from the surroundings is only what the specular did not reflect (1 - Fresnel); without it a white surface returns 1.58 times the light around it at grazing angles
-	float3 ambient = s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting ) + ambientSpecular;
+	// 純粋なガラスでは拡散光がなく、上塗りがないときはその反射も撮影画像から読む必要がない。
+	float3 ambient = ambientSpecular;
+	[branch]
+	if ( any( s.DiffuseColor != 0.0 ) )
+	{
+		ambient += s.DiffuseColor * ( 1.0 - environmentFresnel ) * SubstrateEnvironment( s.N, 1.0, lighting );
+	}
 	float3 color = direct + ambient;
 
 	float coatFresnelView = ( 0.04 + 0.96 * SubstratePow5( 1.0 - s.NdotV ) ) * s.Coat;
-	color = color * ( 1.0 - coatFresnelView ) + coatDirect + SubstrateEnvironment( reflected, coatRoughness, lighting ) * coatFresnelView;
+	float3 coatLight = 0.0;
+	[branch]
+	if ( coatFresnelView != 0.0 )
+	{
+		coatLight = SubstrateEnvironment( reflected, coatRoughness, lighting ) * coatFresnelView;
+	}
+	color = color * ( 1.0 - coatFresnelView ) + coatDirect + coatLight;
 
 	return ( color + slab.Emissive ) * slab.Throughput;
 }

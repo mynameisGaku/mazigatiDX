@@ -243,12 +243,12 @@ bool CWorldReflectionCapture::Prepare( CAssetSubsystem& Assets, int32 Slot )
 
 bool CWorldReflectionCapture::BeginLayers( FDrawContext& Draw, CAssetSubsystem& Assets, FProbe& Probe )
 {
-	// 二枚目が映る地点だけに透過と反射の二組を用意する。固定した背景はこの間書き換えない。
+	// 二枚目が映る地点だけに透過、反射、背景との差を用意する。固定した背景はこの間書き換えない。
 	const auto& Desc = Probe.Atlas->GetDesc(); // 元の六面の色形式と大きさ。
 	if ( !Probe.LayeredAtlas )
 	{
-		auto Layers = Desc; // 上段は透過、下段は反射の色と距離。
-		Layers.Height *= 2;
+		auto Layers = Desc; // 上二段は透過光と反射光、最下段は背景との差とガラスの有無。
+		Layers.Height *= 3;
 		Probe.LayeredAtlas = Assets.CreateRenderTarget( Probe.Atlas->GetPath() + ".Layers", Layers );
 	}
 	if ( !ReflectionLayer )
@@ -304,6 +304,7 @@ bool CWorldReflectionCapture::CopyFace( FDrawContext& Draw, const FFace& Source,
 	if ( bLayered )
 	{
 		bCopied = bCopied && Draw.ShaderRect( X, Y + Rows * FaceSize, FaceSize, FaceSize );
+		bCopied = bCopied && Draw.ShaderRect( X, Y + 2 * Rows * FaceSize, FaceSize, FaceSize );
 		Draw.StopUsingShaderTexture( 4 );
 		Draw.StopUsingShaderTexture( 3 );
 		Draw.StopUsingShaderTexture( 2 );

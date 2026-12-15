@@ -79,12 +79,21 @@ float4 SeparateLight( float4 Position, float4 Composite )
     float4 Surface = Reflection.Load( int3( Pixel, 0 ) ); // 透明度がゼロなら反射を記録していない。
     float3 Total = Planes.z > 0.5 ? LinearColorMap.Load( int3( Pixel, 0 ) ).rgb : Composite.rgb; // 表示用の色変換前に比率を求める。
     float3 NearColor = Composite.rgb * saturate( Surface.rgb / max( Total, 1.0e-6 ) ); // 色変換の差を透過像と誤認しない。
-    if ( Position.y >= 2 * Size.y )
+    uint LayerHeight = 2 * Size.y; // 六面を並べた一段の高さ。
+    bool Covered = Surface.a > 0.0 && Composite.a > 0.0; // 手前の位置を復元できる画素だけを補正する。
+    if ( Position.y >= LayerHeight && Position.y < 2 * LayerHeight )
     {
-        return float4( NearColor, Surface.a > 0.0 ? Composite.a : 0.0 );
+        return float4( NearColor, Covered ? Composite.a : 0.0 );
     }
-    float FarDistance = Background.Load( int3( int2( Position.xy ), 0 ) ).a; // ガラスを描く前の距離。
-    return float4( Composite.rgb - NearColor, FarDistance );
+    int2 Coordinate = int2( Position.x, uint( Position.y ) % LayerHeight ); // どの段でも撮影時の同じ画素を読む。
+    float4 Opaque = Background.Load( int3( Coordinate, 0 ) ); // ガラスを描く前の背景と距離。
+    float3 Transmitted = Composite.rgb - NearColor; // ガラス越しに見える奥の光。
+    if ( Position.y >= 2 * LayerHeight )
+    {
+        // ガラスが外れた場所で背景を復元する。黒い背景でも除算せず、屈折で明るくなった差も残す。
+        return Covered ? float4( Opaque.rgb - Transmitted, 1.0 ) : 0.0;
+    }
+    return float4( Transmitted, Opaque.a );
 }
 
 // 互換表示では合成した色をそのまま分離する。
