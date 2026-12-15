@@ -25,4 +25,6 @@ struct FWorldClassProperty
 	TArray<FEnumValue> EnumValues; // 列挙型のときだけ選べる項目を持つ。
 	FString AssetType; // アセット参照に指定されたモデルや画像などの種類。
 	FString DeclaringStruct; // 展開した項目の宣言元。継承した部品の種類も識別する。
+	FString DeclaringClass; // 最上位のメンバーを宣言したクラス。保存先は実際に配置した派生クラス。
+	FString NativeType; // 列挙や参照の種類まで区別する C++ の型名。
 };

@@ -577,9 +577,10 @@ namespace
 						{
 							NWorldEditorUI::SelectInspectorComponent( S, Key, ImGui::GetIO().KeyCtrl );
 						}
-						if ( Object.Mesh && Object.Model && ( S.PinnedObject == Object.Id || S.Session.GetSelection().Num() == 1 ) && IsSurfaceComponent( Key ) )
+						const bool bJoinable = ( Object.Mesh && Object.Model && IsSurfaceComponent( Key ) ) || ( Object.Scripts.Num() > 1 && FString( Key ).StartsWith( "Script." ) ); // 共通の編集欄がある種類だけに操作方法を示す。
+						if ( bJoinable && ( S.PinnedObject == Object.Id || S.Session.GetSelection().Num() == 1 ) )
 						{
-							ImGui::SetItemTooltip( "%s", Text( "Ctrl+クリックで部品を追加選択・解除", "Ctrl+click to select the model and mesh together" ) );
+							ImGui::SetItemTooltip( "%s", Text( "Ctrl+クリックで部品を追加選択・解除", "Ctrl+click to add or remove a component" ) );
 						}
 						ImGui::PopID();
 					}
@@ -1662,6 +1663,7 @@ bool NWorldEditorUI::DrawResetButton()
 
 void NWorldEditorUI::SelectInspectorComponent( FWorldEditorState& S, const FString& Key, bool bToggle )
 {
+	S.Session.Document.EndEditSession(); // 同じ欄を操作しても、選択対象が変わる前のドラッグとは取り消しを分ける。
 	auto& Selected = S.InspectorComponents; // 詳細で選択した部品だけを保持する。
 	if ( Key.IsEmpty() )
 	{
@@ -1670,7 +1672,8 @@ void NWorldEditorUI::SelectInspectorComponent( FWorldEditorState& S, const FStri
 	}
 	const bool bPinnedActor = S.PinnedObject == S.InspectorObject && S.PinnedObject != WorldNoId; // 固定先では別の配置を選んでも部品を選べる。
 	const bool bOnlySelected = S.Session.GetSelection().Num() == 1 && S.Session.GetPrimary() == S.InspectorObject; // 複数アクターの場合は従来の一括編集を保つ。
-	if ( bToggle && ( bPinnedActor || bOnlySelected ) && IsSurfaceComponent( Key ) && !Selected.IsEmpty() && IsSurfaceComponent( Selected[0] ) )
+	const bool bSameGroup = !Selected.IsEmpty() && ( ( IsSurfaceComponent( Key ) && IsSurfaceComponent( Selected[0] ) ) || ( Key.StartsWith( "Script." ) && Selected[0].StartsWith( "Script." ) ) ); // 材質と C++ の設定は別々に編集する。
+	if ( bToggle && ( bPinnedActor || bOnlySelected ) && bSameGroup )
 	{
 		if ( !Selected.RemoveSingle( Key ) )
 		{
@@ -1759,7 +1762,11 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	if ( S.InspectorComponents.Num() > 1 )
 	{
 		// 共通の編集欄だけを一度描く。個々の形状の削除や変換とは分ける。
-		if ( MatchesSection( S, "マテリアル 材質 スロット メッシュ モデル materials slot mesh model" ) )
+		if ( S.InspectorComponents[0].StartsWith( "Script." ) )
+		{
+			DrawSelectedScriptProperties( S, *Object );
+		}
+		else if ( MatchesSection( S, "マテリアル 材質 スロット メッシュ モデル materials slot mesh model" ) )
 		{
 			DrawSelectedComponentMaterials( S, *Object );
 		}

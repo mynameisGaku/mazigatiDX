@@ -61,7 +61,7 @@ namespace NWorldEditorUI
 	void DrawOutliner( FWorldEditorState& S );
 	// 選択や固定先の変更、部品の削除を詳細とビューポートに反映する。
 	void SyncInspectorSelection( FWorldEditorState& S );
-	// 空のキーは親行に戻す。Ctrl で同じアクターのメッシュとモデルを追加選択または解除する。
+	// 空のキーは親行に戻す。Ctrl で同じアクターの描画部品どうし、またはスクリプトどうしを追加選択・解除する。
 	void SelectInspectorComponent( FWorldEditorState& S, const FString& Key, bool bToggle );
 	void DrawInspector( FWorldEditorState& S );
 	// 追加メニューに登録済みの C++ スクリプトを表示する。
@@ -76,8 +76,8 @@ namespace NWorldEditorUI
 	bool RemoveScript( FWorldEditorState& S, int32 Id, const FString& Name );
 	// ゲームの登録名を完全一致で探す。一致しなければ nullptr。
 	const FWorldClassChoice* FindClassChoice( const TArray<FWorldClassChoice>& Choices, const FString& Name );
-	// 値の型と範囲を確認し、同じクラスを持つ選択対象だけを編集する。変更なしは偽。
-	bool SetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FWorldProp& Value );
+	// 同じクラスの選択物または共通の宣言を持つ選択部品を一括編集する。軸番号は 0～2、全体なら INDEX_NONE。無効な指定や変更なしは偽。
+	bool SetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FWorldProp& Value, int32 VectorAxis = INDEX_NONE );
 	// 指定項目の上書きを外す。上書きがない場合は偽。
 	bool ResetClassProperty( FWorldEditorState& S, int32 Id, const FString& ClassName, const FString& Name );
 	// ゲームの登録情報を読み直したときに、公開項目を階層ごとにまとめ直す。
@@ -86,6 +86,8 @@ namespace NWorldEditorUI
 	bool MatchesClassProperty( const FWorldClassChoice* Choice, const FString& Filter );
 	// 選択したクラスの編集項目と既定値に戻すボタンを並べる。未登録の値は保持する。
 	void DrawClassProperties( FWorldEditorState& S, const FWorldObject& Object, const FWorldClassChoice* Choice, bool bShowAll );
+	// 選択したすべてのスクリプトが同じ基底クラスから継承した項目を表示する。
+	void DrawSelectedScriptProperties( FWorldEditorState& S, const FWorldObject& Object );
 	// 継承した球を選んだときは、アクターとスクリプトが公開した球のメンバーだけを表示する。
 	void DrawClassColliderProperties( FWorldEditorState& S, const FWorldObject& Object );
 	// ほかの詳細欄と同じ矢印を描き、押されたら真を返す。

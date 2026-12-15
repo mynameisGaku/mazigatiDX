@@ -2,7 +2,9 @@
 
 [操作リファレンス](EDITOR_WORKSPACE.md)・[ロードマップ](ROADMAP.md)の補足。2026-12-15 時点のソースと資料に基づく。下表の「確認」は再現手順であり、試験結果を示すものではない。
 
-材質の適用範囲は UE 5.9 の `UnrealEd/Private/LevelEditorViewport.cpp` で、選択状態・面の材質番号・Shift による分岐を確認した。[詳細パネルの複数値と固定](https://dev.epicgames.com/documentation/unreal-engine/details-panel-customization-in-unreal-engine)も参照した。部品の複数選択は `SubobjectEditor/Private/SSubobjectEditor.cpp`、親行・単一アクター・固定中の区別は `LevelEditor/Private/SActorDetails.cpp` と[公式の詳細パネル説明](https://dev.epicgames.com/documentation/unreal-engine/unreal-editor-interface)で確認した。このエディターでは、同じアクターの編集メッシュと静的モデルのマテリアルをまとめて編集できる。任意の部品どうしの共通プロパティ編集には未対応。
+材質の適用範囲は UE 5.9 の `UnrealEd/Private/LevelEditorViewport.cpp` で、選択状態・面の材質番号・Shift による分岐を確認した。[詳細パネルの複数値と固定](https://dev.epicgames.com/documentation/unreal-engine/details-panel-customization-in-unreal-engine)も参照した。部品の複数選択は `SubobjectEditor/Private/SSubobjectEditor.cpp`、親行・単一アクター・固定中の区別は `LevelEditor/Private/SActorDetails.cpp` と[公式の詳細パネル説明](https://dev.epicgames.com/documentation/unreal-engine/unreal-editor-interface)で確認した。このエディターでは、同じアクターの編集メッシュと静的モデルのマテリアルをまとめて編集できる。組み込み部品の任意の組み合わせには対応しない。
+
+C++ スクリプトの複数選択は [UE の詳細パネルが扱う共通の基底クラス](https://dev.epicgames.com/documentation/unreal-engine/API/Editor/PropertyEditor/FDetailsViewObjectRoot?application_version=5.8) と UE 5.9 の `PropertyEditor/Private/ObjectPropertyNode.cpp` を参照した。異なる型で同じ基底クラスから継承した項目だけを一括編集する。軸ごとの編集は `MathStructCustomizations.cpp`、混在したチェックを最初のクリックでオフにする操作は `SPropertyEditorBool.cpp` と `SCheckBox.cpp` に合わせた。同じアクターの部品を Ctrl で追加選択し、共通の数値をドラッグしてから取り消す。ベクトルの一軸だけを編集し、他の軸が各部品に残ることも確認する。
 
 ## 変更時の調べ方
 

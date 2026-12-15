@@ -91,6 +91,8 @@ namespace
 		Out.bReadOnly = Entry.contains( "ReadOnly" ) && Entry["ReadOnly"].get<bool>();
 		Out.bHidden = Entry.contains( "Hidden" ) && Entry["Hidden"].get<bool>();
 		Out.DeclaringStruct = ReadLabel( Entry, "DeclaringStruct" );
+		Out.DeclaringClass = ReadLabel( Entry, "DeclaringClass" );
+		Out.NativeType = ReadLabel( Entry, "NativeType" );
 		if ( Entry.contains( "Step" ) && Entry["Step"].is_number() )
 		{
 			const float64 Step = Entry["Step"].get<float64>(); // 無効な指定は型ごとの既定の刻みに戻す。

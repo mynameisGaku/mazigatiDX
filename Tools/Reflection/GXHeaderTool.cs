@@ -315,12 +315,26 @@ public sealed class GXHeaderTool
         path.Remove(type.Name);
     }
 
+    // 構造体を展開した葉にも、その構造体をメンバーに持つクラスの完全修飾名を残す。
+    private Dictionary<string, object>[] RecordProperties(GXTypeInfo type)
+    {
+        var properties = Flatten(type, new HashSet<string>(), "", "", false, false, false).ToArray(); // クラスの継承を合成する前の宣言だけを扱う。
+        if (type.Kind == "Class")
+        {
+            foreach (var property in properties)
+            {
+                property.Add("DeclaringClass", type.Name);
+            }
+        }
+        return properties;
+    }
+
     // クラス自身で公開した項目を渡す。構造体内の継承項目も含める。
     public object[] Records()
     {
         return types.Values.Select(t => (object)new {
             Name = t.Name, Parent = t.Parent, Kind = t.Kind, DisplayName = Get(t.Metadata, "DisplayName", t.Name),
-            ToolTip = Get(t.Metadata, "ToolTip"), Properties = Flatten(t, new HashSet<string>(), "", "", false, false, false).ToArray(),
+            ToolTip = Get(t.Metadata, "ToolTip"), Properties = RecordProperties(t),
             EnumValues = Options(t)
         }).ToArray();
     }
