@@ -14,7 +14,7 @@ void CTitleScene::OnTick( float32 DeltaTime )
 	bool bStartPressed = false;
 	if ( const IInput* Input = GetAppSubsystem<IInput>() )
 	{
-		bStartPressed = Input->IsKeyPressed( EKey::Enter );
+		bStartPressed = Input->IsKeyPressed( EKey::G );
 	}
 	if ( !bStartPressed )
 	{
