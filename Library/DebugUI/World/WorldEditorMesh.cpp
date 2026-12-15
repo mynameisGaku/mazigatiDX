@@ -520,7 +520,16 @@ namespace
 		auto& Files = S.ClassAssetFiles.FindOrAdd( "MeshMaterial" ); // 複数のスロットやモデルから共有する一覧。
 		if ( auto* Assets = NWorldEditorUI::GetAssets() )
 		{
-			Files = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxmaterial", ".gxmaterialinstance" } );
+			const TArray<FString> Extensions = { ".gxmaterial", ".gxmaterialinstance" }; // 材質本体と、その設定を変えたインスタンス。
+			Files = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), Extensions );
+			const FString EngineRoot = Assets->GetEngineContentDirectory(); // 同梱の表面はプロジェクトの候補の後に並べる。
+			if ( !EngineRoot.IsEmpty() )
+			{
+				for ( const FString& File : NFileSystem::ListFilesRecursive( EngineRoot / "Materials/Surface", Extensions ) )
+				{
+					Files.Add( "Engine:/Materials/Surface/" + File );
+				}
+			}
 		}
 		return Files;
 	}

@@ -235,6 +235,7 @@ bool CDX12TextureStore::GetRenderTargetCapabilities( FRenderTargetCapabilities &
 		return false;
 	}
 	Out = RenderTargetCapabilities;
+	Out.bSceneLinear3D = Look == ERenderLook::Standard;
 	return true;
 }
 

@@ -301,6 +301,7 @@ namespace
 			Target.Back = From.Back;
 			Target.Forward = From.Forward;
 			Target.Category = From.Category;
+			Target.bShowEngineMaterials = From.bShowEngineMaterials;
 			Target.ViewMode = From.ViewMode;
 			Target.SelectedPath = From.SelectedPath;
 			Target.bRevealFolder = true;

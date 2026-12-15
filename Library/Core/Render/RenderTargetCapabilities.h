@@ -17,6 +17,8 @@ struct FRenderTargetCapabilities
 	bool bR32FloatRenderTarget = false;
 	// 2DのR32Float描画先でアルファブレンド（OMブレンド）が有効か。
 	bool bR32FloatBlendable = false;
+	// 3D の照明を線形で計算し、標準の色画像には sRGB で書き戻すか。
+	bool bSceneLinear3D = false;
 
 	// 両方の能力が揃っているか。
 	constexpr bool IsSupported() const noexcept

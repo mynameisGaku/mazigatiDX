@@ -443,6 +443,7 @@
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneDrawOrder.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneDrawSnapshot.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneRenderer.cpp" />
+    <ClCompile Include="..\Library\Framework\Render\Scene\SurfaceSceneCapture.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneRenderPasses.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Scene\Lighting\ModelSceneLighting.cpp" />
     <ClCompile Include="..\Library\Framework\Render\Scene\Model\ModelSceneCommands.cpp" />
@@ -1501,6 +1502,7 @@
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneDrawOrder.h" />
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneDrawSnapshot.h" />
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneRenderer.h" />
+    <ClInclude Include="..\Library\Framework\Render\Scene\SurfaceSceneCapture.h" />
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneRenderInputs.h" />
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneRenderPasses.h" />
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneViewContext.h" />
@@ -2406,12 +2408,12 @@
     <None Include="..\EngineContent\Shaders\Material\SubstrateFunctions.hlsli" />
     <None Include="..\EngineContent\Shaders\Material\SurfaceDeclarations.hlsli" />
     <None Include="..\EngineContent\Shaders\Material\SurfaceDepthPixel.hlsli" />
+    <None Include="..\EngineContent\Shaders\Material\SurfaceSceneCapture.hlsl" />
     <None Include="..\EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli" />
     <None Include="..\EngineContent\Shaders\Material\SurfaceVertex.hlsli" />
     <None Include="..\EngineContent\Shaders\ModelScene\ModelDeferred.hlsl" />
     <None Include="..\EngineContent\Shaders\ModelScene\ModelDepthPrepass.hlsl" />
     <None Include="..\EngineContent\Shaders\ModelScene\ModelForward.hlsl" />
     <None Include="..\EngineContent\Shaders\ModelScene\ModelLighting.hlsli" />
-    <None Include="..\EngineContent\Shaders\ModelScene\ModelSceneOpaqueDepth.hlsl" />
   </ItemGroup>
 </Project>

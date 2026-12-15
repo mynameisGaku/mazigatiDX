@@ -5,6 +5,7 @@
 
 #include "Library/Core/Interfaces/Platform/IPlatform.h"
 #include "Library/Framework/Render/Mesh/MeshSurfacePass.h"
+#include "Library/Framework/Render/Scene/SurfaceSceneCapture.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Animation/ModelAnimator.h"
@@ -88,6 +89,7 @@ namespace
 		void Configure( const FCamera& InCamera, const FWorldEnvironment& InEnvironment )
 		{
 			ReleaseObjects();
+			bNeedsSurfaceInput = false;
 			Camera = InCamera;
 			PlayerCamera.Reset();
 			PostProcess.Reset();
@@ -102,6 +104,15 @@ namespace
 				Meshes.Collect( Object );
 				Models.Collect( Object );
 				Boards.Collect( Object );
+				// 生成済みの配置から一度だけ調べる。通常のワールドは画面に直接描ける。
+				if ( const auto* Mesh = Object->GetData<FMeshRenderer>(); Mesh && CMeshSurfacePass::NeedsSceneInput( *Mesh ) )
+				{
+					bNeedsSurfaceInput = true;
+				}
+				if ( const auto* Model = Object->GetData<FModelAnimator>(); Model && Model->SurfaceRenderer && CMeshSurfacePass::NeedsSceneInput( *Model->SurfaceRenderer ) )
+				{
+					bNeedsSurfaceInput = true;
+				}
 				if ( Object->GetComponent<CEffectComponent>() )
 				{
 					// 自動再生が最初の更新で始まる前に、粒子の描画先だけを決める。
@@ -203,9 +214,9 @@ namespace
 			FCamera ViewCamera; // 空と物体に同じ向きと投影を使う。
 			uint32 ViewId = 0; // 描画先が同じでも視点ごとに明るさを追う。
 			const FWorldEnvironment Post = GetViewEnvironment( true, ViewCamera, &ViewId ); // 実際に表示する視点とその効果を一緒に選ぶ。
-			const bool bUsePost = Post.bOverrideExposure || Post.Exposure.IsAutomatic() || Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
-			PrepareTarget( bUsePost ); // 一時停止中の画面サイズ変更も描画前に反映する。
-			const bool bOffscreen = bUsePost && Target && NWorld::PushViewTarget( Draw, Target, Post, ViewId ); // 色補正の前に全体を合成する。
+			const bool bNeedsTarget = bNeedsSurfaceInput || Post.bOverrideExposure || Post.Exposure.IsAutomatic() || Post.bOverrideBloom || NWorld::HasPostProcess( Post ); // 無効なら画面へ直接描く。
+			PrepareTarget( bNeedsTarget ); // 一時停止中の画面サイズ変更も描画前に反映する。
+			const bool bOffscreen = bNeedsTarget && Target && NWorld::PushViewTarget( Draw, Target, Post, ViewId ); // 色補正の前に全体を合成する。
 			if ( bOffscreen )
 			{
 				Draw.Clear( FColor32::Black );
@@ -213,7 +224,7 @@ namespace
 			Draw.ClearDepth();
 			Draw.Depth( FDepthState::Disabled() );
 			NWorld::DrawSky( Draw, Environment, Width, Height, ViewCamera );
-			RecordObjects( Draw, ViewCamera );
+			RecordObjects( Draw, ViewCamera, bOffscreen ? Target.Get() : nullptr );
 			if ( bOffscreen )
 			{
 				Draw.PopTarget();
@@ -235,7 +246,7 @@ namespace
 
 	private:
 		// カメラを共有し、光を受ける形状の手前にある粒子だけを重ねる。
-		void RecordObjects( FDrawContext& Draw, const FCamera& ViewCamera ) const
+		void RecordObjects( FDrawContext& Draw, const FCamera& ViewCamera, const CRenderTarget* Owner )
 		{
 			FCameraScope View( Draw, ViewCamera ); // カメラはこの表示の中でだけ使う。
 			if ( !View.IsPushed() )
@@ -249,7 +260,7 @@ namespace
 				FLightScope Sun( Draw, NWorld::MakeSunLight( Environment ) ); // 太陽光。
 				FLightScope Sky( Draw, NWorld::MakeSkyLight( Environment ) ); // 空の明るさ。
 				const FMaterialSceneState SurfaceScene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( GetScene()->GetElapsedTime() ) ); // 物体ごとに照明と投影を計算し直さない。
-				CMeshSurfacePass Surfaces( SurfaceScene ); // 全ての配置を同じカメラで並べる。
+				CMeshSurfacePass Surfaces( SurfaceScene, Owner, &Capture ); // 全ての配置を同じカメラで並べる。
 				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform(), &Surfaces ); } );
 				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix(), &Surfaces ); } );
 				Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform ) { Surfaces.AddBillboard( Board, Transform.GetWorldTransform() ); } );
@@ -267,8 +278,8 @@ namespace
 			} );
 		}
 
-		// 無効な色補正や何も変えない設定では中間画像への描画を省く。
-		void PrepareTarget( bool bUsePost )
+		// 画面効果や背景を読む材質がないときは中間画像への描画を省く。
+		void PrepareTarget( bool bNeedsTarget )
 		{
 			const auto* Platform = GetAppSubsystem<IPlatform>(); // ゲームが実際に描く解像度。
 			const int32 NewWidth = Platform ? Platform->GetScreenWidth() : 0; // 描画先の幅。
@@ -279,8 +290,8 @@ namespace
 			}
 			Width = NewWidth;
 			Height = NewHeight;
-			bTargetChecked = bUsePost;
-			if ( !bUsePost )
+			bTargetChecked = bNeedsTarget;
+			if ( !bNeedsTarget )
 			{
 				// 同じ画面サイズで領域に出入りしたときは作成済みの画像を使い回す。
 				if ( Target && ( Target->GetDesc().Width != Width || Target->GetDesc().Height != Height ) )
@@ -320,6 +331,8 @@ namespace
 		FWorldEnvironment Environment; // 親ワールドの太陽光と色補正。
 		int32 Width = 0; // 画面の横幅。
 		int32 Height = 0; // 画面の高さ。
+		bool bNeedsSurfaceInput = false; // 水かガラスを含む配置では画面効果がなくても深度を読める描画先を使う。
+		CSurfaceSceneCapture Capture; // カメラの変化に合わせて毎回内容だけを更新する。
 		bool bTargetChecked = false; // 未対応の描画先に毎フレーム確保を依頼せず、設定や寸法が変わったときに再試行する。
 		TSharedPtr<CRenderTarget> Target; // 色補正前の画面。
 		TSharedPtr<CMaterial> PostMaterial; // この画面専用の色補正設定。

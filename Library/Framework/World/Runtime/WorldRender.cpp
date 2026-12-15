@@ -166,8 +166,9 @@ FMaterialSceneState NWorld::MakeSurfaceScene( const FWorldEnvironment& Environme
 
 bool NWorld::CanApplyMeshSurface( const CMaterial& Material )
 {
-	const auto& Program = Material.GetProgram(); // 背景の色や深度を別画像から読む材質は対象外。
-	return Material.IsValid() && Material.GetDomain() == EMaterialDomain::Surface && !Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission;
+	const auto& Program = Material.GetProgram(); // 背景を読む表面は不透明な物体の描画を終えた後にだけ使える。
+	const bool bNeedsScene = Program.bUsesOpaqueDepth || Program.bUsesGlassTransmission; // 水とガラスに必要な入力。
+	return Material.IsValid() && Material.GetDomain() == EMaterialDomain::Surface && ( !bNeedsScene || Material.GetDefinition().SurfaceBlend == EMaterialSurfaceBlend::Translucent );
 }
 
 TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVertex> Vertices, TArrayView<const uint32> Indices, const FString& Path )

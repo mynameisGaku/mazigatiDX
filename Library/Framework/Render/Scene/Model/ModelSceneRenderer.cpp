@@ -168,7 +168,6 @@ bool CModelSceneRenderer::Initialize( CAssetSubsystem& Assets, const FString& Na
 		}
 	}
 	Prepared.RenderPath = Path;
-	Prepared.TargetName = Name;
 	*this = MoveTemp( Prepared );
 	if ( OutMessage )
 	{
@@ -193,66 +192,7 @@ bool CModelSceneRenderer::PrepareSurfaceInputs( CAssetSubsystem& Assets, TArrayV
 			bNeedsColor |= Surface.bNeedsBackgroundColor;
 		}
 	}
-	if ( ( !bNeedsDepth || OpaqueDepth ) && ( !bNeedsColor || BackgroundColor ) )
-	{
-		return true;
-	}
-	auto NewDepth = OpaqueDepth; // 全資源に成功してから保持する。
-	auto NewPixel = DepthPixel; // 深度と同じ寿命で保持する変換シェーダー。
-	auto NewBackground = BackgroundColor; // 同じ大きさの RGBA16F。
-	FRenderTargetDesc Desc = Color->GetDesc(); // 場面と同じ画素位置で参照する。
-	Desc.bDepth = false;
-	if ( bNeedsColor && !NewBackground )
-	{
-		NewBackground = Assets.CreateRenderTarget( TargetName + ".SurfaceBackground", Desc );
-		if ( !NewBackground )
-		{
-			return Fail( OutMessage, "Could not allocate the model scene background color." );
-		}
-	}
-	if ( bNeedsDepth && !NewDepth )
-	{
-		auto* Resources = GetAppSubsystem<IRenderTextureResources>(); // 深度を色として読めるか確認する窓口。
-		FRenderTargetCapabilities Caps; // この深度変換に必要な形式の対応。
-		if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) || !Caps.bR32FloatRenderTarget || !Caps.bReadableDepthD32 )
-		{
-			return Fail( OutMessage, "Model scene surfaces require readable D32 and a R32Float target." );
-		}
-		Desc.Format = ERenderTargetFormat::Float32;
-		Desc.Channels = 1;
-		Desc.bAlpha = false;
-		NewDepth = Assets.CreateRenderTarget( TargetName + ".SurfaceOpaqueDepth", Desc );
-		if ( !NewDepth )
-		{
-			return Fail( OutMessage, "Could not allocate the model scene opaque depth image." );
-		}
-		NewPixel = CShader::Compile( EShaderStage::Pixel, NEngineShaderSources::ModelScene_ModelSceneOpaqueDepth, "main", OutMessage );
-		if ( !NewPixel )
-		{
-			return false;
-		}
-	}
-	OpaqueDepth = MoveTemp( NewDepth );
-	DepthPixel = MoveTemp( NewPixel );
-	BackgroundColor = MoveTemp( NewBackground );
-	return true;
-}
-
-bool CModelSceneRenderer::RecordOpaqueDepth( FDrawContext& Draw, const CRenderTarget& Owner, const FCamera& Camera, const FCameraViewport& Viewport ) const
-{
-	if ( !Draw.PushTarget( OpaqueDepth ) )
-	{
-		return false;
-	}
-	Draw.Blend( EDrawBlend::Opaque );
-	Draw.Depth( FDepthState::Disabled() );
-	Draw.Culling( EDrawCulling::None );
-	const FVector4 Planes( Camera.Near, Camera.Far, 0.0f, 0.0f ); // 透視投影の逆算に使う二距離。
-	const bool bRecorded = Draw.UsePixelShader( DepthPixel->GetShaderHandle() ) && Draw.ShaderConstants( EShaderStage::Pixel, 4, Planes ) && Draw.ShaderTargetDepth( 0, Owner.GetImageHandle() ) && Draw.ShaderRect( 0.0f, 0.0f, static_cast<float32>( Viewport.Width ), static_cast<float32>( Viewport.Height ) ); // D32 の全画素を同じ位置の R32Float に書く。
-	Draw.StopUsingShaderTexture( 0 );
-	Draw.StopUsingPixelShader();
-	Draw.PopTarget();
-	return bRecorded;
+	return Capture.Prepare( Assets, *Color, bNeedsDepth, bNeedsColor, OutMessage );
 }
 
 bool CModelSceneRenderer::RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene, TArrayView<const FModelSceneDrawRange> Ranges, bool bTranslucent, bool bDepthOnly ) const
@@ -344,7 +284,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		if ( Surface.Class == ESceneDrawClass::Translucent )
 		{
 			const float32 Depth = Surface.SortDepth.IsSet() ? Surface.SortDepth.GetValue() : FVector3::Dot( Surface.WorldCenter - Scene.GetCamera().Position, Scene.GetCamera().GetForward() ); // 通常モデルと同じ尺度で測る。
-			if ( !NMath::IsFinite( Depth ) || ( Surface.bNeedsBackgroundColor && !BackgroundColor ) )
+			if ( !NMath::IsFinite( Depth ) || ( Surface.bNeedsBackgroundColor && !Capture.GetColor() ) )
 			{
 				return Fail( OutMessage, "A translucent model scene surface has invalid depth or missing background color." );
 			}
@@ -352,7 +292,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 			bNeedsDepth |= Surface.bNeedsOpaqueDepth;
 		}
 	}
-	if ( bNeedsDepth && ( !OpaqueDepth || !DepthPixel ) )
+	if ( bNeedsDepth && !Capture.GetDepth() )
 	{
 		return Fail( OutMessage, "Prepare the model scene surface opaque depth before recording." );
 	}
@@ -371,15 +311,10 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	const auto RecordSurface = [&]( const FModelSceneSurfaceDraw& Surface, bool bWriteGBuffer = false )
 	{
 		const TSharedPtr<CRenderTarget> Empty; // 要求していない場面の画像は材質へ渡さない。
-		const FModelSceneSurfaceInputs Inputs { Scene.GetCamera(), Viewport, Surface.bNeedsOpaqueDepth ? OpaqueDepth : Empty, Surface.bNeedsBackgroundColor ? BackgroundColor : Empty, Scene.GetLights(), &Scene.GetAmbient(), Surface.bStandardModel && !bWriteGBuffer ? &Lighting : nullptr, bWriteGBuffer }; // この面より奥まで記録した場面。
-		if ( Surface.bNeedsBackgroundColor )
+		const FModelSceneSurfaceInputs Inputs { Scene.GetCamera(), Viewport, Surface.bNeedsOpaqueDepth ? Capture.GetDepth() : Empty, Surface.bNeedsBackgroundColor ? Capture.GetColor() : Empty, Scene.GetLights(), &Scene.GetAmbient(), Surface.bStandardModel && !bWriteGBuffer ? &Lighting : nullptr, bWriteGBuffer }; // この面より奥まで記録した場面。
+		if ( Surface.bNeedsBackgroundColor && !Capture.RecordColor( Draw, *Color ) )
 		{
-			const int32 BeforeCopy = Draw.GetNumWords(); // 複写を記録できた場合だけ古い内容を読む危険がなくなる。
-			Draw.CopyScreen( 0, 0, Viewport.Width, Viewport.Height, BackgroundColor );
-			if ( Draw.GetNumWords() == BeforeCopy )
-			{
-				return false;
-			}
+			return false;
 		}
 		const bool bTranslucent = Surface.Class == ESceneDrawClass::Translucent; // 半透明は不透明深度を照合するだけ。
 		Draw.Depth( bTranslucent ? FDepthState::ReadOnly() : FDepthState::Normal() );
@@ -521,7 +456,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 	};
 	const auto RecordDepth = [&]()
 	{
-		return RecordOpaqueDepth( Draw, *DepthOwner, Scene.GetCamera(), Viewport ) || Fail( OutMessage, "Could not record model scene opaque depth conversion." );
+		return Capture.RecordDepth( Draw, *DepthOwner, Scene.GetCamera().Near, Scene.GetCamera().Far, Scene.GetCamera().Projection == ECameraProjection::Orthographic ) || Fail( OutMessage, "Could not record model scene opaque depth conversion." );
 	};
 	const auto Reopen = [&]()
 	{
@@ -642,7 +577,7 @@ bool CModelSceneRenderer::Record( FDrawContext& Draw, const CModelSceneCommands&
 		}
 		if ( bNeedsDepth )
 		{
-			Images.OpaqueDepth = OpaqueDepth->GetImageHandle();
+			Images.OpaqueDepth = Capture.GetDepth()->GetImageHandle();
 		}
 
 		// 利用者のパスが独立して描画先を開けるよう、標準の色パスごとに閉じる。

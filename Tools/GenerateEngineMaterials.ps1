@@ -423,7 +423,7 @@ Set-ParameterInfo 'FoamRagged' 0.0 1.0 'Foam' 'How lacy the foam is (more holes)
 Set-ParameterInfo 'FoamRipple' 0.0 2.0 'Foam' 'How much the ripples distort the foam (so it sits on the surface)'
 Set-ParameterInfo 'FoamRoughness' 0.0 1.0 'Foam' 'Roughness of the foam'
 Set-ParameterInfo 'FoamColor' 0.0 0.0 'Foam' 'Color of the foam (it is lit, not glowing)'
-Save-Material 'Surface\Water.gxmaterial' 'Water' 'Surface' 'Substrate' @{ Surface = $slab; WorldPositionOffset = $vertexWaves }
+Save-Material 'Surface\Water.gxmaterial' 'Water' 'Surface' 'Substrate' @{ Surface = $slab; WorldPositionOffset = $vertexWaves } 'Translucent'
 
 # キャンディ塗装: 金属の層の上に、色のついた透明な層を重ねる（SubstrateLayer。下の金属の光沢が、上の層の色に染まって見え、いちばん上に、色のない鋭い光沢が乗る）
 Reset-Graph

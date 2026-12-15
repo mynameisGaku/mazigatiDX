@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Framework/Render/Scene/SurfaceSceneCapture.h"
 #include "ModelSceneForwardOpaquePass.h"
 #include "ModelSceneGraphInputs.h"
 #include "ModelSceneSurfaceDraw.h"
@@ -46,17 +47,12 @@ public:
 private:
 	// 不透明面は元の順に深度を書き、半透明面は遠い材質範囲から順に照明済みの色を重ねる。
 	bool RecordModels( FDrawContext& Draw, const CModelSceneCommands& Scene, TArrayView<const FModelSceneDrawRange> Ranges, bool bTranslucent, bool bDepthOnly = false ) const;
-	// 書き終えた透視深度からカメラ前方距離の画像を作る。失敗時は記録元が巻き戻す。
-	bool RecordOpaqueDepth( FDrawContext& Draw, const CRenderTarget& Owner, const FCamera& Camera, const FCameraViewport& Viewport ) const;
 	ESceneRenderPath RenderPath = ESceneRenderPath::Forward; // このビューで実行する区間の選択に使う。
 	TSharedPtr<CRenderTarget> Color; // このビューの最終色。Deferred では G-buffer の深度を借りる。
 	CGBuffer GBuffer; // Deferred でのみ作る四枚の面情報。
 	CStaticModelGBufferPass Models; // 頂点変換、詳細度選択と材質の描き分け。
-	FString TargetName; // ビューと寸法の版に固有の描画先の名前。
-	TSharedPtr<CRenderTarget> OpaqueDepth; // D32 を読み直して求めた前方距離。必要なビューにだけ確保する。
-	TSharedPtr<CRenderTarget> BackgroundColor; // 各材質の描画直前の HDR を取り、同じ画像を再利用する。
+	CSurfaceSceneCapture Capture; // 半透明の表面が読む距離と背景色。
 	TSharedPtr<CShader> PrepassSolid; // 不透明面の深度だけを書く。
 	TSharedPtr<CShader> PrepassMasked; // 本描画と同じ被覆判定を通った画素だけを書く。
-	TSharedPtr<CShader> DepthPixel; // D32 を前方距離へ変えるピクセルシェーダー。
 	CModelSceneLighting Lighting; // このビューの光と区画別の一覧。
 };

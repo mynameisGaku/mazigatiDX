@@ -263,7 +263,7 @@ namespace
 
 	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View )
 	{
-		CMeshSurfacePass Surfaces( View ); // 主画面とカメラの小窓では、それぞれの向きで並べる。
+		CMeshSurfacePass Surfaces( View, bPreview ? S.CameraPreview.Get() : S.ViewTarget.Get(), bPreview ? &S.CameraCapture : &S.ViewCapture ); // 主画面とカメラの小窓では、それぞれの向きで並べる。
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		const FEditorShapeContext Context = NWorldEditorUI::MakeShapeContext( S );
@@ -1242,6 +1242,8 @@ void NWorldEditorUI::DrawViewport( FWorldEditorState& S )
 
 void NWorldEditorUI::ReleaseViewport( FWorldEditorState& S )
 {
+	S.CameraCapture = {};
+	S.ViewCapture = {};
 	S.ViewTarget.Reset();
 	S.PostTarget.Reset();
 	S.PostMaterial.Reset();

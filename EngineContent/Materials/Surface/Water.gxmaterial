@@ -4,6 +4,7 @@
     "Name":  "Water",
     "Domain":  "Surface",
     "Shading":  "Substrate",
+    "SurfaceBlend":  "Translucent",
     "Nodes":  [
                   {
                       "Id":  1,

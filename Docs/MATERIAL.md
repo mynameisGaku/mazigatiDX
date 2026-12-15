@@ -438,9 +438,15 @@ FUIBrush Glow = FUIBrush::MakeMaterial( GlowMaterial );                 // UI �
 
 [ビューポートと詳細欄へのドロップ](EDITOR_WORKSPACE.md#メッシュにマテリアルを適用する)に対応しています。指定するのは `.gxmaterial` または `.gxmaterialinstance` です。編集メッシュは `Mesh.Materials[i].MaterialAsset`、静的モデルは `Model.MaterialAssets[i]` にパスを保存します。元のファイルは共有され、別の配置に影響しません。
 
-通常の Surface、不透明、切り抜き、半透明に対応します。半透明は `"SurfaceBlend": "Translucent"` を指定し、`Opacity` に 0（透明）から 1（不透明）までの値を渡します。背景の色や深度の別画像を使うガラスや水には専用の描画パスが必要です。ドロップで不適合な素材を指定した場合は、変更前の割り当てと履歴が残ります。
+通常の Surface、不透明、切り抜き、半透明に対応します。半透明は `"SurfaceBlend": "Translucent"` を指定し、`Opacity` に 0（透明）から 1（不透明）までの値を渡します。`OpaqueThickness` や `GlassTransmission` を使う場合は `Translucent` が必須です。ドロップで不適合な素材を指定した場合は、変更前の割り当てと履歴が残ります。
 
 エディターの主画面、カメラの小窓、プレイの各視点に `CMeshSurfacePass` を一つ作り、`RecordTranslucency` で半透明の面と看板を奥から手前へ合成します。距離はスロット内の頂点を囲む箱の中心（看板は基準点）を視線方向に投影して求めます。深度は不透明物との比較にだけ使います。同じ奥行きでは登録順を保ちます。交差する面や同一スロットの三角形は個別に並べ替えません。粒子はこの合成の後に描きます。
+
+DX12 のワールドでは、背景を読む面がある場合に [CSurfaceSceneCapture](../Library/Framework/Render/Scene/SurfaceSceneCapture.h) が入力を用意します。色補正が無効なときでも、ワールドに水やガラスがあれば深度付きの描画先を使います。深度を一度だけ前方距離に変換し、ガラスを描く直前には奥の半透明も含む色を別画像へ写します。画面の外にある物体や、水とガラスが交差する部分の厳密な屈折は再現できません。ワールドでは 8 ビットの表示用画像を経由するため、HDR のまま背景を渡す専用サンプルと比べて明部の階調や露出に差が出ます。
+
+- `Engine:/Materials/Surface/Glass.gxmaterial` は初期状態では平行な板を想定しています。球に使うときはインスタンスの `SphereRadius` にワールド上の半径を指定します。板では `Thickness` を指定します。
+- `Engine:/Materials/Surface/Water.gxmaterial` は不透明な底までの距離で色と透過率が変わります。波で形を変えるには、水面に十分な数の頂点が必要です。
+- 読み取り可能な深度や必要な形式の画像を準備できない場合、元のメッシュの描画に戻ります。
 
 ## エフェクトの粒子に使う（Particle ドメイン）
 

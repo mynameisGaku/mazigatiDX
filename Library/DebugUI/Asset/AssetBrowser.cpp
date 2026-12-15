@@ -289,14 +289,28 @@ namespace
 		return bPressed;
 	}
 
-	bool InCategory( int32 Category, EAssetBrowserKind Kind )
+	// エンジンから配布した素材とフォルダーは、一覧から変更しない。
+	bool IsEngineAsset( const FString& Path )
 	{
+		return Path.StartsWith( "Engine:/", ESearchCase::IgnoreCase );
+	}
+
+	// 開く操作とファイルの変更に共通の条件。読み取り専用でもドラッグとパスのコピーは使える。
+	bool CanEditAsset( const FAssetBrowserEntry& Entry )
+	{
+		return !IsEngineAsset( Entry.Path ) && NDebugUI::HasEditor( Entry.Kind );
+	}
+
+	// 種類と編集の可否を使って、この項目が選択中の分類に入るかを返す。
+	bool InCategory( int32 Category, const FAssetBrowserEntry& Entry )
+	{
+		const EAssetBrowserKind Kind = Entry.Kind; // 同梱素材も種類別の一覧では通常のファイルと同じ扱い。
 		switch ( Category )
 		{
 		case 0:
 			return true;
 		case 1:
-			return NDebugUI::HasEditor( Kind );
+			return CanEditAsset( Entry );
 		case 2:
 			return Kind == EAssetBrowserKind::SpriteSheet;
 		case 3:
@@ -376,6 +390,10 @@ namespace
 	// 右クリックしたフォルダーまたは現在地を親にして、重複しない名前を提案する。
 	void RequestNewFolder( FAssetBrowserState& State, const FString& Parent )
 	{
+		if ( IsEngineAsset( Parent ) )
+		{
+			return;
+		}
 		State.NewFolderParent = Parent;
 		State.NewFolderError.Empty();
 		State.NewFolderName.Empty();
@@ -395,6 +413,10 @@ namespace
 	// 余白とフォルダー行から同じ作成操作を呼ぶ。アセットの右クリックは専用メニューに任せる。
 	void DrawNewFolderMenu( FAssetBrowserState& State, const FString& Parent, bool bBlank )
 	{
+		if ( IsEngineAsset( Parent ) )
+		{
+			return;
+		}
 		if ( bBlank ? ImGui::BeginPopupContextWindow( "##foldercontext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems ) : ImGui::BeginPopupContextItem() )
 		{
 			if ( ImGui::MenuItem( NEditorCulture::Text( "新規フォルダー", "New Folder" ), "Ctrl+Shift+N" ) )
@@ -612,7 +634,7 @@ namespace
 			return;
 		}
 		State.LastScanTime = Now;
-		NDebugUI::ScanAssetBrowser( State, Root );
+		NDebugUI::ScanAssetBrowser( State, Root, State.bShowEngineMaterials ? Assets->GetEngineContentDirectory() : FString() );
 	}
 
 	// 一覧を描き終えてから名前を確定する。失敗したときは入力を残して修正できるようにする。
@@ -674,7 +696,9 @@ namespace
 	{
 		using NEditorCulture::Text;
 		const char* Title = Text( "新規アセット###CreateAsset", "New asset###CreateAsset" ); // 言語が変わっても同じ画面を使う。
+		ImGui::BeginDisabled( IsEngineAsset( State.Folder ) );
 		const bool bNew = ImGui::Button( Text( "    追加", "    Add" ) ); // プロジェクト内の作成操作。
+		ImGui::EndDisabled();
 		const ImVec2 MinButton = ImGui::GetItemRectMin(); // 追加操作は緑の十字で示す。
 		const ImVec2 Plus( MinButton.x + 11, MinButton.y + ImGui::GetFrameHeight() * 0.5f ); // ボタン左の余白の中央。
 		auto& Icons = *ImGui::GetWindowDrawList(); // ボタン上の印を描く。
@@ -780,7 +804,7 @@ namespace
 	void DrawManageDialog( FAssetBrowserState& State, CAssetSubsystem& Assets )
 	{
 		using EDialog = FAssetBrowserState::EDialog;
-		if ( State.Dialog == EDialog::None )
+		if ( State.Dialog == EDialog::None || IsEngineAsset( State.DialogPath ) )
 		{
 			return;
 		}
@@ -902,7 +926,7 @@ namespace
 	}
 }
 
-void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root )
+void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root, const FString& EngineRoot )
 {
 	if ( Root != State.ScannedRoot )
 	{
@@ -919,14 +943,21 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root 
 	State.VisibleCategory = -1;
 	State.VisibleEntries.Reset();
 	State.Folders.Reset();
-	State.Folders.Add( FString() );
 	const auto& Files = NFileSystem::GetPlatformFileSystem(); // フォルダーと対応ファイルを同じ走査で集める。
-	if ( !Root.IsEmpty() && Files.DirectoryExists( Root ) )
+	// 実際の場所と、ブラウザやワールドが持つパスを分け、指定された起点より下だけを調べる。
+	const auto Scan = [&]( const FString& Base, const FString& Prefix )
 	{
-		for ( int32 Index = 0; Index < State.Folders.Num(); ++Index )
+		const int32 First = State.Folders.Num(); // ほかの起点で登録したフォルダーは再走査しない。
+		State.Folders.Add( Prefix );
+		if ( Base.IsEmpty() || !Files.DirectoryExists( Base ) )
+		{
+			return;
+		}
+		for ( int32 Index = First; Index < State.Folders.Num(); ++Index )
 		{
 			const FString Folder = State.Folders[Index]; // 子の追加時に配列が移動しても使えるようコピーする。
-			const FString Directory = Folder.IsEmpty() ? Root : Root / Folder.Left( Folder.Len() - 1 ); // 末尾の区切りを除いた列挙先。
+			const FString Relative = Folder.Mid( Prefix.Len() ); // Engine:/ を OS のパスに含めない。
+			const FString Directory = Relative.IsEmpty() ? Base : Base / Relative.Left( Relative.Len() - 1 ); // 末尾の区切りを除いた列挙先。
 			const auto Visit = [&]( const FString& Name, bool bDirectory ) // リンクによる循環や Assets 外への移動を避ける。
 			{
 				if ( Name == "." || Name == ".." )
@@ -936,22 +967,33 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root 
 				const FString Path = Folder + Name; // ブラウザと配置処理は共通の相対パスを使う。
 				if ( bDirectory )
 				{
-					if ( Files.IsDirectDirectory( Root / Path ) )
+					if ( Files.IsDirectDirectory( Directory / Name ) )
 					{
 						State.Folders.Add( Path + "/" );
 					}
 					return;
 				}
 				FAssetBrowserEntry Entry; // 専用エディターのない画像やモデルも対象に含める。
-				if ( NDebugUI::TryGetAssetBrowserKind( Path, Entry.Kind ) )
+				if ( NDebugUI::TryGetAssetBrowserKind( Path, Entry.Kind ) && ( Prefix.IsEmpty() || Entry.Kind == EAssetBrowserKind::Material || Entry.Kind == EAssetBrowserKind::MaterialInstance ) )
 				{
 					Entry.Path = Path;
-					Entry.Size = Files.GetFileSize( Root / Path );
+					Entry.Size = Files.GetFileSize( Directory / Name );
 					State.Entries.Add( Entry );
 				}
 			};
 			Files.VisitDirectory( Directory, "*", Visit );
 		}
+	};
+	Scan( Root, FString() );
+	if ( State.bShowEngineMaterials && !EngineRoot.IsEmpty() && Files.IsDirectDirectory( EngineRoot / "Materials" ) && Files.IsDirectDirectory( EngineRoot / "Materials/Surface" ) )
+	{
+		State.Folders.Add( "Engine:/" );
+		State.Folders.Add( "Engine:/Materials/" );
+		Scan( EngineRoot / "Materials/Surface", "Engine:/Materials/Surface/" );
+	}
+	else if ( IsEngineAsset( State.SelectedPath ) )
+	{
+		State.SelectedPath.Empty();
 	}
 	State.Folders.Sort();
 	State.Entries.Sort( []( const FAssetBrowserEntry& A, const FAssetBrowserEntry& B ) { return A.Path < B.Path; } );
@@ -1129,7 +1171,9 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 	const float Gap = ImGui::GetStyle().ItemSpacing.x; // 操作の間隔。
 	const float GridWidth = ImGui::CalcTextSize( Text( "タイル", "Grid" ) ).x + 34; // 切替ボタンの幅。
 	const float TableWidth = ImGui::CalcTextSize( Text( "表", "Table" ) ).x + 34; // アイコンと表記を含む。
-	const float SwitchWidth = GridWidth + TableWidth + 2; // 画面右の表示切替。
+	const char* Settings = Text( "設定", "Settings" ); // 表示するコンテンツをこの一覧だけで切り替える。
+	const float SettingsWidth = ImGui::CalcTextSize( Settings ).x + ImGui::GetStyle().FramePadding.x * 2; // 言語に応じた設定ボタンの幅。
+	const float SwitchWidth = GridWidth + TableWidth + 2 + Gap + SettingsWidth; // 画面右の表示切替。
 	const bool bTree = Width >= 530.0f; // 狭い場合は現在地のボタンから選ぶ。
 	const bool bKinds = Width >= 760.0f; // 狭い場合は検索の左のボタンから選ぶ。
 	DrawNewAsset( State, OnOpen );
@@ -1164,6 +1208,19 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 		bGrid = false;
 	}
 	State.ViewMode = bGrid ? 1 : 0;
+	ImGui::SameLine();
+	if ( ImGui::Button( Settings ) )
+	{
+		ImGui::OpenPopup( "##browsersettings" );
+	}
+	if ( ImGui::BeginPopup( "##browsersettings" ) )
+	{
+		if ( ImGui::MenuItem( Text( "エンジンの表面マテリアルを表示", "Show Engine Surface Materials" ), nullptr, &State.bShowEngineMaterials ) )
+		{
+			Rescan( State, true );
+		}
+		ImGui::EndPopup();
+	}
 	ImGui::Separator();
 
 	const float Height = NMath::Max( 90.0f, ImGui::GetContentRegionAvail().y ); // 一覧と両脇の枠を同じ高さにする。
@@ -1227,7 +1284,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 		for ( int32 Index = 0; Index < State.Entries.Num(); ++Index )
 		{
 			const FAssetBrowserEntry& Entry = State.Entries[Index]; // フォルダー、種類、名前の順に絞る。
-			if ( ( State.Folder.IsEmpty() || Entry.Path.StartsWith( State.Folder ) ) && InCategory( State.Category, Entry.Kind ) && ( State.Filter.IsEmpty() || Entry.Path.Contains( State.Filter, ESearchCase::IgnoreCase ) ) )
+			if ( ( State.Folder.IsEmpty() || Entry.Path.StartsWith( State.Folder ) ) && InCategory( State.Category, Entry ) && ( State.Filter.IsEmpty() || Entry.Path.Contains( State.Filter, ESearchCase::IgnoreCase ) ) )
 			{
 				Visible.Add( Index );
 			}
@@ -1239,7 +1296,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 		for ( const int32 Index : Visible )
 		{
 			const FAssetBrowserEntry& Entry = State.Entries[Index]; // 画面外までスクロールした選択も一覧に含まれていれば有効。
-			if ( Entry.Path == State.SelectedPath && NDebugUI::HasEditor( Entry.Kind ) )
+			if ( Entry.Path == State.SelectedPath && CanEditAsset( Entry ) )
 			{
 				Open( State, OnOpen, Entry.Path );
 				break;
@@ -1250,7 +1307,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 	// 選択、ドラッグ、ダブルクリック、右クリック後の確認操作は表とタイルで共有する。
 	const auto HandleEntry = [&]( const FAssetBrowserEntry& Entry, bool bPressed )
 	{
-		const bool bEditable = NDebugUI::HasEditor( Entry.Kind ); // 専用のエディタがある場合だけ開ける。
+		const bool bEditable = CanEditAsset( Entry ); // 専用のエディタがある場合だけ開ける。
 		const bool bOpenFocused = bEnter && ImGui::IsItemFocused() && Entry.Path == State.SelectedPath; // 別のボタンの決定時に前の選択を開かない。
 		if ( bPressed || bOpenFocused || ImGui::IsItemClicked( ImGuiMouseButton_Right ) )
 		{
@@ -1281,6 +1338,10 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 		}
 		if ( ImGui::BeginPopupContextItem( "##browsercontext" ) )
 		{
+			if ( IsEngineAsset( Entry.Path ) )
+			{
+				ImGui::TextDisabled( "%s", Text( "読み取り専用", "Read only" ) );
+			}
 			if ( ImGui::MenuItem( NEditorCulture::Text( "開く", "Open in editor" ), "Ctrl+E", false, bEditable ) )
 			{
 				Open( State, OnOpen, Entry.Path );
@@ -1402,7 +1463,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 				ImGui::PushID( UI_TEXT( Entry.Path ) );
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex( 0 );
-				const bool bEditable = NDebugUI::HasEditor( Entry.Kind ); // 開けない項目は表では淡い文字にする。
+				const bool bEditable = CanEditAsset( Entry ); // 開けない項目は表では淡い文字にする。
 				if ( !bEditable )
 				{
 					ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );

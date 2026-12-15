@@ -13,6 +13,7 @@
 #include "Library/Framework/Asset/Texture/RenderTarget.h"
 #include "Library/Framework/Effect/EffectBackend.h"
 #include "Library/Framework/Render/Mesh/MeshRender.h"
+#include "Library/Framework/Render/Scene/SurfaceSceneCapture.h"
 #include "Library/DebugUI/World/WorldEditorModelPreview.h"
 #include "Library/DebugUI/World/WorldEditorModelPreviewKey.h"
 #include "Library/Framework/World/Editor/EditorSession.h"
@@ -132,6 +133,8 @@ struct FWorldEditorState
 	// ビューポートを描く描画先（パネルの大きさが変わったら作り直す）
 	float32 CameraAspect = 16.0f / 9.0f; // プロジェクトの設定がないときの確認画像の縦横比。
 	bool bShowCameraPost = false; // 色補正が成功したフレームだけ補正後の確認画像を使う。
+	CSurfaceSceneCapture CameraCapture; // 選択カメラ専用の距離と背景色。
+	CSurfaceSceneCapture ViewCapture; // 編集画面専用の距離と背景色。
 	TSharedPtr<CRenderTarget> CameraPreview; // 選択したカメラの小さい確認画像。
 	TSharedPtr<CRenderTarget> CameraPost; // 確認画像の色補正先。
 	TSharedPtr<CMaterial> CameraColor; // 主画面の色補正に使う画像を上書きしない。

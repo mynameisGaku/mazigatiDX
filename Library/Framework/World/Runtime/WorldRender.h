@@ -52,7 +52,7 @@ namespace NWorld
 	// この画面のカメラ、太陽、空を表面シェーダーに渡す。時間は秒。
 	FMaterialSceneState MakeSurfaceScene( const FWorldEnvironment& Environment, const FCamera& Camera, int32 Width, int32 Height, float32 Time );
 
-	// 背景の色や深度の別画像を必要としない表面を受け付ける。
+	// 背景の色や深度を読む表面は半透明の場合に限って受け付ける。
 	bool CanApplyMeshSurface( const CMaterial& Material );
 
 	// 指定したスロットの頂点と材質を用意する。読込・形状検査に失敗したら空を返す。

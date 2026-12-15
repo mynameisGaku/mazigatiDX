@@ -1123,6 +1123,9 @@
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneRenderer.cpp">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\Framework\Render\Scene\SurfaceSceneCapture.cpp">
+      <Filter>Library\Framework\Render\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneRenderPasses.cpp">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClCompile>
@@ -4293,6 +4296,9 @@
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneRenderer.h">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="..\Library\Framework\Render\Scene\SurfaceSceneCapture.h">
+      <Filter>Library\Framework\Render\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneRenderInputs.h">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClInclude>
@@ -7004,6 +7010,9 @@
     <None Include="..\EngineContent\Shaders\Material\SurfaceDepthPixel.hlsli">
       <Filter>EngineContent\Shaders\Material</Filter>
     </None>
+    <None Include="..\EngineContent\Shaders\Material\SurfaceSceneCapture.hlsl">
+      <Filter>EngineContent\Shaders\Material</Filter>
+    </None>
     <None Include="..\EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli">
       <Filter>EngineContent\Shaders\Material</Filter>
     </None>
@@ -7020,9 +7029,6 @@
       <Filter>EngineContent\Shaders\ModelScene</Filter>
     </None>
     <None Include="..\EngineContent\Shaders\ModelScene\ModelLighting.hlsli">
-      <Filter>EngineContent\Shaders\ModelScene</Filter>
-    </None>
-    <None Include="..\EngineContent\Shaders\ModelScene\ModelSceneOpaqueDepth.hlsl">
       <Filter>EngineContent\Shaders\ModelScene</Filter>
     </None>
   </ItemGroup>
