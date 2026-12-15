@@ -6,6 +6,8 @@
 
 C++ スクリプトの複数選択は [UE の詳細パネルが扱う共通の基底クラス](https://dev.epicgames.com/documentation/unreal-engine/API/Editor/PropertyEditor/FDetailsViewObjectRoot?application_version=5.8) と UE 5.9 の `PropertyEditor/Private/ObjectPropertyNode.cpp` を参照した。異なる型で同じ基底クラスから継承した項目だけを一括編集する。軸ごとの編集は `MathStructCustomizations.cpp`、混在したチェックを最初のクリックでオフにする操作は `SPropertyEditorBool.cpp` と `SCheckBox.cpp` に合わせた。同じアクターの部品を Ctrl で追加選択し、共通の数値をドラッグしてから取り消す。ベクトルの一軸だけを編集し、他の軸が各部品に残ることも確認する。
 
+コンテンツブラウザの「エクスプローラーで開く」は [UE のフォルダー操作](https://dev.epicgames.com/documentation/unreal-engine/sources-panel-reference-in-unreal-engine?lang=en-US) と UE 5.9 の `ContentBrowser/Private/SContentBrowser.cpp`、`PathContextMenu.cpp`、`AssetContextMenu.cpp` を参照した。フォルダーを開く、ファイルを選択する、余白で現在地を開く操作を固定タブとドロワーで共通にした。対象は右クリックした 1 件。
+
 ## 変更時の調べ方
 
 1. 該当する Epic の公式ページの図と操作説明を確認する。次に手元の `UE_5.9/Engine` で実際の初期値、パネルの順序、操作の受け取り条件、保存先を調べる。比較用の画面は開発側で用意し、利用者からの画像提供を前提にしない。

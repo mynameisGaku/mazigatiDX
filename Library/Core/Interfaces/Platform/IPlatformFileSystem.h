@@ -15,6 +15,8 @@ public:
 	virtual bool EnsureDirectory( const FString& Path ) const = 0;
 	// 別の場所を指すリンクを除くディレクトリなら真。属性を読めなければ偽。
 	virtual bool IsDirectDirectory( const FString& Path ) const = 0;
+	// OS のファイル管理画面でフォルダーを開く。bSelectFile が真なら親を開いてファイルを選ぶ。対象がない場合や起動失敗時は偽。
+	virtual bool ShowInFileManager( const FString& Path, bool bSelectFile ) const = 0;
 	// 新規ファイルだけに UTF-8 本文を書く。同名の項目がある場合や書き込み失敗は偽。
 	virtual bool WriteNewText( const FString& Path, const FString& Text ) const = 0;
 	// ワイルドカードに一致する直下の項目を同期的に通知する。見つからない場合は何も通知せず、通知先を保持しない。

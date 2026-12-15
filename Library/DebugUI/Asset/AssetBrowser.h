@@ -62,7 +62,9 @@ struct FAssetBrowserState
 	FString VisibleFolder; // 一覧を作った時点のフォルダー。
 	int32 VisibleCategory = -1; // -1 は未計算または再走査直後。
 	double LastScanTime = -100.0;
-	FString ScannedRoot;
+	FString ScannedRoot; // 現在の一覧の Assets。
+	FString ScannedEngineRoot; // Engine:/ 表示の走査元。プロジェクト外の EngineContent にも対応する。
+	TCallable<bool( const FString&, bool )> OnShowInFileManager; // 組み込み先で絶対パスの表示を引き受ける場合に指定する。第 2 引数が真ならファイルを選択。
 	FString SelectedPath;
 	FString StatusMessage;
 	bool bStatusIsError = false;

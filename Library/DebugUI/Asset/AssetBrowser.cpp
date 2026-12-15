@@ -7,6 +7,7 @@
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/Framework/Asset/AssetReferences.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Loading/AssetPathResolver.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/World/Editor/EditorPlacement.h"
 #include "Library/Framework/World/Runtime/WorldProperty.h"
@@ -410,19 +411,58 @@ namespace
 		}
 	}
 
-	// 余白とフォルダー行から同じ作成操作を呼ぶ。アセットの右クリックは専用メニューに任せる。
-	void DrawNewFolderMenu( FAssetBrowserState& State, const FString& Parent, bool bBlank )
+	// 一覧の走査元だけを使う。更新待ちで消えた項目を別の場所の同名ファイルで代用しない。
+	FString ResolveBrowserLocation( const FAssetBrowserState& State, const FString& Path, bool bSelectFile )
 	{
-		if ( IsEngineAsset( Parent ) )
+		FString Relative = Path; // 組み込み素材では Engine:/ を取り除く。
+		const FString& Root = CAssetPathResolver::IsEnginePath( Path, &Relative ) ? State.ScannedEngineRoot : State.ScannedRoot; // 一覧に表示した実際の起点。
+		const auto& Files = NFileSystem::GetPlatformFileSystem(); // クリック直前までの削除やフォルダーの置き換えを確認する。
+		if ( Root.IsEmpty() || !Files.DirectoryExists( Root ) || ( bSelectFile && Relative.IsEmpty() ) )
+		{
+			return FString();
+		}
+		FString Location = Root; // ツリーの先頭やルートの余白では起点そのものを開く。
+		const auto Parts = Relative.ParseIntoArray( "/" ); // フォルダーの末尾の区切りは除く。
+		for ( int32 Index = 0; Index < Parts.Num(); ++Index )
+		{
+			const auto& Name = Parts[Index]; // 一階層ずつ調べて、親へ戻る名前やリンクを通らない。
+			if ( !CAssetPathResolver::IsValidName( Name ) )
+			{
+				return FString();
+			}
+			Location = Location / Name;
+			const bool bFile = bSelectFile && Index + 1 == Parts.Num(); // ファイルを選ぶ場合も途中はフォルダー。
+			if ( !( bFile ? Files.FileExists( Location ) : Files.IsDirectDirectory( Location ) ) )
+			{
+				return FString();
+			}
+		}
+		return Files.GetFullPath( Location );
+	}
+
+	// 固定タブとドロワーで同じ項目を使う。素材の編集可否とは独立して保存場所を表示する。
+	void DrawShowInFileManager( FAssetBrowserState& State, const FString& Path, bool bSelectFile )
+	{
+		if ( !ImGui::MenuItem( NEditorCulture::Text( "エクスプローラーで開く", "Show in Explorer" ) ) )
 		{
 			return;
 		}
+		const FString Location = ResolveBrowserLocation( State, Path, bSelectFile ); // 検索中も現在地ではなく右クリックした素材の場所。
+		const bool bOpened = !Location.IsEmpty() && ( State.OnShowInFileManager ? State.OnShowInFileManager( Location, bSelectFile ) : NFileSystem::GetPlatformFileSystem().ShowInFileManager( Location, bSelectFile ) ); // OS の操作は選択が確定した時だけ実行する。
+		State.bStatusIsError = !bOpened;
+		State.StatusMessage = bOpened ? FString() : FString( NEditorCulture::Text( "保存場所を開けません  ", "Cannot show location  " ) ) + Path;
+	}
+
+	// 余白は現在地、ツリーは右クリックしたフォルダーを使う。組み込み素材の場所では作成を許可しない。
+	void DrawFolderMenu( FAssetBrowserState& State, const FString& Parent, bool bBlank )
+	{
 		if ( bBlank ? ImGui::BeginPopupContextWindow( "##foldercontext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems ) : ImGui::BeginPopupContextItem() )
 		{
-			if ( ImGui::MenuItem( NEditorCulture::Text( "新規フォルダー", "New Folder" ), "Ctrl+Shift+N" ) )
+			if ( !IsEngineAsset( Parent ) && ImGui::MenuItem( NEditorCulture::Text( "新規フォルダー", "New Folder" ), "Ctrl+Shift+N" ) )
 			{
 				RequestNewFolder( State, Parent );
 			}
+			DrawShowInFileManager( State, Parent, false );
 			ImGui::EndPopup();
 		}
 	}
@@ -485,7 +525,7 @@ namespace
 				Draw.AddRectFilled( ImVec2( X, Y + 2 ), ImVec2( X + 14, Y + 11 ), IM_COL32( 211, 168, 101, 255 ), 1.0f );
 			}
 			ImGui::SetItemTooltip( "%s", Folder.IsEmpty() ? *State.ScannedRoot : *Folder );
-			DrawNewFolderMenu( State, Folder, false );
+			DrawFolderMenu( State, Folder, false );
 			if ( bBranch && bOpen )
 			{
 				++Depth;
@@ -498,7 +538,7 @@ namespace
 				}
 			}
 		}
-		DrawNewFolderMenu( State, State.Folder, true );
+		DrawFolderMenu( State, State.Folder, true );
 		while ( Depth > 0 )
 		{
 			ImGui::TreePop();
@@ -939,6 +979,7 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root,
 		State.bRequestNewFolder = false;
 	}
 	State.ScannedRoot = Root;
+	State.ScannedEngineRoot = EngineRoot;
 	State.Entries.Reset();
 	State.VisibleCategory = -1;
 	State.VisibleEntries.Reset();
@@ -1346,6 +1387,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 			{
 				Open( State, OnOpen, Entry.Path );
 			}
+			DrawShowInFileManager( State, Entry.Path, true );
 			if ( ImGui::MenuItem( NEditorCulture::Text( "パスをコピー", "Copy path" ) ) )
 			{
 				ImGui::SetClipboardText( *Entry.Path );
@@ -1389,7 +1431,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 			const char* Empty = State.Filter.IsEmpty() && State.Category == 0 ? Text( "アセットなし", "No assets" ) : Text( "該当なし", "No matches" ); // 一覧の中央に状態だけを示す。
 			ImGui::SetCursorPos( ImVec2( NMath::Max( 0.0f, ( ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize( Empty ).x ) * 0.5f ), ListHeight * 0.45f ) );
 			ImGui::TextDisabled( "%s", Empty );
-			DrawNewFolderMenu( State, State.Folder, true );
+			DrawFolderMenu( State, State.Folder, true );
 		}
 		ImGui::EndChild();
 	}
@@ -1431,7 +1473,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 					}
 				}
 			}
-			DrawNewFolderMenu( State, State.Folder, true );
+			DrawFolderMenu( State, State.Folder, true );
 		}
 		ImGui::EndChild();
 	}
@@ -1481,7 +1523,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 				ImGui::PopID();
 			}
 		}
-		DrawNewFolderMenu( State, State.Folder, true );
+		DrawFolderMenu( State, State.Folder, true );
 		ImGui::EndTable();
 	}
 	if ( State.StatusMessage.IsEmpty() )

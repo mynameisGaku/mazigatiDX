@@ -3,6 +3,9 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Platform/System/FileSystemLog.h"
 #include "Library/Platform/System/WindowsInclude.h"
+#include <shlobj.h>
+#pragma comment( lib, "shell32.lib" )
+#pragma comment( lib, "ole32.lib" )
 
 namespace
 {
@@ -24,6 +27,8 @@ namespace
 		bool EnsureDirectory( const FString& Path ) const override;
 		// 別の場所を指すリンクを除くディレクトリなら真。属性を読めなければ偽。
 		bool IsDirectDirectory( const FString& Path ) const override;
+		// 指定したフォルダーの中を表示するか、ファイルを開かずに親フォルダーで選択する。
+		bool ShowInFileManager( const FString& Path, bool bSelectFile ) const override;
 		// 新規ファイルだけに UTF-8 本文を書く。同名の項目がある場合や書き込み失敗は偽。
 		bool WriteNewText( const FString& Path, const FString& Text ) const override;
 		// ワイルドカードに一致する直下の項目を順に渡す。該当なし、または通知先が空なら何もしない。
@@ -151,6 +156,45 @@ namespace
 		}
 		FindClose( Search );
 		return ( Entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) != 0 && ( ( Entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT ) == 0 || !IsReparseTagNameSurrogate( Entry.dwReserved0 ) );
+	}
+
+	bool CWindowsFileSystem::ShowInFileManager( const FString& Path, bool bSelectFile ) const
+	{
+		if ( Path.IsEmpty() || !( bSelectFile ? FileExists( Path ) : DirectoryExists( Path ) ) )
+		{
+			return false;
+		}
+		const auto Native = ToWindowsPath( GetFullPath( Path ) ).ToWide(); // 区切りを統一し、日本語や空白を含むパスをそのまま渡す。
+		const HRESULT Initialized = CoInitializeEx( nullptr, COINIT_APARTMENTTHREADED ); // 既に別の方式で COM を使っている場合はそのまま利用する。
+		if ( FAILED( Initialized ) && Initialized != RPC_E_CHANGED_MODE )
+		{
+			return false;
+		}
+		bool bOpened = false; // 失敗はエディター側で通知する。
+		if ( bSelectFile )
+		{
+			PIDLIST_ABSOLUTE Item = nullptr; // ファイルを識別する Windows の情報。関連付けられたアプリは起動しない。
+			if ( SUCCEEDED( SHParseDisplayName( Native.GetData(), nullptr, &Item, 0, nullptr ) ) && Item )
+			{
+				bOpened = SUCCEEDED( SHOpenFolderAndSelectItems( Item, 0, nullptr, 0 ) );
+				CoTaskMemFree( Item );
+			}
+		}
+		else
+		{
+			SHELLEXECUTEINFOW Request{}; // フォルダー自体を開き、エラー時は OS のダイアログを出さない。
+			Request.cbSize = sizeof( Request );
+			Request.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+			Request.lpVerb = L"explore";
+			Request.lpFile = Native.GetData();
+			Request.nShow = SW_SHOWNORMAL;
+			bOpened = ShellExecuteExW( &Request ) != FALSE;
+		}
+		if ( SUCCEEDED( Initialized ) )
+		{
+			CoUninitialize();
+		}
+		return bOpened;
 	}
 
 	bool CWindowsFileSystem::WriteNewText( const FString& Path, const FString& Text ) const
