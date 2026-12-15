@@ -1126,6 +1126,9 @@
     <ClCompile Include="..\Library\Framework\Render\Scene\SurfaceSceneCapture.cpp">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\Framework\Render\Scene\WorldReflectionCapture.cpp">
+      <Filter>Library\Framework\Render\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\Framework\Render\Scene\SceneRenderPasses.cpp">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClCompile>
@@ -4299,6 +4302,9 @@
     <ClInclude Include="..\Library\Framework\Render\Scene\SurfaceSceneCapture.h">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="..\Library\Framework\Render\Scene\WorldReflectionCapture.h">
+      <Filter>Library\Framework\Render\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="..\Library\Framework\Render\Scene\SceneRenderInputs.h">
       <Filter>Library\Framework\Render\Scene</Filter>
     </ClInclude>
@@ -7011,6 +7017,9 @@
       <Filter>EngineContent\Shaders\Material</Filter>
     </None>
     <None Include="..\EngineContent\Shaders\Material\SurfaceSceneCapture.hlsl">
+      <Filter>EngineContent\Shaders\Material</Filter>
+    </None>
+    <None Include="..\EngineContent\Shaders\Material\WorldReflectionCapture.hlsl">
       <Filter>EngineContent\Shaders\Material</Filter>
     </None>
     <None Include="..\EngineContent\Shaders\Material\SurfaceSceneDepthPixel.hlsli">

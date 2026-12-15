@@ -7,9 +7,12 @@
 int main()
 {
 	NGameMain::FOptions Options; // エディターのウィンドウ設定を維持したまま対象ゲームの描画品質を合わせる。
-	if ( const auto Assets = NCommandLine::GetValue( "assets" ); Assets.IsSet() && !Assets->IsEmpty() )
+	Options.PreferredGraphicsAPI = "DX12"; // 自動選択では屈折や水深を表示できる実装を優先する。
+	const auto Requested = NCommandLine::GetValue( "assets" ); // 通常起動でもアセット管理と同じ親フォルダーを探す。
+	const auto Assets = NFileSystem::FindDirectory( Requested.IsSet() && !Requested->IsEmpty() ? Requested.GetValue() : FString( "Assets" ) ); // 編集先の画面サイズは使わない。
+	if ( Assets.IsSet() )
 	{
-		Options.RenderLookConfigFile = NFileSystem::GetFullPath( Assets.GetValue() / "../Config/ScreenConfig.json" );
+		Options.ProjectRenderingConfigFile = NFileSystem::GetFullPath( Assets.GetValue() / "../Config/ScreenConfig.json" );
 	}
 	return NGameMain::RunGame<CEditorApplication>( Options );
 }

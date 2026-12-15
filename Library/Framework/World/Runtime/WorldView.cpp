@@ -261,9 +261,28 @@ namespace
 				FLightScope Sky( Draw, NWorld::MakeSkyLight( Environment ) ); // 空の明るさ。
 				const FMaterialSceneState SurfaceScene = NWorld::MakeSurfaceScene( Environment, ViewCamera, Width, Height, static_cast<float32>( GetScene()->GetElapsedTime() ) ); // 物体ごとに照明と投影を計算し直さない。
 				CMeshSurfacePass Surfaces( SurfaceScene, Owner, &Capture ); // 全ての配置を同じカメラで並べる。
-				Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform(), &Surfaces ); } );
-				Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix(), &Surfaces ); } );
-				Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform ) { Surfaces.AddBillboard( Board, Transform.GetWorldTransform() ); } );
+				const auto RecordGeometry = [&]( CMeshSurfacePass& Pass )
+				{
+					Meshes.Record( [&]( const FMeshRenderer& Mesh, const CTransformComponent& Transform ) { NWorld::RecordPlacedMesh( Draw, Mesh, Transform.GetWorldTransform(), &Pass ); } );
+					Models.Record( [&]( const FModelAnimator& Model, const CTransformComponent& Transform ) { Model.Record( Draw, Transform.GetWorldTransform().ToMatrix(), &Pass ); } );
+					Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform ) { Pass.AddBillboard( Board, Transform.GetWorldTransform() ); } );
+				};
+				RecordGeometry( Surfaces );
+				Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size )
+				{
+					NWorld::DrawSky( Draw, Environment, Size, Size, Camera );
+					FCameraScope FaceCamera( Draw, Camera ); // 撮影の終了後にプレイヤーの視点を復元する。
+					if ( !FaceCamera.IsPushed() )
+					{
+						return false;
+					}
+					Draw.Depth( FDepthState::Normal() );
+					const auto Face = NWorld::MakeSurfaceScene( Environment, Camera, Size, Size, SurfaceScene.Time ); // 撮影中の時刻を固定する。
+					CMeshSurfacePass Reflected( Face, nullptr, nullptr, true ); // 反射像に別のガラスを描いて再帰するのを防ぐ。
+					RecordGeometry( Reflected );
+					Reflected.RecordTranslucency( Draw );
+					return true;
+				} );
 				Surfaces.RecordTranslucency( Draw );
 			}
 			Draw.Depth( FDepthState::ReadOnly() );

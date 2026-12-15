@@ -9,6 +9,7 @@
 #include "Library/Framework/Asset/Model/StaticModelSurfaceData.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/MaterialSubsystem.h"
+#include "Library/Framework/Render/Scene/SurfaceSceneCapture.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Framework/World/Mesh/EditMeshPrimitives.h"
 #include "Library/Framework/World/Definition/WorldHierarchy.h"
@@ -488,7 +489,7 @@ void NWorldEditorUI::DrawMeshToolbar( FWorldEditorState& S )
 //=============================================================================
 namespace
 {
-	// 確定時に一度だけ読み込む。未対応の描画や壊れたファイルで既存の割り当てと履歴を失わないようにする。
+	// 確定時に一度だけ読み込む。表面に使えない材質は拒否し、表示だけができない場合は警告する。
 	bool CanAssignMaterial( FState& S, const FString& Path )
 	{
 		if ( Path.IsEmpty() )
@@ -501,6 +502,12 @@ namespace
 		{
 			NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "メッシュに使用できないマテリアル：", "Unsupported mesh material: " ) + Path, true );
 			return false;
+		}
+		const auto& Program = Material->GetProgram(); // プレビューに対応しない場合も保存先のマテリアルは変更できる。
+		if ( !CSurfaceSceneCapture::SupportsInputs( Program.bUsesOpaqueDepth, Program.bUsesGlassTransmission ) )
+		{
+			NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "割り当て済み。表示には DX12 で再起動してください", "Assigned. Restart with DX12 to preview." ), true );
+			return true;
 		}
 		if ( Materials->GetCapabilities().bPixelShaders && !Material->PrepareShaders() )
 		{
@@ -657,6 +664,7 @@ namespace
 			NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "変更できるマテリアルスロットがありません", "No editable material slots" ), true );
 			return 0;
 		}
+		NWorldEditorUI::SetStatus( S, FString() ); // 以前の警告が次の割り当てに残らないようにする。
 		if ( !CanAssignMaterial( S, Path ) )
 		{
 			return 0;

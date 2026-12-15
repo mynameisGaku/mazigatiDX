@@ -65,7 +65,7 @@ CStartupBackend::~CStartupBackend()
 	}
 }
 
-bool CStartupBackend::Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError, ERenderLook ProjectLook )
+bool CStartupBackend::Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError, ERenderLook ProjectLook, const FString& PreferredAPI )
 {
 	OutError = FString();
 	if ( Source[0] )
@@ -108,6 +108,11 @@ bool CStartupBackend::Select( const FString& CommandLine, const FString& Project
 			OutError = FString::Printf( "Invalid or unavailable graphics API '%s' from %s. Available: %s.", *Name, Origin, *Choices );
 			return false;
 		}
+	}
+	else if ( const auto* Preferred = Available.FindByPredicate( [&]( EPlatformBackend Backend ) { return PreferredAPI.Equals( NBackendSelection::GetName( Backend ), ESearchCase::IgnoreCase ); } ) )
+	{
+		Selected = *Preferred;
+		Origin = "Auto (application preference)";
 	}
 	else if ( Selected == EPlatformBackend::Null )
 	{

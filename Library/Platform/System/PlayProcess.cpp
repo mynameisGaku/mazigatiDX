@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "PlayProcess.h"
 #include "Library/Core/Render/RenderLook.h"
+#include "Library/Platform/BackendSelection.h"
 #include "Library/Platform/System/CommandLine.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Core/Memory/Memory.h"
@@ -43,7 +44,15 @@ namespace
 			Startup.StartupInfo.wShowWindow = SW_HIDE;
 		}
 		HANDLE Allowed[] = { Mapping, Parent }; // 無名の共有領域と起動元の生存確認用。
-		FString Args = ViewportBackend ? FString::Printf( " --play-viewport --backend=%s", bHeadless ? "null" : ViewportBackend ) : FString( bHeadless ? " --backend=null" : "" ); // 中央へ表示する場合だけ編集側の描画実装に合わせる。
+		FString Args = ViewportBackend ? FString::Printf( " --play-viewport --backend=%s", bHeadless ? "null" : ViewportBackend ) : FString( bHeadless ? " --backend=null" : "" ); // 中央に表示する場合は編集側と同じ描画実装を使う。
+		if ( !ViewportBackend && !bHeadless )
+		{
+			const auto Backend = NBackendSelection::GetRequested(); // 別ウィンドウではゲーム側が自動選択のときだけ編集側に合わせる。
+			if ( Backend != EPlatformBackend::Null )
+			{
+				Args += FString::Printf( " --backend-default=%s", NBackendSelection::GetName( Backend ) );
+			}
+		}
 		if ( const auto Look = NCommandLine::GetValue( "dx12-look" ); !bHeadless && Look.IsSet() )
 		{
 			ERenderLook Mode = ERenderLook::Compat; // 明示した見た目は再生時にも優先する。入力そのものは渡さない。

@@ -45,7 +45,7 @@ struct FAssetBrowserState
 {
 	FString Filter;
 	int32 ViewMode = -1; // -1 は初回、0 は表、1 はタイル。固定する際に現在の表示を引き継ぐ。
-	bool bShowEngineMaterials = false; // この一覧に同梱の表面マテリアルを読み取り専用で表示する。
+	bool bShowEngineContent = true; // 同梱素材は EngineContent ツリーから読み取り専用で参照する。
 	bool bFocusSearch = false; // 表示直後の一度だけ検索へ入力を移す。
 	bool bActiveView = false; // 現在の一覧での選択を詳細パネルに渡すか。
 	bool bFocusWindow = false; // 別のタブの後ろにある一覧を次回の描画時に手前へ出す。
@@ -91,7 +91,7 @@ struct FAssetBrowserState
 
 namespace NDebugUI
 {
-	// 指定された Assets と、表示を許可した EngineRoot の表面材質を走査する。リンクや存在しないフォルダーは飛ばす。
+	// 指定された Assets と、表示を許可した EngineRoot から対応するアセットを集める。リンクや存在しないフォルダーは飛ばす。
 	void ScanAssetBrowser( FAssetBrowserState& State, const FString& Root, const FString& EngineRoot = FString() );
 	// 画面から指定した素材を一覧で選択する。再走査しても相対名が見つからなければ偽。
 	bool RevealAsset( FAssetBrowserState& State, const FString& AssetPath );

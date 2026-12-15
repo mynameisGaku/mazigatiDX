@@ -1,5 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "SurfaceSceneCapture.h"
+#include "WorldReflectionCapture.h"
+#include "Library/Framework/Material/MaterialSceneDepth.h"
 
 #include "Library/Core/Interfaces/Render/IRenderTextureResources.h"
 #include "Library/Core/Thread/GameThread.h"
@@ -12,6 +14,13 @@
 
 namespace
 {
+	// 編集時の適用判定と実際の描画で同じ画像形式を要求する。
+	bool QueryInputs( bool bNeedsDepth, bool bNeedsColor, FRenderTargetCapabilities& Caps )
+	{
+		auto* Resources = GetAppSubsystem<IRenderTextureResources>(); // 名前ではなく起動中の描画実装の対応形式で判定する。
+		return Resources && Resources->GetRenderTargetCapabilities( Caps ) && ( !bNeedsDepth || ( Caps.bR32FloatRenderTarget && Caps.bReadableDepthD32 ) ) && ( !bNeedsColor || Caps.bRGBA16FRenderTarget );
+	}
+
 	// シェーダーから読む位置と書き先の画素が一対一で対応するか。
 	bool Matches( const TSharedPtr<CRenderTarget>& Image, const FRenderTargetDesc& View )
 	{
@@ -42,6 +51,12 @@ namespace
 	}
 }
 
+bool CSurfaceSceneCapture::SupportsInputs( bool bNeedsDepth, bool bNeedsColor )
+{
+	FRenderTargetCapabilities Caps; // この時点では画像を確保しない。
+	return ( !bNeedsDepth && !bNeedsColor ) || QueryInputs( bNeedsDepth, bNeedsColor, Caps );
+}
+
 bool CSurfaceSceneCapture::Prepare( CAssetSubsystem& Assets, const CRenderTarget& View, bool bNeedsDepth, bool bNeedsColor, FString* OutMessage )
 {
 	const auto& Source = View.GetDesc(); // 背景画像は同じ画面内で共有する。
@@ -57,9 +72,8 @@ bool CSurfaceSceneCapture::Prepare( CAssetSubsystem& Assets, const CRenderTarget
 		return true;
 	}
 
-	auto* Resources = GetAppSubsystem<IRenderTextureResources>(); // 描画 API ごとの対応形式を一度だけ調べる。
-	FRenderTargetCapabilities Caps; // 対応外の画像を作ってから読み込むことを防ぐ。
-	if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) || ( bNeedsDepth && ( !Caps.bR32FloatRenderTarget || !Caps.bReadableDepthD32 ) ) || ( bNeedsColor && !Caps.bRGBA16FRenderTarget ) )
+	FRenderTargetCapabilities Caps; // 対応形式と色の変換方法をまとめて取得する。
+	if ( !QueryInputs( bNeedsDepth, bNeedsColor, Caps ) )
 	{
 		if ( OutMessage )
 		{
@@ -108,6 +122,34 @@ bool CSurfaceSceneCapture::Prepare( CAssetSubsystem& Assets, const CRenderTarget
 	}
 	*this = MoveTemp( Next );
 	return true;
+}
+
+TSharedPtr<CMaterialSceneDepth> CSurfaceSceneCapture::PrepareGlassDepth( CAssetSubsystem& Assets, const CRenderTarget& View )
+{
+	const auto& Desc = View.GetDesc(); // 水面の画素と同じ位置を参照する。
+	if ( !GlassDepth || GlassDepth->GetWidth() != Desc.Width || GlassDepth->GetHeight() != Desc.Height )
+	{
+		GlassDepth = CMaterialSceneDepth::Create( Assets, View.GetPath() + FString::Printf( ".GlassDepth.%dx%d", Desc.Width, Desc.Height ), Desc.Width, Desc.Height );
+	}
+	return GlassDepth;
+}
+
+TSharedPtr<CRenderTarget> CSurfaceSceneCapture::RecordReflection( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, const FVector3& Origin, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( const FCamera&, int32 )>& DrawScene )
+{
+	constexpr float32 UpdateInterval = 0.2f; // カメラの向きは毎フレーム反映し、周囲の撮影は毎秒五回までに抑える。
+	if ( ReflectionAtlas && Revision == ReflectionRevision && Time >= ReflectionTime && Time - ReflectionTime < UpdateInterval && ( Origin - ReflectionOrigin ).LengthSquared() < 0.0001f )
+	{
+		return ReflectionAtlas;
+	}
+	if ( !Reflection )
+	{
+		Reflection = MakeShared<CWorldReflectionCapture>();
+	}
+	ReflectionAtlas = Reflection->Record( Draw, Assets, View, Origin, FarPlane, DrawScene );
+	ReflectionOrigin = Origin;
+	ReflectionTime = Time;
+	ReflectionRevision = Revision;
+	return ReflectionAtlas;
 }
 
 bool CSurfaceSceneCapture::RecordDepth( FDrawContext& Draw, const CRenderTarget& Owner, float32 NearPlane, float32 FarPlane, bool bOrthographic ) const

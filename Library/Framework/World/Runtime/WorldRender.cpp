@@ -4,6 +4,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/MaterialSubsystem.h"
 #include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Render/Camera/Camera.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
 #include "Library/Math/MathUtils.h"
@@ -179,7 +180,22 @@ TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVe
 	}
 	auto* Materials = GetAppSubsystem<CMaterialSubsystem>(); // 読み込みと再利用は既存のマテリアル管理に任せる。
 	auto Material = Materials ? Materials->LoadMaterial( Path ) : TSharedPtr<CMaterial>(); // 同じパスの定義をスロット間で共有する。
-	if ( !Material || !CanApplyMeshSurface( *Material ) || !Material->PrepareShaders() )
+	if ( !Material || !CanApplyMeshSurface( *Material ) )
+	{
+		return nullptr;
+	}
+	bool bReady = false; // ガラスは全周画像を使う版を優先し、同梱の生成ソースが一致すれば再コンパイルを省く。
+	if ( Material->GetProgram().bUsesGlassTransmission )
+	{
+		if ( auto* Assets = GetAppSubsystem<CAssetSubsystem>() )
+		{
+			FMaterialHlslFeatures Features; // 反射画像を利用するガラスの版。
+			Features.bEnvironmentMap = true;
+			const auto File = Assets->ResolvePath( "Engine:/Shaders/Material/GlassStudio.ps5.gxshader" ); // ファイルがない場合は通常の生成を使う。
+			bReady = Material->PrepareSurfaceShaderVariant( Features, File.Get( FString() ) );
+		}
+	}
+	if ( !bReady && !Material->PrepareShaders() )
 	{
 		return nullptr;
 	}

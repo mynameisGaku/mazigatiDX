@@ -35,6 +35,12 @@ namespace NGameMain
 
 		// 編集対象が別のプロジェクトなら、描画品質だけこのファイルから読む。空なら画面と同じ設定を使う。
 		FString RenderLookConfigFile;
+
+		// 編集対象の描画設定。画面寸法は変えず、見た目と Auto 時の描画 API を読み込む。
+		FString ProjectRenderingConfigFile;
+
+		// すべての指定が Auto のときに優先する実装名。組み込まれていなければ従来の順で選ぶ。
+		FString PreferredGraphicsAPI;
 	};
 
 	// 準備 -> RunEngine -> 後片付けの本体。RunEngine には、設定ファイルを反映したウィンドウの設定が渡され、終了コードを返す。

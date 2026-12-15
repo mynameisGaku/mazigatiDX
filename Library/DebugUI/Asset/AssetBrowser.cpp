@@ -290,10 +290,19 @@ namespace
 		return bPressed;
 	}
 
+	constexpr char EnginePrefix[] = "Engine:/"; // 参照に使うパスをプロジェクト内の同名フォルダーと区別する。
+	constexpr char EngineDisplayName[] = "EngineContent"; // ツリーと現在地に表示する配布フォルダーの名前。
+
 	// エンジンから配布した素材とフォルダーは、一覧から変更しない。
 	bool IsEngineAsset( const FString& Path )
 	{
-		return Path.StartsWith( "Engine:/", ESearchCase::IgnoreCase );
+		return Path.StartsWith( EnginePrefix, ESearchCase::IgnoreCase );
+	}
+
+	// 空のパスはプロジェクト側のルート。EngineContent はその外側に並ぶ。
+	bool IsInFolder( const FString& Path, const FString& Folder )
+	{
+		return Folder.IsEmpty() ? !IsEngineAsset( Path ) : Path.StartsWith( Folder );
 	}
 
 	// 開く操作とファイルの変更に共通の条件。読み取り専用でもドラッグとパスのコピーは使える。
@@ -476,7 +485,7 @@ namespace
 		for ( int32 Index = 0; Index < State.Folders.Num(); ++Index )
 		{
 			const FString& Folder = State.Folders[Index]; // ルートは空文字、それ以外は末尾が / の相対パス。
-			int32 Level = 0; // この項目の深さ。
+			int32 Level = IsEngineAsset( Folder ) ? -1 : 0; // Engine:/ に含まれる区切りを階層に数えない。
 			for ( int32 I = 0; I < Folder.Len(); ++I )
 			{
 				Level += Folder[I] == '/';
@@ -486,7 +495,7 @@ namespace
 				ImGui::TreePop();
 				--Depth;
 			}
-			const bool bBranch = State.Folders.IsValidIndex( Index + 1 ) && State.Folders[Index + 1].StartsWith( Folder ); // 次が子なら開閉できる。
+			const bool bBranch = State.Folders.IsValidIndex( Index + 1 ) && IsInFolder( State.Folders[Index + 1], Folder ); // 次が子なら開閉できる。
 			ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick; // 名前のクリックと枝の展開を分ける。
 			if ( !bBranch )
 			{
@@ -500,12 +509,16 @@ namespace
 			{
 				Flags |= ImGuiTreeNodeFlags_DefaultOpen;
 			}
-			if ( State.bRevealFolder && State.Folder.StartsWith( Folder ) )
+			if ( State.bRevealFolder && IsInFolder( State.Folder, Folder ) )
 			{
 				ImGui::SetNextItemOpen( true );
 			}
 			const FString Path = Folder.Left( NMath::Max( 0, Folder.Len() - 1 ) ); // 除いた末尾の区切りより一つ前から名前を取る。
-			const char* Name = Folder.IsEmpty() ? NEditorCulture::Text( "コンテンツ", "Content" ) : *Path + ( Path.FindLast( "/" ) + 1 ); // パス表示と内部 ID を分離する。
+			const char* Name = *Path + ( Path.FindLast( "/" ) + 1 ); // 通常は末尾のフォルダー名を表示する。
+			if ( Level == 0 )
+			{
+				Name = Folder.IsEmpty() ? NEditorCulture::Text( "コンテンツ", "Content" ) : EngineDisplayName;
+			}
 			const bool bOpen = ImGui::TreeNodeEx( Folder.IsEmpty() ? "##contentroot" : *Folder, Flags, "     %s", Name ); // 先頭にフォルダーの図柄を描く余白を確保。
 			if ( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
 			{
@@ -524,7 +537,8 @@ namespace
 				Draw.AddRectFilled( ImVec2( X, Y ), ImVec2( X + 6, Y + 3 ), IM_COL32( 186, 144, 75, 255 ), 1.0f );
 				Draw.AddRectFilled( ImVec2( X, Y + 2 ), ImVec2( X + 14, Y + 11 ), IM_COL32( 211, 168, 101, 255 ), 1.0f );
 			}
-			ImGui::SetItemTooltip( "%s", Folder.IsEmpty() ? *State.ScannedRoot : *Folder );
+			const FString& Root = Folder.IsEmpty() ? State.ScannedRoot : State.ScannedEngineRoot; // 同名のフォルダーも実際の位置で見分ける。
+			ImGui::SetItemTooltip( "%s", Level == 0 ? *Root : *Folder );
 			DrawFolderMenu( State, Folder, false );
 			if ( bBranch && bOpen )
 			{
@@ -532,7 +546,7 @@ namespace
 			}
 			else if ( bBranch )
 			{
-				while ( State.Folders.IsValidIndex( Index + 1 ) && State.Folders[Index + 1].StartsWith( Folder ) )
+				while ( State.Folders.IsValidIndex( Index + 1 ) && IsInFolder( State.Folders[Index + 1], Folder ) )
 				{
 					++Index;
 				}
@@ -600,11 +614,13 @@ namespace
 	void DrawBreadcrumbs( FAssetBrowserState& State, float Width )
 	{
 		using NEditorCulture::Text;
-		const char* Root = Text( "コンテンツ", "Content" ); // プロジェクトの Assets に対応する表示名。
 		const FString Current = State.Folder; // 移動してもクリックしたフレーム中の区切り位置を保つ。
+		const bool bEngine = IsEngineAsset( Current ); // 同梱素材の起点はプロジェクトから独立したボタンにする。
+		const char* Root = bEngine ? EngineDisplayName : Text( "コンテンツ", "Content" ); // ツリーと同じ表示名。
+		const int32 Offset = bEngine ? static_cast<int32>( sizeof( EnginePrefix ) - 1 ) : 0; // 起点より下の最初の文字。
 		const auto& Style = ImGui::GetStyle(); // 階層ごとのボタンの余白と区切りの幅を数える。
-		float Required = ImGui::CalcTextSize( Root ).x + ImGui::CalcTextSize( *Current ).x + Style.FramePadding.x * 2; // パンくずの表示に必要な幅。
-		for ( int32 I = 0; I < Current.Len(); ++I )
+		float Required = ImGui::CalcTextSize( Root ).x + ImGui::CalcTextSize( *Current + Offset ).x + Style.FramePadding.x * 2; // パンくずの表示に必要な幅。
+		for ( int32 I = Offset; I < Current.Len(); ++I )
 		{
 			if ( Current[I] == '/' )
 			{
@@ -613,8 +629,8 @@ namespace
 		}
 		if ( Width < Required || ImGui::GetWindowWidth() < 560 )
 		{
-			const char* Caption = Current.IsEmpty() ? Root : *Current; // 狭い画面ではツリーをメニュー内に展開する。
-			if ( ImGui::Button( Caption, ImVec2( NMath::Max( 30.0f, Width ), 0 ) ) )
+			const FString Caption = Current.Len() == Offset ? FString( Root ) : FString( Root ) / Current.Mid( Offset ); // 狭い画面でも参照元を表示する。
+			if ( ImGui::Button( *Caption, ImVec2( NMath::Max( 30.0f, Width ), 0 ) ) )
 			{
 				ImGui::OpenPopup( "##folderpicker" );
 			}
@@ -633,9 +649,9 @@ namespace
 		ImGui::PushStyleColor( ImGuiCol_Button, IM_COL32( 0, 0, 0, 0 ) );
 		if ( ImGui::Button( Root ) )
 		{
-			Navigate( State, FString() );
+			Navigate( State, Current.Left( Offset ) );
 		}
-		int32 Start = 0; // 表示する階層名の先頭。
+		int32 Start = Offset; // 表示する階層名の先頭。
 		while ( Start < Current.Len() )
 		{
 			const int32 End = Current.Find( "/", ESearchCase::CaseSensitive, Start ); // 階層の終端。
@@ -674,7 +690,7 @@ namespace
 			return;
 		}
 		State.LastScanTime = Now;
-		NDebugUI::ScanAssetBrowser( State, Root, State.bShowEngineMaterials ? Assets->GetEngineContentDirectory() : FString() );
+		NDebugUI::ScanAssetBrowser( State, Root, State.bShowEngineContent ? Assets->GetEngineContentDirectory() : FString() );
 	}
 
 	// 一覧を描き終えてから名前を確定する。失敗したときは入力を残して修正できるようにする。
@@ -1015,7 +1031,7 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root,
 					return;
 				}
 				FAssetBrowserEntry Entry; // 専用エディターのない画像やモデルも対象に含める。
-				if ( NDebugUI::TryGetAssetBrowserKind( Path, Entry.Kind ) && ( Prefix.IsEmpty() || Entry.Kind == EAssetBrowserKind::Material || Entry.Kind == EAssetBrowserKind::MaterialInstance ) )
+				if ( NDebugUI::TryGetAssetBrowserKind( Path, Entry.Kind ) )
 				{
 					Entry.Path = Path;
 					Entry.Size = Files.GetFileSize( Directory / Name );
@@ -1026,18 +1042,25 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root,
 		}
 	};
 	Scan( Root, FString() );
-	if ( State.bShowEngineMaterials && !EngineRoot.IsEmpty() && Files.IsDirectDirectory( EngineRoot / "Materials" ) && Files.IsDirectDirectory( EngineRoot / "Materials/Surface" ) )
+	if ( State.bShowEngineContent && !EngineRoot.IsEmpty() && Files.DirectoryExists( EngineRoot ) )
 	{
-		State.Folders.Add( "Engine:/" );
-		State.Folders.Add( "Engine:/Materials/" );
-		Scan( EngineRoot / "Materials/Surface", "Engine:/Materials/Surface/" );
+		Scan( EngineRoot, EnginePrefix );
 	}
 	else if ( IsEngineAsset( State.SelectedPath ) )
 	{
 		State.SelectedPath.Empty();
 	}
-	State.Folders.Sort();
-	State.Entries.Sort( []( const FAssetBrowserEntry& A, const FAssetBrowserEntry& B ) { return A.Path < B.Path; } );
+	// 起動時に展開されるプロジェクトの先頭に、閉じた同梱素材のルートを並べる。
+	State.Folders.Sort( []( const FString& A, const FString& B )
+	{
+		const bool bEngine = IsEngineAsset( A ); // プロジェクトに EngineContent という名前のフォルダーがあっても混ぜない。
+		return bEngine != IsEngineAsset( B ) ? bEngine : A < B;
+	} );
+	State.Entries.Sort( []( const FAssetBrowserEntry& A, const FAssetBrowserEntry& B )
+	{
+		const bool bEngine = IsEngineAsset( A.Path ); // プロジェクトの素材を同梱品より前に並べる。
+		return bEngine != IsEngineAsset( B.Path ) ? !bEngine : A.Path < B.Path;
+	} );
 	if ( !State.Folder.IsEmpty() && State.Folders.Find( State.Folder ) == INDEX_NONE )
 	{
 		State.Folder.Empty();
@@ -1047,6 +1070,10 @@ void NDebugUI::ScanAssetBrowser( FAssetBrowserState& State, const FString& Root,
 
 bool NDebugUI::RevealAsset( FAssetBrowserState& State, const FString& AssetPath )
 {
+	if ( IsEngineAsset( AssetPath ) )
+	{
+		State.bShowEngineContent = true;
+	}
 	Rescan( State, true );
 	for ( const auto& Entry : State.Entries )
 	{
@@ -1256,7 +1283,7 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 	}
 	if ( ImGui::BeginPopup( "##browsersettings" ) )
 	{
-		if ( ImGui::MenuItem( Text( "エンジンの表面マテリアルを表示", "Show Engine Surface Materials" ), nullptr, &State.bShowEngineMaterials ) )
+		if ( ImGui::MenuItem( Text( "EngineContent を表示", "Show Engine Content" ), nullptr, &State.bShowEngineContent ) )
 		{
 			Rescan( State, true );
 		}
@@ -1322,10 +1349,18 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 		State.VisibleFolder = State.Folder;
 		Visible.Reset();
 		Visible.Reserve( State.Entries.Num() );
+		const FString Filter = State.Filter.Replace( "\\", "/" ); // エクスプローラーから貼り付けた区切りも扱う。
+		const bool bSearchAll = State.Folder.IsEmpty() && !Filter.IsEmpty(); // プロジェクトのルートで検索したときは同梱素材も対象にする。
+		const FString EngineFilter = Filter.Equals( EngineDisplayName, ESearchCase::IgnoreCase ) ? FString( EnginePrefix ) : Filter.Replace( "EngineContent/", EnginePrefix, ESearchCase::IgnoreCase ); // 表示名でも Engine:/ でも同梱素材を検索できる。
 		for ( int32 Index = 0; Index < State.Entries.Num(); ++Index )
 		{
 			const FAssetBrowserEntry& Entry = State.Entries[Index]; // フォルダー、種類、名前の順に絞る。
-			if ( ( State.Folder.IsEmpty() || Entry.Path.StartsWith( State.Folder ) ) && InCategory( State.Category, Entry ) && ( State.Filter.IsEmpty() || Entry.Path.Contains( State.Filter, ESearchCase::IgnoreCase ) ) )
+			if ( ( !bSearchAll && !IsInFolder( Entry.Path, State.Folder ) ) || !InCategory( State.Category, Entry ) )
+			{
+				continue;
+			}
+			const FString& Query = IsEngineAsset( Entry.Path ) ? EngineFilter : Filter; // プロジェクト内の同名フォルダーは元の入力で照合する。
+			if ( Query.IsEmpty() || Entry.Path.Contains( Query, ESearchCase::IgnoreCase ) )
 			{
 				Visible.Add( Index );
 			}

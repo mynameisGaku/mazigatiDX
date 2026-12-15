@@ -6,6 +6,7 @@
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Render/Scene/SurfaceSceneCapture.h"
 #include "Library/Framework/Material/Material.h"
+#include "Library/Framework/Material/MaterialSceneDepth.h"
 
 namespace
 {
@@ -45,7 +46,7 @@ bool CMeshSurfacePass::NeedsSceneInput( const FMeshRenderer& Mesh )
 	return false;
 }
 
-CMeshSurfacePass::CMeshSurfacePass( const FMaterialSceneState& InScene, const CRenderTarget* InView, CSurfaceSceneCapture* InCapture ) : Scene( InScene ), View( InView ), Capture( InCapture )
+CMeshSurfacePass::CMeshSurfacePass( const FMaterialSceneState& InScene, const CRenderTarget* InView, CSurfaceSceneCapture* InCapture, bool bInReflectionView ) : Scene( InScene ), View( InView ), Capture( InCapture ), bReflectionView( bInReflectionView )
 {
 }
 
@@ -66,7 +67,11 @@ bool CMeshSurfacePass::RecordSurface( FDrawContext& Draw, const TSharedPtr<const
 		return false;
 	}
 	const auto& Program = Surface->Material->GetProgram(); // ガラスは深度と色の両方を必要とする。
-	if ( Program.bUsesOpaqueDepth && ( !bNeedsDepth || ( Program.bUsesGlassTransmission && !bNeedsColor ) ) )
+	if ( bReflectionView && Program.bUsesGlassTransmission )
+	{
+		return true; // 撮影するガラス自身を映さず、元の不透明な形状にも戻さない。
+	}
+	if ( !bReflectionView && Program.bUsesOpaqueDepth && ( !bNeedsDepth || ( Program.bUsesGlassTransmission && !bNeedsColor ) ) )
 	{
 		auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 用意できなければ元の形状と材質で描く。
 		if ( !View || !Capture || !Assets || !Capture->Prepare( *Assets, *View, true, Program.bUsesGlassTransmission ) )
@@ -91,6 +96,69 @@ void CMeshSurfacePass::AddBillboard( const FBillboard& Billboard, const FTransfo
 	}
 }
 
+void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bool( const FCamera&, int32 )>& DrawScene, uint32 Revision )
+{
+	if ( !bNeedsColor || bReflectionView || !View || !Capture || Scene.EnvironmentMap )
+	{
+		return;
+	}
+	auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 画面外の反射が準備できない場合も通常のガラスは描く。
+	if ( !Assets )
+	{
+		return;
+	}
+	FVector3 Sum = FVector3::Zero; // 一つの視点で全ガラスに共有する撮影位置。
+	int32 Count = 0; // 水や看板を撮影位置の平均に含めない。
+	for ( const auto& Item : Surfaces )
+	{
+		if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission )
+		{
+			Sum += Item.World.TransformPoint( Item.Surface->LocalCenter );
+			++Count;
+		}
+	}
+	if ( Count > 0 )
+	{
+		ReflectionAtlas = Capture->RecordReflection( Draw, *Assets, *View, Sum / static_cast<float32>( Count ), Scene.FarPlane, Scene.Time, Revision, DrawScene );
+	}
+}
+
+TSharedPtr<CRenderTarget> CMeshSurfacePass::RecordGlassDepth( FDrawContext& Draw ) const
+{
+	auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // この視点に必要なときだけ深度の作業領域を用意する。
+	const auto Depth = Assets ? Capture->PrepareGlassDepth( *Assets, *View ) : nullptr; // 通常の深度と分けて水底を残す。
+	if ( !Depth )
+	{
+		return nullptr;
+	}
+	const auto Previous = Draw.GetCulling(); // 鏡映したメッシュも色と同じ面を記録する。
+	const auto Blend = Draw.GetBlendState(); // 深度の記録中だけ上書きに切り替える。
+	const bool bComplete = Draw.TryRecord( [&]()
+	{
+		if ( !Depth->Begin( Draw, Scene ) )
+		{
+			return false;
+		}
+		for ( const auto& Item : Surfaces )
+		{
+			if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission )
+			{
+				Draw.Culling( Item.Culling );
+				if ( !Item.Surface->Material->DrawSurfaceMesh( Draw, Item.Surface->Geometry, Item.World, FColor32::White ) )
+				{
+					Depth->End( Draw );
+					return false;
+				}
+			}
+		}
+		Depth->End( Draw );
+		Draw.Culling( Previous );
+		Draw.SetBlendState( Blend );
+		return true;
+	} ); // 途中まで書いた深度は使わない。
+	return bComplete ? Depth->GetTarget() : nullptr;
+}
+
 void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 {
 	if ( Order.IsEmpty() )
@@ -107,10 +175,36 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 		if ( bNeedsColor )
 		{
 			Background->OpaqueColor = Capture->GetColor();
+			Background->ReflectionAtlas = ReflectionAtlas;
+			if ( Surfaces.FindByPredicate( []( const FPlacedSurface& Item ) { const auto& Program = Item.Surface->Material->GetProgram(); return Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission; } ) )
+			{
+				Background->GlassDepthImage = RecordGlassDepth( Draw );
+			}
 		}
 	}
 	Draw.Depth( FDepthState::ReadOnly() );
 	Draw.Blend( EDrawBlend::Alpha );
+	const bool bSplitWater = Background && Background->GlassDepthImage; // ガラスと水の両方があるときだけ前後に分ける。
+	const auto DrawWater = [&]( bool bFront )
+	{
+		Background->bInFrontOfGlass = bFront;
+		for ( const FSortKey& Key : Order )
+		{
+			if ( !Key.bBoard )
+			{
+				const auto& Item = Surfaces[Key.Index]; // 複数の水面は従来の奥からの順を維持する。
+				const auto& Program = Item.Surface->Material->GetProgram(); // 水深を使う表面だけ二回に分ける。
+				if ( Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission )
+				{
+					DrawSurface( Draw, *Item.Surface, Background.GetValue(), Item.World, Item.Culling );
+				}
+			}
+		}
+	};
+	if ( bSplitWater )
+	{
+		DrawWater( false );
+	}
 	for ( const FSortKey& Key : Order )
 	{
 		if ( Key.bBoard )
@@ -122,7 +216,7 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 		{
 			const auto& Item = Surfaces[Key.Index]; // 描画に失敗した範囲だけを取り消す。
 			const auto& Program = Item.Surface->Material->GetProgram(); // 水は距離だけを使い、ガラスは直前までの色を使う。
-			if ( Program.bUsesOpaqueDepth && !Background )
+			if ( Program.bUsesOpaqueDepth && !bReflectionView && ( !Background || ( bSplitWater && !Program.bUsesGlassTransmission ) ) )
 			{
 				continue;
 			}
@@ -135,13 +229,18 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 					continue;
 				}
 			}
-			DrawSurface( Draw, *Item.Surface, Program.bUsesOpaqueDepth ? Background.GetValue() : Scene, Item.World, Item.Culling );
+			DrawSurface( Draw, *Item.Surface, Program.bUsesOpaqueDepth && Background ? Background.GetValue() : Scene, Item.World, Item.Culling );
 		}
+	}
+	if ( bSplitWater )
+	{
+		DrawWater( true );
 	}
 	Draw.SetBlendState( Previous );
 	Draw.Depth( FDepthState::Normal() );
 	bNeedsDepth = false;
 	bNeedsColor = false;
+	ReflectionAtlas.Reset();
 	Order.Reset();
 	Surfaces.Reset();
 	Boards.Reset();

@@ -824,9 +824,10 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	FMaterialCompiled& Data = GetCompiled(); // シェーダーとパラメーターの配置を持つ材質の版。
 	// 場面にある画像の組み合わせに合う版を選ぶ。先に準備してあれば、その版をそのまま使う。
 	FMaterialHlslFeatures Features;
+	const bool bReflectionAtlas = Data.Program.bUsesGlassTransmission && !Scene.EnvironmentMap && Scene.ReflectionAtlas && Scene.ReflectionAtlas->GetImageHandle().IsValid(); // 静的な全周画像がある場合はその指定を保つ。
 	if ( NMaterialHlsl::UsesSceneLighting( Data.Program ) )
 	{
-		Features.bEnvironmentMap = Scene.EnvironmentMap && Scene.EnvironmentMap->GetTexture() && Scene.EnvironmentMap->GetEnvironment().IsValid();
+		Features.bEnvironmentMap = bReflectionAtlas || ( Scene.EnvironmentMap && Scene.EnvironmentMap->GetTexture() && Scene.EnvironmentMap->GetEnvironment().IsValid() );
 		Features.bShadowMap = Scene.ShadowMap && Scene.ShadowMap->GetTarget();
 	}
 	if ( !Data.Vertex && !PrepareShaders() )
@@ -866,7 +867,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 
 	if ( Features.bEnvironmentMap )
 	{
-		Constants.Environment = FVector4( static_cast<float32>( FSubstrateEnvironment::LevelWidth ), static_cast<float32>( FSubstrateEnvironment::LevelHeight ), static_cast<float32>( FSubstrateEnvironment::NumLevels ), Scene.EnvironmentIntensity );
+		Constants.Environment = bReflectionAtlas ? FVector4( static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Width / 3 ), static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Height / 2 ), 0.0f, Scene.EnvironmentIntensity ) : FVector4( static_cast<float32>( FSubstrateEnvironment::LevelWidth ), static_cast<float32>( FSubstrateEnvironment::LevelHeight ), static_cast<float32>( FSubstrateEnvironment::NumLevels ), Scene.EnvironmentIntensity );
 	}
 	if ( Features.bShadowMap )
 	{
@@ -886,9 +887,10 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		}
 	}
 	Constants.CameraForward = FVector4( Scene.CameraForward, Scene.bOrthographic ? 1.0f : 0.0f );
+	const bool bSplitWater = bOpaqueDepth && !Data.Program.bUsesGlassTransmission && Scene.GlassDepthImage && Scene.GlassDepthImage->GetImageHandle().IsValid() && Scene.GlassDepthImage->GetDesc().Width == Scene.ViewportWidth && Scene.GlassDepthImage->GetDesc().Height == Scene.ViewportHeight; // 水底の距離を保ったまま前後を判定する。
 	if ( bOpaqueDepth )
 	{
-		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Depth->Width ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Depth->Height ) / static_cast<float32>( Scene.ViewportHeight ), 0.0f );
+		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Depth->Width ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Depth->Height ) / static_cast<float32>( Scene.ViewportHeight ), bSplitWater ? ( Scene.bInFrontOfGlass ? 1.0f : -1.0f ) : 0.0f );
 	}
 	Draw.ShaderConstants( EShaderStage::Vertex, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 4, Constants );
@@ -902,7 +904,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	{
 		return Fail( "could not capture a Surface texture version" );
 	}
-	if ( Features.bEnvironmentMap && !BindImage( Draw, NMaterialHlsl::GetEnvironmentRegister( Data.Program ), Scene.EnvironmentMap->GetTexture(), Capture, bCaptureCpuImages ) )
+	if ( Features.bEnvironmentMap && !BindImage( Draw, NMaterialHlsl::GetEnvironmentRegister( Data.Program ), bReflectionAtlas ? TSharedPtr<IImage>( Scene.ReflectionAtlas ) : TSharedPtr<IImage>( Scene.EnvironmentMap->GetTexture() ), Capture, !bReflectionAtlas && bCaptureCpuImages ) )
 	{
 		return Fail( "could not capture the environment texture version" );
 	}
@@ -914,6 +916,10 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	{
 		// 宣言した画像は、必ず置く（深度の画像が無いときは、外しておく。シェーダーは、g_OpaqueDepth.x が 0 なら、読まない）
 		BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ), bOpaqueDepth ? DepthImage : TSharedPtr<IImage>(), Capture, false );
+	}
+	if ( bSplitWater && !BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ) + 1, Scene.GlassDepthImage, Capture, false ) )
+	{
+		return Fail( "the glass depth image could not be bound" );
 	}
 	if ( Data.Program.bUsesGlassTransmission && !BindImage( Draw, NMaterialHlsl::GetOpaqueColorRegister( Data.Program, Features ), Scene.OpaqueColor, Capture, false ) )
 	{
@@ -1091,10 +1097,7 @@ void CMaterial::EndSurface( FDrawContext& Draw )
 		// 後ろの不透明な物の深度の画像は、環境マップ・影のマップの次の段（光を計算しなければ、マテリアルの画像のすぐあと）
 		const int32 First = Program.Textures.Num() + ( NMaterialHlsl::UsesSceneLighting( Program ) ? 2 : 0 ); // 環境と影を両方使う版で到達する深度の段。
 		Draw.StopUsingShaderTexture( First );
-		if ( Program.bUsesGlassTransmission )
-		{
-			Draw.StopUsingShaderTexture( First + 1 );
-		}
+		Draw.StopUsingShaderTexture( First + 1 ); // ガラスの背景色と、水の前後を決める深度は同じ段を使う。
 	}
 }
 

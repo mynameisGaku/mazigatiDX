@@ -37,7 +37,7 @@ struct SubstrateLighting
 	int NumPointLights;
 	float4 PointLightPositions[4];   // xyz, w = radius
 	float4 PointLightColors[4];
-	float4 Environment;              // the environment atlas: x = width of a level, y = height of a level, z = number of levels, w = intensity
+	float4 Environment;              // xy は一面の幅と高さ、z はパノラマの段数（0 は六面の反射画像）、w は強度
 };
 
 // What depends on the view only (shared by every light)
@@ -152,6 +152,61 @@ float SubstrateSpecularLobe( float ndh, float ndl, float ndv, float alpha )
 }
 
 #ifdef SUBSTRATE_ENVIRONMENT_MAP
+// 反射方向を撮影した面に投影する。境界の半画素だけ隣の面も読み、角では三面を混ぜる。
+float3 SubstrateProbeDirection( float3 direction, int size )
+{
+	// 最大成分が 1 になるように揃え、各面の端までの距離から重みを求める。
+	float3 extent = abs( direction );
+	float major = max( extent.x, max( extent.y, extent.z ) );
+	float3 weight = saturate( 1.0 - ( major - extent ) * ( ( float )size / major ) );
+	// 二面の重みを正規化したとき、隣の画素の寄与が境界で 1/2、画素中心で 0 になる。
+	weight /= 2.0 - weight;
+	float3 color = 0.0;
+	[loop]
+	for ( int axis = 0; axis < 3; ++axis )
+	{
+		[branch]
+		if ( weight[axis] > 0.0 )
+		{
+			// 上段は +X、-X、+Y、下段は -Y、+Z、-Z。右は上方向と撮影方向の外積、下は画像の正方向。
+			float side = direction[axis] >= 0.0 ? 1.0 : -1.0;
+			int face = 2 * axis + ( side < 0.0 ? 1 : 0 );
+			int2 origin = int2( face % 3, face / 3 ) * size;
+			float2 local = axis == 0 ? float2( -side * direction.z, -direction.y ) : ( axis == 1 ? float2( direction.x, side * direction.z ) : float2( side * direction.x, -direction.y ) );
+			// 各面の内側で線形補間し、画像上で隣り合う別方向の面が混ざるのを防ぐ。
+			float2 pixel = clamp( ( local * ( 0.5 / extent[axis] ) + 0.5 ) * size - 0.5, 0.0, ( float )( size - 1 ) );
+			int2 first = origin + ( int2 )pixel;
+			int2 last = min( first + 1, origin + size - 1 );
+			float2 fraction = frac( pixel );
+			float3 top = lerp( SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first, 0 ) ).rgb, SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last.x, first.y, 0 ) ).rgb, fraction.x );
+			float3 bottom = lerp( SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first.x, last.y, 0 ) ).rgb, SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last, 0 ) ).rgb, fraction.x );
+			color += weight[axis] * lerp( top, bottom, fraction.y );
+		}
+	}
+	return color / ( weight.x + weight.y + weight.z );
+}
+
+// 粗さに応じて反射方向を広げる。正四面体の頂点を接平面に移し、撮影面が変わっても同じ向きでぼかす。
+float3 SubstrateProbeEnvironment( float3 direction, float blur, int size )
+{
+	float3 ray = SubstrateSafeNormalize( direction, float3( 0.0, 0.0, 1.0 ) );
+	// 半画素より狭い反射は中心の一回だけで済ませる。
+	float roughness = saturate( blur );
+	float radius = max( 0.0, 0.5 * roughness * roughness - 1.0 / size );
+	int count = radius > 0.0 ? 4 : 1;
+	float3 color = 0.0;
+	[loop]
+	for ( int tap = 0; tap < count; ++tap )
+	{
+		// 符号の積が正になる四方向を使う。半径が 0 のときは常に中心を読む。
+		float x = ( tap & 1 ) == 0 ? 1.0 : -1.0;
+		float y = ( tap & 2 ) == 0 ? 1.0 : -1.0;
+		float3 offset = float3( x, y, x * y );
+		color += SubstrateProbeDirection( ray + radius * ( offset - ray * dot( ray, offset ) ), size );
+	}
+	return color / count;
+}
+
 // One level of the environment atlas, read with a bilinear filter (wraps around sideways, stops at the top and the bottom)
 float3 SubstrateEnvironmentLevel( float3 direction, int level, float4 environment )
 {
@@ -176,6 +231,12 @@ float3 SubstrateEnvironmentLevel( float3 direction, int level, float4 environmen
 float3 SubstrateEnvironment( float3 direction, float blur, SubstrateLighting lighting )
 {
 #ifdef SUBSTRATE_ENVIRONMENT_MAP
+	// 六方向の撮影結果はすでに線形の色なので、パノラマ用の色変換を通さない。
+	[branch]
+	if ( lighting.Environment.z == 0.0 )
+	{
+		return SubstrateProbeEnvironment( direction, blur, ( int )lighting.Environment.x ) * lighting.Environment.w;
+	}
 	float position = saturate( blur ) * ( lighting.Environment.z - 1.0 );
 	float lower = floor( position );
 	int level0 = ( int )lower;

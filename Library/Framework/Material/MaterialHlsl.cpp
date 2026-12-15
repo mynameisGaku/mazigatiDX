@@ -522,6 +522,10 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 		// 後ろの不透明な物の深度の画像（CMaterialSceneDepth）は、環境マップ・影のマップの、次の段
 		const FMaterialHlslFeatures LitFeatures = bLit ? Features : FMaterialHlslFeatures();
 		Source += FString::Printf( "Texture2D g_OpaqueDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) );
+		if ( !Program.bUsesGlassTransmission )
+		{
+			Source += FString::Printf( "#define MAT_SPLIT_WATER 1\nTexture2D g_GlassDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) + 1 );
+		}
 		Source += NEngineShaderSources::Material_OpaqueDepth;
 	}
 	if ( bLit || ( ModelLighting && !ModelLighting->IsEmpty() ) || ( bSurface && bUsesTangent && !Program.bCustomHlsl ) )

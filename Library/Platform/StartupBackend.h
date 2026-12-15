@@ -15,8 +15,8 @@ public:
 	CStartupBackend( const CStartupBackend& ) = delete;
 	// 公開中の選択をほかの所有者に移さない。
 	CStartupBackend& operator=( const CStartupBackend& ) = delete;
-	// 引数とプロジェクト設定から起動先を確定する。同一スレッドの入れ子では親と同じ選択だけを許可する。
-	bool Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError, ERenderLook ProjectLook = ERenderLook::Compat );
+	// 引数とプロジェクト設定で未指定の場合だけ PreferredAPI を優先する。同一スレッドの入れ子では親と同じ選択だけを許可する。
+	bool Select( const FString& CommandLine, const FString& ProjectAPI, FString& OutError, ERenderLook ProjectLook = ERenderLook::Compat, const FString& PreferredAPI = {} );
 	// 起動中のプロジェクトが選んだ描画品質を返す。起動前と終了後は互換設定。
 	static ERenderLook GetProjectLook();
 	// 確定後にログに表示する選択元。選択前は空文字列。

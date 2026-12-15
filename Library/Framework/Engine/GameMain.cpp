@@ -111,6 +111,23 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 		LOG( LogMain, Warning, "%s not found. Using default window settings.", *Options.ScreenConfigFile );
 	}
 
+	if ( !Options.ProjectRenderingConfigFile.IsEmpty() && NFileSystem::FileExists( Options.ProjectRenderingConfigFile ) )
+	{
+		NJson::CJsonObject Project; // 起動側の画面設定と、編集対象の描画設定を分ける。
+		if ( Project.LoadFromFile( Options.ProjectRenderingConfigFile ) )
+		{
+			LookName = NGraphicsSettings::ReadLook( Project );
+			if ( ProjectAPI.Equals( "Auto", ESearchCase::IgnoreCase ) )
+			{
+				const FString Configured = NGraphicsSettings::Read( Project ); // 設定が壊れていても編集画面は開けるようにする。
+				EPlatformBackend Backend{}; // このビルドで利用できる描画実装だけを引き継ぐ。
+				if ( NBackendSelection::TryParse( Configured, Backend ) && Backend != EPlatformBackend::Null && NBackendSelection::IsAvailable( Backend ) )
+				{
+					ProjectAPI = Configured;
+				}
+			}
+		}
+	}
 	if ( !Options.RenderLookConfigFile.IsEmpty() && !NGraphicsSettings::LoadLook( Options.RenderLookConfigFile, LookName ) )
 	{
 		LookName = "compat";
@@ -143,7 +160,7 @@ int32 NGameMain::Run( const FOptions& Options, const TCallable<int32( const FWin
 	CStartupBackend Startup; // エンジンの起動前に確定し、終了処理が終わるまで保持する。
 	FString Reason; // 選べなかった指定と利用できる候補。
 	int32 ExitCode = -1; // 初期化を始めなかった場合も共通のログ終了処理を行う。
-	if ( Startup.Select( CommandLine, ProjectAPI, Reason, ProjectLook ) )
+	if ( Startup.Select( CommandLine, ProjectAPI, Reason, ProjectLook, Options.PreferredGraphicsAPI ) )
 	{
 		LOG( LogMain, Log, "Backend: %s (%s)", *NBackendInfo::GetName(), Startup.GetSource() );
 		ExitCode = RunEngine( Settings );

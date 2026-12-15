@@ -9,6 +9,18 @@ float MatOpaqueThickness( float4 svPosition, float3 world )
 	{
 		return g_Time.z;
 	}
+#ifdef MAT_SPLIT_WATER
+	// ガラスのない画素は奥側の描画に含め、屈折で参照する水面に穴を空けない。
+	if ( g_OpaqueDepth.w != 0.0 )
+	{
+		float glass = g_GlassDepthMap.Load( int3( int2( svPosition.xy ), 0 ) ).r; // クリア値 1 はガラスのない方向。
+		bool inFront = glass < 1.0 && MatViewDepth( world ) < glass * g_Time.z; // 同じ深度ならガラスを優先する。
+		if ( inFront != ( g_OpaqueDepth.w > 0.0 ) )
+		{
+			discard;
+		}
+	}
+#endif
 	float scene = g_OpaqueDepthMap.Load( int3( int2( svPosition.xy * g_OpaqueDepth.yz ), 0 ) ).r * g_Time.z;
 	float3 ray = g_CameraForward.w > 0.5 ? g_CameraForward.xyz : normalize( world - g_CameraPosition.xyz );
 	float cosine = max( dot( ray, g_CameraForward.xyz ), 0.05 );

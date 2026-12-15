@@ -131,7 +131,7 @@ DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Subst
 
 最初に使う環境マップと影の組み合わせが決まっている Surface 材質は、ゲームスレッドで `PrepareSurfaceShaderVariant( Features )` を呼べます。指定した版のピクセルシェーダーと、各版で共有する頂点シェーダーを準備します。ガラス見本では環境マップ付きの版を指定しています。ワーカーで描画を記録する場合は、実際に使う組み合わせを先に準備してください。環境マップも影も読まない予備の版を常に用意する場合は、従来どおり `PrepareShaders( Features )` を使います。再読込では準備済みの版を引き継ぎます。[HLSL をバイトコードにコンパイルする API](https://learn.microsoft.com/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
 
-ガラス見本の環境マップ付きの版は `EngineContent/Shaders/Material/GlassStudio.ps5.gxshader` に同梱しています。資源の先頭にある生成ソースを、今の材質から生成したソースとバイト単位で照合し、続くDXBCを通常とHDRの描画へ登録します。資源が無い、ソースが違う、または描画先がバイトコードを受け付けない場合は、実行時にコンパイルします。独自の材質や影付きの場面には、その組み合わせの通常の準備が使えます。
+ガラス見本とワールドの六方向反射で共有する環境マップ付きの版は `EngineContent/Shaders/Material/GlassStudio.ps5.gxshader` に同梱しています。資源の先頭にある生成ソースを、今の材質から生成したソースとバイト単位で照合し、続くDXBCを通常とHDRの描画へ登録します。資源が無い、ソースが違う、または描画先がバイトコードを受け付けない場合は、実行時にコンパイルします。独自の材質や影付きの場面には、その組み合わせの通常の準備が使えます。
 
 同梱版を更新するときは、変更を含むRelease x64の `mazigatiDX.lib` をビルドし、Visual Studio Developer PowerShell をリポジトリのルートで開き、次を実行します。出力の `GlassStudio.ps5.gxshader` を材質・シェーダーの変更と一緒に更新してください。
 
@@ -442,7 +442,11 @@ FUIBrush Glow = FUIBrush::MakeMaterial( GlowMaterial );                 // UI �
 
 エディターの主画面、カメラの小窓、プレイの各視点に `CMeshSurfacePass` を一つ作り、`RecordTranslucency` で半透明の面と看板を奥から手前へ合成します。距離はスロット内の頂点を囲む箱の中心（看板は基準点）を視線方向に投影して求めます。深度は不透明物との比較にだけ使います。同じ奥行きでは登録順を保ちます。交差する面や同一スロットの三角形は個別に並べ替えません。粒子はこの合成の後に描きます。
 
-DX12 のワールドでは、背景を読む面がある場合に [CSurfaceSceneCapture](../Library/Framework/Render/Scene/SurfaceSceneCapture.h) が入力を用意します。色補正が無効なときでも、ワールドに水やガラスがあれば深度付きの描画先を使います。深度を一度だけ前方距離に変換し、ガラスを描く直前には奥の半透明も含む色を別画像へ写します。画面の外にある物体や、水とガラスが交差する部分の厳密な屈折は再現できません。ワールドでは 8 ビットの表示用画像を経由するため、HDR のまま背景を渡す専用サンプルと比べて明部の階調や露出に差が出ます。
+DX12 のワールドでは、背景を読む面がある場合に [CSurfaceSceneCapture](../Library/Framework/Render/Scene/SurfaceSceneCapture.h) が入力を用意します。色補正が無効なときでも、ワールドに水やガラスがあれば深度付きの描画先を使います。深度を一度だけ前方距離に変換し、ガラスを描く直前には奥の半透明も含む色を別画像へ写します。ガラスと水面が両方ある場合は、最も手前のガラスまでの距離も別に記録します。水底の距離を保持したまま、画素ごとにガラスの奥の水、ガラス、手前の水の順で合成します。ワールドでは 8 ビットの表示用画像を経由するため、HDR のまま背景を渡す専用サンプルと比べて明部の階調や露出に差が出ます。
+
+ガラスの表面では、反射方向を画面内で追跡できる部分を優先します。画面外は [CWorldReflectionCapture](../Library/Framework/Render/Scene/WorldReflectionCapture.h) がガラスの中心位置の平均から六方向を撮影して補います。各面は 128 × 128 画素で、視点ごとに一組を共有します。視線に応じた反射方向は毎フレーム求め、撮影位置や編集内容が変わらない場合は画像を 0.2 秒間再利用します。カメラの後ろの物体や水面も反射に入ります。別のガラスが映り込む多重反射、ガラス同士の間に挟まれた水の厳密な順序、近くの物体の視差には制約があります。
+
+表面の鏡面反射と、球を通して見える背景の屈折は別の光路です。球の下側は主に下方を反射しますが、屈折した遠景は上下左右が逆になることがあります。反射の上下を一律に反転させると、この区別が崩れます。光路の式は [PBRT の鏡面反射と透過](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission)、画面外の補完は [UE の反射キャプチャ](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-captures-in-unreal-engine)、層ごとの深度比較は [Bavoil と Myers の透明面の合成](https://developer.download.nvidia.com/SDK/10.5/opengl/src/dual_depth_peeling/doc/DualDepthPeeling.pdf) を参照しています。
 
 - `Engine:/Materials/Surface/Glass.gxmaterial` は初期状態では平行な板を想定しています。球に使うときはインスタンスの `SphereRadius` にワールド上の半径を指定します。板では `Thickness` を指定します。
 - `Engine:/Materials/Surface/Water.gxmaterial` は不透明な底までの距離で色と透過率が変わります。波で形を変えるには、水面に十分な数の頂点が必要です。

@@ -261,9 +261,9 @@ namespace
 		return true;
 	}
 
-	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View )
+	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View, bool bReflection = false )
 	{
-		CMeshSurfacePass Surfaces( View, bPreview ? S.CameraPreview.Get() : S.ViewTarget.Get(), bPreview ? &S.CameraCapture : &S.ViewCapture ); // 主画面とカメラの小窓では、それぞれの向きで並べる。
+		CMeshSurfacePass Surfaces( View, bPreview ? S.CameraPreview.Get() : S.ViewTarget.Get(), bPreview ? &S.CameraCapture : &S.ViewCapture, bReflection ); // 主画面とカメラの小窓では、それぞれの向きで並べる。
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		const FEditorShapeContext Context = NWorldEditorUI::MakeShapeContext( S );
@@ -432,6 +432,23 @@ namespace
 				Range.Radius = Object.Sound.GetValue().MaxDistance;
 				RecordWire( Draw, Range, FColor32( 200, 140, 60, 255 ) );
 			}
+		}
+		if ( !bReflection )
+		{
+			Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size )
+			{
+				const auto& Environment = World.Settings.Environment; // 選択線やグリッドを含めず、同じ太陽と空を使う。
+				NWorld::DrawSky( Draw, Environment, Size, Size, Camera );
+				if ( !Draw.PushCamera( Camera ) )
+				{
+					return false;
+				}
+				Draw.Depth( FDepthState::Normal() );
+				const auto Face = NWorld::MakeSurfaceScene( Environment, Camera, Size, Size, View.Time ); // 撮影中にプレビュー時刻を進めない。
+				RecordScene( Draw, S, true, Face, true );
+				Draw.PopCamera();
+				return true;
+			}, S.Session.Document.GetRevision() );
 		}
 		Surfaces.RecordTranslucency( Draw );
 		if ( !bPreview )
@@ -1122,7 +1139,7 @@ namespace
 		const FString Label = Slot == INDEX_NONE ? FString( Text( "全スロット", "All slots" ) ) : FString::Printf( Text( "スロット %d", "Slot %d" ), Slot ); // 適用範囲を確定前に示す。
 		const bool bModel = Hit.Surface == FEditorShape::ESurface::Model; // 同じ配置に両部品がある場合も交差した側を使う。
 		const int32 Count = bDelivery ? NWorldEditorUI::ApplyViewportMaterial( S, Hit.ObjectId, Slot, Path, bModel ) : NWorldEditorUI::CountViewportMaterialTargets( S, Hit.ObjectId, Slot, bModel ); // ドラッグ中は書き込まない。
-		if ( bDelivery && Count == 0 )
+		if ( bDelivery && ( Count == 0 || S.bStatusIsError ) )
 		{
 			return;
 		}
