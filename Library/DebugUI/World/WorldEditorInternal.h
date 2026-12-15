@@ -59,6 +59,10 @@ namespace NWorldEditorUI
 	void DrawViewport( FWorldEditorState& S );
 	void ReleaseViewport( FWorldEditorState& S );
 	void DrawOutliner( FWorldEditorState& S );
+	// 選択や固定先の変更、部品の削除を詳細とビューポートに反映する。
+	void SyncInspectorSelection( FWorldEditorState& S );
+	// 空のキーは親行に戻す。Ctrl で同じアクターのメッシュとモデルを追加選択または解除する。
+	void SelectInspectorComponent( FWorldEditorState& S, const FString& Key, bool bToggle );
 	void DrawInspector( FWorldEditorState& S );
 	// 追加メニューに登録済みの C++ スクリプトを表示する。
 	void DrawScriptMenu( FWorldEditorState& S, const FWorldObject& Object );
@@ -135,6 +139,10 @@ namespace NWorldEditorUI
 	bool SetMeshMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path );
 	// 静的モデルの配置ごとに設定する。指定方法は編集メッシュと同じ。静的な面を取得できないモデルには設定しない。
 	bool SetModelMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path );
+	// 適用元の選択数を返す。詳細を固定している間は部品の選択をビューポートに渡さない。
+	int32 GetMaterialSelectionSize( const FWorldEditorState& S, int32 ObjectId, bool bViewport );
+	// メッシュとモデルの共通のマテリアル欄を描く。番号の多い部品だけにある行も表示する。
+	void DrawSelectedComponentMaterials( FWorldEditorState& S, const FWorldObject& Object );
 	// ビューポートで指定した面と同じ番号を持つ適用先を数える。選択外ならその一体だけが候補。
 	int32 CountViewportMaterialTargets( const FWorldEditorState& S, int32 ObjectId, int32 Slot, bool bModel );
 	// 指定面と対応する選択物に材質を一括設定する。対象数を返し、指定面や材質が無効なら全体を変更せず 0 を返す。
@@ -142,10 +150,10 @@ namespace NWorldEditorUI
 	// 詳細の材質一覧を描く間だけ使う、同じスロット番号の集計。
 	struct FMaterialSlotState
 	{
-		int32 TargetCount = 0; // この番号が存在する配置数。
+		int32 TargetCount = 0; // この番号が存在する部品数。
 		bool bMixed = false; // 一つでも異なる上書きがあれば値を混在表示する。
 	};
-	// 選択を一度だけ調べて全行の集計を返す。単体編集と固定中は空。
+	// 選択を一度だけ調べて全行の集計を返す。単体編集では空。
 	TArray<FMaterialSlotState> GetMaterialSlotStates( const FWorldEditorState& S, int32 ObjectId, int32 Count, bool bModel );
 	// 詳細欄で指定したスロットへのドロップと解除を受け取る。bModel が真なら静的モデル、偽なら編集メッシュ。
 	void DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel, const TArray<FMaterialSlotState>& Slots );

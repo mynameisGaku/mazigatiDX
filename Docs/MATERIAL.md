@@ -436,7 +436,7 @@ FUIBrush Glow = FUIBrush::MakeMaterial( GlowMaterial );                 // UI �
 
 ## ワールドのメッシュに使う
 
-[ビューポートと詳細欄へのドロップ](EDITOR_WORKSPACE.md#メッシュにマテリアルを適用する)に対応しています。指定するのは `.gxmaterial` または `.gxmaterialinstance` です。編集メッシュは `Mesh.Materials[i].MaterialAsset`、静的モデルは `Model.MaterialAssets[i]` にパスを保存します。元のファイルは共有し、上書きは対象の配置だけに保存します。複数選択では各部品の同じ番号に、ビューポートの Shift ドロップでは各部品の全スロットに設定します。存在しない番号は追加しません。編集メッシュに材質が未設定の場合は、最初の割り当てで 0 番を作ります。
+[ビューポートと詳細欄へのドロップ](EDITOR_WORKSPACE.md#メッシュにマテリアルを適用する)に対応しています。指定するのは `.gxmaterial` または `.gxmaterialinstance` です。編集メッシュは `Mesh.Materials[i].MaterialAsset`、静的モデルは `Model.MaterialAssets[i]` にパスを保存します。元のファイルは共有し、上書きは対象の配置だけに保存します。複数アクターの選択と、同じアクターの「モデル」と「メッシュ」を詳細で Ctrl＋クリックして選ぶ操作に対応します。同じ番号のスロットに適用し、ビューポートで Shift を押してドロップすると各部品の全スロットに設定します。存在しない番号は追加しません。編集メッシュに材質が未設定の場合は、最初の割り当てで 0 番を作ります。
 
 通常の Surface、不透明、切り抜き、半透明に対応します。半透明は `"SurfaceBlend": "Translucent"` を指定し、`Opacity` に 0（透明）から 1（不透明）までの値を渡します。`OpaqueThickness` や `GlassTransmission` を使う場合は `Translucent` が必須です。ドロップで不適合な素材を指定した場合は、変更前の割り当てと履歴が残ります。
 

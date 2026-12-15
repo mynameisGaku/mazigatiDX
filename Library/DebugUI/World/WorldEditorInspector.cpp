@@ -441,7 +441,7 @@ namespace
 	// アクター行なら全コンポーネント、子の行ならそのコンポーネントに絞る。
 	bool MatchesComponent( const FState& S, const char* Key, const char* Keywords )
 	{
-		return ( S.InspectorComponent.IsEmpty() || S.InspectorComponent == Key ) && MatchesSection( S, Keywords );
+		return ( S.InspectorComponents.IsEmpty() || S.InspectorComponents.Contains( Key ) ) && MatchesSection( S, Keywords );
 	}
 
 	// 名前と追加操作は、下部のプロパティをスクロールしても表示する。
@@ -470,6 +470,10 @@ namespace
 		if ( ImGui::InvisibleButton( "##Pin", ImVec2( Height, Height ) ) )
 		{
 			S.PinnedObject = S.PinnedObject == Id ? WorldNoId : Id;
+			if ( S.PinnedObject == WorldNoId )
+			{
+				S.InspectorComponents.Reset();
+			}
 		}
 		const bool bPinned = S.PinnedObject == Id; // 固定状態が分かるように錠の色と開き方を変える。
 		const ImVec2 Start = ImGui::GetItemRectMin(); // 錠の描画領域。
@@ -491,13 +495,13 @@ namespace
 				FWorldCamera Camera; // 最初の一台だけを開始時の視点にする。
 				Camera.bAutoActivate = !Session.Document.Get().Objects.ContainsByPredicate( []( const FWorldObject& Actor ) { return Actor.Camera.IsSet(); } );
 				NWorldEdit::EditObject( Session.Document, Id )->Camera = Camera;
-				S.InspectorComponent = "Camera";
+				S.InspectorComponents = { "Camera" };
 				S.InspectorFilter.Empty();
 			}
 			if ( ImGui::MenuItem( Text( "ポストプロセスボリューム", "Post Process Volume" ), nullptr, false, !Object.PostProcessVolume.IsSet() ) )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->PostProcessVolume = FWorldPostProcessVolume();
-				S.InspectorComponent = "PostProcessVolume";
+				S.InspectorComponents = { "PostProcessVolume" };
 				S.InspectorFilter.Empty();
 			}
 			if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュ", "Mesh" ), nullptr, false, !Object.Mesh.IsSet() ) )
@@ -541,6 +545,12 @@ namespace
 		return !Shapes.IsEmpty();
 	}
 
+	// 配置ごとのマテリアルを持つ部品かを判定する。
+	bool IsSurfaceComponent( const FString& Key )
+	{
+		return Key == "Mesh" || Key == "Model";
+	}
+
 	// 名前欄の下に選択中のアクターと実際に持っている部品を並べる。
 	void DrawComponentTree( FState& S, const FWorldObject& Object, bool bClassCollider )
 	{
@@ -551,10 +561,10 @@ namespace
 		if ( ImGui::BeginChild( "##ComponentTree", ImVec2( 0, Height ), ImGuiChildFlags_ResizeY | ImGuiChildFlags_Borders ) )
 		{
 			ImGui::SetNextItemOpen( true, ImGuiCond_Once );
-			const bool bExpanded = ImGui::TreeNodeEx( "##Actor", ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ( S.InspectorComponent.IsEmpty() ? ImGuiTreeNodeFlags_Selected : 0 ), "%s", UI_TEXT( ObjectLabel( Object ) ) ); // 折り畳んでも選択は保持する。
+			const bool bExpanded = ImGui::TreeNodeEx( "##Actor", ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ( S.InspectorComponents.IsEmpty() ? ImGuiTreeNodeFlags_Selected : 0 ), "%s", UI_TEXT( ObjectLabel( Object ) ) ); // 折り畳んでも選択は保持する。
 			if ( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
 			{
-				S.InspectorComponent.Empty();
+				S.InspectorComponents.Reset();
 			}
 			if ( bExpanded )
 			{
@@ -563,9 +573,13 @@ namespace
 					if ( bExists )
 					{
 						ImGui::PushID( Key );
-						if ( ImGui::Selectable( Label, S.InspectorComponent == Key ) )
+						if ( ImGui::Selectable( Label, S.InspectorComponents.Contains( Key ) ) )
 						{
-							S.InspectorComponent = Key;
+							NWorldEditorUI::SelectInspectorComponent( S, Key, ImGui::GetIO().KeyCtrl );
+						}
+						if ( Object.Mesh && Object.Model && ( S.PinnedObject == Object.Id || S.Session.GetSelection().Num() == 1 ) && IsSurfaceComponent( Key ) )
+						{
+							ImGui::SetItemTooltip( "%s", Text( "Ctrl+クリックで部品を追加選択・解除", "Ctrl+click to select the model and mesh together" ) );
 						}
 						ImGui::PopID();
 					}
@@ -826,7 +840,7 @@ namespace
 				if ( bRemove )
 				{
 					NWorldEdit::EditObject( S.Session.Document, Id )->PostProcessVolume.Reset();
-					S.InspectorComponent.Empty();
+					S.InspectorComponents.Reset();
 				}
 				return;
 			}
@@ -1146,19 +1160,19 @@ namespace
 			if ( bRemove )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Camera.Reset();
-				S.InspectorComponent.Empty();
+				S.InspectorComponents.Reset();
 			}
 			ImGui::PopID();
 		}
 
-		if ( Object.Camera.IsSet() && ( S.InspectorComponent.IsEmpty() || S.InspectorComponent == "Camera" ) )
+		if ( Object.Camera.IsSet() && ( S.InspectorComponents.IsEmpty() || S.InspectorComponents.Contains( "Camera" ) ) )
 		{
 			ImGui::PushID( "Camera.PostProcess" );
 			DrawPostProcessSettings( S, Id, Object.Camera->PostProcess );
 			ImGui::PopID();
 		}
 
-		if ( Object.PostProcessVolume.IsSet() && ( S.InspectorComponent.IsEmpty() || S.InspectorComponent == "PostProcessVolume" ) )
+		if ( Object.PostProcessVolume.IsSet() && ( S.InspectorComponents.IsEmpty() || S.InspectorComponents.Contains( "PostProcessVolume" ) ) )
 		{
 			ImGui::PushID( "PostProcessVolume" );
 			DrawPostProcessSettings( S, Id, Object.PostProcessVolume.GetValue() );
@@ -1457,7 +1471,7 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( ( !bClassCollider || S.InspectorComponent == "Collider" ) && Object.Collider.IsSet() && MatchesComponent( S, "Collider", "コライダー collider collision trigger 当たり判定 トリガー" ) )
+		if ( ( !bClassCollider || S.InspectorComponents.Contains( "Collider" ) ) && Object.Collider.IsSet() && MatchesComponent( S, "Collider", "コライダー collider collision trigger 当たり判定 トリガー" ) )
 		{
 			ImGui::PushID( "Collider" );
 			if ( ComponentHeader( NEditorCulture::Text( "コライダー", "Collider" ), bRemove ) && !bRemove )
@@ -1564,7 +1578,7 @@ namespace
 			ImGui::PopID();
 		}
 
-		if ( !S.InspectorComponent.IsEmpty() )
+		if ( !S.InspectorComponents.IsEmpty() )
 		{
 			return;
 		}
@@ -1646,6 +1660,54 @@ bool NWorldEditorUI::DrawResetButton()
 	return TransformButton( false, false );
 }
 
+void NWorldEditorUI::SelectInspectorComponent( FWorldEditorState& S, const FString& Key, bool bToggle )
+{
+	auto& Selected = S.InspectorComponents; // 詳細で選択した部品だけを保持する。
+	if ( Key.IsEmpty() )
+	{
+		Selected.Reset();
+		return;
+	}
+	const bool bPinnedActor = S.PinnedObject == S.InspectorObject && S.PinnedObject != WorldNoId; // 固定先では別の配置を選んでも部品を選べる。
+	const bool bOnlySelected = S.Session.GetSelection().Num() == 1 && S.Session.GetPrimary() == S.InspectorObject; // 複数アクターの場合は従来の一括編集を保つ。
+	if ( bToggle && ( bPinnedActor || bOnlySelected ) && IsSurfaceComponent( Key ) && !Selected.IsEmpty() && IsSurfaceComponent( Selected[0] ) )
+	{
+		if ( !Selected.RemoveSingle( Key ) )
+		{
+			Selected.Add( Key );
+		}
+		return;
+	}
+	Selected = { Key };
+}
+
+void NWorldEditorUI::SyncInspectorSelection( FWorldEditorState& S )
+{
+	const auto& Session = S.Session; // パネルが閉じている間もビューポートで使う選択を更新する。
+	const auto& World = Session.Document.Get(); // 削除や取り消しを反映した現在の配置。
+	if ( S.PinnedObject != WorldNoId && !World.FindObject( S.PinnedObject ) )
+	{
+		S.PinnedObject = WorldNoId;
+	}
+	const int32 Id = S.PinnedObject != WorldNoId ? S.PinnedObject : Session.GetPrimary(); // 詳細の表示先。
+	auto& Selected = S.InspectorComponents; // 部品の選択は同じ配置の中だけで有効。
+	if ( Id != S.InspectorObject || Id == WorldNoId || ( Selected.Num() > 1 && S.PinnedObject == WorldNoId && Session.GetSelection().Num() != 1 ) )
+	{
+		S.InspectorObject = Id;
+		Selected.Reset();
+		return;
+	}
+	if ( Selected.IsEmpty() )
+	{
+		return;
+	}
+	const FWorldObject* Object = World.FindObject( Id ); // 取り消しで消えた部品の選択は復活させない。
+	Selected.RemoveAll( [&]( const FString& Key )
+	{
+		return !Object || ( Key == "Mesh" && !Object->Mesh ) || ( Key == "Model" && !Object->Model ) || ( Key.StartsWith( "Script." ) && !Object->Scripts.Contains( Key.Mid( 7 ) ) );
+	} );
+}
+
 void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 {
 	if ( !BeginPanel( S, NEditorCulture::Text( "詳細###World Inspector", "Details###World Inspector" ), &S.bShowInspector, 0.60f, 0.38f, 0.39f, 0.60f ) )
@@ -1653,11 +1715,8 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 		return;
 	}
 	CWorldEditorSession& Session = S.Session;
-	if ( S.PinnedObject != WorldNoId && !Session.Document.Get().FindObject( S.PinnedObject ) )
-	{
-		S.PinnedObject = WorldNoId;
-	}
-	const FWorldObject* Object = Session.Document.Get().FindObject( S.PinnedObject != WorldNoId ? S.PinnedObject : Session.GetPrimary() ); // ロック中は選択が変わっても対象を保つ。
+	SyncInspectorSelection( S );
+	const FWorldObject* Object = Session.Document.Get().FindObject( S.InspectorObject ); // ロック中は選択が変わっても対象を保つ。
 	if ( Object == nullptr )
 	{
 		const char* Hint = NEditorCulture::Text( "詳細を表示するオブジェクトを選択", "Select an object to see details" ); // 未選択時は一行だけ表示する。
@@ -1672,28 +1731,38 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 		return;
 	}
 	const int32 Id = Object->Id;
-	// 取り消しで部品が消えたら、存在しない部品の絞り込みも解除する。
-	if ( S.InspectorObject != Id || ( S.InspectorComponent.StartsWith( "Script." ) && !Object->Scripts.Contains( S.InspectorComponent.Mid( 7 ) ) ) )
-	{
-		S.InspectorObject = Id;
-		S.InspectorComponent.Empty();
-	}
 	ImGui::PushID( Id );
 	DrawActorHeader( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
 	const bool bClassCollider = UsesClassCollider( S, *Object ); // 親クラスを変更した場合も現在の部品に合わせる。
-	if ( ( S.InspectorComponent == "ClassCollider" && !bClassCollider ) || ( S.InspectorComponent == "Collider" && !Object->Collider ) )
+	if ( ( S.InspectorComponents.Contains( "ClassCollider" ) && !bClassCollider ) || ( S.InspectorComponents.Contains( "Collider" ) && !Object->Collider ) )
 	{
-		S.InspectorComponent.Empty();
+		S.InspectorComponents.Reset();
 	}
 	DrawComponentTree( S, *Object, bClassCollider );
-	if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
+	if ( S.InspectorComponents.Num() > 1 )
+	{
+		ImGui::TextDisabled( NEditorCulture::Text( "%d コンポーネント選択中", "%d components selected" ), S.InspectorComponents.Num() );
+	}
+	else if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
 	{
 		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中", "%d selected" ), Session.GetSelection().Num() );
 		ImGui::SetItemTooltip( "%s", NEditorCulture::Text( "クラス・C++ 設定・材質は一括編集", "Edit classes, C++ settings and materials together" ) );
 	}
 	if ( !ImGui::BeginChild( "##Properties" ) )
 	{
+		ImGui::EndChild();
+		ImGui::PopID();
+		ImGui::End();
+		return;
+	}
+	if ( S.InspectorComponents.Num() > 1 )
+	{
+		// 共通の編集欄だけを一度描く。個々の形状の削除や変換とは分ける。
+		if ( MatchesSection( S, "マテリアル 材質 スロット メッシュ モデル materials slot mesh model" ) )
+		{
+			DrawSelectedComponentMaterials( S, *Object );
+		}
 		ImGui::EndChild();
 		ImGui::PopID();
 		ImGui::End();
@@ -1706,14 +1775,14 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	Object = Session.Document.Get().FindObject( Id );
 	NWorldEditorUI::DrawClassSettings( S, *Object );
 	Object = Session.Document.Get().FindObject( Id );
-	if ( S.InspectorComponent == "ClassCollider" )
+	if ( S.InspectorComponents.Contains( "ClassCollider" ) )
 	{
 		NWorldEditorUI::DrawClassColliderProperties( S, *Object );
 		Object = Session.Document.Get().FindObject( Id );
 	}
 	DrawComponents( S, *Object, bClassCollider );
 	Object = Session.Document.Get().FindObject( Id );
-	if ( ( !bClassCollider || S.InspectorComponent == "Collider" ) && Object->Collider && MatchesComponent( S, "Collider", "コライダー 物理シミュレーション collider simulate physics" ) )
+	if ( ( !bClassCollider || S.InspectorComponents.Contains( "Collider" ) ) && Object->Collider && MatchesComponent( S, "Collider", "コライダー 物理シミュレーション collider simulate physics" ) )
 	{
 		DrawPhysicsSection( S, *Object );
 		Object = Session.Document.Get().FindObject( Id );
@@ -1722,7 +1791,7 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	{
 		DrawCollisionSection( S, *Object, bClassCollider );
 	}
-	if ( S.InspectorComponent.IsEmpty() )
+	if ( S.InspectorComponents.IsEmpty() )
 	{
 		if ( MatchesSection( S, "アクター 有効 親 actor enabled parent" ) && ImGui::CollapsingHeader( NEditorCulture::Text( "アクター", "Actor" ), S.InspectorFilter.IsEmpty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen ) )
 		{

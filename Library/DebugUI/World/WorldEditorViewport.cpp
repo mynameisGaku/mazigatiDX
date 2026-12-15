@@ -1126,7 +1126,7 @@ namespace
 		{
 			return;
 		}
-		const int32 Total = S.Session.IsSelected( Hit.ObjectId ) ? S.Session.GetSelection().Num() : 1; // 選択外への操作は単体扱い。
+		const int32 Total = NWorldEditorUI::GetMaterialSelectionSize( S, Hit.ObjectId, true ); // 選択部品または配置の総数。
 		const FString Range = Total > 1 || Count == 0 ? FString::Printf( Text( "  対象 %d / %d", "  Targets %d / %d" ), Count, Total ) : FString(); // 適用できない配置を確定前に数から除く。
 		const FString Name = NWorldEditor::GetAssetDisplayName( Path ) + "  " + Label + Range; // マテリアルと適用範囲。
 		if ( !bDelivery )
@@ -1392,6 +1392,10 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			{
 				const FEditorRay PressRay = Camera.ScreenToRay( S.View, S.PressPosition.x, S.PressPosition.y );
 				Session.ClickSelect( PressRay, NWorldEditorUI::MakeShapeContext( S ), Mode, Mode == CWorldEditorSession::ESelectMode::Replace );
+				if ( S.PinnedObject == WorldNoId )
+				{
+					S.InspectorComponents.Reset();
+				}
 			}
 			S.MouseMode = EMouseMode::None;
 		}
@@ -1411,6 +1415,10 @@ void NDebugUI::ProcessWorldEditorInput( FWorldEditorState& S, const FWorldEditor
 			else
 			{
 				Session.RectSelect( NWorldEditorUI::MakeShapeContext( S ), S.PressPosition.x, S.PressPosition.y, Input.MouseX, Input.MouseY, GetSelectMode( Input ) );
+				if ( S.PinnedObject == WorldNoId )
+				{
+					S.InspectorComponents.Reset();
+				}
 			}
 			S.MouseMode = EMouseMode::None;
 		}

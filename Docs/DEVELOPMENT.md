@@ -46,6 +46,8 @@ FrameworkからDxLibやImGuiの実装へ依存を追加せず、`IDrawExecutor`�
 
 `NWorld::Spawn`は有効な設定だけを既存の同期アセット読み込みと`FModelAnimator`へ渡します。`CScene::GetDrawExecutor()`はシーンの差し替え先を優先し、未設定ならアプリの描画先を借用します。非対応の描画先、アニメーションを結び付けた個体、画像・形状の準備失敗では、材質番号と原因を警告して通常のモデル描画を残します。停止時も通常描画へ戻り、別個体の時計や表示へ影響しません。保存したワールドをゲームで使う経路に対応し、編集画面では以下の個体別プレビューを使います。モデル用Inspectorでの設定と再生操作は後述します。
 
+[詳細パネルの部品選択](EDITOR_WORKSPACE.md#メッシュにマテリアルを適用する)は、従来の単一キー `InspectorComponent` から `FWorldEditorState::InspectorComponents` に移りました。空なら親行、1 件ならその部品、メッシュとモデルの 2 件なら共通の材質欄を表示します。アクターの選択は引き続き `CWorldEditorSession` が管理します。エディター内部で選択先を変えた後は `NWorldEditorUI::SyncInspectorSelection` で対象を合わせ、`SelectInspectorComponent` で部品を選びます。選択状態はワールドに保存しません。
+
 ワールドのモデルプレビューは`FWorldEditorState::ModelPreviews`が所有します。`FWorldEditorModelPreviewKey::ObjectIds`は、最上位のPrefab配置から入れ子の配置を経てモデルへ至るIDの全列です。通常のモデルは自分のIDだけを持ちます。キーは列の長さと全要素で比較し、同じPrefab内の同じIDでも配置元が違えば別の個体と時計になります。共有する`FAssetEditorInfo`のモデル個体は変更せず、元モデルから作った専用の`CModelInstance`と`FModelAnimator`を各配置が保持します。
 
 `UpdateModelMaterialPreviews`はメインスレッドで配置を巡回し、画像・形状の準備と再生時間の更新を記録前に済ませます。設定、元モデル、読み込み完了状態、描画先と対応状態が変わったときだけ再構築し、失敗も同じ入力で繰り返し準備しません。設定の比較はハッシュだけで判断せず、不正な値も安定して比較します。`FAssetEditorInfo::GetModelSource`は既存キャッシュの元モデルを読み込み途中でも返し、失敗時は空を返します。元モデルが準備できたら専用個体の準備を再開できます。

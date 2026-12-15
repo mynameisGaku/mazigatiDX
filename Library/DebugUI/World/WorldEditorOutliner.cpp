@@ -413,6 +413,11 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 		}
 		if ( bClicked )
 		{
+			// 同じアクターを選び直したときも、固定していない詳細は親行へ戻す。
+			if ( S.PinnedObject == WorldNoId )
+			{
+				S.InspectorComponents.Reset();
+			}
 			if ( IO.KeyShift && S.LastClickedId != WorldNoId )
 			{
 				// 見えている行の、最後にクリックしたものから、ここまで

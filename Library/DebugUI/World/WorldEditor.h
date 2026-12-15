@@ -211,7 +211,7 @@ struct FWorldEditorState
 	TArray<FWorldClassChoice> ScriptClasses; // 配置物に追加できるゲームの部品。
 	FString ClassFilter; // 開いているクラス選択欄の絞り込み。
 	FString InspectorFilter; // 詳細に表示するカテゴリやプロパティの検索語。
-	FString InspectorComponent; // 空ならアクター全体を表示する。
+	TArray<FString> InspectorComponents; // 詳細で選んだ部品のキー。空ならアクター全体を表示する。
 	int32 LastClickedId = WorldNoId;
 
 	//-------------------------------------------------------------------------

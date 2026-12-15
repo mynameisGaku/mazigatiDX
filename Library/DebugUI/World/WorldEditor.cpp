@@ -249,6 +249,7 @@ bool NDebugUI::OpenWorldFile( FWorldEditorState& S, const FString& AssetPath )
 	S.HiddenInEditor.Empty();
 	S.PinnedObject = WorldNoId;
 	S.InspectorObject = WorldNoId;
+	S.InspectorComponents.Reset();
 	S.InspectorFilter.Empty();
 	S.LastClickedId = WorldNoId;
 	if ( S.AssetInfo.IsValid() )
@@ -283,6 +284,7 @@ void NDebugUI::NewWorld( FWorldEditorState& S )
 	S.HiddenInEditor.Empty();
 	S.PinnedObject = WorldNoId;
 	S.InspectorObject = WorldNoId;
+	S.InspectorComponents.Reset();
 	S.InspectorFilter.Empty();
 	S.LastClickedId = WorldNoId;
 	S.Session.Camera = FEditorCamera();
@@ -1435,6 +1437,7 @@ void NDebugUI::DrawWorldEditor( FWorldEditorState& S, bool* pOpen )
 		S.AssetInfo = MakeUnique<FAssetEditorInfo>( *Assets );
 	}
 	S.Session.SyncSelection();
+	NWorldEditorUI::SyncInspectorSelection( S );
 	NWorldEditorUI::RescanFiles( S, false );
 	NWorldEditorUI::RefreshIssues( S );
 	S.bAnyPanelFocused = false;
