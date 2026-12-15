@@ -27,11 +27,22 @@ VertexOutput MatSurfaceVertexRest( VertexInput i )
 	float normalLength = dot( normal, normal ); // 退化した法線の判定。
 	// 長さを保って補間し、画素側で正規化する。
 	o.Normal = abs( determinant ) > 1.0e-8 && normalLength > 1.0e-12 ? normal : float3( 0, 1, 0 );
+	o.LocalNormal = i.Normal;
+	// 板の裏から見たときも入口をカメラへ向ける。深度の選別と色の計算で同じ法線を使う。
+	if ( g_Options.z > 0.5 )
+	{
+		float3 viewRay = g_CameraForward.w > 0.5 ? g_CameraForward.xyz : world.xyz - g_CameraPosition.xyz; // 視点から板へ入る向き。
+		if ( dot( o.Normal, viewRay ) > 0.0 )
+		{
+			o.Normal = -o.Normal;
+			o.LocalNormal = -o.LocalNormal; // 凹凸の計算で元の向きへ戻さない。
+		}
+	}
 	o.World = world.xyz;
+	o.ForwardDepth = MatViewDepth( o.World );
 	o.Uv = i.Uv;
 	o.Color = i.Diffuse * g_Color;
 	o.LocalPosition = i.Position;
-	o.LocalNormal = i.Normal;
 	return o;
 }
 
@@ -78,6 +89,7 @@ VertexOutput main( VertexInput v )
 		o.Normal = dot( normal, o.Normal ) < 0.0 ? -normal : normal;
 	}
 	o.World = displaced;
+	o.ForwardDepth = MatViewDepth( displaced );
 	o.Position = mul( float4( displaced, 1 ), g_ViewProjection );
 	return o;
 }

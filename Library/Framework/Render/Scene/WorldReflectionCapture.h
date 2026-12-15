@@ -30,6 +30,8 @@ public:
 		const CRenderTarget& Target; // この方向の不透明面を保存する色と深度。
 		CSurfaceSceneCapture& Capture; // 主画面の色や深度を使わずに半透明を合成する作業領域。
 		TSharedPtr<CRenderTarget> Background; // 合成時だけ渡す、ガラスを含まない六方向の画像。
+		const CRenderTarget* ReflectionLayer = nullptr; // 合成時だけ使う、手前のガラスで反射した色の書き先。
+		const CRenderTarget* LinearColor = nullptr; // 露出を適用する前の合成色。線形で合成した方向だけ有効。
 		bool bNeedsGlass = false; // 初回の記録で別のガラスが見えるときに立てる。
 	};
 
@@ -45,6 +47,8 @@ private:
 	struct FProbe
 	{
 		TSharedPtr<CRenderTarget> Atlas; // 上段は +X、-X、+Y、下段は -Y、+Z、-Z。透明度成分は撮影位置からの距離。
+		TSharedPtr<CRenderTarget> LayeredAtlas; // 他のガラスが見えるときだけ、透過像と反射像を上下に分けて保存する。
+		bool bLayered = false; // 直近の撮影で二層とも書き終えた場合だけ使う。
 		FVector3 Requested = FVector3::Zero; // 今回のガラスの中心。
 		FVector3 Origin = FVector3::Zero; // 六面を最後に記録した位置。
 		float32 FarPlane = 0.0f; // 記録時に使った遠い面。
@@ -60,14 +64,18 @@ private:
 	// 共有する撮影用画像とシェーダー、指定した枠の画像を用意する。確保に失敗すると false。
 	bool Prepare( CAssetSubsystem& Assets, int32 Slot );
 	// 同じ時点・同じ位置から六面を撮る。一面でも失敗したら今回の命令をまとめて取り消す。
-	bool Record( FDrawContext& Draw, CAssetSubsystem& Assets, const FProbe& Probe, float32 FarPlane, const TCallable<bool( FFace& )>& DrawScene );
+	bool Record( FDrawContext& Draw, CAssetSubsystem& Assets, FProbe& Probe, float32 FarPlane, const TCallable<bool( FFace& )>& DrawScene );
+	// 不透明な六面を上半分に写し、下半分の古い反射を消す。必要な画像を作れなければ false。
+	bool BeginLayers( FDrawContext& Draw, CAssetSubsystem& Assets, FProbe& Probe );
 	// 指定した面の色と距離だけを六面画像へ書く。転送できなければ false。
 	bool CopyFace( FDrawContext& Draw, const FFace& Source, const TSharedPtr<CRenderTarget>& Atlas ) const;
 
 	FProbe Probes[MaxProbes]; // 画像は初めて撮影するときにだけ確保する。
 	FString ViewPath; // ゲーム、編集画面、カメラの小窓で画像を混ぜないための名前。
 	TSharedPtr<CRenderTarget> Faces[FaceCount]; // 合成待ちの面だけを保持し、次の空き画像を使い回す。
-	TSharedPtr<CRenderTarget> BackgroundAtlas; // ガラスが読む六面。書き込み中の反射画像とは別に一枚だけ持つ。
+	TSharedPtr<CRenderTarget> ReflectionLayer; // 一面分の反射光。すべての撮影位置で共有する。
+	TSharedPtr<CShader> InitializeLayers; // ガラスが映らない方向にも同じ時刻の背景を敷く。
+	TSharedPtr<CShader> SplitLayers; // 合成後の光を反射光と透過光に分け、それぞれの実距離と組にする。
 	CSurfaceSceneCapture FaceCapture; // 六方向と全撮影位置で使い回す色・深度の写し。
 	TSharedPtr<CShader> CopyPixel; // 色と、読み取り可能な場合は距離を一度で転送する。
 	uint64 LastUpdateFrame = 0; // 同じフレームの重複した撮影を防ぐ。未撮影ならゼロ。

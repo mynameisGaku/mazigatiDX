@@ -604,16 +604,9 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	}
 	if ( bSurface && Program.bUsesOpaqueDepth && !Program.bCustomHlsl && !bShadowDepth )
 	{
-		Source += "\tMatSelectLayer( i.Position, i.World );\n";
+		Source += "\tMatSelectLayer( i.Position, i.ForwardDepth );\n";
 	}
 	Source += EmitInstructions( Program, nullptr, false );
-	if ( bSurface && Program.bUsesGlassTransmission && !bShadowDepth )
-	{
-		// 透過の計算で反射面を選別した後は、色を変えずに深度だけを更新する。
-		const auto* Opacity = Program.FindOutput( "Opacity" ); // 面自体が透明なら奥の距離を維持する。
-		Source += "\tif ( g_ReflectionOrigin.w > 0.5 )\n\t{\n\t\treturn MatGlassDepthOutput( " + ( Opacity ? Name( Opacity->Value ) : FString( "1.0" ) ) + " );\n\t}\n";
-	}
-
 	if ( bShadowDepth )
 	{
 		const FMaterialOutputValue* Opacity = Program.FindOutput( "Opacity" ); // 色と同じグラフ出力を読む。
@@ -654,6 +647,11 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	else if ( bMasked )
 	{
 		Source += "\nfloat4 main( VertexOutput i ) : SV_Target { return MatSceneOutput( MatMaskedOutput( EvaluateMaskedSurface( i ), " + Literal( Program.OpacityCutoff ) + " ) ); }\n";
+	}
+	else if ( bSurface && Program.bUsesGlassTransmission )
+	{
+		// 通常描画と同じ材質から反射のみの出力も作る。
+		Source += "\nfloat4 main( VertexOutput i ) : SV_Target { return MatGlassSurfaceOutput( MatEvaluatePixel( i ) ); }\n";
 	}
 	else
 	{

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // 同じ水面を複数の層で評価しても、手前を含み奥を含まない区間に一度だけ描く。
-void MatSelectLayer( float4 position, float3 world )
+void MatSelectLayer( float4 position, float forwardDepth )
 {
 	uint bounds = ( uint )g_OpaqueDepth.w; // 各境界を使う場合だけ対応する画像を読む。
 	if ( bounds == 0 )
@@ -9,7 +9,7 @@ void MatSelectLayer( float4 position, float3 world )
 		return;
 	}
 	int3 pixel = int3( int2( position.xy ), 0 ); // 描画先と深度画像は同じ解像度。
-	float depth = MatViewDepth( world ) / g_Time.z; // ガラスの深度記録と同じ正規化。
+	float depth = forwardDepth / g_Time.z; // 補間後のワールド位置から近い二値を引くと、広い板に縞が生じる。
 #ifdef SUBSTRATE_GLASS_TRANSMISSION
 	float layer = g_GlassDepthMap.Load( pixel ).r; // ガラスが尽きた画素は 0。
 	if ( layer <= 0.0 || abs( depth - layer ) > layer * 5.0e-7 )

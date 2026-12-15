@@ -116,12 +116,16 @@ DX12 では `Engine:/Materials/Surface/Glass.gxmaterial` を使えます。Subst
 |---|---|
 |`IOR`|反射率 F0 と、界面を通る光の方向を同じ屈折率から求める。|
 |`Transmittance` / `ReferenceDistance`|線形 RGB の透過率と、その値を測る長さ。内部の経路長を d、基準を d₀ とすると、各チャンネルの透過率は T^(d/d₀)。|
-|`Thickness` / `SphereRadius`|板厚または球の半径。正の半径は描画する球のワールド半径と揃え、板は半径 0。|
+|`Thickness` / `SphereRadius`|板厚または球の半径。正の半径は描画する球のワールド半径と揃える。板を直接描くときは半径 0。|
 |`Roughness`|環境反射と背景の両方を広げる。背景は、深度を参照して手前の物体を混ぜずにぼかす。|
 |`MicroNormalScale` / `MicroNormalStrength`|座標に沿う細かな面の凹凸。局所座標の 3D ノイズを使い、細部は画素の大きさに応じて抑える。|
 |`Coverage`|材質が画素を覆う割合。色付きガラスの厚みに応じた吸収は `Transmittance` で設定する。|
 
-`SurfaceBlend = Translucent` の Substrate 材質で、ノードの出力を `Transmission` につなぎます。先に同じカメラ・同じ寸法で不透明物の色と線形深度を描きます。色は描画先と別の単一サンプル RGBA16F 画像へ `CopyScreen` で複写し、`FMaterialSceneState::OpaqueColor` へ渡します。深度は `OpaqueDepth` へ渡します。ガラスは不透明面で深度テストし、深度を書き込まず背面を除いて描きます。背景色を読むときはバイリニア補間とクランプを使います。描画後に HDR の露出と表示変換を適用します。シーンの色と深度が揃わない場合、材質は描画命令を記録する前に失敗を返します。
+ワールドに置いたメッシュは、[NWorld::MakeMeshSurface](../Library/Framework/World/Runtime/WorldRender.cpp) で材質の範囲ごとに頂点が同一平面にあるかを調べます。一枚の板には球用の材質を貼っても `Thickness` で屈折を求めます。裏から見ると入口の法線を反転し、深度と色を同じ向きで描きます。[Epic の屈折の解説](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-refraction-in-unreal-engine) にある屈折率は保ち、同じ材質で描く球の `SphereRadius` や保存値は変えません。頂点を動かす材質は読み込み時の形が変わるため、自動判定の対象外です。
+
+大きな板を近くから見る場合は、カメラからの前方距離を頂点で求め、層の抽出と色の両方で同じ `VertexOutput.ForwardDepth` を補間します。ワールド位置を補間してからカメラ位置を引くと、丸めの差で同じ層の画素を落とすためです。裏側では凹凸を求める局所法線も反転します。平行な板の出射光が画面に残る場合は、深度のない空や画面端も板の厚みによる横ずれを含めて同じカメラの色で補います。画面外では引き続き環境の色を使います。
+
+`SurfaceBlend = Translucent` の Substrate 材質で、ノードの出力を `Transmission` につなぎます。先に同じカメラ・同じ寸法で不透明物の色と線形深度を描きます。色は描画先と別の単一サンプル RGBA16F 画像へ `CopyScreen` で複写し、`FMaterialSceneState::OpaqueColor` へ渡します。深度は `OpaqueDepth` へ渡します。主画面のガラスは不透明面で深度テストし、深度を書き込まずに描きます。立体の出口は入口で計算し、背面を除きます。背景色を読むときはバイリニア補間とクランプを使います。描画後に HDR の露出と表示変換を適用します。シーンの色と深度が揃わない場合、材質は描画命令を記録する前に失敗を返します。
 
 `Samples.exe --backend=dx12 --dx12-look=standard --sample=Materials --material-glass` で透明な板、色付きの球、すりガラスを比較できます。`--glass-close-up` で着色球、`--glass-close-up=frost` ですりガラス球を接写します。`--glass-yaw=28` を合わせると斜め28度から見られます。`--glass-roughness=0.08` で右の球の粗さを 0〜1 の範囲で調整できます。`--material-glass=background` は背景のみ、`no-tint` は吸収なし、`polished` は研磨面との比較用です。
 
@@ -462,11 +466,17 @@ DX12 のワールドでは、背景を読む面がある場合に [CSurfaceScene
 
 撮影用の色と深度は必要に応じて一面から六面まで増やし、全地点で再利用します。エディターとゲームは、ともに `CMeshSurfacePass::RecordReflections` のコールバックでカメラ、面の幅、撮影用の `CMeshSurfacePass&` を受け取ります。空と形状を記録し、半透明の合成は撮影側に任せます。形状の再走査や、反射の中からの再撮影は行いません。
 
-撮影面の色を合成した後、反射用の深度だけを更新します。`FMaterialSceneState::bWriteGlassReflectionDepth` はこの記録中だけ有効です。材質の屈折率と角度から求めた入口の反射率を、ガラス内の吸収と両面での反射を差し引いた透過率と比べます。白色光に対する反射の方が強く、不透明度が 0.5 以上の画素では、通常の深度検査で最も近い反射面を残します。透明な色ガラス越しの景色には奥の距離が残ります。主画面や水底の深度は変えません。
+別のガラスが映る地点は、[Layered Depth Images](https://www.microsoft.com/en-us/research/publication/layered-depth-images/) の一つの視線に複数の色と距離を持たせる考え方を使います。[UE の反射キャプチャ](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-captures-in-unreal-engine) と同様に撮影した周囲の像を反射面へ投影します。ここではガラスを通った光とガラスで反射した光の投影方向を個別に補正します。明るさが逆転しても使う距離は切り替わりません。
 
-保存する距離は画素ごとに一つです。反射像と透過像の両方が同程度に明るい場合は、その両方の視差を同時には補正できません。専用深度を使えない撮影では、ほかのガラスを省きます。撮影地点から見えない物体、三回以上の面を介した反射、同じ撮影中心を共有するガラス同士の映り込みは再現しません。
+1. 撮影面の色を合成した後だけ `FMaterialSceneState::bCaptureGlassReflection` を有効にします。透過の寄与を除いた同じ材質を一面分の作業画像に描き、撮影面の深度検査で手前の反射を残します。主画面や水底の深度は変更しません。
+2. [WorldReflectionCapture.hlsl](../EngineContent/Shaders/Material/WorldReflectionCapture.hlsl) で、露出の適用前に反射光が合成色に占める割合を RGB ごとに求めます。この比率で表示変換後の色を分けるため、同じ方向で二つの色を足すと元の明るさになります。
+3. 上六面は残りの光と元の不透明面の距離、下六面は手前の反射光とガラスの距離です。反射のない方向は下の色と距離をゼロにします。通常の一組は 384 × 256、二組のときは 384 × 512 の RGBA16F です。材質が読む画像は一枚です。二組の画像は必要な地点だけで確保し、一面分の作業画像は地点間で共有します。
+
+一方向に保存する距離は手前のガラスと奥の不透明面の二つです。さらにその間にガラスや水面があっても独立した距離は保持しません。大きな屈折で見える位置が変わる場合や、手前の板の端から奥が新たに見える場合は近似が残ります。専用深度を使えない撮影ではほかのガラスを省きます。撮影地点から見えない物体、三回以上の反射、同じ撮影中心を共有するガラス同士の映り込みは再現しません。
 
 画像検査は `Source/SelfTest/RunEditorViewportSmokeTests.ps1` にあります。`Test-WorldReflectionFilter` は画面外の板を通すと赤だけが弱くなることを調べます。`Test-WorldDoubleReflection` は二枚目の板を左右の片側にだけ置き、黒い壁で下半分を隠します。屈折率 2.5 の正面反射率は約 18.4 % で、二回の反射後は約 3.4 % です。互換表示の赤は 255 段階で約 9、壁の後ろは 0 になります。標準表示はカメラを左右にも動かし、手前の板の虚像の中心と左右端の誤差を画面幅の 0.2 % 以内（最低 2 画素の許容幅）に収めます。`Test-WorldReflectionParallax` では色ガラスの倍の距離にある発光面の両端と移動量を測り、遠景がガラスに貼り付く誤りを検出します。
+
+`Test-WorldMixedReflection` は、同じ画素に重なる赤い反射像と青い透過像の両端を測り、カメラの移動に対して近い板が遠景の二倍動くことを検査します。`Test-WorldGlassWall` は幅 36、高さ 20 の板を表裏から斜めに撮ります。球半径が 0 と 1.15 のときに画像が一致し、板を除いた対照と異なり、奥の八本の縞と空が残ることを確認します。
 
 表面の鏡面反射と、球を通して見える背景の屈折は別の光路です。球の下側は主に下方を反射しますが、屈折した遠景は上下左右が逆になることがあります。反射の上下を一律に反転させると、この区別が崩れます。光路の式は [PBRT の鏡面反射と透過](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission)、画面外の補完は [UE の反射キャプチャ](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-captures-in-unreal-engine)、層ごとの深度比較は [Bavoil と Myers の透明面の合成](https://developer.download.nvidia.com/SDK/10.5/opengl/src/dual_depth_peeling/doc/DualDepthPeeling.pdf) を参照しています。
 

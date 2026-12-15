@@ -24,6 +24,44 @@
 
 namespace
 {
+	// 材質の範囲が一枚の平面か調べる。斜めの板も扱い、面積のない三角形は基準にしない。
+	bool IsPlanarGlass( TArrayView<const FShaderVertex3D> Points, TArrayView<const uint32> Triangles, const FVector3& Extent )
+	{
+		const float32 Scale = NMath::Max( Extent.x, NMath::Max( Extent.y, Extent.z ) ); // 元の大きさに左右されないよう半幅を 1 とする。
+		if ( !( Scale > 0.0f ) )
+		{
+			return false;
+		}
+		FVector3 Origin = FVector3::Zero; // 面積が最大の三角形の一つの頂点。
+		FVector3 Normal = FVector3::Zero; // 細長い三角形の丸め誤差を避けて基準面を決める。
+		for ( int32 Index = 0; Index < Triangles.Num(); Index += 3 )
+		{
+			const FVector3 A = Points[static_cast<int32>( Triangles[Index] )].Position; // 添字は形状を組み立てるときに検査済み。
+			const FVector3 AB = ( Points[static_cast<int32>( Triangles[Index + 1] )].Position - A ) / Scale; // 基準候補の一辺。
+			const FVector3 AC = ( Points[static_cast<int32>( Triangles[Index + 2] )].Position - A ) / Scale; // 同じ頂点から出るもう一辺。
+			const FVector3 Cross = FVector3::Cross( AB, AC ); // 長さは三角形の面積の二倍。
+			if ( Cross.LengthSquared() > Normal.LengthSquared() )
+			{
+				Origin = A;
+				Normal = Cross;
+			}
+		}
+		const float32 Length = Normal.Length(); // 高さの比較に使う法線の長さ。
+		if ( !( Length > 0.0f ) )
+		{
+			return false;
+		}
+		const float32 Tolerance = Length * ( 16.0f * TNumericLimits<float32>::Epsilon() ); // 面からのずれは浮動小数点の丸め幅だけ許す。
+		for ( const auto& Point : Points )
+		{
+			if ( NMath::Abs( FVector3::Dot( Normal, ( Point.Position - Origin ) / Scale ) ) > Tolerance )
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	// 画像をMake時に一度だけ読み、再生中に使える状態なら保持する。
 	TSharedPtr<CTexture> LoadReadyMeshEffectTexture( const TCallable<TSharedPtr<CTexture>( const FString& )>& LoadTexture, const FString& Path )
 	{
@@ -235,6 +273,8 @@ TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVe
 	}
 	Result->LocalCenter = MinPoint * 0.5f + MaxPoint * 0.5f;
 	Result->LocalExtent = MaxPoint * 0.5f - MinPoint * 0.5f;
+	const auto& Program = Material->GetProgram(); // 頂点を動かす材質の形状は読み込み時には確定しない。
+	Result->bPlanarGlass = Program.bUsesGlassTransmission && !Program.bUsesWorldPositionOffset && IsPlanarGlass( Points, Triangles, Result->LocalExtent );
 	Result->Material = MoveTemp( Material );
 	return Result;
 }

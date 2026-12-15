@@ -110,7 +110,7 @@ void CWorldReflectionCapture::Update( FDrawContext& Draw, CAssetSubsystem& Asset
 		{
 			Face.Reset();
 		}
-		BackgroundAtlas.Reset();
+		ReflectionLayer.Reset();
 		FaceCapture = {};
 		for ( auto& Probe : Probes )
 		{
@@ -146,7 +146,7 @@ void CWorldReflectionCapture::Update( FDrawContext& Draw, CAssetSubsystem& Asset
 	auto& Probe = Probes[Selected]; // 失敗時も残りの枠に順番を回す。
 	LastUpdateFrame = Frame;
 	Probe.LastAttempt = Frame;
-	if ( !Prepare( Assets, Selected ) || &View == Faces[0].Get() || &View == Probe.Atlas.Get() || !Record( Draw, Assets, Probe, FarPlane, DrawScene ) )
+	if ( !Prepare( Assets, Selected ) || &View == Faces[0].Get() || &View == Probe.Atlas.Get() || &View == Probe.LayeredAtlas.Get() || !Record( Draw, Assets, Probe, FarPlane, DrawScene ) )
 	{
 		return;
 	}
@@ -175,7 +175,7 @@ TSharedPtr<CRenderTarget> CWorldReflectionCapture::FindNearest( const FVector3& 
 		}
 	}
 	OutOrigin = Nearest ? Nearest->Origin : FVector3::Zero;
-	return Nearest ? Nearest->Atlas : nullptr;
+	return Nearest ? ( Nearest->bLayered ? Nearest->LayeredAtlas : Nearest->Atlas ) : nullptr;
 }
 
 bool CWorldReflectionCapture::Prepare( CAssetSubsystem& Assets, int32 Slot )
@@ -241,6 +241,49 @@ bool CWorldReflectionCapture::Prepare( CAssetSubsystem& Assets, int32 Slot )
 	return Atlas.IsValid();
 }
 
+bool CWorldReflectionCapture::BeginLayers( FDrawContext& Draw, CAssetSubsystem& Assets, FProbe& Probe )
+{
+	// 二枚目が映る地点だけに透過と反射の二組を用意する。固定した背景はこの間書き換えない。
+	const auto& Desc = Probe.Atlas->GetDesc(); // 元の六面の色形式と大きさ。
+	if ( !Probe.LayeredAtlas )
+	{
+		auto Layers = Desc; // 上段は透過、下段は反射の色と距離。
+		Layers.Height *= 2;
+		Probe.LayeredAtlas = Assets.CreateRenderTarget( Probe.Atlas->GetPath() + ".Layers", Layers );
+	}
+	if ( !ReflectionLayer )
+	{
+		auto Surface = Desc; // 深度は撮影元の面から借りる。
+		Surface.Width = FaceSize;
+		Surface.Height = FaceSize;
+		ReflectionLayer = Assets.CreateRenderTarget( ViewPath + ".WorldReflection.Surface", Surface );
+	}
+	if ( !InitializeLayers || !SplitLayers )
+	{
+		auto* Resources = GetAppSubsystem<IRenderTextureResources>(); // 撮影した色の変換は単層と同じ設定を使う。
+		FRenderTargetCapabilities Caps; // 標準表示の色だけ線形に戻す。
+		if ( !Resources || !Resources->GetRenderTargetCapabilities( Caps ) )
+		{
+			return false;
+		}
+		InitializeLayers = CShader::Compile( EShaderStage::Pixel, NEngineShaderSources::Material_WorldReflectionCapture, "InitializeLayers" );
+		SplitLayers = CShader::Compile( EShaderStage::Pixel, NEngineShaderSources::Material_WorldReflectionCapture, Caps.bSceneLinear3D ? "SplitLayersSRGB" : "SplitLayers" );
+	}
+	if ( !Probe.LayeredAtlas || !ReflectionLayer || !InitializeLayers || !SplitLayers || !Draw.PushTarget( Probe.LayeredAtlas ) )
+	{
+		return false;
+	}
+	Draw.Clear( FColor32( 0, 0, 0, 0 ) );
+	Draw.Blend( EDrawBlend::Opaque );
+	Draw.Depth( FDepthState::Disabled() );
+	Draw.Culling( EDrawCulling::None );
+	const bool bCopied = Draw.ShaderTexture( 0, Probe.Atlas ) && Draw.UsePixelShader( InitializeLayers ) && Draw.ShaderRect( 0, 0, FaceSize * Columns, FaceSize * Rows ); // 反射のない方向には背景だけを残す。
+	Draw.StopUsingShaderTexture( 0 );
+	Draw.StopUsingPixelShader();
+	Draw.PopTarget();
+	return bCopied;
+}
+
 bool CWorldReflectionCapture::CopyFace( FDrawContext& Draw, const FFace& Source, const TSharedPtr<CRenderTarget>& Atlas ) const
 {
 	if ( !Draw.PushTarget( Atlas ) )
@@ -252,10 +295,19 @@ bool CWorldReflectionCapture::CopyFace( FDrawContext& Draw, const FFace& Source,
 	Draw.Culling( EDrawCulling::None );
 	const float32 X = static_cast<float32>( Source.Index % Columns * FaceSize ); // 転送先の左端。
 	const float32 Y = static_cast<float32>( Source.Index / Columns * FaceSize ); // 転送先の上端。
-	const FVector4 Planes( Source.Camera.Near, Source.Camera.Far, 0.0f, 0.0f ); // 投影前の距離を復元するための面の位置。
+	const FVector4 Planes( Source.Camera.Near, Source.Camera.Far, Source.LinearColor ? 1.0f : 0.0f, 0.0f ); // 投影前の距離を復元するための面の位置。
 	const auto Image = Source.Target.GetImageHandle(); // 色と深度の取得先は同じ面。
 	const bool bDepthBound = !bReadDepth || ( Draw.ShaderTargetDepth( 1, Image ) && Draw.ShaderConstants( EShaderStage::Pixel, 4, Planes ) ); // 専用深度がない場合は色だけを写す。
-	const bool bCopied = bDepthBound && Draw.ShaderTexture( 0, Image ) && Draw.UsePixelShader( CopyPixel ) && Draw.ShaderRect( X, Y, FaceSize, FaceSize ); // この方向だけを書き換える。
+	const bool bLayered = Source.ReflectionLayer != nullptr; // 二度目は同じ位置から見た二つの距離を分ける。
+	const bool bReady = !bLayered || ( Draw.ShaderTexture( 2, Source.Background ) && Draw.ShaderTexture( 3, Source.ReflectionLayer->GetImageHandle() ) && Draw.ShaderTexture( 4, Source.LinearColor ? Source.LinearColor->GetImageHandle() : Image ) ); // 元の深度と反射だけの色。
+	bool bCopied = bDepthBound && bReady && Draw.ShaderTexture( 0, Image ) && Draw.UsePixelShader( bLayered ? SplitLayers : CopyPixel ) && Draw.ShaderRect( X, Y, FaceSize, FaceSize ); // 一度目は背景、二度目は透過光。
+	if ( bLayered )
+	{
+		bCopied = bCopied && Draw.ShaderRect( X, Y + Rows * FaceSize, FaceSize, FaceSize );
+		Draw.StopUsingShaderTexture( 4 );
+		Draw.StopUsingShaderTexture( 3 );
+		Draw.StopUsingShaderTexture( 2 );
+	}
 	if ( bReadDepth )
 	{
 		Draw.StopUsingShaderTexture( 1 );
@@ -266,11 +318,12 @@ bool CWorldReflectionCapture::CopyFace( FDrawContext& Draw, const FFace& Source,
 	return bCopied;
 }
 
-bool CWorldReflectionCapture::Record( FDrawContext& Draw, CAssetSubsystem& Assets, const FProbe& Probe, float32 FarPlane, const TCallable<bool( FFace& )>& DrawScene )
+bool CWorldReflectionCapture::Record( FDrawContext& Draw, CAssetSubsystem& Assets, FProbe& Probe, float32 FarPlane, const TCallable<bool( FFace& )>& DrawScene )
 {
 	const FBlendState PreviousBlend = Draw.GetBlendState(); // 撮影は不透明面の終了後、次の材質を開始する前に行う。
 	const EDrawCulling PreviousCulling = Draw.GetCulling(); // 画面への転送時だけ表裏の判定を外す。
 	// 一面でも欠けたら、完成済みの画像の一部だけを書き換えないようにする。
+	bool bLayered = false; // 六方向の記録が成功したときだけ参照先を切り替える。
 	const auto RecordFaces = [&]()
 	{
 		int32 Pending[FaceCount] = {}; // 後でガラスを重ねる方向。配列の添字が保持中の描画先の番号になる。
@@ -314,29 +367,16 @@ bool CWorldReflectionCapture::Record( FDrawContext& Draw, CAssetSubsystem& Asset
 			return true;
 		}
 
-		// 六面が完成してから一度だけ複製する。書き込みと読み取りを分け、方向の処理順で反射の回数を変えない。
-		if ( !BackgroundAtlas )
-		{
-			BackgroundAtlas = Assets.CreateRenderTarget( ViewPath + ".WorldReflection.Background", Probe.Atlas->GetDesc() );
-		}
-		if ( !BackgroundAtlas || !Draw.PushTarget( Probe.Atlas ) )
+		if ( !bReadDepth || !BeginLayers( Draw, Assets, Probe ) )
 		{
 			return false;
 		}
-		const int32 Before = Draw.GetNumWords(); // コピーの記録を拒否されたときは前の画像を使わない。
-		Draw.CopyScreen( 0, 0, FaceSize * Columns, FaceSize * Rows, BackgroundAtlas );
-		const bool bCopied = Draw.GetNumWords() != Before; // 描画先を戻す命令が増える前に調べる。
-		Draw.PopTarget();
-		if ( !bCopied )
-		{
-			return false;
-		}
-
+		bLayered = true;
 		for ( int32 Slot = 0; Slot < Count; ++Slot )
 		{
 			const int32 Index = Pending[Slot]; // 一度目と同じカメラと深度を使う。
 			const FCamera Camera = MakeFaceCamera( Probe.Requested, FarPlane, Index ); // 視点を動かさずに半透明だけを重ねる。
-			FFace Current{ Index, Camera, *Faces[Slot], FaceCapture, BackgroundAtlas }; // 屈折と二度目の反射には固定した背景を使う。
+			FFace Current{ Index, Camera, *Faces[Slot], FaceCapture, Probe.Atlas, ReflectionLayer.Get() }; // 屈折と二度目の反射には固定した背景を使う。
 			if ( !Draw.PushTarget( Faces[Slot] ) )
 			{
 				return false;
@@ -349,7 +389,7 @@ bool CWorldReflectionCapture::Record( FDrawContext& Draw, CAssetSubsystem& Asset
 				bDrawn = DrawScene( Current );
 			}
 			Draw.PopTarget();
-			if ( !bDrawn || !CopyFace( Draw, Current, Probe.Atlas ) )
+			if ( !bDrawn || !CopyFace( Draw, Current, Probe.LayeredAtlas ) )
 			{
 				return false;
 			}
@@ -365,5 +405,10 @@ bool CWorldReflectionCapture::Record( FDrawContext& Draw, CAssetSubsystem& Asset
 		Draw.Depth( FDepthState::Normal() );
 		return bComplete;
 	};
-	return Draw.TryRecord( RecordAndRestore );
+	if ( !Draw.TryRecord( RecordAndRestore ) )
+	{
+		return false;
+	}
+	Probe.bLayered = bLayered;
+	return true;
 }

@@ -865,7 +865,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Constants.PointLightColors[Index] = bUsed ? FVector4( Scene.PointLights[Index].Color, Scene.PointLights[Index].Intensity - 1.0f ) : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	}
 
-	Constants.ReflectionOrigin = FVector4( Scene.ReflectionOrigin, Scene.bWriteGlassReflectionDepth ? 1.0f : 0.0f );
+	Constants.ReflectionOrigin = FVector4( Scene.ReflectionOrigin, Scene.bCaptureGlassReflection ? 1.0f : 0.0f );
 	if ( Features.bEnvironmentMap )
 	{
 		Constants.Environment = bReflectionAtlas ? FVector4( static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Width / 3 ), static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Height / 2 ), 0.0f, Scene.EnvironmentIntensity ) : FVector4( static_cast<float32>( FSubstrateEnvironment::LevelWidth ), static_cast<float32>( FSubstrateEnvironment::LevelHeight ), static_cast<float32>( FSubstrateEnvironment::NumLevels ), Scene.EnvironmentIntensity );
@@ -965,12 +965,12 @@ bool CMaterial::ConfigureModelSceneSurface( FModelSceneSurfaceDraw& Out ) const
 	return true;
 }
 
-bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderMeshSnapshot& Geometry, const FMatrix4x4& World, const FColor32& Tint )
+bool CMaterial::DrawSurfaceMesh( FDrawContext& Draw, const FShaderMeshSnapshot& Geometry, const FMatrix4x4& World, const FColor32& Tint, bool bPlanarGlass )
 {
 	FMaterialObjectConstants Object; // 通常の Surface と同じ定数配置。
 	Object.World = World;
 	Object.Color = ToVector( Tint );
-	Object.Options = FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
+	Object.Options = FVector4( 0.0f, 0.0f, bPlanarGlass ? 1.0f : 0.0f, 0.0f );
 	return Draw.ShaderConstants( EShaderStage::Vertex, 5, Object ) && Draw.ShaderConstants( EShaderStage::Pixel, 5, Object ) && Draw.PrimitiveShader3D( Geometry );
 }
 

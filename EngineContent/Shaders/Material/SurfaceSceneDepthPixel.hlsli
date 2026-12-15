@@ -14,8 +14,7 @@ float4 PeelGlass( VertexOutput i ) : SV_Target
 	// ガラス内部と出口の光路は入口の透過計算に含まれる。色側の MatGlassTransmission と同じ面だけを数える。
 	float3 viewRay = g_CameraForward.w > 0.5 ? g_CameraForward.xyz : i.World - g_CameraPosition.xyz;
 	clip( -dot( i.Normal, viewRay ) );
-	float distance = MatViewDepth( i.World ); // 投影方法によらないカメラ前方の距離。
-	float depth = distance / g_Time.z; // 水面の前後判定にも同じ値を使う。
+	float depth = i.ForwardDepth / g_Time.z; // 水面の前後判定にも同じ値を使う。
 	float previous = PreviousDepth.Load( int3( int2( i.Position.xy ), 0 ) );
 	if ( depth >= previous * ( 1.0 - 5.0e-7 ) )
 	{

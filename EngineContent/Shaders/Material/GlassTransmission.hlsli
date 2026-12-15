@@ -155,6 +155,27 @@ float3 MatGlassCompleteRay( float4 scene, float3 outgoing, float roughness, Subs
 	return scene.rgb + ( 1.0 - scene.a ) * SubstrateEnvironment( outgoing, roughness * 0.35, lighting );
 }
 
+// 平行な板では出射光がほぼ元の視線に戻る。空や画面端も現在の視点にある色で補う。
+float3 MatGlassCompleteTransmission( float4 scene, float3 exitPoint, float3 outgoing, uint2 size, float exitDepth, float originalDepth, float minimumDepth, float roughness, SubstrateLighting lighting )
+{
+	if ( g_Options.z > 0.5 && scene.a < 1.0 )
+	{
+		float rate = dot( outgoing, g_CameraForward.xyz ); // カメラの前方へ進む速さ。
+		if ( rate > 0.01 && originalDepth > minimumDepth )
+		{
+			float distance = ( originalDepth - exitDepth ) / rate; // 空なら遠い面まで伸ばす。
+			float4 projected = mul( float4( exitPoint + distance * outgoing, 1.0 ), g_ViewProjection ); // 板の厚みによる横ずれも含めた位置。
+			float2 target = projected.xy / max( projected.w, 1.0e-4 ) * float2( 0.5, -0.5 ) + 0.5; // 出射光が通る画面上の位置。
+			float2 halfPixel = 0.5 / size; // 折り返し設定のサンプラーが反対端を読むのを避ける。
+			if ( all( target >= -halfPixel ) && all( target <= 1.0 + halfPixel ) && MatGlassDepthAt( target, size ) > minimumDepth )
+			{
+				return scene.rgb + ( 1.0 - scene.a ) * g_OpaqueColorMap.SampleLevel( g_Sampler, clamp( target, halfPixel, 1.0 - halfPixel ), 0 ).rgb;
+			}
+		}
+	}
+	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
+}
+
 // 粗い面の複数の光線は、それぞれが受け持つ範囲を近い深度の色から再構成する。
 float3 MatGlassSampleRay( float3 exitPoint, float3 outgoing, uint2 size, float exitDepth, float originalDepth, float minimumDepth, SubstrateLighting lighting, float roughness )
 {
@@ -167,7 +188,7 @@ float3 MatGlassSampleRay( float3 exitPoint, float3 outgoing, uint2 size, float e
 		float radius = MatGlassRoughRadius( size, depth, distance, roughness );
 		scene = MatGlassGatherFootprint( target, size, minimumDepth, depth, float2( radius, 0.0 ), float2( 0.0, radius ) );
 	}
-	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
+	return MatGlassCompleteTransmission( scene, exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, roughness, lighting );
 }
 
 struct MatGlassRayDifferentials
@@ -222,7 +243,7 @@ float3 MatGlassSampleCentral( float3 exitPoint, float3 outgoing, uint2 size, flo
 		float radius = MatGlassRoughRadius( size, depth, distance, roughness );
 		scene = MatGlassGatherEllipse( target, size, minimumDepth, depth, axisX, axisY, float2( radius, 0.0 ), float2( 0.0, radius ) );
 	}
-	return MatGlassCompleteRay( scene, outgoing, roughness, lighting );
+	return MatGlassCompleteTransmission( scene, exitPoint, outgoing, size, exitDepth, originalDepth, minimumDepth, roughness, lighting );
 }
 
 struct MatGlassReflectionOrigin
@@ -421,11 +442,15 @@ float3 MatGlassRoughExit( float3 inGlass, float3 inwardNormal, float3 exitPoint,
 	return result;
 }
 
-// 色は合成済みなのでアルファを 0 にし、面積の半分以上を覆う画素だけ深度を書き換える。
-float4 MatGlassDepthOutput( float opacity )
+// 一番手前のガラスの反射を記録する。透明な部分では奥の面の深度を保つ。
+float4 MatGlassSurfaceOutput( float4 color )
 {
-	clip( opacity - 0.5 );
-	return 0.0;
+	if ( g_ReflectionOrigin.w > 0.5 )
+	{
+		clip( color.a - 1.0e-5 );
+		color.rgb *= saturate( color.a );
+	}
+	return MatSceneOutput( color );
 }
 
 // 規定したフレネルと透過率を使い、ガラス越しに届いた線形HDRの色を返す。
@@ -445,6 +470,8 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 		inGlass = refract( viewRay, geometryNormal, 1.0 / ior );
 	}
 
+	// 同じ材質を球と板で共有しても、平面上に球の裏側を作らない。
+	sphereRadius = g_Options.z > 0.5 ? 0.0 : sphereRadius;
 	// 球は実際の弦、板は法線方向の厚みから、ガラス内部を通り抜ける距離を求める。
 	float cosineInside = max( -dot( inGlass, geometryNormal ), 1.0e-3 );
 	float pathLength = sphereRadius > 0.0 ? 2.0 * sphereRadius * cosineInside : max( optics.y, 0.0 ) / cosineInside;
@@ -462,13 +489,7 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	[branch]
 	if ( g_ReflectionOrigin.w > 0.5 )
 	{
-		// 入口で反射する光と、吸収と両面の反射を差し引いた透過光を白色光の下で比較する。
-		// 遠景が主に見える色ガラスは不透明面の距離を残す。二つの距離は平均しない。
-		float transmission = ( 1.0 - entryReflection ) * ( 1.0 - exitReflection ) * dot( attenuation, float3( 0.2126, 0.7152, 0.0722 ) );
-		if ( ior <= 1.00001 || entryReflection <= transmission )
-		{
-			discard;
-		}
+		// 透過の寄与だけを除く。反射と直接光は通常と同じ材質グラフで評価する。
 		return 0.0;
 	}
 	if ( ior <= 1.00001 )

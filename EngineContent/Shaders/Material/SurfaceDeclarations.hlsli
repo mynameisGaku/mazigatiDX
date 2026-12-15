@@ -17,7 +17,7 @@ cbuffer cbScene : register( b4 )
 	float4 g_ShadowOptions;
 	float4 g_CameraForward;   // xyz = the direction the camera faces (unit), w = 1 for an orthographic camera
 	float4 g_OpaqueDepth;     // x は不透明深度の有無、yz は縮尺、w の下位二ビットは手前・奥のガラスの有無。
-	float4 g_ReflectionOrigin; // xyz は六面の撮影位置、w が 1 なら反射の強いガラスの深度だけを記録する。
+	float4 g_ReflectionOrigin; // xyz は六面の撮影位置、w が 1 なら透過光を除いたガラスの反射を記録する。
 	float4 g_WaterDepthRange; // xy は現在のガラス群が受け持つ水の前方距離 / Far。
 };
 
@@ -25,7 +25,7 @@ cbuffer cbObject : register( b5 )
 {
 	row_major float4x4 g_World;
 	float4 g_Color;
-	float4 g_Options;
+	float4 g_Options; // y はモデルの不透明度、z が 1 なら一枚の板ガラス。
 };
 
 SamplerState g_Sampler : register( s0 );
@@ -47,6 +47,7 @@ struct VertexOutput
 	float4 Color : TEXCOORD3;
 	float3 LocalPosition : TEXCOORD4;
 	float3 LocalNormal : TEXCOORD5;
+	float ForwardDepth : TEXCOORD6; // 頂点でカメラからの前方距離を求め、層の抽出と色の描画で同じ値を補間する。
 };
 
 #ifdef MATERIAL_MASKED

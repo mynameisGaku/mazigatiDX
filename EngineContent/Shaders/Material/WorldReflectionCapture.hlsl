@@ -3,9 +3,14 @@
 Texture2D<float4> Face : register(t0); // 描画を終えた一面の色。
 Texture2D<float> FaceDepth : register(t1); // 同じ撮影位置で不透明面が書いた深度。
 
+Texture2D<float4> Background : register(t2); // 合成する前の不透明な六面。透明度成分に元の距離を保持する。
+Texture2D<float4> Reflection : register(t3); // 手前のガラスで反射した光。色は不透明度を掛けた線形値。
+
+Texture2D<float4> LinearColorMap : register(t4); // 露出を適用する前の合成色。反射と透過の光量比を求める。
+
 cbuffer ReflectionCapture : register(b4)
 {
-    float4 Planes; // x は近い面、y は遠い面までの距離。
+    float4 Planes; // xy は近い面と遠い面までの距離、z は線形の合成色の有無。
 };
 
 // 画面上の転送先から、元の面の画素番号を求める。
@@ -58,4 +63,38 @@ float4 CopyFaceDepthSRGB( float4 Position : SV_POSITION ) : SV_Target0
 {
     float4 Sample = CopyFaceDepth( Position ); // 色と距離をまとめた一画素。
     return float4( LinearColor( Sample.rgb ), Sample.a );
+}
+
+// ガラスのない方向には不透明な背景の色と距離をそのまま使う。
+float4 InitializeLayers( float4 Position : SV_POSITION ) : SV_Target0
+{
+    return Face.Load( int3( int2( Position.xy ), 0 ) );
+}
+
+// 完成した光量を保つため、手前の成分は合成済みの色を超えないよう同じ色空間で分ける。
+float4 SeparateLight( float4 Position, float4 Composite )
+{
+    uint2 Size; // 一方向の縦横の画素数。
+    int2 Pixel = FacePixel( Position.xy, Size ); // 同じ方向にある反射光の位置。
+    float4 Surface = Reflection.Load( int3( Pixel, 0 ) ); // 透明度がゼロなら反射を記録していない。
+    float3 Total = Planes.z > 0.5 ? LinearColorMap.Load( int3( Pixel, 0 ) ).rgb : Composite.rgb; // 表示用の色変換前に比率を求める。
+    float3 NearColor = Composite.rgb * saturate( Surface.rgb / max( Total, 1.0e-6 ) ); // 色変換の差を透過像と誤認しない。
+    if ( Position.y >= 2 * Size.y )
+    {
+        return float4( NearColor, Surface.a > 0.0 ? Composite.a : 0.0 );
+    }
+    float FarDistance = Background.Load( int3( int2( Position.xy ), 0 ) ).a; // ガラスを描く前の距離。
+    return float4( Composite.rgb - NearColor, FarDistance );
+}
+
+// 互換表示では合成した色をそのまま分離する。
+float4 SplitLayers( float4 Position : SV_POSITION ) : SV_Target0
+{
+    return SeparateLight( Position, CopyFaceDepth( Position ) );
+}
+
+// 標準表示では合成した色だけを線形に直す。反射の書き先は常に線形色。
+float4 SplitLayersSRGB( float4 Position : SV_POSITION ) : SV_Target0
+{
+    return SeparateLight( Position, CopyFaceDepthSRGB( Position ) );
 }

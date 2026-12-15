@@ -11,5 +11,6 @@ struct FMeshSurface
 	TSharedPtr<CMaterial> Material; // 画面と時刻に応じた値は描画時に渡す。
 	FVector3 LocalExtent = FVector3::Zero; // 画面上で重なるガラスを数えるための箱の半幅。
 	FVector3 LocalCenter = FVector3::Zero; // この材質の頂点だけを囲む箱の中心。半透明の並べ替えに使う。
+	bool bPlanarGlass = false; // 一枚の板なら表裏とも板厚で屈折を求め、共有材質の球半径は使わない。
 	FShaderMeshSnapshot Geometry; // 元の面の順序を保つ、分割済みの三角形。
 };

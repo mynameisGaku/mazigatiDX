@@ -26,7 +26,7 @@ namespace
 			{
 				Draw.Culling( Culling );
 			}
-			if ( !Surface.Material->BeginSurface( Draw, Scene ) || !Surface.Material->DrawSurfaceMesh( Draw, Surface.Geometry, World, FColor32::White ) )
+			if ( !Surface.Material->BeginSurface( Draw, Scene ) || !Surface.Material->DrawSurfaceMesh( Draw, Surface.Geometry, World, FColor32::White, Surface.bPlanarGlass ) )
 			{
 				return false;
 			}
@@ -62,7 +62,7 @@ bool CMeshSurfacePass::RecordSurface( FDrawContext& Draw, const TSharedPtr<const
 	{
 		return false;
 	}
-	const EDrawCulling Culling = bTwoSided ? EDrawCulling::None : Draw.GetCulling(); // 負の拡大で反転した向きもここで保持する。
+	const EDrawCulling Culling = bTwoSided || Surface->bPlanarGlass ? EDrawCulling::None : Draw.GetCulling(); // 厚みのない板ガラスはどちらから見ても入口を一つ持つ。
 	if ( Surface->Material->GetDefinition().SurfaceBlend != EMaterialSurfaceBlend::Translucent )
 	{
 		return DrawSurface( Draw, *Surface, Scene, World, Culling );
@@ -204,8 +204,7 @@ void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bo
 		{
 			return false;
 		}
-		Pass->RecordTranslucency( Draw );
-		return true;
+		return Pass->RecordTranslucency( Draw, Face.ReflectionLayer, &Face.LinearColor );
 	};
 	Reflections.Update( Draw, *Assets, *View, TArrayView<const FVector3>( Origins, Count ), Scene.FarPlane, Scene.Time, Revision, RecordFace );
 	for ( auto& Item : Surfaces )
@@ -254,7 +253,8 @@ void CMeshSurfacePass::CountGlassLayers( TArrayView<FGlassPane> Group ) const
 	int32 Counts[FGlassPane::Rows][FGlassPane::Columns] = {}; // 同じ区画に重なる入口の数。
 	for ( const auto& Pane : Group )
 	{
-		const int32 Faces = Surfaces[Pane.SurfaceIndex].Culling == EDrawCulling::None ? 2 : 1; // 両面材質では二枚の板まで見積もる。
+		const auto& Item = Surfaces[Pane.SurfaceIndex]; // 板を裏側から見た場合も一層だけ数える。
+		const int32 Faces = Item.Culling == EDrawCulling::None && !Item.Surface->bPlanarGlass ? 2 : 1; // 立体の両面材質は二層まで見積もる。
 		for ( int32 Y = Pane.Top; Y <= Pane.Bottom; ++Y )
 		{
 			for ( int32 X = Pane.Left; X <= Pane.Right; ++X )
@@ -290,7 +290,7 @@ TSharedPtr<CRenderTarget> CMeshSurfacePass::RecordGlassDepth( FDrawContext& Draw
 	{
 		const auto& Item = Surfaces[Pane.SurfaceIndex]; // 色と同じ候補だけを描く。
 		Draw.Culling( Item.Culling );
-		if ( !Item.Surface->Material->DrawSurfaceMesh( Draw, Item.Surface->Geometry, Item.World, FColor32::White ) )
+		if ( !Item.Surface->Material->DrawSurfaceMesh( Draw, Item.Surface->Geometry, Item.World, FColor32::White, Item.Surface->bPlanarGlass ) )
 		{
 			bComplete = false;
 			break;
@@ -451,31 +451,40 @@ bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* B
 	return true;
 }
 
-void CMeshSurfacePass::RecordReflectionDepth( FDrawContext& Draw, FMaterialSceneState& Background ) const
+bool CMeshSurfacePass::RecordGlassReflection( FDrawContext& Draw, FMaterialSceneState& Background, const CRenderTarget& ReflectionLayer ) const
 {
-	// 水面の前後判定や屈折が読み終えた専用深度だけを更新する。主画面には記録しない。
-	Background.bWriteGlassReflectionDepth = true;
-	Draw.TryRecord( [&]()
+	// 完成した色を残し、屈折や水面が読み終えた撮影用の深度だけを引き継ぐ。
+	if ( !View || !Draw.PushTargetWithDepth( ReflectionLayer.GetImageHandle(), View->GetImageHandle(), FColor32( 0, 0, 0, 0 ) ) )
 	{
-		Draw.Depth( FDepthState::Normal() );
-		Draw.Blend( EDrawBlend::Alpha );
-		for ( int32 Index = 0; Index < Surfaces.Num(); ++Index )
+		return false;
+	}
+	Background.bCaptureGlassReflection = true;
+	Draw.Depth( FDepthState::Normal() );
+	Draw.Blend( EDrawBlend::Opaque );
+	bool bRecorded = true; // 失敗した方向は六面まとめて前回の撮影結果に戻す。
+	for ( int32 Index = 0; Index < Surfaces.Num(); ++Index )
+	{
+		const auto& Item = Surfaces[Index]; // 最も手前のガラスだけを深度検査で残す。
+		if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission && !RecordGlass( Draw, Background, Index ) )
 		{
-			const auto& Item = Surfaces[Index]; // 不透明物に遮られたガラスは通常の深度検査で除外する。
-			if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission && !RecordGlass( Draw, Background, Index ) )
-			{
-				return false;
-			}
+			bRecorded = false;
+			break;
 		}
-		return true;
-	} );
+	}
+	Draw.PopTarget();
+	return bRecorded;
 }
 
 void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 {
+	RecordTranslucency( Draw, nullptr );
+}
+
+bool CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw, const CRenderTarget* ReflectionLayer, const CRenderTarget** OutLinearColor )
+{
 	if ( Order.IsEmpty() )
 	{
-		return;
+		return !ReflectionLayer;
 	}
 	Order.Sort( []( const FSortKey& A, const FSortKey& B ) { return A.Depth == B.Depth ? A.Ordinal < B.Ordinal : A.Depth > B.Depth; } );
 	const FBlendState Previous = Draw.GetBlendState(); // 独自の合成方法も復元する。
@@ -492,22 +501,25 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 	Draw.Depth( FDepthState::ReadOnly() );
 	Draw.Blend( EDrawBlend::Alpha );
 	GlassPanes.Sort( []( const FGlassPane& A, const FGlassPane& B ) { return A.Farthest == B.Farthest ? A.SurfaceIndex < B.SurfaceIndex : A.Farthest > B.Farthest; } );
+	const CRenderTarget* LinearColor = nullptr; // 色の変換前に反射と透過の比率を求めるため、合成直後の画像を借りる。
 	const bool bLayered = Background && !GlassPanes.IsEmpty() && Draw.TryRecord( [&]()
 	{
 		auto State = Background.GetValue(); // 途中で失敗しても通常の描画へ層の情報を持ち越さない。
 		return Capture->RecordLinearLayers( Draw, *View, [&]( const CRenderTarget& ColorView )
 		{
+			LinearColor = &ColorView != View ? &ColorView : nullptr;
 			return RecordOrdered( Draw, &State, &ColorView, GlassPanes );
 		} );
 	} ); // 画像の確保や記録に失敗した場合に途中まで描いた色を残さない。
+	if ( OutLinearColor )
+	{
+		*OutLinearColor = bLayered ? LinearColor : nullptr;
+	}
 	if ( !bLayered )
 	{
 		RecordOrdered( Draw, Background ? &Background.GetValue() : nullptr, View, {} );
 	}
-	if ( bReflectionView && bNeedsColor && Background )
-	{
-		RecordReflectionDepth( Draw, Background.GetValue() );
-	}
+	const bool bRecorded = !ReflectionLayer || ( bReflectionView && bNeedsColor && Background && RecordGlassReflection( Draw, Background.GetValue(), *ReflectionLayer ) ); // 主画面は色の合成だけで終わる。
 	Draw.SetBlendState( Previous );
 	Draw.Depth( FDepthState::Normal() );
 	bNeedsDepth = false;
@@ -516,4 +528,5 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 	Order.Reset();
 	Surfaces.Reset();
 	Boards.Reset();
+	return bRecorded;
 }
