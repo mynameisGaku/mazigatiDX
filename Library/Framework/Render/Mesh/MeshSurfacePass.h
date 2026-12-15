@@ -3,6 +3,7 @@
 
 #include "Library/Framework/Render/Camera/Billboard.h"
 #include "Library/Core/Types/Callable.h"
+#include "Library/Core/Collection/ArrayView.h"
 
 struct FCamera;
 
@@ -33,12 +34,33 @@ public:
 	void RecordTranslucency( FDrawContext& Draw );
 
 private:
-	// 画面上の重なりから必要な層数を見積もる。層を分けない場合はゼロ。
-	int32 CountGlassLayers() const;
+	// 一つのガラス材質の投影範囲。狭い範囲の重なりで離れたガラスまで描き直さないために使う。
+	struct FGlassPane
+	{
+		static constexpr int32 Columns = 16; // 画面の横の区画数。
+		static constexpr int32 Rows = 9; // 画面の縦の区画数。
+		int32 SurfaceIndex = 0; // 配置を保持する Surfaces の添字。
+		float32 Nearest = 0.0f; // 箱の手前端までの前方距離。
+		float32 Farthest = 0.0f; // 箱の奥端までの前方距離。
+		int32 Left = Columns; // 左端の列。
+		int32 Right = -1; // 右端の列。
+		int32 Top = Rows; // 上端の行。
+		int32 Bottom = -1; // 下端の行。
+		int32 LastLayer = 0; // この範囲が現れ得る最後の層。奥を一層目とする。
+	};
+
+	// ガラスの箱を投影する。視野外にあることが確かなら false。
+	bool ProjectGlass( const FMeshSurface& Surface, const FMatrix4x4& World, FGlassPane& Pane ) const;
+	// 奥行きの重なったガラス群の中で、各配置が描画に必要な層数を求める。
+	void CountGlassLayers( TArrayView<FGlassPane> Group ) const;
 	// 一つ前の境界より手前の最遠面を選ぶ。記録できなければ空を返す。
-	TSharedPtr<CRenderTarget> RecordGlassDepth( FDrawContext& Draw, int32 Slot, const TSharedPtr<CRenderTarget>& Previous ) const;
+	TSharedPtr<CRenderTarget> RecordGlassDepth( FDrawContext& Draw, TArrayView<const FGlassPane> Panes, int32 Slot, const TSharedPtr<CRenderTarget>& Previous ) const;
+	// 最寄りの反射画像と実際の撮影位置を対にしてガラスを描く。失敗した範囲は記録しない。
+	bool RecordGlass( FDrawContext& Draw, FMaterialSceneState& Background, int32 Index ) const;
+	// 奥行きが重なり得る面だけを繰り返し描く。必要な深度や背景色を取得できなければ false。
+	bool RecordGlassGroup( FDrawContext& Draw, FMaterialSceneState& Background, const CRenderTarget& ColorView, TArrayView<FGlassPane> Group, TArrayView<const int32> Water ) const;
 	// 各層の間に水を挟む。失敗時は呼び出し元が記録を取り消し、通常の描画順でやり直す。
-	bool RecordOrdered( FDrawContext& Draw, FMaterialSceneState* Background, int32 Layers ) const;
+	bool RecordOrdered( FDrawContext& Draw, FMaterialSceneState* Background, const CRenderTarget* ColorView, TArrayView<FGlassPane> Panes ) const;
 	// 形状そのものはフレームごとに複製せず、配置と表裏だけを固定する。
 	struct FPlacedSurface
 	{
@@ -72,6 +94,7 @@ private:
 	bool bNeedsDepth = false; // 前方距離を読む材質が一つでもあるか。
 	bool bNeedsColor = false; // 背景色も必要な材質があるか。
 	TArray<FPlacedSurface> Surfaces; // 不透明物の記録が終わるまで待つ面。
+	TArray<FGlassPane> GlassPanes; // 画面にかかるガラスだけを箱の奥端が遠い順に並べる。
 	TArray<FPlacedBoard> Boards; // 同じ画面内の看板。
 	TArray<FSortKey> Order; // 面と看板をまとめた描画順。
 };

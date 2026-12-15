@@ -18,6 +18,7 @@ cbuffer cbScene : register( b4 )
 	float4 g_CameraForward;   // xyz = the direction the camera faces (unit), w = 1 for an orthographic camera
 	float4 g_OpaqueDepth;     // x は不透明深度の有無、yz は縮尺、w の下位二ビットは手前・奥のガラスの有無。
 	float4 g_ReflectionOrigin; // 画面外の六面を撮影した位置。
+	float4 g_WaterDepthRange; // xy は現在のガラス群が受け持つ水の前方距離 / Far。
 };
 
 cbuffer cbObject : register( b5 )

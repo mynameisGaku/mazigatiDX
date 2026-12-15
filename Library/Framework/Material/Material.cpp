@@ -901,6 +901,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 	}
 	if ( bOpaqueDepth )
 	{
+		Constants.WaterDepthRange = FVector4( Scene.WaterDepthRange.x, Scene.WaterDepthRange.y, 0.0f, 0.0f );
 		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Depth->Width ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Depth->Height ) / static_cast<float32>( Scene.ViewportHeight ), ( bCurrentGlass ? 1.0f : 0.0f ) + ( bPreviousGlass ? 2.0f : 0.0f ) );
 	}
 	Draw.ShaderConstants( EShaderStage::Vertex, 4, Constants );

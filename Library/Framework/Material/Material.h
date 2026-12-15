@@ -123,6 +123,8 @@ struct FMaterialSceneState
 	TSharedPtr<CRenderTarget> GlassDepthImage;
 	// 水の奥の境界。既に合成したガラスを越えて水を二重に描かないために使う。
 	TSharedPtr<CRenderTarget> PreviousGlassDepthImage;
+	// 今回のガラス群で合成する水の前方距離 / Far。手前の境界を含み、奥の境界を除く。
+	FVector2 WaterDepthRange = FVector2( 0.0f, 1.0f );
 
 	// カメラ（行列・位置・手前と奥の面・向き・射影の種類）と、描く先の大きさを決める
 	void SetCamera( const FCamera& Camera, const FCameraViewport& Viewport );

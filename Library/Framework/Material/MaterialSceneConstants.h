@@ -28,6 +28,7 @@ struct FMaterialSceneConstants
 	FVector4 CameraForward = FVector4( 0.0f, 0.0f, 1.0f, 0.0f );     // xyz = カメラが向く向き（長さ 1）、w = 正射影なら 1
 	FVector4 OpaqueDepth = FVector4( 0.0f, 1.0f, 1.0f, 0.0f );       // x = 後ろの不透明な物の深度の画像があれば 1、y・z = その画像の大きさ / 描く先の大きさ（幅・高さ）、w の下位二ビットはガラスの手前・奥の境界の有無
 	FVector4 ReflectionOrigin = FVector4( 0.0f, 0.0f, 0.0f, 0.0f ); // 撮影した六面の原点。距離による反射方向の補正に使う。
+	FVector4 WaterDepthRange = FVector4( 0.0f, 1.0f, 0.0f, 0.0f ); // xy はこのガラス群に含める水の手前と奥の距離 / Far。
 };
 
 // HLSL の cbObject

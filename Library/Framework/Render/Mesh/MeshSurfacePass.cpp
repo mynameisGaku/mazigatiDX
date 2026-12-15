@@ -72,6 +72,12 @@ bool CMeshSurfacePass::RecordSurface( FDrawContext& Draw, const TSharedPtr<const
 	{
 		return true; // 撮影するガラス自身を映さず、元の不透明な形状にも戻さない。
 	}
+	FGlassPane Pane; // 頂点を動かす材質には変形前の箱を使わない。
+	const bool bPeel = Program.bUsesGlassTransmission && !Program.bUsesWorldPositionOffset; // 深度記録と色の頂点が一致する面だけを対象にする。
+	if ( bPeel && !ProjectGlass( *Surface, World, Pane ) )
+	{
+		return true;
+	}
 	if ( !bReflectionView && Program.bUsesOpaqueDepth && ( !bNeedsDepth || ( Program.bUsesGlassTransmission && !bNeedsColor ) ) )
 	{
 		auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 用意できなければ元の形状と材質で描く。
@@ -81,6 +87,11 @@ bool CMeshSurfacePass::RecordSurface( FDrawContext& Draw, const TSharedPtr<const
 		}
 		bNeedsDepth = true;
 		bNeedsColor |= Program.bUsesGlassTransmission;
+	}
+	if ( bPeel )
+	{
+		Pane.SurfaceIndex = Surfaces.Num();
+		GlassPanes.Add( Pane );
 	}
 	Order.Add( { Depth, Order.Num(), Surfaces.Num(), false } );
 	Surfaces.Add( { Surface, World, Culling, nullptr, FVector3::Zero } );
@@ -148,70 +159,66 @@ void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bo
 	}
 }
 
-int32 CMeshSurfacePass::CountGlassLayers() const
+bool CMeshSurfacePass::ProjectGlass( const FMeshSurface& Surface, const FMatrix4x4& World, FGlassPane& Pane ) const
 {
-	constexpr int32 Columns = 16; // 画面の横方向の区画数。
-	constexpr int32 Rows = 9; // 画面の縦方向の区画数。
-	constexpr int32 MaxLayers = 4; // 同じ領域に集中したときの再描画の上限。
-	int32 Counts[Rows][Columns] = {}; // 各区画で重なる箱の数。
-	int32 Layers = 0; // どの区画でも不足しない層数。
-	bool bWater = false; // 水面だけが重なる場合は一層でも前後に分ける。
-	for ( const auto& Item : Surfaces )
+	Pane.Nearest = Scene.FarPlane;
+	Pane.Farthest = 0.0f;
+	uint32 Outside = 63; // 六つの境界のうち全頂点が外側にあるもの。
+	const auto& Extent = Surface.LocalExtent; // この材質だけの箱の半幅。
+	for ( int32 Index = 0; Index < 8; ++Index )
 	{
-		const auto& Program = Item.Surface->Material->GetProgram(); // 水や通常の半透明は層数に含めない。
-		if ( !Program.bUsesGlassTransmission )
+		const FVector3 Corner = Surface.LocalCenter + FVector3( Index & 1 ? Extent.x : -Extent.x, Index & 2 ? Extent.y : -Extent.y, Index & 4 ? Extent.z : -Extent.z ); // 箱の頂点。
+		const FVector3 Position = World.TransformPoint( Corner ); // 負の拡大と回転を含む位置。
+		const float32 Depth = FVector3::Dot( Scene.CameraForward, Position - Scene.CameraPosition ); // 正射影でも透視投影でも同じ前方距離。
+		const FVector4 Clip = Scene.ViewProjection.Transform( FVector4( Position, 1.0f ) ); // 透視除算前に視野の外側を判定する。
+		Pane.Nearest = NMath::Min( Pane.Nearest, Depth );
+		Pane.Farthest = NMath::Max( Pane.Farthest, Depth );
+		Outside &= ( Clip.x < -Clip.w ? 1u : 0u ) | ( Clip.x > Clip.w ? 2u : 0u ) | ( Clip.y < -Clip.w ? 4u : 0u ) | ( Clip.y > Clip.w ? 8u : 0u ) | ( Clip.z < 0.0f ? 16u : 0u ) | ( Clip.z > Clip.w ? 32u : 0u );
+		if ( !( Clip.w > 0.0f ) || !NMath::IsFinite( Clip.x + Clip.y + Clip.w ) )
 		{
-			bWater |= Program.bUsesOpaqueDepth;
+			Pane.Left = Pane.Top = 0;
+			Pane.Right = FGlassPane::Columns - 1;
+			Pane.Bottom = FGlassPane::Rows - 1;
 			continue;
 		}
-		if ( Program.bUsesWorldPositionOffset )
+		const int32 X = static_cast<int32>( NMath::Clamp( ( Clip.x / Clip.w + 1.0f ) * ( FGlassPane::Columns * 0.5f ), 0.0f, static_cast<float32>( FGlassPane::Columns - 1 ) ) ); // 投影後の列。
+		const int32 Y = static_cast<int32>( NMath::Clamp( ( Clip.y / Clip.w + 1.0f ) * ( FGlassPane::Rows * 0.5f ), 0.0f, static_cast<float32>( FGlassPane::Rows - 1 ) ) ); // 投影後の行。
+		Pane.Left = NMath::Min( Pane.Left, X );
+		Pane.Right = NMath::Max( Pane.Right, X );
+		Pane.Top = NMath::Min( Pane.Top, Y );
+		Pane.Bottom = NMath::Max( Pane.Bottom, Y );
+	}
+	return Outside == 0;
+}
+
+void CMeshSurfacePass::CountGlassLayers( TArrayView<FGlassPane> Group ) const
+{
+	int32 Counts[FGlassPane::Rows][FGlassPane::Columns] = {}; // 同じ区画に重なる入口の数。
+	for ( const auto& Pane : Group )
+	{
+		const int32 Faces = Surfaces[Pane.SurfaceIndex].Culling == EDrawCulling::None ? 2 : 1; // 両面材質では二枚の板まで見積もる。
+		for ( int32 Y = Pane.Top; Y <= Pane.Bottom; ++Y )
 		{
-			return 0; // 頂点を移動するガラスには、動かす前の深度を使わない。
-		}
-		const auto& Extent = Item.Surface->LocalExtent; // 形状の八隅を画面へ投影する。
-		uint32 Outside = 63; // 六つの境界のうち全頂点が外側にあるもの。画面外の箱は数えない。
-		int32 Left = Columns, Right = -1, Top = Rows, Bottom = -1; // 箱を含む区画の端。
-		for ( int32 Index = 0; Index < 8; ++Index )
-		{
-			const FVector3 Corner = Item.Surface->LocalCenter + FVector3( Index & 1 ? Extent.x : -Extent.x, Index & 2 ? Extent.y : -Extent.y, Index & 4 ? Extent.z : -Extent.z ); // 箱の頂点。
-			const FVector4 Clip = Scene.ViewProjection.Transform( FVector4( Item.World.TransformPoint( Corner ), 1.0f ) ); // カメラの後ろを含む箱は全画面として扱う。
-			Outside &= ( Clip.x < -Clip.w ? 1u : 0u ) | ( Clip.x > Clip.w ? 2u : 0u ) | ( Clip.y < -Clip.w ? 4u : 0u ) | ( Clip.y > Clip.w ? 8u : 0u ) | ( Clip.z < 0.0f ? 16u : 0u ) | ( Clip.z > Clip.w ? 32u : 0u );
-			if ( !( Clip.w > 0.0f ) || !NMath::IsFinite( Clip.x + Clip.y + Clip.w ) )
-			{
-				Left = Top = 0;
-				Right = Columns - 1;
-				Bottom = Rows - 1;
-				continue;
-			}
-			const int32 X = static_cast<int32>( NMath::Clamp( ( Clip.x / Clip.w + 1.0f ) * ( Columns * 0.5f ), 0.0f, static_cast<float32>( Columns - 1 ) ) ); // 投影後の列。
-			const int32 Y = static_cast<int32>( NMath::Clamp( ( Clip.y / Clip.w + 1.0f ) * ( Rows * 0.5f ), 0.0f, static_cast<float32>( Rows - 1 ) ) ); // 投影後の行。
-			Left = NMath::Min( Left, X );
-			Right = NMath::Max( Right, X );
-			Top = NMath::Min( Top, Y );
-			Bottom = NMath::Max( Bottom, Y );
-		}
-		if ( Outside != 0 )
-		{
-			continue;
-		}
-		const int32 Faces = Item.Culling == EDrawCulling::None ? 2 : 1; // 両面材質が複数の板を含むときは二つ目の入口まで残す。
-		for ( int32 Y = Top; Y <= Bottom; ++Y )
-		{
-			for ( int32 X = Left; X <= Right; ++X )
+			for ( int32 X = Pane.Left; X <= Pane.Right; ++X )
 			{
 				Counts[Y][X] += Faces;
-				Layers = NMath::Max( Layers, Counts[Y][X] );
-				if ( Layers > MaxLayers )
-				{
-					return 0; // 上限を超えても面を捨てず、配置順の合成に戻す。
-				}
 			}
 		}
 	}
-	return bWater || Layers > 1 ? Layers : 0;
+	for ( auto& Pane : Group )
+	{
+		Pane.LastLayer = 0;
+		for ( int32 Y = Pane.Top; Y <= Pane.Bottom; ++Y )
+		{
+			for ( int32 X = Pane.Left; X <= Pane.Right; ++X )
+			{
+				Pane.LastLayer = NMath::Max( Pane.LastLayer, Counts[Y][X] );
+			}
+		}
+	}
 }
 
-TSharedPtr<CRenderTarget> CMeshSurfacePass::RecordGlassDepth( FDrawContext& Draw, int32 Slot, const TSharedPtr<CRenderTarget>& Previous ) const
+TSharedPtr<CRenderTarget> CMeshSurfacePass::RecordGlassDepth( FDrawContext& Draw, TArrayView<const FGlassPane> Panes, int32 Slot, const TSharedPtr<CRenderTarget>& Previous ) const
 {
 	auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // この視点に必要なときだけ深度を用意する。
 	const auto Culling = Draw.GetCulling(); // 鏡映した形状も色と同じ面を描く。
@@ -221,16 +228,14 @@ TSharedPtr<CRenderTarget> CMeshSurfacePass::RecordGlassDepth( FDrawContext& Draw
 		return nullptr;
 	}
 	bool bComplete = true; // 全てのガラスを記録できた層だけを使う。
-	for ( const auto& Item : Surfaces )
+	for ( const auto& Pane : Panes )
 	{
-		if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission )
+		const auto& Item = Surfaces[Pane.SurfaceIndex]; // 色と同じ候補だけを描く。
+		Draw.Culling( Item.Culling );
+		if ( !Item.Surface->Material->DrawSurfaceMesh( Draw, Item.Surface->Geometry, Item.World, FColor32::White ) )
 		{
-			Draw.Culling( Item.Culling );
-			if ( !Item.Surface->Material->DrawSurfaceMesh( Draw, Item.Surface->Geometry, Item.World, FColor32::White ) )
-			{
-				bComplete = false;
-				break;
-			}
+			bComplete = false;
+			break;
 		}
 	}
 	Draw.StopUsingShaderTexture( 0 );
@@ -241,34 +246,90 @@ TSharedPtr<CRenderTarget> CMeshSurfacePass::RecordGlassDepth( FDrawContext& Draw
 	return bComplete ? Depth->GetTarget() : nullptr;
 }
 
-bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* Background, int32 Layers ) const
+bool CMeshSurfacePass::RecordGlass( FDrawContext& Draw, FMaterialSceneState& Background, int32 Index ) const
 {
-	// 水面同士の描画順はそのままで、今の区間に入る画素だけを残す。
+	const auto& Item = Surfaces[Index]; // 一つの配置で選んだ反射画像と撮影位置。
+	Background.ReflectionAtlas = Item.ReflectionAtlas;
+	Background.ReflectionOrigin = Item.ReflectionOrigin;
+	return DrawSurface( Draw, *Item.Surface, Background, Item.World, Item.Culling );
+}
+
+bool CMeshSurfacePass::RecordGlassGroup( FDrawContext& Draw, FMaterialSceneState& Background, const CRenderTarget& ColorView, TArrayView<FGlassPane> Group, TArrayView<const int32> Water ) const
+{
+	// 異なる水面同士の順は変えず、変形後の画素が属する区間で一度だけ合成する。
 	const auto DrawWater = [&]()
 	{
-		for ( const FSortKey& Key : Order )
+		for ( const int32 Index : Water )
 		{
-			if ( Key.bBoard )
-			{
-				continue;
-			}
-			const auto& Item = Surfaces[Key.Index]; // 水底の距離は全区間で同じ画像を参照する。
-			const auto& Program = Item.Surface->Material->GetProgram(); // ガラスと水面を区別する。
-			if ( Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission && !DrawSurface( Draw, *Item.Surface, *Background, Item.World, Item.Culling ) )
+			const auto& Item = Surfaces[Index]; // 水底の距離は全区間で同じ画像を参照する。
+			if ( !DrawSurface( Draw, *Item.Surface, Background, Item.World, Item.Culling ) )
 			{
 				return false;
 			}
 		}
 		return true;
 	};
-	// 配置ごとに実際に撮影した位置と画像を対にして渡す。
-	const auto DrawGlass = [&]( const FPlacedSurface& Item )
+	CountGlassLayers( Group );
+	// 各層の末尾から候補が減るように並べる。深度と色で同じ範囲を使う。
+	NAlgo::Sort( Group.GetData(), Group.Num(), []( const FGlassPane& A, const FGlassPane& B ) { return A.LastLayer == B.LastLayer ? A.SurfaceIndex < B.SurfaceIndex : A.LastLayer > B.LastLayer; } );
+	const bool bPeel = !Water.IsEmpty() || Group[0].LastLayer > 1; // 重なる相手がなければ背景色の取得だけでよい。
+	int32 Count = Group.Num(); // 今回の層が存在し得る配置の数。
+	for ( int32 Layer = 0; Count > 0; ++Layer )
 	{
-		Background->ReflectionAtlas = Item.ReflectionAtlas;
-		Background->ReflectionOrigin = Item.ReflectionOrigin;
-		return DrawSurface( Draw, *Item.Surface, *Background, Item.World, Item.Culling );
-	};
-	int32 Layer = 0; // 描き終わった層の数。奥から順に進める。
+		const auto Active = Group.Slice( 0, Count ); // 前の層で尽きた配置を除く。
+		if ( bPeel )
+		{
+			Background.PreviousGlassDepthImage = Background.GlassDepthImage;
+			Background.GlassDepthImage = RecordGlassDepth( Draw, Active, Layer % 2, Layer == 0 ? Background.OpaqueDepthImage : Background.PreviousGlassDepthImage );
+			if ( !Background.GlassDepthImage || !DrawWater() )
+			{
+				return false;
+			}
+		}
+		if ( !Capture->RecordColor( Draw, ColorView ) )
+		{
+			return false;
+		}
+		Draw.Depth( FDepthState::ReadOnly() );
+		for ( const auto& Pane : Active )
+		{
+			if ( !RecordGlass( Draw, Background, Pane.SurfaceIndex ) )
+			{
+				return false;
+			}
+		}
+		while ( Count > 0 && Group[Count - 1].LastLayer <= Layer + 1 )
+		{
+			--Count;
+		}
+	}
+	Background.PreviousGlassDepthImage = Background.GlassDepthImage;
+	Background.GlassDepthImage.Reset();
+	const bool bComplete = DrawWater(); // この群の一番手前のガラスから次の群との境界まで。
+	Background.PreviousGlassDepthImage.Reset();
+	return bComplete;
+}
+
+bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* Background, const CRenderTarget* ColorView, TArrayView<FGlassPane> Panes ) const
+{
+	TArray<int32> Water; // 水面だけを奥からの順に集めておき、層ごとの全配置の走査を避ける。
+	if ( !Panes.IsEmpty() )
+	{
+		for ( const FSortKey& Key : Order )
+		{
+			if ( !Key.bBoard )
+			{
+				const auto& Program = Surfaces[Key.Index].Surface->Material->GetProgram(); // 水底の距離を使う材質。
+				if ( Program.bUsesOpaqueDepth && !Program.bUsesGlassTransmission )
+				{
+					Water.Add( Key.Index );
+				}
+			}
+		}
+	}
+	int32 First = 0; // まだ合成していない一番奥のガラス。
+	int32 Remaining = 0; // 今の群でまとめて描いた後続のガラス数。
+	float32 FarLimit = 1.0f; // 直前の群との境界。水の範囲を隙間なくつなぐ。
 	for ( const FSortKey& Key : Order )
 	{
 		if ( Key.bBoard )
@@ -277,7 +338,7 @@ bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* B
 			Item.Board.Record( Draw, Item.World );
 			continue;
 		}
-		const auto& Item = Surfaces[Key.Index]; // 透明な面と看板の基本順は中心の距離で決める。
+		const auto& Item = Surfaces[Key.Index]; // 通常の半透明は中心距離による順序を保つ。
 		const auto& Program = Item.Surface->Material->GetProgram(); // 背景の距離を使わない材質は一度だけ描く。
 		if ( !Program.bUsesOpaqueDepth || bReflectionView )
 		{
@@ -290,48 +351,44 @@ bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* B
 		}
 		if ( !Program.bUsesGlassTransmission )
 		{
-			if ( Layers == 0 )
+			if ( Panes.IsEmpty() )
 			{
 				DrawSurface( Draw, *Item.Surface, *Background, Item.World, Item.Culling );
 			}
 			continue;
 		}
-		if ( Layers == 0 )
+		if ( Panes.IsEmpty() || Program.bUsesWorldPositionOffset )
 		{
-			const bool bCopied = Capture->RecordColor( Draw, *View ); // 通常の描画順では面ごとに背景を取り直す。
+			const bool bCopied = Capture->RecordColor( Draw, *ColorView ); // 変形前の深度を使えない面は配置順で描く。
 			Draw.Depth( FDepthState::ReadOnly() );
 			if ( bCopied )
 			{
-				DrawGlass( Item );
+				RecordGlass( Draw, *Background, Key.Index );
 			}
 			continue;
 		}
-		// 両面の形状は一つの配置でも二層まで進める。空になった画素の深度はゼロのまま保つ。
-		const int32 EndLayer = NMath::Min( Layers, Layer + ( Item.Culling == EDrawCulling::None ? 2 : 1 ) ); // この配置までに合成する層の終端。
-		while ( Layer < EndLayer )
+		if ( Remaining > 0 )
 		{
-			Background->PreviousGlassDepthImage = Background->GlassDepthImage;
-			Background->GlassDepthImage = RecordGlassDepth( Draw, Layer % 2, Layer == 0 ? Background->OpaqueDepthImage : Background->PreviousGlassDepthImage );
-			if ( !Background->GlassDepthImage || !DrawWater() || !Capture->RecordColor( Draw, *View ) )
-			{
-				return false;
-			}
-			Draw.Depth( FDepthState::ReadOnly() );
-			for ( const auto& Glass : Surfaces )
-			{
-				if ( Glass.Surface->Material->GetProgram().bUsesGlassTransmission && !DrawGlass( Glass ) )
-				{
-					return false;
-				}
-			}
-			++Layer;
+			--Remaining;
+			continue;
 		}
-	}
-	if ( Layers > 0 && Background )
-	{
-		Background->PreviousGlassDepthImage = Background->GlassDepthImage;
-		Background->GlassDepthImage.Reset();
-		return DrawWater(); // 最も手前のガラスより近い水面。
+		// 奥端の遠い順に、手前端と次の奥端が重なっている間だけ一つの群に含める。
+		int32 End = First + 1; // 群の末尾の次。
+		float32 Nearest = Panes[First].Nearest; // この群で最も手前に届く位置。
+		while ( End < Panes.Num() && Panes[End].Farthest >= Nearest )
+		{
+			Nearest = NMath::Min( Nearest, Panes[End].Nearest );
+			++End;
+		}
+		const float32 NearLimit = End < Panes.Num() ? ( Nearest * 0.5f + Panes[End].Farthest * 0.5f ) / Scene.FarPlane : 0.0f; // ガラスが存在しない隙間の中点で水面を区切る。
+		Background->WaterDepthRange = FVector2( NearLimit, FarLimit );
+		if ( !RecordGlassGroup( Draw, *Background, *ColorView, Panes.Slice( First, End - First ), Water ) )
+		{
+			return false;
+		}
+		FarLimit = NearLimit;
+		Remaining = End - First - 1;
+		First = End;
 	}
 	return true;
 }
@@ -356,20 +413,24 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 	}
 	Draw.Depth( FDepthState::ReadOnly() );
 	Draw.Blend( EDrawBlend::Alpha );
-	const int32 Layers = bNeedsColor && Background ? CountGlassLayers() : 0; // 離れたガラスだけなら深度の追加描画は不要。
-	const bool bLayered = Layers > 0 && Draw.TryRecord( [&]()
+	GlassPanes.Sort( []( const FGlassPane& A, const FGlassPane& B ) { return A.Farthest == B.Farthest ? A.SurfaceIndex < B.SurfaceIndex : A.Farthest > B.Farthest; } );
+	const bool bLayered = Background && !GlassPanes.IsEmpty() && Draw.TryRecord( [&]()
 	{
 		auto State = Background.GetValue(); // 途中で失敗しても通常の描画へ層の情報を持ち越さない。
-		return RecordOrdered( Draw, &State, Layers );
+		return Capture->RecordLinearLayers( Draw, *View, [&]( const CRenderTarget& ColorView )
+		{
+			return RecordOrdered( Draw, &State, &ColorView, GlassPanes );
+		} );
 	} ); // 画像の確保や記録に失敗した場合に途中まで描いた色を残さない。
 	if ( !bLayered )
 	{
-		RecordOrdered( Draw, Background ? &Background.GetValue() : nullptr, 0 );
+		RecordOrdered( Draw, Background ? &Background.GetValue() : nullptr, View, {} );
 	}
 	Draw.SetBlendState( Previous );
 	Draw.Depth( FDepthState::Normal() );
 	bNeedsDepth = false;
 	bNeedsColor = false;
+	GlassPanes.Reset();
 	Order.Reset();
 	Surfaces.Reset();
 	Boards.Reset();

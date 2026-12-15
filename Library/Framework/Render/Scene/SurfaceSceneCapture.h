@@ -28,6 +28,8 @@ public:
 	CWorldReflectionCapture& GetReflections();
 	// 不透明面の後に一度だけ深度を変換する。異なる寸法や不正な投影では記録しない。
 	bool RecordDepth( FDrawContext& Draw, const CRenderTarget& Owner, float32 NearPlane, float32 FarPlane, bool bOrthographic ) const;
+	// 標準表示のときは全層を一つの線形画像で合成する。途中で失敗したら命令を取り消すため false を返す。
+	bool RecordLinearLayers( FDrawContext& Draw, const CRenderTarget& View, const TCallable<bool( const CRenderTarget& )>& Record );
 	// 屈折する面を描く直前の色を別画像へ移す。失敗した場合、前の面の色を再利用してはならない。
 	bool RecordColor( FDrawContext& Draw, const CRenderTarget& View ) const;
 	// 前方距離を遠い面で割った単一成分の画像。未準備なら空。
@@ -43,5 +45,8 @@ private:
 	TSharedPtr<CWorldReflectionCapture> Reflection; // この視点の六方向を描くための作業領域。
 	TSharedPtr<CShader> DepthPixel; // 透視投影と正射影で共有する距離の変換。
 	TSharedPtr<CShader> ColorPixel; // 表示用の色からガラス用の色への変換。
+	TSharedPtr<CRenderTarget> LinearLayers; // 不透明物の深度を共有し、層の間で表示用の色に変換しない。
+	TSharedPtr<CShader> CompositeVertex; // 線形の色を元の視点へ写す三角形。
+	TSharedPtr<CShader> CompositePixel; // 半透明を描いた画素だけを 3D の色として戻す。
 	bool bDecodeSRGB = false; // 3D の標準表示で書き戻された色を線形に戻す。
 };

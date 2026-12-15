@@ -17,6 +17,11 @@ void MatSelectLayer( float4 position, float3 world )
 		discard;
 	}
 #else
+	// この画素にガラスのない群でも、変形した水面が属する区間でだけ色を足す。
+	if ( depth < g_WaterDepthRange.x || depth >= g_WaterDepthRange.y )
+	{
+		discard;
+	}
 	if ( ( bounds & 1 ) != 0 && depth < g_GlassDepthMap.Load( pixel ).r )
 	{
 		discard;

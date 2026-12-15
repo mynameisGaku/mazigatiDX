@@ -179,6 +179,69 @@ bool CSurfaceSceneCapture::RecordDepth( FDrawContext& Draw, const CRenderTarget&
 	return Convert( Draw, Owner, Depth, DepthPixel, FVector4( NearPlane, FarPlane, bOrthographic ? 1.0f : 0.0f, 0.0f ), true );
 }
 
+bool CSurfaceSceneCapture::RecordLinearLayers( FDrawContext& Draw, const CRenderTarget& View, const TCallable<bool( const CRenderTarget& )>& Record )
+{
+	if ( !Record )
+	{
+		return false;
+	}
+	const auto& Desc = View.GetDesc(); // HDR の描画先や互換表示はそのまま使う。
+	if ( !bDecodeSRGB || Desc.Format != ERenderTargetFormat::Color8 )
+	{
+		return Record( View );
+	}
+	if ( !Matches( LinearLayers, Desc ) )
+	{
+		auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // カメラごとに同じ一枚を書き換えて使う。
+		if ( !Assets || !Matches( Color, Desc ) )
+		{
+			return false;
+		}
+		const FString Name = View.GetPath() + FString::Printf( ".Surface.%dx%d.Layers", Desc.Width, Desc.Height ); // 色の写しとは別の書き先。
+		LinearLayers = Assets->CreateRenderTarget( Name, Color->GetDesc() );
+	}
+	if ( !CompositeVertex )
+	{
+		CompositeVertex = CShader::Compile( EShaderStage::Vertex, NEngineShaderSources::Material_SurfaceSceneCapture, "CompositeVertex" );
+	}
+	if ( !CompositePixel )
+	{
+		CompositePixel = CShader::CompileSceneLinearPixel( NEngineShaderSources::Material_SurfaceSceneCapture, "CompositePixel" );
+	}
+	if ( !LinearLayers || !CompositeVertex || !CompositePixel || !Convert( Draw, View, LinearLayers, ColorPixel, FVector4( 0.0f, 0.0f, 1.0f, 1.0f ), false ) )
+	{
+		return false;
+	}
+	if ( !Draw.PushTargetWithDepth( LinearLayers->GetImageHandle(), View.GetImageHandle() ) )
+	{
+		return false;
+	}
+	Draw.Depth( FDepthState::ReadOnly() );
+	const bool bComplete = Record( *LinearLayers ); // すべての層で同じ不透明面の深度を使う。
+	Draw.PopTarget();
+	if ( !bComplete )
+	{
+		return false;
+	}
+	const auto Blend = Draw.GetBlendState(); // 合成済みの色を二度混ぜないよう、転送中だけ上書きする。
+	const auto Culling = Draw.GetCulling(); // 鏡映した配置の直後でも画面を覆う。
+	Draw.Blend( EDrawBlend::Opaque );
+	Draw.Depth( FDepthState::Disabled() );
+	Draw.Culling( EDrawCulling::None );
+	FShaderVertex3D Triangle[3]; // 画面の対角線に沿った補間の継ぎ目を作らない。
+	Triangle[0].Position = FVector3( -1.0f, -1.0f, 0.0f );
+	Triangle[1].Position = FVector3( -1.0f, 3.0f, 0.0f );
+	Triangle[2].Position = FVector3( 3.0f, -1.0f, 0.0f );
+	const bool bCopied = Draw.ShaderTexture( 0, LinearLayers ) && Draw.UseVertexShader( CompositeVertex ) && Draw.UsePixelShader( CompositePixel ) && Draw.PrimitiveShader3D( Triangle, 3, EDrawPrimitive::Triangles ); // 3D の線形色として元の視点へ戻す。
+	Draw.StopUsingShaderTexture( 0 );
+	Draw.StopUsingVertexShader();
+	Draw.StopUsingPixelShader();
+	Draw.Culling( Culling );
+	Draw.SetBlendState( Blend );
+	Draw.Depth( FDepthState::ReadOnly() );
+	return bCopied;
+}
+
 bool CSurfaceSceneCapture::RecordColor( FDrawContext& Draw, const CRenderTarget& View ) const
 {
 	const auto& Desc = View.GetDesc(); // 形式が違う画像間の直接コピーを避ける。
