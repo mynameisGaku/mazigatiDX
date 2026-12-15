@@ -167,9 +167,8 @@ float2 SubstrateProbeUV( float3 direction, int axis, int size, out int2 origin )
 
 #ifdef SUBSTRATE_GLASS_TRANSMISSION
 // 撮影時の距離を半径とする球と、ガラス上の点から伸ばした光線の交点を撮影位置から見直す。
-float3 SubstrateProbeParallax( float3 direction, float3 offset, int2 pixel )
+float3 SubstrateProbeParallax( float3 direction, float3 offset, float radius )
 {
-	float radius = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( pixel, 0 ) ).a; // 深度のない遠景は 0。
 	float remaining = radius * radius - dot( offset, offset );
 	if ( remaining <= 0.0 )
 	{
@@ -193,9 +192,40 @@ float3 SubstrateCorrectReflection( float3 direction, float3 offset, int size )
 	int2 first = origin + ( int2 )pixel;
 	int2 last = min( first + 1, origin + size - 1 );
 	float2 fraction = frac( pixel );
-	float3 top = lerp( SubstrateProbeParallax( direction, offset, first ), SubstrateProbeParallax( direction, offset, int2( last.x, first.y ) ), fraction.x );
-	float3 bottom = lerp( SubstrateProbeParallax( direction, offset, int2( first.x, last.y ) ), SubstrateProbeParallax( direction, offset, last ), fraction.x );
-	return SubstrateSafeNormalize( lerp( top, bottom, fraction.y ), direction );
+	// 四隅の実距離を一度だけ読む。遠景で距離の記録がなければ方向を変えない。
+	float4 radius;
+	radius.x = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first, 0 ) ).a;
+	radius.y = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last.x, first.y, 0 ) ).a;
+	radius.z = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( first.x, last.y, 0 ) ).a;
+	radius.w = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( last, 0 ) ).a;
+	if ( !any( radius > 0.0 ) )
+	{
+		return direction;
+	}
+
+	// 撮影面に平行な板では、光線の距離は位置で変わっても軸方向の深度は一定になる。
+	// 撮影時の画素中心と同じ位置で実距離を軸方向へ戻し、半精度の丸め幅を考慮する。
+	float4 plane = ( float4( first - origin, last - origin ) + 0.5 ) * ( 2.0 / size ) - 1.0;
+	float4 depth = radius * rsqrt( 1.0 + plane.xzxz * plane.xzxz + plane.yyww * plane.yyww );
+	float nearest = min( min( depth.x, depth.y ), min( depth.z, depth.w ) );
+	float farthest = max( max( depth.x, depth.y ), max( depth.z, depth.w ) );
+	float spread = ( farthest - nearest ) / max( farthest, 1.0e-6 );
+	float confidence = 1.0 - smoothstep( 0.001, 0.003, spread );
+	// 六面の境界や撮影点から大きく外れた場合は平面を延長しない。
+	confidence *= saturate( ( 0.5 - max( abs( uv.x - 0.5 ), abs( uv.y - 0.5 ) ) ) * size - 0.5 );
+	confidence *= 1.0 - smoothstep( 0.25, 0.5, dot( offset, offset ) / max( nearest * nearest, 1.0e-8 ) );
+	float axial = dot( depth, float4( 0.25, 0.25, 0.25, 0.25 ) );
+	float travel = ( axial * sign( direction[axis] ) - offset[axis] ) / direction[axis];
+	float3 planar = SubstrateSafeNormalize( offset + travel * direction, direction );
+	if ( confidence >= 1.0 )
+	{
+		return planar;
+	}
+
+	// 曲面や奥行きの切れ目では、隣の面の距離を使って存在しない平面を作らない。
+	float3 top = lerp( SubstrateProbeParallax( direction, offset, radius.x ), SubstrateProbeParallax( direction, offset, radius.y ), fraction.x );
+	float3 bottom = lerp( SubstrateProbeParallax( direction, offset, radius.z ), SubstrateProbeParallax( direction, offset, radius.w ), fraction.x );
+	return SubstrateSafeNormalize( lerp( lerp( top, bottom, fraction.y ), planar, confidence ), direction );
 }
 #endif
 

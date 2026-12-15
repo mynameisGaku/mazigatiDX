@@ -865,9 +865,9 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		Constants.PointLightColors[Index] = bUsed ? FVector4( Scene.PointLights[Index].Color, Scene.PointLights[Index].Intensity - 1.0f ) : FVector4( 0.0f, 0.0f, 0.0f, 0.0f );
 	}
 
+	Constants.ReflectionOrigin = FVector4( Scene.ReflectionOrigin, Scene.bWriteGlassReflectionDepth ? 1.0f : 0.0f );
 	if ( Features.bEnvironmentMap )
 	{
-		Constants.ReflectionOrigin = FVector4( Scene.ReflectionOrigin, 0.0f );
 		Constants.Environment = bReflectionAtlas ? FVector4( static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Width / 3 ), static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Height / 2 ), 0.0f, Scene.EnvironmentIntensity ) : FVector4( static_cast<float32>( FSubstrateEnvironment::LevelWidth ), static_cast<float32>( FSubstrateEnvironment::LevelHeight ), static_cast<float32>( FSubstrateEnvironment::NumLevels ), Scene.EnvironmentIntensity );
 	}
 	if ( Features.bShadowMap )

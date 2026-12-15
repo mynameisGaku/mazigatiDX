@@ -607,6 +607,12 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 		Source += "\tMatSelectLayer( i.Position, i.World );\n";
 	}
 	Source += EmitInstructions( Program, nullptr, false );
+	if ( bSurface && Program.bUsesGlassTransmission && !bShadowDepth )
+	{
+		// 透過の計算で反射面を選別した後は、色を変えずに深度だけを更新する。
+		const auto* Opacity = Program.FindOutput( "Opacity" ); // 面自体が透明なら奥の距離を維持する。
+		Source += "\tif ( g_ReflectionOrigin.w > 0.5 )\n\t{\n\t\treturn MatGlassDepthOutput( " + ( Opacity ? Name( Opacity->Value ) : FString( "1.0" ) ) + " );\n\t}\n";
+	}
 
 	if ( bShadowDepth )
 	{

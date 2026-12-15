@@ -421,6 +421,13 @@ float3 MatGlassRoughExit( float3 inGlass, float3 inwardNormal, float3 exitPoint,
 	return result;
 }
 
+// 色は合成済みなのでアルファを 0 にし、面積の半分以上を覆う画素だけ深度を書き換える。
+float4 MatGlassDepthOutput( float opacity )
+{
+	clip( opacity - 0.5 );
+	return 0.0;
+}
+
 // 規定したフレネルと透過率を使い、ガラス越しに届いた線形HDRの色を返す。
 float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 transmittance, float4 optics, float sphereRadius )
 {
@@ -450,13 +457,24 @@ float3 MatGlassTransmission( VertexOutput input, float3 shadingNormal, float3 tr
 	MatGlassRayDifferentials differential = MatGlassDifferentiateRay( clipExit, clipDirection );
 	clip( -dot( geometryNormal, viewRay ) );
 	float3 attenuation = pow( clamp( transmittance, 1.0e-4, 1.0 ), pathLength / max( optics.z, 1.0e-3 ) );
+	float entryReflection = SubstrateGlassFresnel( saturate( dot( normal, -viewRay ) ), 1.0 / ior ).x;
+	float exitReflection = SubstrateGlassFresnel( saturate( dot( inwardExitNormal, -inGlass ) ), ior ).x;
+	[branch]
+	if ( g_ReflectionOrigin.w > 0.5 )
+	{
+		// 入口で反射する光と、吸収と両面の反射を差し引いた透過光を白色光の下で比較する。
+		// 遠景が主に見える色ガラスは不透明面の距離を残す。二つの距離は平均しない。
+		float transmission = ( 1.0 - entryReflection ) * ( 1.0 - exitReflection ) * dot( attenuation, float3( 0.2126, 0.7152, 0.0722 ) );
+		if ( ior <= 1.00001 || entryReflection <= transmission )
+		{
+			discard;
+		}
+		return 0.0;
+	}
 	if ( ior <= 1.00001 )
 	{
 		return g_OpaqueColorMap.Load( int3( int2( input.Position.xy ), 0 ) ).rgb * attenuation;
 	}
-
-	float entryReflection = SubstrateGlassFresnel( saturate( dot( normal, -viewRay ) ), 1.0 / ior ).x;
-	float exitReflection = SubstrateGlassFresnel( saturate( dot( inwardExitNormal, -inGlass ) ), ior ).x;
 	SubstrateLighting lighting = MatLighting( input.World, geometryNormal );
 	float frontDepth = MatViewDepth( input.World );
 	float exitDepth = MatViewDepth( exitPoint );

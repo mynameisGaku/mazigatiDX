@@ -451,6 +451,26 @@ bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* B
 	return true;
 }
 
+void CMeshSurfacePass::RecordReflectionDepth( FDrawContext& Draw, FMaterialSceneState& Background ) const
+{
+	// 水面の前後判定や屈折が読み終えた専用深度だけを更新する。主画面には記録しない。
+	Background.bWriteGlassReflectionDepth = true;
+	Draw.TryRecord( [&]()
+	{
+		Draw.Depth( FDepthState::Normal() );
+		Draw.Blend( EDrawBlend::Alpha );
+		for ( int32 Index = 0; Index < Surfaces.Num(); ++Index )
+		{
+			const auto& Item = Surfaces[Index]; // 不透明物に遮られたガラスは通常の深度検査で除外する。
+			if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission && !RecordGlass( Draw, Background, Index ) )
+			{
+				return false;
+			}
+		}
+		return true;
+	} );
+}
+
 void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 {
 	if ( Order.IsEmpty() )
@@ -483,6 +503,10 @@ void CMeshSurfacePass::RecordTranslucency( FDrawContext& Draw )
 	if ( !bLayered )
 	{
 		RecordOrdered( Draw, Background ? &Background.GetValue() : nullptr, View, {} );
+	}
+	if ( bReflectionView && bNeedsColor && Background )
+	{
+		RecordReflectionDepth( Draw, Background.GetValue() );
 	}
 	Draw.SetBlendState( Previous );
 	Draw.Depth( FDepthState::Normal() );

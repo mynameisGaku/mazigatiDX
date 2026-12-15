@@ -104,6 +104,8 @@ struct FMaterialSceneState
 	TSharedPtr<CRenderTarget> ReflectionAtlas;
 	// 六面の撮影位置。反射面の位置とのずれを直すときに使う。
 	FVector3 ReflectionOrigin = FVector3::Zero;
+	// 六面の色を合成した後、透過よりも反射が強いガラスだけを視差補正用の深度に残す。
+	bool bWriteGlassReflectionDepth = false;
 	// 平行光の影（null なら、影は落ちない）。先に、影を落とす形を描いておく（CMaterialShadowMap）
 	TSharedPtr<CMaterialShadowMap> ShadowMap;
 

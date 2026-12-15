@@ -57,6 +57,8 @@ private:
 	TSharedPtr<CRenderTarget> RecordGlassDepth( FDrawContext& Draw, TArrayView<const FGlassPane> Panes, int32 Slot, const TSharedPtr<CRenderTarget>& Previous ) const;
 	// 最寄りの反射画像と実際の撮影位置を対にしてガラスを描く。失敗した範囲は記録しない。
 	bool RecordGlass( FDrawContext& Draw, FMaterialSceneState& Background, int32 Index ) const;
+	// 撮影面の合成後に反射が優勢なガラスの深度だけを残す。失敗時は不透明面の距離に戻す。
+	void RecordReflectionDepth( FDrawContext& Draw, FMaterialSceneState& Background ) const;
 	// 奥行きが重なり得る面だけを繰り返し描く。必要な深度や背景色を取得できなければ false。
 	bool RecordGlassGroup( FDrawContext& Draw, FMaterialSceneState& Background, const CRenderTarget& ColorView, TArrayView<FGlassPane> Group, TArrayView<const int32> Water ) const;
 	// 各層の間に水を挟む。失敗時は呼び出し元が記録を取り消し、通常の描画順でやり直す。
