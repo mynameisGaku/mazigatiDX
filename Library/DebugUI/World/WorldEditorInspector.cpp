@@ -1689,7 +1689,8 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 	DrawComponentTree( S, *Object, bClassCollider );
 	if ( S.PinnedObject == WorldNoId && Session.GetSelection().Num() > 1 )
 	{
-		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中（クラスと C++ 設定は一括）", "%d selected (class and C++ settings apply to selection)" ), Session.GetSelection().Num() );
+		ImGui::TextDisabled( NEditorCulture::Text( "%d 個選択中", "%d selected" ), Session.GetSelection().Num() );
+		ImGui::SetItemTooltip( "%s", NEditorCulture::Text( "クラス・C++ 設定・材質は一括編集", "Edit classes, C++ settings and materials together" ) );
 	}
 	if ( !ImGui::BeginChild( "##Properties" ) )
 	{

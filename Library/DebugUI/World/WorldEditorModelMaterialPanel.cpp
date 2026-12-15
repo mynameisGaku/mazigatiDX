@@ -69,6 +69,7 @@ namespace
 				++SectionCounts[Section.MaterialIndex];
 			}
 		}
+		const auto Slots = NWorldEditorUI::GetMaterialSlotStates( State, ObjectId, Data.Materials.Num(), true ); // 全行で同じ選択を使う。
 		for ( int32 Slot = 0; Slot < Data.Materials.Num(); ++Slot )
 		{
 			const auto& Material = Data.Materials[Slot]; // 上書きを解除したときの拡散色を示す。
@@ -78,7 +79,7 @@ namespace
 			ImGui::ColorButton( "##Diffuse", ImVec4( Material.Diffuse[0], Material.Diffuse[1], Material.Diffuse[2], Material.Diffuse[3] ), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_AlphaPreview, ImVec2( 22.0f, 16.0f ) );
 			ImGui::SetItemTooltip( Text( "拡散色 %.3f, %.3f, %.3f, %.3f  画像 %s  範囲 %d", "Diffuse %.3f, %.3f, %.3f, %.3f  Image %s  Sections %d" ), Material.Diffuse[0], Material.Diffuse[1], Material.Diffuse[2], Material.Diffuse[3], Material.BorrowedDiffuseTexture >= 0 ? Text( "あり", "yes" ) : Text( "なし", "no" ), SectionCounts[Slot] );
 			ImGui::SameLine();
-			NWorldEditorUI::DrawMaterialAssetSlot( State, ObjectId, Slot, Model.MaterialAssets.IsValidIndex( Slot ) ? Model.MaterialAssets[Slot] : FString(), true );
+			NWorldEditorUI::DrawMaterialAssetSlot( State, ObjectId, Slot, Model.MaterialAssets.IsValidIndex( Slot ) ? Model.MaterialAssets[Slot] : FString(), true, Slots );
 			ImGui::PopID();
 		}
 	}

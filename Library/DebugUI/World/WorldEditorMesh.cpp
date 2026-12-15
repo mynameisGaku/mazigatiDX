@@ -533,99 +533,234 @@ namespace
 		}
 		return Files;
 	}
+
+	// ビューポートは現在の選択、詳細は固定先、単体の編集命令は指定した一体を使う。
+	enum class EMaterialScope : uint8
+	{
+		Single, // 選択状態を参照しない。
+		Viewport, // 見えない配置にはドロップしない。
+		Details, // 錠をかけたパネルは固定先だけを変更する。
+	};
+
+	// 一回の操作中に対象の配列は増減しない。番号を保持し、書き込み時の再検索を省く。
+	struct FMaterialTarget
+	{
+		int32 ObjectIndex; // ワールド内の配置の位置。
+		int32 Count; // この部品にある材質スロットの数。
+		bool bModel; // 真なら静的モデル、偽なら編集メッシュ。
+	};
+
+	// 有効なスロット数を返す。静的な面を取得できない配置にも単体での上書き解除は許す。
+	int32 MaterialSlotCount( const FState& S, const FWorldObject& Object, bool bModel, bool bClearSaved )
+	{
+		if ( !bModel )
+		{
+			return Object.Mesh ? NMath::Max( Object.Mesh->Materials.Num(), 1 ) : 0;
+		}
+		if ( !Object.Model )
+		{
+			return 0;
+		}
+		const auto& Model = Object.Model.GetValue(); // 材質効果や変形が有効なモデルは対象にしない。
+		if ( !S.AssetInfo || !Model.Clip.IsEmpty() || ( Model.MaterialEffect && Model.MaterialEffect->Effect.Material.bEnabled ) )
+		{
+			return bClearSaved ? Model.MaterialAssets.Num() : 0;
+		}
+		const auto* Data = S.AssetInfo->GetModelSurfaceData( Model.Path ); // モデルごとに保持されている描画面の情報。
+		const int32 Count = Data ? Data->Materials.Num() : 0; // 既定のままのスロットも有効な解除先。
+		return bClearSaved ? NMath::Max( Count, Model.MaterialAssets.Num() ) : Count;
+	}
+
+	// 適用先を先に確定する。ドロップ先に指定番号がなければ、他の選択物だけを変えることもない。
+	TArray<FMaterialTarget> GetMaterialTargets( const FState& S, int32 ObjectId, int32 Slot, bool bModel, EMaterialScope Scope, bool bClearSaved = false )
+	{
+		TArray<FMaterialTarget> Targets; // 先頭は実際に操作した部品。
+		const auto& World = S.Session.Document.Get(); // 選択の順序とワールドの並びは一致しない。
+		const int32 First = World.FindIndexById( ObjectId ); // 同一配置に両部品がある場合は指定を厳守する。
+		if ( First == INDEX_NONE || Slot < INDEX_NONE || ( Scope == EMaterialScope::Details && S.PinnedObject != WorldNoId && S.PinnedObject != ObjectId ) )
+		{
+			return Targets;
+		}
+		const auto Add = [&]( int32 Index, bool bUseModel )
+		{
+			const auto& Object = World.Objects[Index]; // 未表示の配置はビューポートからは書き換えない。
+			if ( Scope == EMaterialScope::Viewport && ( !Object.bEnabled || S.HiddenInEditor.Contains( Object.Id ) ) )
+			{
+				return;
+			}
+			const int32 Count = MaterialSlotCount( S, Object, bUseModel, bClearSaved ); // Shift 時も個別の上限を使う。
+			if ( Count > 0 && Slot < Count )
+			{
+				Targets.Add( FMaterialTarget{ Index, Count, bUseModel } );
+			}
+		};
+		Add( First, bModel );
+		const auto& Selection = S.Session.GetSelection(); // 選択外へのドロップでは既存の選択を変更しない。
+		if ( Targets.IsEmpty() || Scope == EMaterialScope::Single || ( Scope == EMaterialScope::Details && S.PinnedObject != WorldNoId ) || Selection.Num() < 2 || !Selection.Contains( ObjectId ) )
+		{
+			return Targets;
+		}
+		const TSet<int32> Selected( Selection ); // 配置を一度だけ走査し、選択数分の線形検索を避ける。
+		Targets.Reserve( Selection.Num() );
+		for ( int32 Index = 0; Index < World.Objects.Num(); ++Index )
+		{
+			const auto& Object = World.Objects[Index]; // 両部品を持つ場合は操作元と同じ種類を優先する。
+			if ( Index != First && Selected.Contains( Object.Id ) && ( Object.Model || Object.Mesh ) )
+			{
+				Add( Index, Object.Model && ( bModel || !Object.Mesh ) );
+			}
+		}
+		return Targets;
+	}
+
+	// 未設定のスロットは空のパスと区別しない。空欄を補うための配列は作らない。
+	const FString& MaterialPath( const FWorldDefinition& World, const FMaterialTarget& Target, int32 Slot )
+	{
+		const auto& Object = World.Objects[Target.ObjectIndex]; // 表示中の部品または同じ番号を持つ選択物。
+		if ( !Target.bModel )
+		{
+			return Object.Mesh->GetMaterial( Slot ).MaterialAsset;
+		}
+		static const FString Default; // モデル側は末尾の空スロットを保存しない。
+		const auto& Paths = Object.Model->MaterialAssets; // 配置ごとの上書き。
+		return Paths.IsValidIndex( Slot ) ? Paths[Slot] : Default;
+	}
+
+	// 表面とシェーダーを一度だけ調べ、最初の実変更で一回分の取り消しを記録する。戻り値には同じ材質の対象も含む。
+	int32 AssignMaterial( FState& S, const TArray<FMaterialTarget>& Targets, int32 Slot, const FString& Path )
+	{
+		if ( Targets.IsEmpty() )
+		{
+			NWorldEditorUI::SetStatus( S, NEditorCulture::Text( "変更できるマテリアルスロットがありません", "No editable material slots" ), true );
+			return 0;
+		}
+		if ( !CanAssignMaterial( S, Path ) )
+		{
+			return 0;
+		}
+		auto& Document = S.Session.Document; // 再指定だけのときは取り消し履歴も保存状態も変えない。
+		FWorldDefinition* Edited = nullptr; // 部品の値だけを変更し、配置や選択は作り直さない。
+		const auto Edit = [&]( int32 Index ) -> FWorldObject&
+		{
+			if ( !Edited )
+			{
+				Edited = &Document.BeginEdit();
+			}
+			return Edited->Objects[Index];
+		};
+		for ( const auto& Target : Targets )
+		{
+			const auto& Object = Document.Get().Objects[Target.ObjectIndex]; // 変更前の値。
+			if ( Target.bModel )
+			{
+				const auto& Model = Object.Model.GetValue(); // 元のモデルファイルには書き込まない。
+				TArray<FString> Changed = Model.MaterialAssets; // 空の途中要素は後ろの材質番号を保つために残す。
+				if ( Slot == INDEX_NONE )
+				{
+					Changed.Init( Path, Target.Count );
+				}
+				else
+				{
+					if ( !Changed.IsValidIndex( Slot ) )
+					{
+						Changed.SetNum( Slot + 1 );
+					}
+					Changed[Slot] = Path;
+				}
+				while ( !Changed.IsEmpty() && Changed.Last().IsEmpty() )
+				{
+					Changed.Pop();
+				}
+				if ( Changed != Model.MaterialAssets || Model.bInvalidMaterialAssets )
+				{
+					auto& Saved = Edit( Target.ObjectIndex ).Model.GetValue(); // 既存の不正な参照の印も解除する。
+					Saved.MaterialAssets = MoveTemp( Changed );
+					Saved.bInvalidMaterialAssets = false;
+				}
+				continue;
+			}
+			const int32 Begin = Slot == INDEX_NONE ? 0 : Slot; // Shift の場合は先頭から。
+			const int32 End = Slot == INDEX_NONE ? Target.Count : Slot + 1; // この部品での終端。
+			for ( int32 Index = Begin; Index < End; ++Index )
+			{
+				if ( Object.Mesh->GetMaterial( Index ).MaterialAsset == Path )
+				{
+					continue;
+				}
+				auto& Materials = Edit( Target.ObjectIndex ).Mesh->Materials; // 暗黙の 0 番は初めて設定するときだけ作る。
+				if ( Materials.IsEmpty() )
+				{
+					Materials.AddDefaulted();
+				}
+				Materials[Index].MaterialAsset = Path;
+			}
+		}
+		return Targets.Num();
+	}
 }
 
 bool NWorldEditorUI::SetMeshMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path )
 {
-	const auto* Object = S.Session.Document.Get().FindObject( ObjectId ); // 書き込みを始める前に対象と材質を検査する。
-	if ( !Object || !Object->Mesh || Slot < INDEX_NONE )
-	{
-		return false;
-	}
-	const auto& Mesh = Object->Mesh.GetValue(); // 材質を未設定の形状はすべての面が暗黙の 0 番を使う。
-	const int32 Count = NMath::Max( Mesh.Materials.Num(), 1 ); // 未設定時は実際に割り当てるまで空のままにする。
-	if ( Slot >= Count || !CanAssignMaterial( S, Path ) )
-	{
-		return false;
-	}
-	const int32 Begin = Slot == INDEX_NONE ? 0 : Slot; // Shift ドロップは全スロットが対象。
-	const int32 End = Slot == INDEX_NONE ? Count : Slot + 1; // 書き換える範囲の終端。
-	bool bChanged = false; // 同じ材質への再ドロップでは履歴を作らない。
-	for ( int32 Index = Begin; Index < End; ++Index )
-	{
-		bChanged |= Mesh.GetMaterial( Index ).MaterialAsset != Path;
-	}
-	if ( bChanged )
-	{
-		auto& Materials = NWorldEdit::EditObject( S.Session.Document, ObjectId )->Mesh->Materials; // 全体を一手で取り消せるよう一度だけ編集を始める。
-		if ( Materials.IsEmpty() )
-		{
-			Materials.AddDefaulted();
-		}
-		for ( int32 Index = Begin; Index < End; ++Index )
-		{
-			Materials[Index].MaterialAsset = Path;
-		}
-	}
-	return true;
+	return AssignMaterial( S, GetMaterialTargets( S, ObjectId, Slot, false, EMaterialScope::Single ), Slot, Path ) > 0;
 }
 
 bool NWorldEditorUI::SetModelMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path )
 {
-	const auto* Object = S.Session.Document.Get().FindObject( ObjectId ); // 元ファイルには書き込まず、配置ごとの指定だけを変更する。
-	if ( !Object || !Object->Model || Slot < INDEX_NONE )
+	return AssignMaterial( S, GetMaterialTargets( S, ObjectId, Slot, true, EMaterialScope::Single, Path.IsEmpty() ), Slot, Path ) > 0;
+}
+
+int32 NWorldEditorUI::CountViewportMaterialTargets( const FWorldEditorState& S, int32 ObjectId, int32 Slot, bool bModel )
+{
+	return GetMaterialTargets( S, ObjectId, Slot, bModel, EMaterialScope::Viewport ).Num();
+}
+
+int32 NWorldEditorUI::ApplyViewportMaterial( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel )
+{
+	return AssignMaterial( S, GetMaterialTargets( S, ObjectId, Slot, bModel, EMaterialScope::Viewport ), Slot, Path );
+}
+
+TArray<NWorldEditorUI::FMaterialSlotState> NWorldEditorUI::GetMaterialSlotStates( const FWorldEditorState& S, int32 ObjectId, int32 Count, bool bModel )
+{
+	TArray<FMaterialSlotState> Slots; // 複数選択のときだけ表示行に対応する集計を作る。
+	if ( Count <= 0 || S.PinnedObject != WorldNoId || S.Session.GetSelection().Num() < 2 || !S.Session.IsSelected( ObjectId ) )
 	{
-		return false;
+		return Slots;
 	}
-	const auto& Model = Object->Model.GetValue(); // 参照切れの配置でも解除だけは可能にする。
-	int32 Count = Model.MaterialAssets.Num(); // 設定時は元の描画データにある範囲を使う。
-	if ( !Path.IsEmpty() )
+	Slots.SetNum( Count );
+	const auto& World = S.Session.Document.Get(); // 確定までは上書きに触れない。
+	const auto Targets = GetMaterialTargets( S, ObjectId, INDEX_NONE, bModel, EMaterialScope::Details ); // 同じ部品の全行で検索結果を共有する。
+	for ( const auto& Target : Targets )
 	{
-		const auto* Data = S.AssetInfo ? S.AssetInfo->GetModelSurfaceData( Model.Path ) : nullptr; // 当たり判定の範囲は使用しない。
-		if ( !Data || Data->Materials.IsEmpty() || !Model.Clip.IsEmpty() || ( Model.MaterialEffect && Model.MaterialEffect->Effect.Material.bEnabled ) )
+		const int32 End = NMath::Min( Count, NMath::Min( Target.Count, Targets[0].Count ) ); // 表示元と相手の両方にある番号だけを数える。
+		for ( int32 Slot = 0; Slot < End; ++Slot )
 		{
-			SetStatus( S, NEditorCulture::Text( "静的モデルのマテリアルを変更できません", "Cannot override this model's materials" ), true );
-			return false;
+			auto& State = Slots[Slot]; // 混在が確定した後は数だけを更新する。
+			++State.TargetCount;
+			if ( !State.bMixed && State.TargetCount > 1 )
+			{
+				State.bMixed = MaterialPath( World, Targets[0], Slot ) != MaterialPath( World, Target, Slot );
+			}
 		}
-		Count = Data->Materials.Num();
 	}
-	if ( Slot >= Count || !CanAssignMaterial( S, Path ) )
+	return Slots;
+}
+
+void NWorldEditorUI::DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel, const TArray<FMaterialSlotState>& Slots )
+{
+	using NEditorCulture::Text;
+	const bool bMulti = Slots.IsValidIndex( Slot ); // 固定中は他の選択を参照しない。
+	const bool bMixed = bMulti && Slots[Slot].bMixed; // 表示元の値だけを選択全体の値として見せない。
+	FString Candidate = Path; // 選択またはドロップが確定するまでは文書を編集しない。
+	ImGui::SetNextItemWidth( -FLT_MIN );
+	bool bChanged = NDebugUI::FileCombo( "##SurfaceMaterial", Candidate, GetMeshMaterialFiles( S ), Text( "既定", "Default" ), true, bMixed ); // 既定を選ぶと元の色や画像が復元される。
+	if ( bMulti )
 	{
-		return false;
-	}
-	TArray<FString> Changed = Model.MaterialAssets; // 空の途中要素は後ろの材質番号を保つために残す。
-	if ( Slot == INDEX_NONE )
-	{
-		Changed.Init( Path, Count );
+		ImGui::SetItemTooltip( Text( "適用対象 %d / %d", "Applies to %d of %d" ), Slots[Slot].TargetCount, S.Session.GetSelection().Num() );
 	}
 	else
 	{
-		if ( !Changed.IsValidIndex( Slot ) )
-		{
-			Changed.SetNum( Slot + 1 );
-		}
-		Changed[Slot] = Path;
+		ImGui::SetItemTooltip( "%s", Path.IsEmpty() ? Text( "表面マテリアル", "Surface material" ) : *Path );
 	}
-	while ( !Changed.IsEmpty() && Changed.Last().IsEmpty() )
-	{
-		Changed.Pop();
-	}
-	if ( Changed != Model.MaterialAssets || Model.bInvalidMaterialAssets )
-	{
-		auto& Edited = NWorldEdit::EditObject( S.Session.Document, ObjectId )->Model.GetValue(); // 全スロットをまとめて取り消せるようにする。
-		Edited.MaterialAssets = MoveTemp( Changed );
-		Edited.bInvalidMaterialAssets = false;
-	}
-	return true;
-}
-
-void NWorldEditorUI::DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel )
-{
-	using NEditorCulture::Text;
-	FString Candidate = Path; // 選択またはドロップが確定するまでは文書を編集しない。
-	ImGui::SetNextItemWidth( -FLT_MIN );
-	bool bChanged = NDebugUI::FileCombo( "##SurfaceMaterial", Candidate, GetMeshMaterialFiles( S ), Text( "既定", "Default" ), true ); // 既定を選ぶと元の色や画像が復元される。
-	ImGui::SetItemTooltip( "%s", Path.IsEmpty() ? Text( "表面マテリアル", "Surface material" ) : *Path );
 	if ( ImGui::BeginDragDropTarget() )
 	{
 		const auto* Payload = ImGui::GetDragDropPayload(); // 型違いはドロップ先として強調しない。
@@ -643,7 +778,11 @@ void NWorldEditorUI::DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId
 	}
 	if ( bChanged )
 	{
-		if ( bModel )
+		if ( bMulti )
+		{
+			AssignMaterial( S, GetMaterialTargets( S, ObjectId, Slot, bModel, EMaterialScope::Details ), Slot, Candidate );
+		}
+		else if ( bModel )
 		{
 			SetModelMaterialAsset( S, ObjectId, Slot, Candidate );
 		}
@@ -707,9 +846,10 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 	// 材質
 	SectionLabel( NEditorCulture::Text( "マテリアル", "Materials" ) );
 	const int32 Count = Mesh.Materials.Num(); // ドロップで初めて 0 番を作ったフレームに、同じ入力欄を二度描かない。
+	const auto Slots = GetMaterialSlotStates( S, Id, NMath::Max( 1, Count ), false ); // 材質がない形状にも 0 番を表示する。
 	if ( Count == 0 )
 	{
-		DrawMaterialAssetSlot( S, Id, 0, FString(), false );
+		DrawMaterialAssetSlot( S, Id, 0, FString(), false, Slots );
 	}
 	int32 RemoveIndex = -1;
 	for ( int32 i = 0; i < Count; ++i )
@@ -730,7 +870,7 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 		}
 		if ( bOpen )
 		{
-			DrawMaterialAssetSlot( S, Id, i, Material.MaterialAsset, false );
+			DrawMaterialAssetSlot( S, Id, i, Material.MaterialAsset, false, Slots );
 			FString Name = Material.Name;
 			ImGui::SetNextItemWidth( -FLT_MIN );
 			if ( NDebugUI::InputStringWithHint( "##Name", NEditorCulture::Text( "名前", "Name" ), Name ) )

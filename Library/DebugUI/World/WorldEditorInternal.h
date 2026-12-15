@@ -135,8 +135,20 @@ namespace NWorldEditorUI
 	bool SetMeshMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path );
 	// 静的モデルの配置ごとに設定する。指定方法は編集メッシュと同じ。静的な面を取得できないモデルには設定しない。
 	bool SetModelMaterialAsset( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path );
+	// ビューポートで指定した面と同じ番号を持つ適用先を数える。選択外ならその一体だけが候補。
+	int32 CountViewportMaterialTargets( const FWorldEditorState& S, int32 ObjectId, int32 Slot, bool bModel );
+	// 指定面と対応する選択物に材質を一括設定する。対象数を返し、指定面や材質が無効なら全体を変更せず 0 を返す。
+	int32 ApplyViewportMaterial( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel );
+	// 詳細の材質一覧を描く間だけ使う、同じスロット番号の集計。
+	struct FMaterialSlotState
+	{
+		int32 TargetCount = 0; // この番号が存在する配置数。
+		bool bMixed = false; // 一つでも異なる上書きがあれば値を混在表示する。
+	};
+	// 選択を一度だけ調べて全行の集計を返す。単体編集と固定中は空。
+	TArray<FMaterialSlotState> GetMaterialSlotStates( const FWorldEditorState& S, int32 ObjectId, int32 Count, bool bModel );
 	// 詳細欄で指定したスロットへのドロップと解除を受け取る。bModel が真なら静的モデル、偽なら編集メッシュ。
-	void DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel );
+	void DrawMaterialAssetSlot( FWorldEditorState& S, int32 ObjectId, int32 Slot, const FString& Path, bool bModel, const TArray<FMaterialSlotState>& Slots );
 	// 形状の表示名を選択中の言語で返す。オブジェクト自体の名前には使わない。
 	const char* GetShapeLabel( EEditMeshPrimitive Kind );
 	void CreateMeshAtView( FWorldEditorState& S, EEditMeshPrimitive Kind );

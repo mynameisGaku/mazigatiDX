@@ -145,10 +145,9 @@ void NWorldEditorUI::DrawAssetBrowser( FWorldEditorState& S )
 			{
 				CreateAssetAtView( S, *Row.Path );
 			}
-			if ( ImGui::BeginDragDropSource( ImGuiDragDropFlags_None ) )
+			if ( ImGui::BeginDragDropSource( ImGuiDragDropFlags_SourceNoPreviewTooltip ) )
 			{
 				ImGui::SetDragDropPayload( NWorldEditorUI::AssetPayloadType, **Row.Path, static_cast<size_t>( Row.Path->Len() ) + 1 );
-				ImGui::Text( "%s", UI_TEXT( NWorldEditor::GetAssetDisplayName( *Row.Path ) ) );
 				ImGui::EndDragDropSource();
 			}
 			ImGui::PopID();

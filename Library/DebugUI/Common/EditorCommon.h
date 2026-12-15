@@ -19,8 +19,8 @@ namespace NDebugUI
 	bool InputString( const char* Label, FString& Value, ImGuiInputTextFlags Flags = 0 );
 	bool InputStringWithHint( const char* Label, const char* Hint, FString& Value, ImGuiInputTextFlags Flags = 0 );
 
-	// ファイルを選ぶ（一覧の中から。絞り込みつき）。選ばれたら true になり、Selected に入る
-	bool FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText = "(none)", bool bAllowNone = false );
+	// 絞り込み付きの一覧で選んだときだけ Selected を更新する。複数の値が混在する間は選択印を付けない。
+	bool FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText = "(none)", bool bAllowNone = false, bool bMultipleValues = false );
 
 	// 画像 Texture（TextureWidth x TextureHeight）の矩形 (X, Y, W, H) を Size の大きさで表示する（Nearest なら拡大してもドットのまま）
 	void ImageRect( ImTextureID Texture, int32 TextureWidth, int32 TextureHeight, int32 X, int32 Y, int32 Width, int32 Height, const ImVec2& Size, bool bNearest = true );

@@ -1323,10 +1323,10 @@ void NDebugUI::DrawAssetBrowserContents( FAssetBrowserState& State, const TCalla
 			State.bRevealCreated = false;
 		}
 		// 配置できない種類も C++ の参照欄へ渡せる。受け取り側で種類を判定する。
-		if ( ImGui::IsItemActive() && ImGui::BeginDragDropSource() )
+		if ( ImGui::IsItemActive() && ImGui::BeginDragDropSource( ImGuiDragDropFlags_SourceNoPreviewTooltip ) )
 		{
 			ImGui::SetDragDropPayload( NDebugUI::WorldAssetPayloadType, *Entry.Path, static_cast<size_t>( Entry.Path.Len() ) + 1, ImGuiCond_Once );
-			ImGui::TextUnformatted( UI_TEXT( NWorldEditor::GetAssetDisplayName( Entry.Path ) ) );
+			// ドロワーが途中で閉じても名前が途切れないよう、表示は受け取り側で行う。
 			ImGui::EndDragDropSource();
 			return;
 		}

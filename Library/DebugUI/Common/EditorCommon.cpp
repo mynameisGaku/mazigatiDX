@@ -24,11 +24,11 @@ bool NDebugUI::InputStringWithHint( const char* Label, const char* Hint, FString
 	return bChanged;
 }
 
-bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText, bool bAllowNone )
+bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText, bool bAllowNone, bool bMultipleValues )
 {
 	bool bChanged = false;
-	const FString Preview = Selected.IsEmpty() ? FString( NoneText ) : Selected;
-	if ( ImGui::BeginCombo( Label, UI_TEXT( Preview ) ) )
+	const char* Preview = bMultipleValues ? NEditorCulture::Text( "複数の値", "Multiple Values" ) : ( Selected.IsEmpty() ? NoneText : *Selected ); // 表示用の文言をパスとして扱わない。
+	if ( ImGui::BeginCombo( Label, Preview ) )
 	{
 		static char Filter[128] = {};
 		ImGui::SetNextItemWidth( -FLT_MIN );
@@ -39,7 +39,7 @@ bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FSt
 		}
 		ImGui::InputTextWithHint( "##Filter", NEditorCulture::Text( "検索", "Search" ), Filter, sizeof( Filter ) );
 		const FString FilterText = Filter;
-		if ( bAllowNone && FilterText.IsEmpty() && ImGui::Selectable( NoneText, Selected.IsEmpty() ) )
+		if ( bAllowNone && FilterText.IsEmpty() && ImGui::Selectable( NoneText, !bMultipleValues && Selected.IsEmpty() ) )
 		{
 			Selected.Empty();
 			bChanged = true;
@@ -55,7 +55,7 @@ bool NDebugUI::FileCombo( const char* Label, FString& Selected, const TArray<FSt
 			{
 				continue;
 			}
-			const bool bIsSelected = File == Selected;
+			const bool bIsSelected = !bMultipleValues && File == Selected;
 			if ( ImGui::Selectable( UI_TEXT( File ), bIsSelected ) )
 			{
 				Selected = File;

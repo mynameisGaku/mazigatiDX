@@ -13,6 +13,7 @@
 #include "Library/Framework/Asset/Model/StaticModelSurface.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/World/Editor/EditorPicking.h"
+#include "Library/Framework/World/Editor/EditorPlacement.h"
 #include "Library/Framework/World/Editor/WorldRegeneration.h"
 #include "Library/Framework/World/Runtime/WorldCollision.h"
 #include "Library/Framework/World/Runtime/WorldProperty.h"
@@ -1437,14 +1438,15 @@ void NDebugUI::DrawWorldEditor( FWorldEditorState& S, bool* pOpen )
 	NWorldEditorUI::RescanFiles( S, false );
 	NWorldEditorUI::RefreshIssues( S );
 	S.bAnyPanelFocused = false;
+	S.bHasDropPreview = false; // ビューポートを閉じたフレームでも前回の対象を引き継がない。
 	if ( !S.bExternalMenu )
 	{
 		S.bCloseRequested = false;
 	}
 	if ( S.bShowInspector && S.AssetInfo.IsValid() )
 	{
-		// Viewportを描く前に選択Modelのsnapshotだけを準備する。
-		const FWorldObject* SelectedModel = S.Session.Document.Get().FindObject( S.Session.GetPrimary() );
+		// 再読み込み後も詳細欄の固定先と同じモデルの描画面を準備する。
+		const FWorldObject* SelectedModel = S.Session.Document.Get().FindObject( S.PinnedObject != WorldNoId ? S.PinnedObject : S.Session.GetPrimary() );
 		if ( SelectedModel != nullptr && SelectedModel->Model.IsSet() )
 		{
 			S.AssetInfo->PrepareModelSurface( SelectedModel->Model.GetValue().Path );
@@ -1508,6 +1510,17 @@ void NDebugUI::DrawWorldEditor( FWorldEditorState& S, bool* pOpen )
 	if ( S.bShowIssues )
 	{
 		NWorldEditorUI::DrawIssuesPanel( S );
+	}
+
+	// 一時ドロワーを閉じた後も、ドロップ先の表示がない場所では掴んでいる素材の名前を見せる。
+	const auto* Drag = ImGui::GetDragDropPayload(); // ワールドの素材一覧とコンテンツブラウザで共通のパス。
+	if ( !S.bHasDropPreview && Drag && !Drag->IsDelivery() && Drag->IsDataType( NWorldEditorUI::AssetPayloadType ) && Drag->Data && Drag->DataSize > 1 )
+	{
+		const char* Data = static_cast<const char*>( Drag->Data ); // 終端を確認してから表示名に変換する。
+		if ( Data[Drag->DataSize - 1] == 0 )
+		{
+			ImGui::SetTooltip( "%s", *NWorldEditor::GetAssetDisplayName( FString( Data, Drag->DataSize - 1 ) ) );
+		}
 	}
 
 	if ( bWasOpen && pOpen != nullptr && !*pOpen && S.Session.Document.IsDirty() )

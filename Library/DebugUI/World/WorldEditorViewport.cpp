@@ -893,6 +893,21 @@ namespace
 		Overlay.Line( Center + Y * 1.25f, Center + Y + X * 0.2f, Color, 1.5f );
 	}
 
+	// 十字の横に適用範囲を表示する。右端では左に回し、長い素材名も表示領域内で折り返す。
+	void DrawDropLabel( const FOverlay& O, const ImVec2& Size, const ImVec2& Position )
+	{
+		const char* Text = *O.S.DropPreviewName; // 物体の名前と適用するスロット・個数。
+		const float32 Width = NMath::Max( 1.0f, Size.x - 24.0f ); // 背景と画面端の余白を空ける。
+		const ImVec2 Extent = ImGui::CalcTextSize( Text, nullptr, false, Width ); // 折り返し後の実際の文字列の大きさ。
+		const float32 Right = O.Origin.x + Size.x - Extent.x - 10.0f; // 右端に収まる文字の開始位置。
+		const float32 Left = Position.x + 22.0f <= Right ? Position.x + 22.0f : Position.x - Extent.x - 22.0f; // 十字に重ならない側を選ぶ。
+		const float32 Top = O.Origin.y + 6.0f; // 小さなビューポートでも上下の限界を逆転させない。
+		const float32 Bottom = NMath::Max( Top, O.Origin.y + Size.y - Extent.y - 6.0f ); // 下端でも背景を残す。
+		const ImVec2 Start( NMath::Clamp( Left, O.Origin.x + 10.0f, Right ), NMath::Clamp( Position.y - Extent.y * 0.5f, Top, Bottom ) ); // カーソルの高さに合わせる。
+		O.DrawList->AddRectFilled( ImVec2( Start.x - 6.0f, Start.y - 4.0f ), ImVec2( Start.x + Extent.x + 6.0f, Start.y + Extent.y + 4.0f ), IM_COL32( 18, 18, 18, 238 ), 3.0f );
+		O.DrawList->AddText( ImGui::GetFont(), ImGui::GetFontSize(), Start, NWorldEditorUI::ColorHighlight, Text, nullptr, Width );
+	}
+
 	void DrawOverlay( FState& S, ImDrawList* DrawList, const ImVec2& Origin, const ImVec2& Size )
 	{
 		const FOverlay O { S, DrawList, Origin };
@@ -967,7 +982,7 @@ namespace
 				DrawList->AddCircle( Position, 11.0f, NWorldEditorUI::ColorHighlight, 24, 2.0f );
 				DrawList->AddLine( ImVec2( Position.x - 15.0f, Position.y ), ImVec2( Position.x + 15.0f, Position.y ), NWorldEditorUI::ColorHighlight, 1.5f );
 				DrawList->AddLine( ImVec2( Position.x, Position.y - 15.0f ), ImVec2( Position.x, Position.y + 15.0f ), NWorldEditorUI::ColorHighlight, 1.5f );
-				DrawList->AddText( ImVec2( Position.x + 16.0f, Position.y + 8.0f ), NWorldEditorUI::ColorHighlight, UI_TEXT( S.DropPreviewName ) );
+				DrawDropLabel( O, Size, Position );
 			}
 		}
 
@@ -1105,7 +1120,15 @@ namespace
 		const auto& Hit = Hits[0]; // 表示面のうち最も手前の一つ。非表示の物体は形状の列挙時に省かれる。
 		const int32 Slot = ImGui::GetIO().KeyShift ? INDEX_NONE : Hit.MaterialIndex; // Shift は同じ部品の全スロット。
 		const FString Label = Slot == INDEX_NONE ? FString( Text( "全スロット", "All slots" ) ) : FString::Printf( Text( "スロット %d", "Slot %d" ), Slot ); // 適用範囲を確定前に示す。
-		const FString Name = NWorldEditor::GetAssetDisplayName( Path ) + "  " + Label; // マテリアルと適用範囲。
+		const bool bModel = Hit.Surface == FEditorShape::ESurface::Model; // 同じ配置に両部品がある場合も交差した側を使う。
+		const int32 Count = bDelivery ? NWorldEditorUI::ApplyViewportMaterial( S, Hit.ObjectId, Slot, Path, bModel ) : NWorldEditorUI::CountViewportMaterialTargets( S, Hit.ObjectId, Slot, bModel ); // ドラッグ中は書き込まない。
+		if ( bDelivery && Count == 0 )
+		{
+			return;
+		}
+		const int32 Total = S.Session.IsSelected( Hit.ObjectId ) ? S.Session.GetSelection().Num() : 1; // 選択外への操作は単体扱い。
+		const FString Range = Total > 1 || Count == 0 ? FString::Printf( Text( "  対象 %d / %d", "  Targets %d / %d" ), Count, Total ) : FString(); // 適用できない配置を確定前に数から除く。
+		const FString Name = NWorldEditor::GetAssetDisplayName( Path ) + "  " + Label + Range; // マテリアルと適用範囲。
 		if ( !bDelivery )
 		{
 			S.bHasDropPreview = true;
@@ -1113,11 +1136,7 @@ namespace
 			S.DropPreviewName = Name;
 			return;
 		}
-		const bool bApplied = Hit.Surface == FEditorShape::ESurface::EditMesh ? NWorldEditorUI::SetMeshMaterialAsset( S, Hit.ObjectId, Slot, Path ) : NWorldEditorUI::SetModelMaterialAsset( S, Hit.ObjectId, Slot, Path ); // 同じ物体に両方ある場合も交差した部品だけを変更する。
-		if ( bApplied )
-		{
-			NWorldEditorUI::SetStatus( S, Name );
-		}
+		NWorldEditorUI::SetStatus( S, Name );
 	}
 
 	void HandleDrop( FState& S, const ImVec2& Origin )
@@ -1129,7 +1148,7 @@ namespace
 		}
 		const ImGuiPayload* Source = ImGui::GetDragDropPayload(); // ファイルと配置パネルで同じ位置計算を使う。
 		const bool bActor = Source && Source->IsDataType( NWorldEditorUI::PlacementPayloadType ); // 種類を表す英語名はパスとして解釈しない。
-		const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload( bActor ? NWorldEditorUI::PlacementPayloadType : NWorldEditorUI::AssetPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect );
+		const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload( bActor ? NWorldEditorUI::PlacementPayloadType : NWorldEditorUI::AssetPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect | ImGuiDragDropFlags_AcceptNoPreviewTooltip );
 		if ( Payload && Payload->Data && Payload->DataSize > 1 && static_cast<const char*>( Payload->Data )[Payload->DataSize - 1] == 0 )
 		{
 			const FString Path( static_cast<const char*>( Payload->Data ), Payload->DataSize - 1 ); // ドラッグ元が指定した長さの範囲で読む。
