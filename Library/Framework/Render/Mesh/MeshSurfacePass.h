@@ -28,8 +28,8 @@ public:
 	bool RecordSurface( FDrawContext& Draw, const TSharedPtr<const FMeshSurface>& Surface, const FMatrix4x4& World, bool bTwoSided );
 	// 看板を半透明の面と同じ順序に入れる。非表示の看板は無視する。
 	void AddBillboard( const FBillboard& Billboard, const FTransform& World );
-	// ガラスがある視点で、画面から外れた方向の反射を補う。撮影中の再帰は許さない。
-	void RecordReflections( FDrawContext& Draw, const TCallable<bool( const FCamera&, int32 )>& DrawScene, uint32 Revision = 0 );
+	// 撮影方向ごとに空と形状を一度だけ記録し、預かった半透明は六面の完成後に合成する。撮影中の再帰は許さない。
+	void RecordReflections( FDrawContext& Draw, const TCallable<bool( const FCamera&, int32, CMeshSurfacePass& )>& DrawScene, uint32 Revision = 0 );
 	// 通常の深度で不透明物を描いた後に呼ぶ。記録後に通常の深度と元の合成・面設定を戻す。
 	void RecordTranslucency( FDrawContext& Draw );
 
@@ -90,7 +90,7 @@ private:
 	const FMaterialSceneState& Scene; // この画面のカメラと照明。
 	const CRenderTarget* View; // 不透明物を書いた描画先。画面に直接描くときは空。
 	CSurfaceSceneCapture* Capture; // 一時画像の所有者。画面ごとに保持する。
-	bool bReflectionView = false; // 六方向を撮るとき、ガラス自身や再帰する反射を取り除く。
+	bool bReflectionView = false; // 撮影元のガラスを省き、別のガラスからの再撮影を止める。
 	bool bNeedsDepth = false; // 前方距離を読む材質が一つでもあるか。
 	bool bNeedsColor = false; // 背景色も必要な材質があるか。
 	TArray<FPlacedSurface> Surfaces; // 不透明物の記録が終わるまで待つ面。

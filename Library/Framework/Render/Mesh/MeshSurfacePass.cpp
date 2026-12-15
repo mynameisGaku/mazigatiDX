@@ -2,6 +2,9 @@
 #include "MeshSurfacePass.h"
 #include "MeshSurface.h"
 #include "MeshRender.h"
+#include "Library/Core/Collection/Optional.h"
+#include "Library/Framework/Asset/Texture/RenderTarget.h"
+#include "Library/Framework/Render/Draw/DrawScopes.h"
 #include "Library/Framework/Render/Scene/WorldReflectionCapture.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -11,6 +14,8 @@
 
 namespace
 {
+	constexpr float32 SharedOriginDistanceSquared = 0.0001f; // 同じ撮影位置を共有する距離と、自分の映り込みを省く距離をそろえる。
+
 	// 一つの材質範囲を記録する。途中で失敗したら命令と面の設定をまとめて戻す。
 	bool DrawSurface( FDrawContext& Draw, const FMeshSurface& Surface, const FMaterialSceneState& Scene, const FMatrix4x4& World, EDrawCulling Culling )
 	{
@@ -62,15 +67,16 @@ bool CMeshSurfacePass::RecordSurface( FDrawContext& Draw, const TSharedPtr<const
 	{
 		return DrawSurface( Draw, *Surface, Scene, World, Culling );
 	}
-	const float32 Depth = FVector3::Dot( Scene.CameraForward, World.TransformPoint( Surface->LocalCenter ) - Scene.CameraPosition ); // 配置の原点が同じでも面ごとに前後を決める。
+	const FVector3 Offset = World.TransformPoint( Surface->LocalCenter ) - Scene.CameraPosition; // 撮影位置から材質の中心へ向かう差。
+	const float32 Depth = FVector3::Dot( Scene.CameraForward, Offset ); // 配置の原点が同じでも面ごとに前後を決める。
 	if ( !NMath::IsFinite( Depth ) )
 	{
 		return false;
 	}
 	const auto& Program = Surface->Material->GetProgram(); // ガラスは深度と色の両方を必要とする。
-	if ( bReflectionView && Program.bUsesGlassTransmission )
+	if ( bReflectionView && Program.bUsesGlassTransmission && Offset.LengthSquared() <= SharedOriginDistanceSquared )
 	{
-		return true; // 撮影するガラス自身を映さず、元の不透明な形状にも戻さない。
+		return true; // 同じ撮影位置を使うガラス自身だけを省く。不透明な元のメッシュにも戻さない。
 	}
 	FGlassPane Pane; // 頂点を動かす材質には変形前の箱を使わない。
 	const bool bPeel = Program.bUsesGlassTransmission && !Program.bUsesWorldPositionOffset; // 深度記録と色の頂点が一致する面だけを対象にする。
@@ -78,15 +84,18 @@ bool CMeshSurfacePass::RecordSurface( FDrawContext& Draw, const TSharedPtr<const
 	{
 		return true;
 	}
-	if ( !bReflectionView && Program.bUsesOpaqueDepth && ( !bNeedsDepth || ( Program.bUsesGlassTransmission && !bNeedsColor ) ) )
+	if ( Program.bUsesOpaqueDepth && ( !bNeedsDepth || ( Program.bUsesGlassTransmission && !bNeedsColor ) ) )
 	{
 		auto* Assets = GetAppSubsystem<CAssetSubsystem>(); // 用意できなければ元の形状と材質で描く。
-		if ( !View || !Capture || !Assets || !Capture->Prepare( *Assets, *View, true, Program.bUsesGlassTransmission ) )
+		if ( View && ( !bReflectionView || View->GetDesc().bDepth ) && Capture && Assets && Capture->Prepare( *Assets, *View, true, Program.bUsesGlassTransmission ) )
 		{
-			return false;
+			bNeedsDepth = true;
+			bNeedsColor |= Program.bUsesGlassTransmission;
 		}
-		bNeedsDepth = true;
-		bNeedsColor |= Program.bUsesGlassTransmission;
+		else if ( !bReflectionView || Program.bUsesGlassTransmission )
+		{
+			return bReflectionView; // 専用深度のない撮影ではガラスを省き、水面は従来の深度なしで描く。
+		}
 	}
 	if ( bPeel )
 	{
@@ -108,7 +117,7 @@ void CMeshSurfacePass::AddBillboard( const FBillboard& Billboard, const FTransfo
 	}
 }
 
-void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bool( const FCamera&, int32 )>& DrawScene, uint32 Revision )
+void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bool( const FCamera&, int32, CMeshSurfacePass& )>& DrawScene, uint32 Revision )
 {
 	if ( !bNeedsColor || bReflectionView || !View || !Capture || Scene.EnvironmentMap )
 	{
@@ -137,7 +146,7 @@ void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bo
 			{
 				Score = NMath::Min( Score, ( Center - Origins[Index] ).LengthSquared() );
 			}
-			if ( Score > Best && ( Count == 0 || Score > 0.0001f ) && NMath::IsFinite( Score ) )
+			if ( Score > Best && ( Count == 0 || Score > SharedOriginDistanceSquared ) && NMath::IsFinite( Score ) )
 			{
 				Best = Score;
 				Origins[Count] = Center;
@@ -149,7 +158,56 @@ void CMeshSurfacePass::RecordReflections( FDrawContext& Draw, const TCallable<bo
 		}
 		++Count;
 	}
-	Reflections.Update( Draw, *Assets, *View, TArrayView<const FVector3>( Origins, Count ), Scene.FarPlane, Scene.Time, Revision, DrawScene );
+	// 各方向で集めた半透明だけを残し、不透明な形状やモデルを二度走査しない。
+	TOptional<FMaterialSceneState> Views[CWorldReflectionCapture::FaceCount]; // 撮影しないフレームでは状態を構築しない。
+	TOptional<CMeshSurfacePass> Passes[CWorldReflectionCapture::FaceCount]; // 各パスが参照する状態より先に破棄する。
+	const auto RecordFace = [&]( CWorldReflectionCapture::FFace& Face )
+	{
+		auto& Pass = Passes[Face.Index]; // 二度目の呼び出しでは一度目に収集した面をそのまま使う。
+		if ( !Face.Background )
+		{
+			const int32 Size = Face.Target.GetDesc().Width; // 六面とも正方形。
+			auto& State = Views[Face.Index].Emplace( Scene ); // 光と時刻を主画面と共有し、投影と視点は撮影用に置き換える。
+			State.SetCamera( Face.Camera, FCameraViewport{ Size, Size } );
+			// 主画面と撮影面は深度も画素位置も異なる。読み取る画像は撮影先で作り直す。
+			State.ReflectionAtlas.Reset();
+			State.OpaqueColor.Reset();
+			State.OpaqueDepth.Reset();
+			State.OpaqueDepthImage.Reset();
+			State.GlassDepthImage.Reset();
+			State.PreviousGlassDepthImage.Reset();
+			State.WaterDepthRange = FVector2( 0.0f, 1.0f );
+			auto& Surfaces = Pass.Emplace( State, &Face.Target, &Face.Capture, true ); // 撮影中は反射の更新を要求しない。
+			if ( !DrawScene( Face.Camera, Size, Surfaces ) )
+			{
+				return false;
+			}
+			Face.bNeedsGlass = Surfaces.bNeedsColor;
+			if ( Face.bNeedsGlass || Surfaces.Order.IsEmpty() )
+			{
+				return true;
+			}
+		}
+		else
+		{
+			for ( auto& Item : Pass->Surfaces )
+			{
+				if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission )
+				{
+					Item.ReflectionAtlas = Face.Background;
+					Item.ReflectionOrigin = Face.Camera.Position;
+				}
+			}
+		}
+		FCameraScope Camera( Draw, Face.Camera ); // 看板の向きも撮影時のカメラに合わせる。
+		if ( !Camera.IsPushed() )
+		{
+			return false;
+		}
+		Pass->RecordTranslucency( Draw );
+		return true;
+	};
+	Reflections.Update( Draw, *Assets, *View, TArrayView<const FVector3>( Origins, Count ), Scene.FarPlane, Scene.Time, Revision, RecordFace );
 	for ( auto& Item : Surfaces )
 	{
 		if ( Item.Surface->Material->GetProgram().bUsesGlassTransmission )
@@ -340,7 +398,7 @@ bool CMeshSurfacePass::RecordOrdered( FDrawContext& Draw, FMaterialSceneState* B
 		}
 		const auto& Item = Surfaces[Key.Index]; // 通常の半透明は中心距離による順序を保つ。
 		const auto& Program = Item.Surface->Material->GetProgram(); // 背景の距離を使わない材質は一度だけ描く。
-		if ( !Program.bUsesOpaqueDepth || bReflectionView )
+		if ( !Program.bUsesOpaqueDepth || ( bReflectionView && !Background && !Program.bUsesGlassTransmission ) )
 		{
 			DrawSurface( Draw, *Item.Surface, Scene, Item.World, Item.Culling );
 			continue;

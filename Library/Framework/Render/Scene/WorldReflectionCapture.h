@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "SurfaceSceneCapture.h"
 #include "Library/Core/Collection/ArrayView.h"
 #include "Library/Core/Collection/String.h"
 #include "Library/Core/Memory/SharedPtr.h"
@@ -19,9 +20,22 @@ class CWorldReflectionCapture
 public:
 	static constexpr int32 MaxProbes = 4; // 一つの視点で保持する撮影位置の上限。
 
+	static constexpr int32 FaceCount = 6; // 六方向の撮影を終えてから、必要な面だけにガラスを重ねる。
+
+	// 一方向の記録にだけ有効な描画先。背景の六面が揃ったら同じ番号で合成を呼び出す。
+	struct FFace
+	{
+		int32 Index; // +X、-X、+Y、-Y、+Z、-Z の順。
+		const FCamera& Camera; // ガラスの中心からこの方向を見るカメラ。
+		const CRenderTarget& Target; // この方向の不透明面を保存する色と深度。
+		CSurfaceSceneCapture& Capture; // 主画面の色や深度を使わずに半透明を合成する作業領域。
+		TSharedPtr<CRenderTarget> Background; // 合成時だけ渡す、ガラスを含まない六方向の画像。
+		bool bNeedsGlass = false; // 初回の記録で別のガラスが見えるときに立てる。
+	};
+
 	// ゲームスレッドで今回の撮影位置を割り当て、更新が必要な最古の一か所だけ六面を記録する。
 	// 撮影位置の重複は呼び出し元で除く。記録できなかった場合は前回完成した画像を維持する。
-	void Update( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, TArrayView<const FVector3> Origins, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( const FCamera&, int32 )>& DrawScene );
+	void Update( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, TArrayView<const FVector3> Origins, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( FFace& )>& DrawScene );
 
 	// 今回使う枠のうち、指定位置に最も近い完成画像と実際の撮影位置を返す。完成画像がなければ空。
 	TSharedPtr<CRenderTarget> FindNearest( const FVector3& Origin, FVector3& OutOrigin ) const;
@@ -46,11 +60,15 @@ private:
 	// 共有する撮影用画像とシェーダー、指定した枠の画像を用意する。確保に失敗すると false。
 	bool Prepare( CAssetSubsystem& Assets, int32 Slot );
 	// 同じ時点・同じ位置から六面を撮る。一面でも失敗したら今回の命令をまとめて取り消す。
-	bool Record( FDrawContext& Draw, const FProbe& Probe, float32 FarPlane, const TCallable<bool( const FCamera&, int32 )>& DrawScene ) const;
+	bool Record( FDrawContext& Draw, CAssetSubsystem& Assets, const FProbe& Probe, float32 FarPlane, const TCallable<bool( FFace& )>& DrawScene );
+	// 指定した面の色と距離だけを六面画像へ書く。転送できなければ false。
+	bool CopyFace( FDrawContext& Draw, const FFace& Source, const TSharedPtr<CRenderTarget>& Atlas ) const;
 
 	FProbe Probes[MaxProbes]; // 画像は初めて撮影するときにだけ確保する。
 	FString ViewPath; // ゲーム、編集画面、カメラの小窓で画像を混ぜないための名前。
-	TSharedPtr<CRenderTarget> Face; // 撮影位置と方向を切り替えながら使い回す色と深度。
+	TSharedPtr<CRenderTarget> Faces[FaceCount]; // 合成待ちの面だけを保持し、次の空き画像を使い回す。
+	TSharedPtr<CRenderTarget> BackgroundAtlas; // ガラスが読む六面。書き込み中の反射画像とは別に一枚だけ持つ。
+	CSurfaceSceneCapture FaceCapture; // 六方向と全撮影位置で使い回す色・深度の写し。
 	TSharedPtr<CShader> CopyPixel; // 色と、読み取り可能な場合は距離を一度で転送する。
 	uint64 LastUpdateFrame = 0; // 同じフレームの重複した撮影を防ぐ。未撮影ならゼロ。
 	bool bReadDepth = false; // 専用深度を取得できない場合は色だけを写す。

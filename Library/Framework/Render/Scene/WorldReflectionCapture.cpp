@@ -17,7 +17,7 @@ namespace
 {
 	constexpr int32 FaceSize = 128; // 一面の幅と高さ。
 	constexpr int32 Columns = 3; // 横に並べる面の数。
-	constexpr int32 Rows = 2; // 縦に並べる面の数。
+	constexpr int32 Rows = CWorldReflectionCapture::FaceCount / Columns; // 縦に並べる面の数。
 
 	// 反射を読むシェーダーと同じ順序で、隣の面と端の方向が重なる画角にする。
 	FCamera MakeFaceCamera( const FVector3& Origin, float32 FarPlane, int32 Index )
@@ -90,7 +90,7 @@ void CWorldReflectionCapture::AssignOrigins( TArrayView<const FVector3> Origins 
 	}
 }
 
-void CWorldReflectionCapture::Update( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, TArrayView<const FVector3> Origins, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( const FCamera&, int32 )>& DrawScene )
+void CWorldReflectionCapture::Update( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, TArrayView<const FVector3> Origins, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( FFace& )>& DrawScene )
 {
 	if ( !IsInGameThread() || Origins.Num() > MaxProbes || !NMath::IsFinite( FarPlane ) || FarPlane <= 0.0f || !NMath::IsFinite( Time ) )
 	{
@@ -106,7 +106,12 @@ void CWorldReflectionCapture::Update( FDrawContext& Draw, CAssetSubsystem& Asset
 	if ( ViewPath != View.GetPath() )
 	{
 		ViewPath = View.GetPath();
-		Face.Reset();
+		for ( auto& Face : Faces )
+		{
+			Face.Reset();
+		}
+		BackgroundAtlas.Reset();
+		FaceCapture = {};
 		for ( auto& Probe : Probes )
 		{
 			Probe = {};
@@ -141,7 +146,7 @@ void CWorldReflectionCapture::Update( FDrawContext& Draw, CAssetSubsystem& Asset
 	auto& Probe = Probes[Selected]; // 失敗時も残りの枠に順番を回す。
 	LastUpdateFrame = Frame;
 	Probe.LastAttempt = Frame;
-	if ( !Prepare( Assets, Selected ) || &View == Face.Get() || &View == Probe.Atlas.Get() || !Record( Draw, Probe, FarPlane, DrawScene ) )
+	if ( !Prepare( Assets, Selected ) || &View == Faces[0].Get() || &View == Probe.Atlas.Get() || !Record( Draw, Assets, Probe, FarPlane, DrawScene ) )
 	{
 		return;
 	}
@@ -175,6 +180,7 @@ TSharedPtr<CRenderTarget> CWorldReflectionCapture::FindNearest( const FVector3& 
 
 bool CWorldReflectionCapture::Prepare( CAssetSubsystem& Assets, int32 Slot )
 {
+	auto& Face = Faces[0]; // 全方向でガラスがなければ一枚だけで済む。
 	auto& Atlas = Probes[Slot].Atlas; // 同じ画面でも撮影場所ごとに画像を分ける。
 	if ( Face && Atlas && CopyPixel )
 	{
@@ -235,17 +241,49 @@ bool CWorldReflectionCapture::Prepare( CAssetSubsystem& Assets, int32 Slot )
 	return Atlas.IsValid();
 }
 
-bool CWorldReflectionCapture::Record( FDrawContext& Draw, const FProbe& Probe, float32 FarPlane, const TCallable<bool( const FCamera&, int32 )>& DrawScene ) const
+bool CWorldReflectionCapture::CopyFace( FDrawContext& Draw, const FFace& Source, const TSharedPtr<CRenderTarget>& Atlas ) const
+{
+	if ( !Draw.PushTarget( Atlas ) )
+	{
+		return false;
+	}
+	Draw.Blend( EDrawBlend::Opaque );
+	Draw.Depth( FDepthState::Disabled() );
+	Draw.Culling( EDrawCulling::None );
+	const float32 X = static_cast<float32>( Source.Index % Columns * FaceSize ); // 転送先の左端。
+	const float32 Y = static_cast<float32>( Source.Index / Columns * FaceSize ); // 転送先の上端。
+	const FVector4 Planes( Source.Camera.Near, Source.Camera.Far, 0.0f, 0.0f ); // 投影前の距離を復元するための面の位置。
+	const auto Image = Source.Target.GetImageHandle(); // 色と深度の取得先は同じ面。
+	const bool bDepthBound = !bReadDepth || ( Draw.ShaderTargetDepth( 1, Image ) && Draw.ShaderConstants( EShaderStage::Pixel, 4, Planes ) ); // 専用深度がない場合は色だけを写す。
+	const bool bCopied = bDepthBound && Draw.ShaderTexture( 0, Image ) && Draw.UsePixelShader( CopyPixel ) && Draw.ShaderRect( X, Y, FaceSize, FaceSize ); // この方向だけを書き換える。
+	if ( bReadDepth )
+	{
+		Draw.StopUsingShaderTexture( 1 );
+	}
+	Draw.StopUsingShaderTexture( 0 );
+	Draw.StopUsingPixelShader();
+	Draw.PopTarget();
+	return bCopied;
+}
+
+bool CWorldReflectionCapture::Record( FDrawContext& Draw, CAssetSubsystem& Assets, const FProbe& Probe, float32 FarPlane, const TCallable<bool( FFace& )>& DrawScene )
 {
 	const FBlendState PreviousBlend = Draw.GetBlendState(); // 撮影は不透明面の終了後、次の材質を開始する前に行う。
 	const EDrawCulling PreviousCulling = Draw.GetCulling(); // 画面への転送時だけ表裏の判定を外す。
 	// 一面でも欠けたら、完成済みの画像の一部だけを書き換えないようにする。
 	const auto RecordFaces = [&]()
 	{
-		for ( int32 Index = 0; Index < Columns * Rows; ++Index )
+		int32 Pending[FaceCount] = {}; // 後でガラスを重ねる方向。配列の添字が保持中の描画先の番号になる。
+		int32 Count = 0; // ガラスのない方向では描画先を次の方向にも使える。
+		for ( int32 Index = 0; Index < FaceCount; ++Index )
 		{
+			auto& Face = Faces[Count]; // 待機中の面の色と深度を書き換えない。
+			if ( !Face )
+			{
+				Face = Assets.CreateRenderTarget( ViewPath + FString::Printf( ".WorldReflection.Face.%d", Count ), Faces[0]->GetDesc() );
+			}
 			const FCamera Camera = MakeFaceCamera( Probe.Requested, FarPlane, Index ); // 同じ時点・同じ原点で方向だけを替える。
-			if ( !Camera.IsValid() || !Draw.PushTarget( Face ) )
+			if ( !Face || !Camera.IsValid() || !Draw.PushTarget( Face ) )
 			{
 				return false;
 			}
@@ -254,33 +292,64 @@ bool CWorldReflectionCapture::Record( FDrawContext& Draw, const FProbe& Probe, f
 			Draw.Blend( EDrawBlend::Opaque );
 			Draw.Depth( FDepthState::Disabled() );
 			Draw.Culling( PreviousCulling );
+			FFace Current{ Index, Camera, *Face, FaceCapture, {} }; // 一度目は他のガラスを含まない背景を集める。
 			bool bDrawn = false; // 撮影失敗時も描画先と変換を元に戻す。
 			{
 				FWorldMatrixScope Transform( Draw, FMatrix4x4::Identity ); // 撮影した最後の物体の変換を外へ残さない。
 				Draw.WorldMatrix( FMatrix4x4::Identity );
-				bDrawn = DrawScene( Camera, FaceSize );
+				bDrawn = DrawScene( Current );
 			}
 			Draw.PopTarget();
-			if ( !bDrawn || !Draw.PushTarget( Probe.Atlas ) )
+			if ( !bDrawn || !CopyFace( Draw, Current, Probe.Atlas ) )
 			{
 				return false;
 			}
-			Draw.Blend( EDrawBlend::Opaque );
-			Draw.Depth( FDepthState::Disabled() );
-			Draw.Culling( EDrawCulling::None );
-			const float32 X = static_cast<float32>( Index % Columns * FaceSize ); // 転送先の左端。
-			const float32 Y = static_cast<float32>( Index / Columns * FaceSize ); // 転送先の上端。
-			const FVector4 Planes( Camera.Near, Camera.Far, 0.0f, 0.0f ); // 投影前の距離を復元するための面の位置。
-			const bool bDepthBound = !bReadDepth || ( Draw.ShaderTargetDepth( 1, Face->GetImageHandle() ) && Draw.ShaderConstants( EShaderStage::Pixel, 4, Planes ) ); // 色とは別の専用深度を参照する。
-			const bool bCopied = bDepthBound && Draw.ShaderTexture( 0, Face ) && Draw.UsePixelShader( CopyPixel ) && Draw.ShaderRect( X, Y, FaceSize, FaceSize ); // 一面を写してから撮影領域を再利用する。
-			if ( bReadDepth )
+			if ( Current.bNeedsGlass )
 			{
-				Draw.StopUsingShaderTexture( 1 );
+				Pending[Count++] = Index;
 			}
-			Draw.StopUsingShaderTexture( 0 );
-			Draw.StopUsingPixelShader();
+		}
+		if ( Count == 0 )
+		{
+			return true;
+		}
+
+		// 六面が完成してから一度だけ複製する。書き込みと読み取りを分け、方向の処理順で反射の回数を変えない。
+		if ( !BackgroundAtlas )
+		{
+			BackgroundAtlas = Assets.CreateRenderTarget( ViewPath + ".WorldReflection.Background", Probe.Atlas->GetDesc() );
+		}
+		if ( !BackgroundAtlas || !Draw.PushTarget( Probe.Atlas ) )
+		{
+			return false;
+		}
+		const int32 Before = Draw.GetNumWords(); // コピーの記録を拒否されたときは前の画像を使わない。
+		Draw.CopyScreen( 0, 0, FaceSize * Columns, FaceSize * Rows, BackgroundAtlas );
+		const bool bCopied = Draw.GetNumWords() != Before; // 描画先を戻す命令が増える前に調べる。
+		Draw.PopTarget();
+		if ( !bCopied )
+		{
+			return false;
+		}
+
+		for ( int32 Slot = 0; Slot < Count; ++Slot )
+		{
+			const int32 Index = Pending[Slot]; // 一度目と同じカメラと深度を使う。
+			const FCamera Camera = MakeFaceCamera( Probe.Requested, FarPlane, Index ); // 視点を動かさずに半透明だけを重ねる。
+			FFace Current{ Index, Camera, *Faces[Slot], FaceCapture, BackgroundAtlas }; // 屈折と二度目の反射には固定した背景を使う。
+			if ( !Draw.PushTarget( Faces[Slot] ) )
+			{
+				return false;
+			}
+			Draw.Culling( PreviousCulling );
+			bool bDrawn = false; // 書き戻す前に描画先を復元する。
+			{
+				FWorldMatrixScope Transform( Draw, FMatrix4x4::Identity ); // 直前の配置の姿勢を引き継がない。
+				Draw.WorldMatrix( FMatrix4x4::Identity );
+				bDrawn = DrawScene( Current );
+			}
 			Draw.PopTarget();
-			if ( !bCopied )
+			if ( !bDrawn || !CopyFace( Draw, Current, Probe.Atlas ) )
 			{
 				return false;
 			}

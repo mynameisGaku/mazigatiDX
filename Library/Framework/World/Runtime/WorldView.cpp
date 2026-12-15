@@ -268,7 +268,7 @@ namespace
 					Boards.Record( [&]( const FBillboard& Board, const CTransformComponent& Transform ) { Pass.AddBillboard( Board, Transform.GetWorldTransform() ); } );
 				};
 				RecordGeometry( Surfaces );
-				Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size )
+				Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size, CMeshSurfacePass& Reflected )
 				{
 					NWorld::DrawSky( Draw, Environment, Size, Size, Camera );
 					FCameraScope FaceCamera( Draw, Camera ); // 撮影の終了後にプレイヤーの視点を復元する。
@@ -277,10 +277,7 @@ namespace
 						return false;
 					}
 					Draw.Depth( FDepthState::Normal() );
-					const auto Face = NWorld::MakeSurfaceScene( Environment, Camera, Size, Size, SurfaceScene.Time ); // 撮影中の時刻を固定する。
-					CMeshSurfacePass Reflected( Face, nullptr, nullptr, true ); // 反射像に別のガラスを描いて再帰するのを防ぐ。
-					RecordGeometry( Reflected );
-					Reflected.RecordTranslucency( Draw );
+					RecordGeometry( Reflected ); // 反射用の半透明は撮影側が背景の準備後に合成する。
 					return true;
 				} );
 				Surfaces.RecordTranslucency( Draw );

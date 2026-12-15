@@ -261,9 +261,9 @@ namespace
 		return true;
 	}
 
-	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View, bool bReflection = false )
+	// 主画面・小窓・反射で同じ配置を集める。半透明を描く時点は呼び出し元で決める。
+	void RecordGeometry( FDrawContext& Draw, FState& S, bool bPreview, CMeshSurfacePass& Surfaces )
 	{
-		CMeshSurfacePass Surfaces( View, bPreview ? S.CameraPreview.Get() : S.ViewTarget.Get(), bPreview ? &S.CameraCapture : &S.ViewCapture, bReflection ); // 主画面とカメラの小窓では、それぞれの向きで並べる。
 		const FWorldDefinition& World = S.Session.Document.Get();
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		const FEditorShapeContext Context = NWorldEditorUI::MakeShapeContext( S );
@@ -433,28 +433,31 @@ namespace
 				RecordWire( Draw, Range, FColor32( 200, 140, 60, 255 ) );
 			}
 		}
-		if ( !bReflection )
-		{
-			Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size )
-			{
-				const auto& Environment = World.Settings.Environment; // 選択線やグリッドを含めず、同じ太陽と空を使う。
-				NWorld::DrawSky( Draw, Environment, Size, Size, Camera );
-				if ( !Draw.PushCamera( Camera ) )
-				{
-					return false;
-				}
-				Draw.Depth( FDepthState::Normal() );
-				const auto Face = NWorld::MakeSurfaceScene( Environment, Camera, Size, Size, View.Time ); // 撮影中にプレビュー時刻を進めない。
-				RecordScene( Draw, S, true, Face, true );
-				Draw.PopCamera();
-				return true;
-			}, S.Session.Document.GetRevision() );
-		}
-		Surfaces.RecordTranslucency( Draw );
 		if ( !bPreview )
 		{
 			NWorldEditorUI::PruneMeshViews( S, SeenMeshes );
 		}
+	}
+
+	// 各視点の深度を分け、反射を撮り終えてから主画面のガラスを描く。
+	void RecordScene( FDrawContext& Draw, FState& S, bool bPreview, const FMaterialSceneState& View )
+	{
+		CMeshSurfacePass Surfaces( View, bPreview ? S.CameraPreview.Get() : S.ViewTarget.Get(), bPreview ? &S.CameraCapture : &S.ViewCapture ); // 小窓の画像を反射の作業用に使わない。
+		RecordGeometry( Draw, S, bPreview, Surfaces );
+		Surfaces.RecordReflections( Draw, [&]( const FCamera& Camera, int32 Size, CMeshSurfacePass& Reflected )
+		{
+			const auto& Environment = S.Session.Document.Get().Settings.Environment; // 選択線やグリッドを含めず、同じ太陽と空を使う。
+			NWorld::DrawSky( Draw, Environment, Size, Size, Camera );
+			if ( !Draw.PushCamera( Camera ) )
+			{
+				return false;
+			}
+			Draw.Depth( FDepthState::Normal() );
+			RecordGeometry( Draw, S, true, Reflected );
+			Draw.PopCamera();
+			return true;
+		}, S.Session.Document.GetRevision() );
+		Surfaces.RecordTranslucency( Draw );
 	}
 
 	// 主画面と選択カメラの描画を共通にし、色補正前後の画像だけ別々に保持する。
