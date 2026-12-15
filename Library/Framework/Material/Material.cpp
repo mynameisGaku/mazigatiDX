@@ -867,6 +867,7 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 
 	if ( Features.bEnvironmentMap )
 	{
+		Constants.ReflectionOrigin = FVector4( Scene.ReflectionOrigin, 0.0f );
 		Constants.Environment = bReflectionAtlas ? FVector4( static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Width / 3 ), static_cast<float32>( Scene.ReflectionAtlas->GetDesc().Height / 2 ), 0.0f, Scene.EnvironmentIntensity ) : FVector4( static_cast<float32>( FSubstrateEnvironment::LevelWidth ), static_cast<float32>( FSubstrateEnvironment::LevelHeight ), static_cast<float32>( FSubstrateEnvironment::NumLevels ), Scene.EnvironmentIntensity );
 	}
 	if ( Features.bShadowMap )
@@ -887,10 +888,20 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		}
 	}
 	Constants.CameraForward = FVector4( Scene.CameraForward, Scene.bOrthographic ? 1.0f : 0.0f );
-	const bool bSplitWater = bOpaqueDepth && !Data.Program.bUsesGlassTransmission && Scene.GlassDepthImage && Scene.GlassDepthImage->GetImageHandle().IsValid() && Scene.GlassDepthImage->GetDesc().Width == Scene.ViewportWidth && Scene.GlassDepthImage->GetDesc().Height == Scene.ViewportHeight; // 水底の距離を保ったまま前後を判定する。
+	const bool bCurrentGlass = bOpaqueDepth && Scene.GlassDepthImage; // 水の手前の境界または描画するガラスの層。
+	const bool bPreviousGlass = bOpaqueDepth && !Data.Program.bUsesGlassTransmission && Scene.PreviousGlassDepthImage; // 一つ前に描いた奥のガラス。
+	const auto ValidLayer = [&]( const TSharedPtr<CRenderTarget>& Image )
+	{
+		const auto& Desc = Image->GetDesc(); // 描画先と一対一の画素を使う。
+		return Image->GetImageHandle().IsValid() && Desc.Width == Scene.ViewportWidth && Desc.Height == Scene.ViewportHeight && Desc.Format == ERenderTargetFormat::Float32 && Desc.Channels == 1 && Desc.MultiSamples <= 1;
+	};
+	if ( ( bCurrentGlass && !ValidLayer( Scene.GlassDepthImage ) ) || ( bPreviousGlass && !ValidLayer( Scene.PreviousGlassDepthImage ) ) )
+	{
+		return Fail( "invalid glass layer depth image" );
+	}
 	if ( bOpaqueDepth )
 	{
-		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Depth->Width ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Depth->Height ) / static_cast<float32>( Scene.ViewportHeight ), bSplitWater ? ( Scene.bInFrontOfGlass ? 1.0f : -1.0f ) : 0.0f );
+		Constants.OpaqueDepth = FVector4( 1.0f, static_cast<float32>( Depth->Width ) / static_cast<float32>( Scene.ViewportWidth ), static_cast<float32>( Depth->Height ) / static_cast<float32>( Scene.ViewportHeight ), ( bCurrentGlass ? 1.0f : 0.0f ) + ( bPreviousGlass ? 2.0f : 0.0f ) );
 	}
 	Draw.ShaderConstants( EShaderStage::Vertex, 4, Constants );
 	Draw.ShaderConstants( EShaderStage::Pixel, 4, Constants );
@@ -917,7 +928,11 @@ bool CMaterial::RecordSurface( FDrawContext& Draw, const FMaterialSceneState& Sc
 		// 宣言した画像は、必ず置く（深度の画像が無いときは、外しておく。シェーダーは、g_OpaqueDepth.x が 0 なら、読まない）
 		BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ), bOpaqueDepth ? DepthImage : TSharedPtr<IImage>(), Capture, false );
 	}
-	if ( bSplitWater && !BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ) + 1, Scene.GlassDepthImage, Capture, false ) )
+	if ( bPreviousGlass && !BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ) + 1, Scene.PreviousGlassDepthImage, Capture, false ) )
+	{
+		return Fail( "the previous glass layer could not be bound" );
+	}
+	if ( bCurrentGlass && !BindImage( Draw, NMaterialHlsl::GetOpaqueDepthRegister( Data.Program, Features ) + 2, Scene.GlassDepthImage, Capture, false ) )
 	{
 		return Fail( "the glass depth image could not be bound" );
 	}
@@ -1097,7 +1112,8 @@ void CMaterial::EndSurface( FDrawContext& Draw )
 		// 後ろの不透明な物の深度の画像は、環境マップ・影のマップの次の段（光を計算しなければ、マテリアルの画像のすぐあと）
 		const int32 First = Program.Textures.Num() + ( NMaterialHlsl::UsesSceneLighting( Program ) ? 2 : 0 ); // 環境と影を両方使う版で到達する深度の段。
 		Draw.StopUsingShaderTexture( First );
-		Draw.StopUsingShaderTexture( First + 1 ); // ガラスの背景色と、水の前後を決める深度は同じ段を使う。
+		Draw.StopUsingShaderTexture( First + 1 ); // ガラスの背景色と、一つ前の層の深度は同じ段を使う。
+		Draw.StopUsingShaderTexture( First + 2 ); // 今回の層の深度。
 	}
 }
 

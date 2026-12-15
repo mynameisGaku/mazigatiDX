@@ -16,7 +16,8 @@ cbuffer cbScene : register( b4 )
 	row_major float4x4 g_ShadowViewProjection;
 	float4 g_ShadowOptions;
 	float4 g_CameraForward;   // xyz = the direction the camera faces (unit), w = 1 for an orthographic camera
-	float4 g_OpaqueDepth;     // x = 1 when the depth map of the opaque scene is bound, yz = size of that map / size of the target
+	float4 g_OpaqueDepth;     // x は不透明深度の有無、yz は縮尺、w の下位二ビットは手前・奥のガラスの有無。
+	float4 g_ReflectionOrigin; // 画面外の六面を撮影した位置。
 };
 
 cbuffer cbObject : register( b5 )

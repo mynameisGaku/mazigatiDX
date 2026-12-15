@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Core/Collection/ArrayView.h"
+#include "Library/Core/Collection/String.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Types/Callable.h"
 #include "Library/Math/Vector3.h"
@@ -11,19 +13,45 @@ class CShader;
 class FDrawContext;
 struct FCamera;
 
-// 一つの視点に対し、画面の外も含む六方向の反射像を保持する。
+// 一つの視点で、近くにあるガラス同士が共有する六方向の反射像を保持する。
 class CWorldReflectionCapture
 {
 public:
-	// ゲームスレッドで同じ原点から六面を記録する。各面のカメラと一辺の画素数を描画側へ渡す。
-	// 形式が未対応の場合や一面でも記録できなかった場合は、今回の命令を残さず空を返す。
-	TSharedPtr<CRenderTarget> Record( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, const FVector3& Origin, float32 FarPlane, const TCallable<bool( const FCamera&, int32 )>& DrawScene );
+	static constexpr int32 MaxProbes = 4; // 一つの視点で保持する撮影位置の上限。
+
+	// ゲームスレッドで今回の撮影位置を割り当て、更新が必要な最古の一か所だけ六面を記録する。
+	// 撮影位置の重複は呼び出し元で除く。記録できなかった場合は前回完成した画像を維持する。
+	void Update( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, TArrayView<const FVector3> Origins, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( const FCamera&, int32 )>& DrawScene );
+
+	// 今回使う枠のうち、指定位置に最も近い完成画像と実際の撮影位置を返す。完成画像がなければ空。
+	TSharedPtr<CRenderTarget> FindNearest( const FVector3& Origin, FVector3& OutOrigin ) const;
 
 private:
-	// 撮影用の深度付き画像と反射用の画像を一度だけ用意する。確保やシェーダー作成に失敗すると false。
-	bool Prepare( CAssetSubsystem& Assets, const CRenderTarget& View );
+	// 次回撮影したい位置と、画像に対応する撮影済みの位置を区別する。
+	struct FProbe
+	{
+		TSharedPtr<CRenderTarget> Atlas; // 上段は +X、-X、+Y、下段は -Y、+Z、-Z。透明度成分は撮影位置からの距離。
+		FVector3 Requested = FVector3::Zero; // 今回のガラスの中心。
+		FVector3 Origin = FVector3::Zero; // 六面を最後に記録した位置。
+		float32 FarPlane = 0.0f; // 記録時に使った遠い面。
+		float32 Time = 0.0f; // 動く物を取り込んだ時刻。
+		uint32 Revision = 0; // 記録時のワールドの編集番号。
+		uint64 LastAttempt = 0; // 失敗した場所の再試行で他の更新を止めないためのフレーム番号。
+		bool bActive = false; // 今回の撮影位置が割り当てられているか。
+		bool bReady = false; // 六面とも記録済みか。
+	};
 
-	TSharedPtr<CRenderTarget> Face; // 六方向の撮影で使い回す色と深度。
-	TSharedPtr<CRenderTarget> Atlas; // 上段に +X、-X、+Y、下段に -Y、+Z、-Z を並べた線形色の画像。
-	TSharedPtr<CShader> CopyPixel; // 一面の色を変換して対応する位置へ写す。
+	// 前回の位置に近い組から対応させる。一覧の並びが変わっても同じ位置の画像を残す。
+	void AssignOrigins( TArrayView<const FVector3> Origins );
+	// 共有する撮影用画像とシェーダー、指定した枠の画像を用意する。確保に失敗すると false。
+	bool Prepare( CAssetSubsystem& Assets, int32 Slot );
+	// 同じ時点・同じ位置から六面を撮る。一面でも失敗したら今回の命令をまとめて取り消す。
+	bool Record( FDrawContext& Draw, const FProbe& Probe, float32 FarPlane, const TCallable<bool( const FCamera&, int32 )>& DrawScene ) const;
+
+	FProbe Probes[MaxProbes]; // 画像は初めて撮影するときにだけ確保する。
+	FString ViewPath; // ゲーム、編集画面、カメラの小窓で画像を混ぜないための名前。
+	TSharedPtr<CRenderTarget> Face; // 撮影位置と方向を切り替えながら使い回す色と深度。
+	TSharedPtr<CShader> CopyPixel; // 色と、読み取り可能な場合は距離を一度で転送する。
+	uint64 LastUpdateFrame = 0; // 同じフレームの重複した撮影を防ぐ。未撮影ならゼロ。
+	bool bReadDepth = false; // 専用深度を取得できない場合は色だけを写す。
 };

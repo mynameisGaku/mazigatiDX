@@ -38,6 +38,9 @@ struct SubstrateLighting
 	float4 PointLightPositions[4];   // xyz, w = radius
 	float4 PointLightColors[4];
 	float4 Environment;              // xy は一面の幅と高さ、z はパノラマの段数（0 は六面の反射画像）、w は強度
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	float3 ReflectionOrigin;         // ガラスの反射に使う六面の撮影位置。
+#endif
 };
 
 // What depends on the view only (shared by every light)
@@ -152,6 +155,50 @@ float SubstrateSpecularLobe( float ndh, float ndl, float ndv, float alpha )
 }
 
 #ifdef SUBSTRATE_ENVIRONMENT_MAP
+// 六面の色と距離に共通の座標。上段は +X、-X、+Y、下段は -Y、+Z、-Z。
+float2 SubstrateProbeUV( float3 direction, int axis, int size, out int2 origin )
+{
+	float side = direction[axis] >= 0.0 ? 1.0 : -1.0;
+	int face = 2 * axis + ( side < 0.0 ? 1 : 0 );
+	origin = int2( face % 3, face / 3 ) * size;
+	float2 local = axis == 0 ? float2( -side * direction.z, -direction.y ) : ( axis == 1 ? float2( direction.x, side * direction.z ) : float2( side * direction.x, -direction.y ) );
+	return local * ( 0.5 / abs( direction[axis] ) ) + 0.5;
+}
+
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+// 撮影時の距離を半径とする球と、ガラス上の点から伸ばした光線の交点を撮影位置から見直す。
+float3 SubstrateProbeParallax( float3 direction, float3 offset, int2 pixel )
+{
+	float radius = SUBSTRATE_ENVIRONMENT_MAP.Load( int3( pixel, 0 ) ).a; // 深度のない遠景は 0。
+	float remaining = radius * radius - dot( offset, offset );
+	if ( remaining <= 0.0 )
+	{
+		return direction;
+	}
+	float projection = dot( offset, direction );
+	float travel = sqrt( projection * projection + remaining ) - projection;
+	float3 corrected = SubstrateSafeNormalize( offset + travel * direction, direction );
+	// 撮影した球の外に近づくほど推定が不安定になるため、元の方向へなめらかに戻す。
+	return lerp( direction, corrected, smoothstep( 0.0, 0.5 * radius * radius, remaining ) );
+}
+
+// 距離そのものを補間すると空との間に存在しない壁ができるため、四隅ごとに求めた方向を補間する。
+float3 SubstrateCorrectReflection( float3 direction, float3 offset, int size )
+{
+	float3 extent = abs( direction );
+	int axis = extent.x >= max( extent.y, extent.z ) ? 0 : ( extent.y >= extent.z ? 1 : 2 );
+	int2 origin;
+	float2 uv = SubstrateProbeUV( direction, axis, size, origin );
+	float2 pixel = clamp( uv * size - 0.5, 0.0, ( float )( size - 1 ) );
+	int2 first = origin + ( int2 )pixel;
+	int2 last = min( first + 1, origin + size - 1 );
+	float2 fraction = frac( pixel );
+	float3 top = lerp( SubstrateProbeParallax( direction, offset, first ), SubstrateProbeParallax( direction, offset, int2( last.x, first.y ) ), fraction.x );
+	float3 bottom = lerp( SubstrateProbeParallax( direction, offset, int2( first.x, last.y ) ), SubstrateProbeParallax( direction, offset, last ), fraction.x );
+	return SubstrateSafeNormalize( lerp( top, bottom, fraction.y ), direction );
+}
+#endif
+
 // 反射方向を撮影した面に投影する。境界の半画素だけ隣の面も読み、角では三面を混ぜる。
 float3 SubstrateProbeDirection( float3 direction, int size )
 {
@@ -168,13 +215,10 @@ float3 SubstrateProbeDirection( float3 direction, int size )
 		[branch]
 		if ( weight[axis] > 0.0 )
 		{
-			// 上段は +X、-X、+Y、下段は -Y、+Z、-Z。右は上方向と撮影方向の外積、下は画像の正方向。
-			float side = direction[axis] >= 0.0 ? 1.0 : -1.0;
-			int face = 2 * axis + ( side < 0.0 ? 1 : 0 );
-			int2 origin = int2( face % 3, face / 3 ) * size;
-			float2 local = axis == 0 ? float2( -side * direction.z, -direction.y ) : ( axis == 1 ? float2( direction.x, side * direction.z ) : float2( side * direction.x, -direction.y ) );
+			int2 origin;
+			float2 local = SubstrateProbeUV( direction, axis, size, origin );
 			// 各面の内側で線形補間し、画像上で隣り合う別方向の面が混ざるのを防ぐ。
-			float2 pixel = clamp( ( local * ( 0.5 / extent[axis] ) + 0.5 ) * size - 0.5, 0.0, ( float )( size - 1 ) );
+			float2 pixel = clamp( local * size - 0.5, 0.0, ( float )( size - 1 ) );
 			int2 first = origin + ( int2 )pixel;
 			int2 last = min( first + 1, origin + size - 1 );
 			float2 fraction = frac( pixel );
@@ -344,7 +388,14 @@ float3 SubstrateShadeSlab( SubstrateSlab slab, SubstrateGeometry geometry, Subst
 	float belowSurface = dot( reflected, viewSideNormal );
 	reflected = belowSurface < 0.0 ? reflected - viewSideNormal * ( 2.0 * belowSurface ) : reflected;
 	float3 environmentFresnel = s.SpecularColor + ( 1.0 - s.SpecularColor ) * ( SubstratePow5( 1.0 - s.NdotV ) * ( 1.0 - roughness ) );
-	float3 environmentReflection = SubstrateEnvironment( reflected, roughness, lighting );
+	float3 environmentDirection = reflected;
+#if defined( SUBSTRATE_GLASS_TRANSMISSION ) && defined( SUBSTRATE_ENVIRONMENT_MAP )
+	if ( lighting.Environment.z == 0.0 )
+	{
+		environmentDirection = SubstrateCorrectReflection( reflected, geometry.Position - lighting.ReflectionOrigin, ( int )lighting.Environment.x );
+	}
+#endif
+	float3 environmentReflection = SubstrateEnvironment( environmentDirection, roughness, lighting );
 	float3 ambientSpecular = environmentFresnel * environmentReflection;
 #ifdef SUBSTRATE_GLASS_TRANSMISSION
 	float3 glassFresnel = SubstrateGlassFresnel( saturate( dot( s.N, s.V ) ), s.GlassEta );

@@ -1,5 +1,33 @@
 // SPDX-License-Identifier: MIT
 
+// 同じ水面を複数の層で評価しても、手前を含み奥を含まない区間に一度だけ描く。
+void MatSelectLayer( float4 position, float3 world )
+{
+	uint bounds = ( uint )g_OpaqueDepth.w; // 各境界を使う場合だけ対応する画像を読む。
+	if ( bounds == 0 )
+	{
+		return;
+	}
+	int3 pixel = int3( int2( position.xy ), 0 ); // 描画先と深度画像は同じ解像度。
+	float depth = MatViewDepth( world ) / g_Time.z; // ガラスの深度記録と同じ正規化。
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	float layer = g_GlassDepthMap.Load( pixel ).r; // ガラスが尽きた画素は 0。
+	if ( layer <= 0.0 || abs( depth - layer ) > layer * 5.0e-7 )
+	{
+		discard;
+	}
+#else
+	if ( ( bounds & 1 ) != 0 && depth < g_GlassDepthMap.Load( pixel ).r )
+	{
+		discard;
+	}
+	if ( ( bounds & 2 ) != 0 && depth >= g_PreviousGlassDepthMap.Load( pixel ).r )
+	{
+		discard;
+	}
+#endif
+}
+
 // The length of the view ray between this surface and the opaque surface behind it (world units): the water depth for a water surface.
 // The depth map (CMaterialSceneDepth) holds the depth of the opaque scene divided by far; it is as far as the far plane where nothing is drawn, and when there is no map at all.
 // The depth is measured along the camera's forward axis, so the difference is divided by the cosine between the view ray and that axis to get the length of the ray itself.
@@ -9,18 +37,6 @@ float MatOpaqueThickness( float4 svPosition, float3 world )
 	{
 		return g_Time.z;
 	}
-#ifdef MAT_SPLIT_WATER
-	// ガラスのない画素は奥側の描画に含め、屈折で参照する水面に穴を空けない。
-	if ( g_OpaqueDepth.w != 0.0 )
-	{
-		float glass = g_GlassDepthMap.Load( int3( int2( svPosition.xy ), 0 ) ).r; // クリア値 1 はガラスのない方向。
-		bool inFront = glass < 1.0 && MatViewDepth( world ) < glass * g_Time.z; // 同じ深度ならガラスを優先する。
-		if ( inFront != ( g_OpaqueDepth.w > 0.0 ) )
-		{
-			discard;
-		}
-	}
-#endif
 	float scene = g_OpaqueDepthMap.Load( int3( int2( svPosition.xy * g_OpaqueDepth.yz ), 0 ) ).r * g_Time.z;
 	float3 ray = g_CameraForward.w > 0.5 ? g_CameraForward.xyz : normalize( world - g_CameraPosition.xyz );
 	float cosine = max( dot( ray, g_CameraForward.xyz ), 0.05 );

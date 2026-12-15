@@ -522,9 +522,10 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 		// 後ろの不透明な物の深度の画像（CMaterialSceneDepth）は、環境マップ・影のマップの、次の段
 		const FMaterialHlslFeatures LitFeatures = bLit ? Features : FMaterialHlslFeatures();
 		Source += FString::Printf( "Texture2D g_OpaqueDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) );
+		Source += FString::Printf( "Texture2D g_GlassDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) + 2 );
 		if ( !Program.bUsesGlassTransmission )
 		{
-			Source += FString::Printf( "#define MAT_SPLIT_WATER 1\nTexture2D g_GlassDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) + 1 );
+			Source += FString::Printf( "Texture2D g_PreviousGlassDepthMap : register( t%d );\n", NMaterialHlsl::GetOpaqueDepthRegister( Program, LitFeatures ) + 1 );
 		}
 		Source += NEngineShaderSources::Material_OpaqueDepth;
 	}
@@ -600,6 +601,10 @@ static FString GeneratePixel( const FMaterialProgram& Program, const FString& Cu
 	else
 	{
 		Source += bSurface ? "\nfloat4 MatEvaluatePixel( VertexOutput i )\n{\n" : "\nfloat4 MatEvaluatePixel( PixelInput i )\n{\n";
+	}
+	if ( bSurface && Program.bUsesOpaqueDepth && !Program.bCustomHlsl && !bShadowDepth )
+	{
+		Source += "\tMatSelectLayer( i.Position, i.World );\n";
 	}
 	Source += EmitInstructions( Program, nullptr, false );
 

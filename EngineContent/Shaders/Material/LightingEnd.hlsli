@@ -9,5 +9,8 @@
 		lighting.PointLightColors[index] = float4( MAT_COLOR( g_PointLightColors[index].rgb ), g_PointLightColors[index].a );
 	}
 	lighting.Environment = g_Environment;
+#ifdef SUBSTRATE_GLASS_TRANSMISSION
+	lighting.ReflectionOrigin = g_ReflectionOrigin.xyz;
+#endif
 	return lighting;
 }

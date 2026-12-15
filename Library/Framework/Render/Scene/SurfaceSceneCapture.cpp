@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "SurfaceSceneCapture.h"
 #include "WorldReflectionCapture.h"
+#include "Library/Framework/Material/MaterialHlsl.h"
+#include "Library/Framework/Material/Material.h"
 #include "Library/Framework/Material/MaterialSceneDepth.h"
 
 #include "Library/Core/Interfaces/Render/IRenderTextureResources.h"
@@ -124,32 +126,48 @@ bool CSurfaceSceneCapture::Prepare( CAssetSubsystem& Assets, const CRenderTarget
 	return true;
 }
 
-TSharedPtr<CMaterialSceneDepth> CSurfaceSceneCapture::PrepareGlassDepth( CAssetSubsystem& Assets, const CRenderTarget& View )
+TSharedPtr<CMaterialSceneDepth> CSurfaceSceneCapture::BeginGlassLayer( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, const FMaterialSceneState& Scene, int32 Slot, const TSharedPtr<CRenderTarget>& Previous )
 {
 	const auto& Desc = View.GetDesc(); // 水面の画素と同じ位置を参照する。
-	if ( !GlassDepth || GlassDepth->GetWidth() != Desc.Width || GlassDepth->GetHeight() != Desc.Height )
+	if ( Slot < 0 || Slot >= 2 || !Matches( Previous, Desc ) )
 	{
-		GlassDepth = CMaterialSceneDepth::Create( Assets, View.GetPath() + FString::Printf( ".GlassDepth.%dx%d", Desc.Width, Desc.Height ), Desc.Width, Desc.Height );
+		return nullptr;
 	}
-	return GlassDepth;
+	auto& Layer = GlassDepth[Slot]; // 一つ前の画像を読みながら別の画像へ書く。
+	if ( !Layer || Layer->GetWidth() != Desc.Width || Layer->GetHeight() != Desc.Height )
+	{
+		Layer = CMaterialSceneDepth::Create( Assets, View.GetPath() + FString::Printf( ".GlassDepth.%dx%d.%d", Desc.Width, Desc.Height, Slot ), Desc.Width, Desc.Height );
+	}
+	if ( !GlassLayerPixel )
+	{
+		GlassLayerPixel = CShader::Compile( EShaderStage::Pixel, NMaterialHlsl::GetSurfaceSceneDepthPixelSource(), "PeelGlass", nullptr );
+	}
+	auto Reversed = Scene; // この記録だけクリップ座標の z を w - z にし、通常の深度比較で奥の面を選ぶ。
+	for ( int32 Row = 0; Row < 4; ++Row )
+	{
+		Reversed.ViewProjection.m[Row][2] = Scene.ViewProjection.m[Row][3] - Scene.ViewProjection.m[Row][2];
+	}
+	if ( !Layer || !GlassLayerPixel || Previous.Get() == Layer->GetTarget().Get() || !Layer->Begin( Draw, Reversed ) )
+	{
+		return nullptr;
+	}
+	Draw.Clear( FColor32::Black );
+	if ( !Draw.ShaderTexture( 0, Previous ) || !Draw.UsePixelShader( GlassLayerPixel ) )
+	{
+		Draw.StopUsingShaderTexture( 0 );
+		Layer->End( Draw );
+		return nullptr;
+	}
+	return Layer;
 }
 
-TSharedPtr<CRenderTarget> CSurfaceSceneCapture::RecordReflection( FDrawContext& Draw, CAssetSubsystem& Assets, const CRenderTarget& View, const FVector3& Origin, float32 FarPlane, float32 Time, uint32 Revision, const TCallable<bool( const FCamera&, int32 )>& DrawScene )
+CWorldReflectionCapture& CSurfaceSceneCapture::GetReflections()
 {
-	constexpr float32 UpdateInterval = 0.2f; // カメラの向きは毎フレーム反映し、周囲の撮影は毎秒五回までに抑える。
-	if ( ReflectionAtlas && Revision == ReflectionRevision && Time >= ReflectionTime && Time - ReflectionTime < UpdateInterval && ( Origin - ReflectionOrigin ).LengthSquared() < 0.0001f )
-	{
-		return ReflectionAtlas;
-	}
 	if ( !Reflection )
 	{
 		Reflection = MakeShared<CWorldReflectionCapture>();
 	}
-	ReflectionAtlas = Reflection->Record( Draw, Assets, View, Origin, FarPlane, DrawScene );
-	ReflectionOrigin = Origin;
-	ReflectionTime = Time;
-	ReflectionRevision = Revision;
-	return ReflectionAtlas;
+	return *Reflection;
 }
 
 bool CSurfaceSceneCapture::RecordDepth( FDrawContext& Draw, const CRenderTarget& Owner, float32 NearPlane, float32 FarPlane, bool bOrthographic ) const

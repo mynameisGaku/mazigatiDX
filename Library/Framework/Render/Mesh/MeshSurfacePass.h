@@ -33,14 +33,20 @@ public:
 	void RecordTranslucency( FDrawContext& Draw );
 
 private:
-	// 最前面のガラスだけの深度を記録する。準備や記録に失敗したときは従来の順に戻す。
-	TSharedPtr<CRenderTarget> RecordGlassDepth( FDrawContext& Draw ) const;
+	// 画面上の重なりから必要な層数を見積もる。層を分けない場合はゼロ。
+	int32 CountGlassLayers() const;
+	// 一つ前の境界より手前の最遠面を選ぶ。記録できなければ空を返す。
+	TSharedPtr<CRenderTarget> RecordGlassDepth( FDrawContext& Draw, int32 Slot, const TSharedPtr<CRenderTarget>& Previous ) const;
+	// 各層の間に水を挟む。失敗時は呼び出し元が記録を取り消し、通常の描画順でやり直す。
+	bool RecordOrdered( FDrawContext& Draw, FMaterialSceneState* Background, int32 Layers ) const;
 	// 形状そのものはフレームごとに複製せず、配置と表裏だけを固定する。
 	struct FPlacedSurface
 	{
 		TSharedPtr<const FMeshSurface> Surface; // 編集中に形状の一覧が更新されても保持する。
 		FMatrix4x4 World; // モデル固有の補正を含む配置。
 		EDrawCulling Culling; // 反転と両面指定を反映した面の向き。
+		TSharedPtr<CRenderTarget> ReflectionAtlas; // この配置に最も近い撮影済みの六面。
+		FVector3 ReflectionOrigin = FVector3::Zero; // 実際に六面を撮った位置。
 	};
 
 	// プレハブの展開中に作った一時的な看板も、合成まで保持する。
@@ -63,7 +69,6 @@ private:
 	const CRenderTarget* View; // 不透明物を書いた描画先。画面に直接描くときは空。
 	CSurfaceSceneCapture* Capture; // 一時画像の所有者。画面ごとに保持する。
 	bool bReflectionView = false; // 六方向を撮るとき、ガラス自身や再帰する反射を取り除く。
-	TSharedPtr<CRenderTarget> ReflectionAtlas; // この描画の画面外の反射色。
 	bool bNeedsDepth = false; // 前方距離を読む材質が一つでもあるか。
 	bool bNeedsColor = false; // 背景色も必要な材質があるか。
 	TArray<FPlacedSurface> Surfaces; // 不透明物の記録が終わるまで待つ面。

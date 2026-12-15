@@ -102,6 +102,8 @@ struct FMaterialSceneState
 	float32 EnvironmentIntensity = 1.0f;
 	// ガラスから見た周囲の六面。静的な環境マップがない場合だけ使う。
 	TSharedPtr<CRenderTarget> ReflectionAtlas;
+	// 六面の撮影位置。反射面の位置とのずれを直すときに使う。
+	FVector3 ReflectionOrigin = FVector3::Zero;
 	// 平行光の影（null なら、影は落ちない）。先に、影を落とす形を描いておく（CMaterialShadowMap）
 	TSharedPtr<CMaterialShadowMap> ShadowMap;
 
@@ -117,10 +119,10 @@ struct FMaterialSceneState
 	TSharedPtr<CRenderTarget> OpaqueColor;
 	// ビューで生成済みの単一サンプル R32Float にある、前方距離 / Far。設定済みなら OpaqueDepth より優先する。
 	TSharedPtr<CRenderTarget> OpaqueDepthImage;
-	// 水面とガラスが混在するときだけ使う、最も手前のガラスまでの前方距離 / Far。
+	// 今回合成するガラスの前方距離 / Far。水の手前の境界にも使う。
 	TSharedPtr<CRenderTarget> GlassDepthImage;
-	// ガラスより手前の水だけを描く。画像がないときは水全体を一度で描く。
-	bool bInFrontOfGlass = false;
+	// 水の奥の境界。既に合成したガラスを越えて水を二重に描かないために使う。
+	TSharedPtr<CRenderTarget> PreviousGlassDepthImage;
 
 	// カメラ（行列・位置・手前と奥の面・向き・射影の種類）と、描く先の大きさを決める
 	void SetCamera( const FCamera& Camera, const FCameraViewport& Viewport );

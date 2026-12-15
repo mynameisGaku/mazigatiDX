@@ -234,6 +234,7 @@ TSharedPtr<const FMeshSurface> NWorld::MakeMeshSurface( TArrayView<const FMeshVe
 		return nullptr;
 	}
 	Result->LocalCenter = MinPoint * 0.5f + MaxPoint * 0.5f;
+	Result->LocalExtent = MaxPoint * 0.5f - MinPoint * 0.5f;
 	Result->Material = MoveTemp( Material );
 	return Result;
 }

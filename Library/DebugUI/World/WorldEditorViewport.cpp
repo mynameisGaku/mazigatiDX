@@ -828,6 +828,7 @@ namespace
 		if ( !Selected || !Selected->Camera.IsSet() || !Selected->Camera->IsValid() || S.HiddenInEditor.Contains( Selected->Id ) || !S.ViewTarget || S.FrameTransforms.Num() != World.Objects.Num() || S.FrameShapes.Num() != World.Objects.Num() || Start.x >= End.x )
 		{
 			S.CameraPreview.Reset();
+			S.CameraCapture = {};
 			S.CameraPost.Reset();
 			S.CameraColor.Reset();
 			return;

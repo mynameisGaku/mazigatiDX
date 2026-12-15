@@ -9,6 +9,7 @@ class CMaterial;
 struct FMeshSurface
 {
 	TSharedPtr<CMaterial> Material; // 画面と時刻に応じた値は描画時に渡す。
+	FVector3 LocalExtent = FVector3::Zero; // 画面上で重なるガラスを数えるための箱の半幅。
 	FVector3 LocalCenter = FVector3::Zero; // この材質の頂点だけを囲む箱の中心。半透明の並べ替えに使う。
 	FShaderMeshSnapshot Geometry; // 元の面の順序を保つ、分割済みの三角形。
 };
