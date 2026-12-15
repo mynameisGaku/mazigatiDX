@@ -1,0 +1,9 @@
+{
+  "Keys": [
+    {
+      "Name": "IsReady",
+      "Type": "Bool"
+    }
+  ],
+  "Version": 1
+}

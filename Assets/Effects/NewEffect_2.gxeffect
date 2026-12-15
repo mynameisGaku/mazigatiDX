@@ -1,0 +1,10 @@
+{
+  "Emitters": [
+    {
+      "MaterialAsset": "Engine:/Materials/Particle/Flame.gxmaterial",
+      "Name": "Emitter"
+    }
+  ],
+  "Name": "NewEffect",
+  "Version": 1
+}

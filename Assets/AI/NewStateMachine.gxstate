@@ -1,0 +1,9 @@
+{
+  "Entry": "Idle",
+  "States": [
+    {
+      "Name": "Idle"
+    }
+  ],
+  "Version": 1
+}

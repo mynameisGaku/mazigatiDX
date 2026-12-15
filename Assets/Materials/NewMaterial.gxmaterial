@@ -1,0 +1,79 @@
+{
+  "Domain": "Surface",
+  "Format": "gxmaterial",
+  "Name": "NewMaterial",
+  "Nodes": [
+    {
+      "Color": true,
+      "Components": 3,
+      "Id": 2,
+      "Inputs": [],
+      "Kind": "VectorParameter",
+      "Name": "Color1",
+      "Position": [
+        126.66667175292969,
+        -10.416669845581055
+      ],
+      "Value": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "Color": true,
+      "Components": 3,
+      "Id": 3,
+      "Inputs": [],
+      "Kind": "VectorParameter",
+      "Name": "Color2",
+      "Position": [
+        124.99995422363281,
+        41.24997329711914
+      ],
+      "Value": [
+        0.0,
+        0.0,
+        0.3764705955982208
+      ]
+    },
+    {
+      "Color": true,
+      "Components": 1,
+      "Id": 4,
+      "Inputs": [],
+      "Kind": "VectorParameter",
+      "Name": "Color3",
+      "Position": [
+        128.33326721191406,
+        92.9166259765625
+      ],
+      "Value": [
+        3.2100000381469727
+      ]
+    },
+    {
+      "Color": true,
+      "Components": 1,
+      "Id": 5,
+      "Inputs": [],
+      "Kind": "VectorParameter",
+      "Name": "Color4",
+      "Position": [
+        128.33331298828125,
+        146.25
+      ],
+      "Value": [
+        0.8799999952316284
+      ]
+    }
+  ],
+  "Outputs": {
+    "BaseColor": 2,
+    "Emissive": 3,
+    "Metallic": 5,
+    "Roughness": 4
+  },
+  "Shading": "DefaultLit",
+  "Version": 1
+}

@@ -1,21 +1,19 @@
-﻿{
+{
   "Rendering": {
-    "GraphicsAPI": "Auto"
+    "GraphicsAPI": "Auto",
+    "Look": "standard"
   },
   "Viewport": {
-    "Title": "CoG Framework",
-
+    "ExtendRate": 1.0,
     "Offset": {
       "X": 0,
       "Y": 0
     },
-
     "Size": {
-      "Width": 1280,
-      "Height": 720
+      "Height": 720,
+      "Width": 1280
     },
-
-    "ExtendRate": 1.0,
+    "Title": "CoG Framework",
     "WindowMode": "Windowed"
   }
 }
