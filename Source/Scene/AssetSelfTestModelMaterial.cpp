@@ -894,10 +894,11 @@ namespace NAssetTest
 					const int32 CullTwoSidedVisible = bCullProjected && bCullTwoSidedCaptured ? CountModelMaterialTrianglePixels( CullTwoSidedPixels, CullTriangle ) : -1;
 					const int32 CullSilhouetteDifference = bCullProjected && bCullNativeCaptured && bCullOneSidedCaptured ? CountModelMaterialTriangleSilhouetteDifferences( CullNativePixels, CullOneSidedPixels, CullTriangle ) : -1;
 					LOG( LogAssetSelfTest, Log, "材質culling試験: meshCull=%d cameraSide=%s 投影=%d nativeCapture=%d nativePixels=%d oneSidedCapture=%d oneSidedPixels=%d silhouetteDiff=%d twoSidedCapture=%d twoSidedPixels=%d globalCull=%d", CullModes[CullIndex], SideIndex == 0 ? "front" : "back", bCullProjected ? 1 : 0, bCullNativeCaptured ? 1 : 0, CullNativeVisible, bCullOneSidedCaptured ? 1 : 0, CullOneSidedVisible, CullSilhouetteDifference, bCullTwoSidedCaptured ? 1 : 0, CullTwoSidedVisible, GetUseBackCulling() );
-				bCullCapturesValid = bCullCapturesValid && bCullProjected && bCullNativeCaptured && bCullOneSidedCaptured && bCullTwoSidedCaptured && CullNativeVisible >= 0 && CullOneSidedVisible >= 0 && CullTwoSidedVisible > 0 && CullSilhouetteDifference == 0 && GetUseBackCulling() == GlobalNativeCullBefore;
-				CullSilhouetteMismatches += CullSilhouetteDifference < 0 ? 1 : CullSilhouetteDifference;
-				if ( CullTwoSidedVisible <= 0 ) ++TwoSidedMissingPixels;
-				if ( SideIndex == 0 ) NativeFrontPixels += std::max( CullNativeVisible, 0 ); else NativeBackPixels += std::max( CullNativeVisible, 0 );
+					bCullCapturesValid = bCullCapturesValid && bCullProjected && bCullNativeCaptured && bCullOneSidedCaptured && bCullTwoSidedCaptured && CullNativeVisible >= 0 && CullOneSidedVisible >= 0 && CullTwoSidedVisible > 0 && CullSilhouetteDifference == 0 && GetUseBackCulling() == GlobalNativeCullBefore;
+					CullSilhouetteMismatches += CullSilhouetteDifference < 0 ? 1 : CullSilhouetteDifference;
+					if ( CullTwoSidedVisible <= 0 ) ++TwoSidedMissingPixels;
+					if ( SideIndex == 0 ) NativeFrontPixels += std::max( CullNativeVisible, 0 ); else NativeBackPixels += std::max( CullNativeVisible, 0 );
+				}
 			}
 			if ( !RestoreNativeCull() ) bCullCapturesValid = false;
 			SetCameraPositionAndTarget_UpVecY( VGet( 2.0f, 1.0f, 10.0f ), VGet( 2.0f, 1.0f, 0.0f ) );
