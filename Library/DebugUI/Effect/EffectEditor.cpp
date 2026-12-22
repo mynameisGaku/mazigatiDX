@@ -380,6 +380,7 @@ bool NDebugUI::OpenEffectFile( FEffectEditorState& State, const FString& AssetPa
 	State.SaveAsPath = Path;
 	State.SelectedEmitter = State.Document.Get().Emitters.IsEmpty() ? INDEX_NONE : 0;
 	State.SelectedForceField = 0;
+	State.SectionEmitter = INDEX_NONE;
 	State.bInitialized = true;
 	State.bPreviewMotion = false;
 	ResetPreviewTargetState( State );
@@ -406,6 +407,7 @@ void NDebugUI::NewEffect( FEffectEditorState& State )
 	const FParticleEffectDefinition Initial = State.Document.Get();
 	State.Document.Reset( Initial );
 	State.SelectedForceField = 0;
+	State.SectionEmitter = INDEX_NONE;
 	State.FilePath.Empty();
 	State.SaveAsPath = "Effects/NewEffect.gxeffect";
 	State.bInitialized = true;

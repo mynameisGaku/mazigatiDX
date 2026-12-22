@@ -16,6 +16,8 @@ namespace NEffectEditorUI
 	void DrawDefinitionPanel( FEffectEditorState& State );
 	// Sprite の材質・寿命曲線をエミッターのコピー上で編集する。
 	bool DrawMaterialPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter );
+	// 材質効果のUVのゆがみをエミッターのコピー上で編集し、ノイズ画像の状態を表示する。
+	bool DrawUVDistortionPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter );
 	// 寿命に沿う幅とRGBA倍率をエミッターのコピー上で編集し、入力終了時に履歴を区切る。
 	bool DrawAppearancePanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter );
 	// 四角形粒子のシート・クリップ・時計を編集し、選択資産の検証結果を表示する。

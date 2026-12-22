@@ -190,7 +190,6 @@ namespace
 	// リボンと雷の形を、エミッターのコピー上で編集する。未選択の種類の設定は保持する。
 	bool DrawPathSettings( FParticleEmitterDefinition& Emitter, TParticleEffectDocument& Document )
 	{
-		ImGui::SeparatorText( NEditorCulture::Text( "経路", "Path" ) );
 		// 既存の板、帯、枝分かれする雷、固定形状のTree lightningを並べた表示名。
 		const char* const KindNames[] = { NEditorCulture::Text( "粒子", "Sprites" ), NEditorCulture::Text( "リボン", "Ribbon" ), NEditorCulture::Text( "枝分かれする雷", "Branch lightning" ), NEditorCulture::Text( "樹状の雷（固定の経路）", "Tree lightning (fixed path)" ) };
 		// 編集中の種類を、選択肢の番号へ写す。
@@ -292,6 +291,26 @@ namespace
 		return bChanged;
 	}
 
+	// 使うかどうかを選べる機能の見出し。Status は使用中・要修正の短い表示で、使っていなければ nullptr。
+	// 使っている機能は開き、使っていない機能は別のエミッターへ移ったときに閉じる。それ以外は、利用者の開閉を保つ。
+	bool DrawOptionalSection( FEffectEditorState& S, FEffectEditorState::ESection Section, const char* Label, const char* Status, bool bContextChanged )
+	{
+		const bool bInUse = Status != nullptr;
+		bool& bOpenedInUse = S.bSectionOpenedInUse[static_cast<int32>( Section )];
+		// 編集中に「使う」を外しても、操作していた欄がその場で消えないように閉じない。
+		if ( bInUse != bOpenedInUse && ( bInUse || bContextChanged ) )
+		{
+			ImGui::SetNextItemOpen( bInUse );
+			bOpenedInUse = bInUse;
+		}
+		// 表示が変わっても開閉を保つため、識別には区分の番号だけを使う。
+		const FString Title = FString::Printf( "%s%s%s%s###OptionalSection%d", Label, bInUse ? NEditorCulture::Text( "（", " (" ) : "", bInUse ? Status : "", bInUse ? NEditorCulture::Text( "）", ")" ) : "", static_cast<int32>( Section ) );
+		ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( bInUse ? ImGuiCol_Text : ImGuiCol_TextDisabled ) );
+		const bool bOpen = ImGui::CollapsingHeader( *Title );
+		ImGui::PopStyleColor();
+		return bOpen;
+	}
+
 	// 選んだエミッターの全項目をコピー上で編集する。変更は最後に一度だけ文書へ反映する。
 	void DrawEmitterSettings( FEffectEditorState& S )
 	{
@@ -309,139 +328,177 @@ namespace
 		bool bForceFieldStructureChanged = false;
 		// 力場の保存値が変わったか。
 		bool bForceFieldChanged = false;
-		bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "画像", "Image" ), Emitter.Texture, S.TextureFiles, NEditorCulture::Text( "（ぼけた点）", "(soft dot)" ) ), S.Document );
-		bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "画像のパス", "Image path" ), Emitter.Texture ), S.Document );
-		if ( ImGui::SmallButton( NEditorCulture::Text( "ぼけた点を使う", "Use soft dot" ) ) )
+		// Appearance入力だけの履歴session名を選ぶ変更状態。
+		bool bAppearanceChanged = false;
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "範囲: 最小 / 最大", "Ranges: minimum / maximum" ) );
+		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "発生###SectionEmission", "Emission###SectionEmission" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 		{
-			Emitter.Texture.Empty();
-			bChanged = true;
-		}
-		// 四角形の粒子を描くマテリアル（Particle ドメインの .gxmaterial。空なら、使わない）。組み込みのものは、パスを直接書く（Engine:/Materials/Particle/Flame.gxmaterial など）
-		bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "マテリアル", "Material" ), Emitter.MaterialAsset, S.MaterialFiles, NEditorCulture::Text( "（なし）", "(none)" ) ), S.Document );
-		bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "マテリアルのパス", "Material path" ), Emitter.MaterialAsset ), S.Document );
-		if ( !Emitter.MaterialAsset.IsEmpty() )
-		{
-			if ( ImGui::SmallButton( NEditorCulture::Text( "マテリアルを外す", "Use no material" ) ) )
+			bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "粒子の上限", "Particle limit" ), &Emitter.MaxParticles, 1.0f, 1, FParticleEffectDefinition::MaxParticlesPerEmitter, "%d", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "開始の遅れ (秒)", "Delay (s)" ), &Emitter.Delay, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "発生数 (/s)", "Rate (/s)" ), &Emitter.Rate, 0.1f, 0.0f, 100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "寿命 (秒)", "Lifetime (s)" ), Emitter.Lifetime, 0.001f ), S.Document );
+			if ( ImGui::TreeNodeEx( NEditorCulture::Text( "バースト", "Bursts" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 			{
-				Emitter.MaterialAsset.Empty();
+				bChanged |= DrawBursts( Emitter, S.Document );
+				ImGui::TreePop();
+			}
+		}
+		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "形と動き###SectionMotion", "Shape and motion###SectionMotion" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			// 円錐・球・箱の生成位置と向きを選ぶ表示名。
+			const char* const ShapeNames[] = { NEditorCulture::Text( "円すい", "Cone" ), NEditorCulture::Text( "球", "Sphere" ), NEditorCulture::Text( "箱", "Box" ) };
+			// 画面が編集中に使う形の番号。
+			int32 Shape = static_cast<int32>( Emitter.Shape );
+			if ( ImGui::Combo( NEditorCulture::Text( "形", "Shape" ), &Shape, ShapeNames, 3 ) )
+			{
+				Emitter.Shape = static_cast<EParticleShape>( Shape );
 				bChanged = true;
 			}
-			ImGui::SameLine();
-			if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎", "Engine flame" ) ) )
+			// 選んだ形が使う値だけを表示し、隠した値は変えない。使わない値でも検査で不正になるものは、直せるように残す。
+			const bool bBox = Emitter.Shape == EParticleShape::Box;
+			const bool bInvalidRadius = !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f;
+			const bool bInvalidConeAngle = !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f;
+			const bool bInvalidBoxSize = !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f;
+			if ( !bBox || bInvalidRadius )
+			{
+				bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "半径 (m)", "Radius (m)" ), &Emitter.ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			}
+			if ( Emitter.Shape == EParticleShape::Cone || bInvalidConeAngle )
+			{
+				bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "円すいの角度", "Cone angle (deg)" ), &Emitter.ConeAngle, 0.1f, 0.0f, 180.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			}
+			if ( bBox || bInvalidBoxSize )
+			{
+				bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "箱の大きさ (m)", "Box size (m)" ), &Emitter.BoxSize.x, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			}
+			bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "方向", "Direction" ), &Emitter.Direction.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
+			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "速さ (m/s)", "Speed (m/s)" ), Emitter.Speed ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "重力", "Gravity" ), &Emitter.Gravity.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "空気抵抗", "Drag" ), &Emitter.Drag, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			// 生まれた位置に残すか、エフェクトの動きについて来るか。
+			const char* const SpaceNames[] = { NEditorCulture::Text( "ワールド", "World" ), NEditorCulture::Text( "ローカル", "Local" ) };
+			// 画面が編集中に使う空間の番号。
+			int32 Space = static_cast<int32>( Emitter.Space );
+			if ( ImGui::Combo( NEditorCulture::Text( "座標", "Space" ), &Space, SpaceNames, 2 ) )
+			{
+				Emitter.Space = static_cast<EParticleSpace>( Space );
+				bChanged = true;
+			}
+		}
+		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "見た目###SectionAppearance", "Appearance###SectionAppearance" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "画像", "Image" ), Emitter.Texture, S.TextureFiles, NEditorCulture::Text( "（ぼけた点）", "(soft dot)" ) ), S.Document );
+			bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "画像のパス", "Image path" ), Emitter.Texture ), S.Document );
+			if ( ImGui::SmallButton( NEditorCulture::Text( "ぼけた点を使う", "Use soft dot" ) ) )
+			{
+				Emitter.Texture.Empty();
+				bChanged = true;
+			}
+			// 四角形の粒子を描くマテリアル（Particle ドメインの .gxmaterial。空なら、使わない）。組み込みのものは、パスを直接書く（Engine:/Materials/Particle/Flame.gxmaterial など）
+			bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "マテリアル", "Material" ), Emitter.MaterialAsset, S.MaterialFiles, NEditorCulture::Text( "（なし）", "(none)" ) ), S.Document );
+			bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "マテリアルのパス", "Material path" ), Emitter.MaterialAsset ), S.Document );
+			if ( !Emitter.MaterialAsset.IsEmpty() )
+			{
+				if ( ImGui::SmallButton( NEditorCulture::Text( "マテリアルを外す", "Use no material" ) ) )
+				{
+					Emitter.MaterialAsset.Empty();
+					bChanged = true;
+				}
+				ImGui::SameLine();
+				if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎", "Engine flame" ) ) )
+				{
+					Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
+					bChanged = true;
+				}
+				ImGui::SameLine();
+				if ( ImGui::SmallButton( NEditorCulture::Text( "標準の柔らかい光", "Engine soft glow" ) ) )
+				{
+					Emitter.MaterialAsset = "Engine:/Materials/Particle/SoftGlow.gxmaterial";
+					bChanged = true;
+				}
+			}
+			else if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎のマテリアルを使う", "Use engine flame material" ) ) )
 			{
 				Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
 				bChanged = true;
 			}
-			ImGui::SameLine();
-			if ( ImGui::SmallButton( NEditorCulture::Text( "標準の柔らかい光", "Engine soft glow" ) ) )
+			// 定義の列挙値と同じ順序にある、合成方法の表示名。
+			const char* const BlendNames[] = { NEditorCulture::Text( "アルファ", "Alpha" ), NEditorCulture::Text( "加算", "Add" ) };
+			// 画面が編集中に使う合成方法の番号。
+			int32 Blend = static_cast<int32>( Emitter.Blend );
+			if ( ImGui::Combo( NEditorCulture::Text( "合成", "Blend" ), &Blend, BlendNames, 2 ) )
 			{
-				Emitter.MaterialAsset = "Engine:/Materials/Particle/SoftGlow.gxmaterial";
+				Emitter.Blend = static_cast<EParticleBlend>( Blend );
 				bChanged = true;
 			}
-		}
-		else if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎のマテリアルを使う", "Use engine flame material" ) ) )
-		{
-			Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
-			bChanged = true;
-		}
-		bForceFieldChanged = NEffectEditorUI::DrawForceFieldPanel( S, Emitter, bForceFieldInputEnded, bForceFieldStructureChanged );
-		bChanged |= bForceFieldChanged;
-		bChanged |= NEffectEditorUI::DrawFlipbookPanel( S, Emitter );
-		bChanged |= NEffectEditorUI::DrawMeshPanel( S, Emitter );
-		// 定義の列挙値と同じ順序にある、合成方法の表示名。
-		const char* const BlendNames[] = { NEditorCulture::Text( "アルファ", "Alpha" ), NEditorCulture::Text( "加算", "Add" ) };
-		// 画面が編集中に使う合成方法の番号。
-		int32 Blend = static_cast<int32>( Emitter.Blend );
-		if ( ImGui::Combo( NEditorCulture::Text( "合成", "Blend" ), &Blend, BlendNames, 2 ) )
-		{
-			Emitter.Blend = static_cast<EParticleBlend>( Blend );
-			bChanged = true;
-		}
-		// 生まれた位置に残すか、エフェクトの動きについて来るか。
-		const char* const SpaceNames[] = { NEditorCulture::Text( "ワールド", "World" ), NEditorCulture::Text( "ローカル", "Local" ) };
-		// 画面が編集中に使う空間の番号。
-		int32 Space = static_cast<int32>( Emitter.Space );
-		if ( ImGui::Combo( NEditorCulture::Text( "座標", "Space" ), &Space, SpaceNames, 2 ) )
-		{
-			Emitter.Space = static_cast<EParticleSpace>( Space );
-			bChanged = true;
-		}
-		if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None )
-		{
-			ImGui::TextDisabled( "%s", NEditorCulture::Text( "メッシュの向きは固定", "Fixed mesh orientation" ) );
-		}
-		else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
-		{
-			// カメラに合わせる向きと、固定する向き。
-			const char* const OrientNames[] = { NEditorCulture::Text( "カメラ", "Camera" ), NEditorCulture::Text( "カメラ（Y 軸だけ）", "Camera Y" ), NEditorCulture::Text( "固定", "Fixed" ) };
-			// 画面が編集中に使う板の向きの番号。
-			int32 Orient = static_cast<int32>( Emitter.Orient );
-			if ( ImGui::Combo( NEditorCulture::Text( "向き", "Orientation" ), &Orient, OrientNames, 3 ) )
+			if ( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None )
 			{
-				Emitter.Orient = static_cast<EParticleOrient>( Orient );
-				bChanged = true;
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "メッシュの向きは固定", "Fixed mesh orientation" ) );
+			}
+			else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
+			{
+				// カメラに合わせる向きと、固定する向き。
+				const char* const OrientNames[] = { NEditorCulture::Text( "カメラ", "Camera" ), NEditorCulture::Text( "カメラ（Y 軸だけ）", "Camera Y" ), NEditorCulture::Text( "固定", "Fixed" ) };
+				// 画面が編集中に使う板の向きの番号。
+				int32 Orient = static_cast<int32>( Emitter.Orient );
+				if ( ImGui::Combo( NEditorCulture::Text( "向き", "Orientation" ), &Orient, OrientNames, 3 ) )
+				{
+					Emitter.Orient = static_cast<EParticleOrient>( Orient );
+					bChanged = true;
+				}
+			}
+			else
+			{
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "経路の帯は、カメラを向きます", "Path strips face the camera" ) );
+			}
+			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "始めの大きさ", "Start size (m)" ), Emitter.StartSize ), S.Document );
+			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "終わりの大きさ", "End size (m)" ), Emitter.EndSize ), S.Document );
+			bChanged |= TrackInputEnd( DrawColor( NEditorCulture::Text( "始めの色", "Start color" ), Emitter.StartColor ), S.Document );
+			bChanged |= TrackInputEnd( DrawColor( NEditorCulture::Text( "終わりの色", "End color" ), Emitter.EndColor ), S.Document );
+			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
+			{
+				bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "始めの角度 (度)", "Start angle (deg)" ), Emitter.StartAngle, -360000.0f, 360000.0f ), S.Document );
+				bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "回転 (度/s)", "Spin (deg/s)" ), Emitter.Spin, -360000.0f, 360000.0f ), S.Document );
 			}
 		}
-		else
+
+		// ここから下は、使っている機能だけを開いて見せる。
+		const bool bContextChanged = S.SectionEmitter != S.SelectedEmitter; // 別のエミッターや文書へ移った直後か。
+		S.SectionEmitter = S.SelectedEmitter;
+		const char* const InUse = NEditorCulture::Text( "使用中", "in use" );
+		const char* const NeedsFix = NEditorCulture::Text( "要修正", "needs a fix" );
+		const auto GetStatus = [&]( bool bEnabled, bool bValid ) -> const char* { return !bValid ? NeedsFix : ( bEnabled ? InUse : nullptr ); };
+		const bool bHasCurves = !Emitter.Appearance.Size.Keys.IsEmpty() || !Emitter.Appearance.Color.Keys.IsEmpty(); // 寿命に沿って変化させているか。
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::AppearanceCurves, NEditorCulture::Text( "見た目の変化", "Appearance curves" ), GetStatus( bHasCurves, true ), bContextChanged ) )
 		{
-			ImGui::TextDisabled( "%s", NEditorCulture::Text( "経路の帯は、カメラを向きます", "Path strips face the camera" ) );
+			bAppearanceChanged = NEffectEditorUI::DrawAppearancePanel( S, Emitter );
+			bChanged |= bAppearanceChanged;
 		}
-		bChanged |= DrawPathSettings( Emitter, S.Document );
-		bChanged |= NEffectEditorUI::DrawMaterialPanel( S, Emitter );
-		ImGui::SeparatorText( NEditorCulture::Text( "発生", "Emission" ) );
-		bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "粒子の上限", "Particle limit" ), &Emitter.MaxParticles, 1.0f, 1, FParticleEffectDefinition::MaxParticlesPerEmitter, "%d", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "開始の遅れ (秒)", "Delay (s)" ), &Emitter.Delay, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "発生数 (/s)", "Rate (/s)" ), &Emitter.Rate, 0.1f, 0.0f, 100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		if ( ImGui::TreeNodeEx( NEditorCulture::Text( "バースト", "Bursts" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+		const bool bPathValid = !Emitter.Path.HasInvalidUseTarget(); // 編集の前に直す必要がある値が無いか。
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::Path, NEditorCulture::Text( "リボンと雷", "Ribbon and lightning" ), GetStatus( Emitter.Path.Kind != FEffectPathDefinition::EKind::None, bPathValid ), bContextChanged ) )
 		{
-			bChanged |= DrawBursts( Emitter, S.Document );
-			ImGui::TreePop();
+			bChanged |= DrawPathSettings( Emitter, S.Document );
 		}
-		ImGui::TextDisabled( "%s", NEditorCulture::Text( "範囲: 最小 / 最大", "Ranges: minimum / maximum" ) );
-		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "寿命 (秒)", "Lifetime (s)" ), Emitter.Lifetime, 0.001f ), S.Document );
-		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "速さ (m/s)", "Speed (m/s)" ), Emitter.Speed ), S.Document );
-		ImGui::SeparatorText( NEditorCulture::Text( "形と動き", "Shape and motion" ) );
-		// 円錐・球・箱の生成位置と向きを選ぶ表示名。
-		const char* const ShapeNames[] = { NEditorCulture::Text( "円すい", "Cone" ), NEditorCulture::Text( "球", "Sphere" ), NEditorCulture::Text( "箱", "Box" ) };
-		// 画面が編集中に使う形の番号。
-		int32 Shape = static_cast<int32>( Emitter.Shape );
-		if ( ImGui::Combo( NEditorCulture::Text( "形", "Shape" ), &Shape, ShapeNames, 3 ) )
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::Flipbook, NEditorCulture::Text( "フリップブック", "Flipbook" ), GetStatus( Emitter.Flipbook.bEnabled, Emitter.Flipbook.IsValidSettings() ), bContextChanged ) )
 		{
-			Emitter.Shape = static_cast<EParticleShape>( Shape );
-			bChanged = true;
+			bChanged |= NEffectEditorUI::DrawFlipbookPanel( S, Emitter );
 		}
-		// 選んだ形が使う値だけを表示し、隠した値は変えない。使わない値でも検査で不正になるものは、直せるように残す。
-		const bool bBox = Emitter.Shape == EParticleShape::Box;
-		const bool bInvalidRadius = !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f;
-		const bool bInvalidConeAngle = !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f;
-		const bool bInvalidBoxSize = !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f;
-		if ( !bBox || bInvalidRadius )
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::Mesh, NEditorCulture::Text( "メッシュ", "Mesh geometry" ), GetStatus( Emitter.Mesh.Kind != FEffectMeshDefinition::EKind::None, Emitter.Mesh.IsValidSettings() ), bContextChanged ) )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "半径 (m)", "Radius (m)" ), &Emitter.ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= NEffectEditorUI::DrawMeshPanel( S, Emitter );
 		}
-		if ( Emitter.Shape == EParticleShape::Cone || bInvalidConeAngle )
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::Material, NEditorCulture::Text( "材質効果", "Effect material" ), GetStatus( Emitter.Material.bEnabled, true ), bContextChanged ) )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "円すいの角度", "Cone angle (deg)" ), &Emitter.ConeAngle, 0.1f, 0.0f, 180.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= NEffectEditorUI::DrawMaterialPanel( S, Emitter );
 		}
-		if ( bBox || bInvalidBoxSize )
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::UVDistortion, NEditorCulture::Text( "UV のゆがみ", "UV distortion" ), GetStatus( Emitter.Material.Distortion.bEnabled, Emitter.Material.Distortion.IsValidSettings() ), bContextChanged ) )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "箱の大きさ (m)", "Box size (m)" ), &Emitter.BoxSize.x, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= NEffectEditorUI::DrawUVDistortionPanel( S, Emitter );
 		}
-		bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "方向", "Direction" ), &Emitter.Direction.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "重力", "Gravity" ), &Emitter.Gravity.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "空気抵抗", "Drag" ), &Emitter.Drag, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		ImGui::SeparatorText( NEditorCulture::Text( "見た目", "Appearance" ) );
-		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "始めの大きさ", "Start size (m)" ), Emitter.StartSize ), S.Document );
-		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "終わりの大きさ", "End size (m)" ), Emitter.EndSize ), S.Document );
-		bChanged |= TrackInputEnd( DrawColor( NEditorCulture::Text( "始めの色", "Start color" ), Emitter.StartColor ), S.Document );
-		bChanged |= TrackInputEnd( DrawColor( NEditorCulture::Text( "終わりの色", "End color" ), Emitter.EndColor ), S.Document );
-		// Appearance入力だけの履歴session名を選ぶ変更状態。
-		const bool bAppearanceChanged = NEffectEditorUI::DrawAppearancePanel( S, Emitter );
-		bChanged |= bAppearanceChanged;
-		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
+		if ( DrawOptionalSection( S, FEffectEditorState::ESection::ForceFields, NEditorCulture::Text( "力場", "Force fields" ), GetStatus( !Emitter.ForceFields.IsEmpty(), true ), bContextChanged ) )
 		{
-			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "始めの角度 (度)", "Start angle (deg)" ), Emitter.StartAngle, -360000.0f, 360000.0f ), S.Document );
-			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "回転 (度/s)", "Spin (deg/s)" ), Emitter.Spin, -360000.0f, 360000.0f ), S.Document );
+			bForceFieldChanged = NEffectEditorUI::DrawForceFieldPanel( S, Emitter, bForceFieldInputEnded, bForceFieldStructureChanged );
+			bChanged |= bForceFieldChanged;
 		}
 		if ( bChanged )
 		{
@@ -858,8 +915,10 @@ void NEffectEditorUI::SetPendingEffectCameraFocus( FEffectEditorState& S, const 
 void NEffectEditorUI::DrawDefinitionPanel( FEffectEditorState& S )
 {
 	ImGui::PushItemWidth( -135.0f );
-	ImGui::SeparatorText( NEditorCulture::Text( "エフェクト", "Effect" ) );
-	DrawProperties( S );
+	if ( ImGui::CollapsingHeader( NEditorCulture::Text( "エフェクト全体###SectionEffect", "Effect###SectionEffect" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+	{
+		DrawProperties( S );
+	}
 	if ( ImGui::CollapsingHeader( NEditorCulture::Text( "使っているワールド", "Used by (worlds)" ) ) )
 	{
 		NDebugUI::DrawAssetUsesPanel( S.Uses, S.FilePath );

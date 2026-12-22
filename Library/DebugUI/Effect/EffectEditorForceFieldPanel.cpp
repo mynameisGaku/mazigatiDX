@@ -44,7 +44,6 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 	bool bChanged = false;
 	// 文書に保存しない表示設定の作業コピー。
 	bool bShowGuides = State.bShowForceFieldGuides;
-	ImGui::SeparatorText( NEditorCulture::Text( "力場", "Force fields" ) );
 	if ( ImGui::Checkbox( NEditorCulture::Text( "力場の目印を表示", "Show force field guides" ), &bShowGuides ) )
 	{
 		State.bShowForceFieldGuides = bShowGuides;

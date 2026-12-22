@@ -31,6 +31,22 @@ struct FEffectEditorState
 	bool bShowForceFieldGuides = true;
 	// 力場の構造操作後、Tab移動先を次frameに復旧する印。
 	bool bForceFieldFocusPending = false;
+	// 使うかどうかを選べる機能の、設定欄の区分。
+	enum class ESection : uint8
+	{
+		AppearanceCurves, // 寿命に沿う大きさと色の変化。
+		Path,             // リボンと雷。
+		Flipbook,         // コマ送りの画像。
+		Mesh,             // 平面・輪の形。
+		Material,         // 消失・発光などの材質効果。
+		UVDistortion,     // 材質効果のUVのゆがみ。
+		ForceFields,      // 力場。
+		Count,
+	};
+	// 各区分を、使用中の機能として開いたか。使っていないエミッターへ移ったときに閉じる判断に使う。
+	bool bSectionOpenedInUse[static_cast<int32>( ESection::Count )] = {};
+	// 区分の開閉を合わせたエミッターの番号。文書を開いたときは INDEX_NONE に戻し、合わせ直す。
+	int32 SectionEmitter = INDEX_NONE;
 	// 初めて表示した際の新規文書作成を済ませたか。
 	bool bInitialized = false;
 	// 操作結果を表示する文章。

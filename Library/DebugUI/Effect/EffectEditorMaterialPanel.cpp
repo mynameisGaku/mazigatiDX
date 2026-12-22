@@ -37,7 +37,6 @@ namespace
 	{
 		FEffectMaterialDefinition& Material = Emitter.Material; // 編集対象の材質コピー。
 		bool bChanged = false; // 現在の欄で材質が変更されたか。
-		ImGui::SeparatorText( NEditorCulture::Text( "材質効果", "Effect material" ) );
 		bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "材質効果を使う", "Enable material" ), &Material.bEnabled ), State.Document );
 		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>(); // 描画実装の材質対応状態。
 		const bool bRibbonMaterial = Emitter.Path.Kind != FEffectPathDefinition::EKind::None; // 経路材質の描画能力を選ぶ。
@@ -100,7 +99,6 @@ namespace
 		FEffectUVDistortionDefinition& Distortion = Emitter.Material.Distortion;
 		// 今回のpanel入力で保存定義が変わったか。
 		bool bChanged = false;
-		ImGui::SeparatorText( NEditorCulture::Text( "UV のゆがみ", "UV distortion" ) );
 		if ( ImGui::SmallButton( NEditorCulture::Text( "ゆがみを初期値に戻す", "Reset distortion" ) ) )
 		{
 			Distortion = FEffectUVDistortionDefinition();
@@ -220,7 +218,11 @@ namespace
 // 効果材質を編集する。変更は呼び出し側がエミッター全体と一緒に一度だけ記録する。
 bool NEffectEditorUI::DrawMaterialPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter )
 {
-	bool bChanged = DrawMaterialValues( State, Emitter );
-	bChanged |= DrawUVDistortionValues( State, Emitter );
-	return bChanged;
+	return DrawMaterialValues( State, Emitter );
+}
+
+// UVのゆがみを編集する。材質効果と同じく、記録は呼び出し側が行う。
+bool NEffectEditorUI::DrawUVDistortionPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter )
+{
+	return DrawUVDistortionValues( State, Emitter );
 }

@@ -77,7 +77,6 @@ bool NEffectEditorUI::DrawAppearancePanel( FEffectEditorState& State, FParticleE
 	FEffectAppearanceDefinition& Appearance = Emitter.Appearance;
 	// このframeで保存定義へ反映する変更の有無。
 	bool bChanged = false;
-	ImGui::SeparatorText( NEditorCulture::Text( "見た目の変化", "Appearance curves" ) );
 	if ( ImGui::SmallButton( NEditorCulture::Text( "見た目の変化を初期値に戻す", "Reset appearance" ) ) )
 	{
 		Appearance = FEffectAppearanceDefinition();

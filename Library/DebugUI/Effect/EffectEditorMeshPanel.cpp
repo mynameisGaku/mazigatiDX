@@ -35,7 +35,6 @@ bool NEffectEditorUI::DrawMeshPanel( FEffectEditorState& State, FParticleEmitter
 	FEffectMeshDefinition& Mesh = Emitter.Mesh;
 	// panel内で保存定義へ反映する変更の有無。
 	bool bChanged = false;
-	ImGui::SeparatorText( NEditorCulture::Text( "メッシュ", "Mesh geometry" ) );
 	if ( ImGui::SmallButton( NEditorCulture::Text( "メッシュを初期値に戻す", "Reset mesh" ) ) )
 	{
 		Mesh = FEffectMeshDefinition();

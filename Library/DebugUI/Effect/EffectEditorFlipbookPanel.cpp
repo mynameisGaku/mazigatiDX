@@ -32,7 +32,6 @@ namespace
 
 bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter )
 {
-	ImGui::SeparatorText( NEditorCulture::Text( "フリップブック", "Flipbook" ) );
 	// 変更を選択中emitterへまとめる状態。
 	bool bChanged = false;
 	// Flipbookだけを既定値へ戻す。
