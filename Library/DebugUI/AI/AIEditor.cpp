@@ -479,7 +479,7 @@ namespace
 		{
 			ImGui::Text( "%s (*%s)", NEditorCulture::Text( "保存先", "Save path" ), ExtensionOf( Tab ) );
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
-			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )
+			if ( NDebugUI::SaveAsButton( "Save", S.SaveAsPath, ExtensionOf( Tab ), PathOf( S, Tab ) ) && !S.SaveAsPath.IsEmpty() )
 			{
 				if ( SaveTab( S, Tab, S.SaveAsPath ) )
 				{

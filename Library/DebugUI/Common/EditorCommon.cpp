@@ -3,12 +3,49 @@
 #include "Library/DebugUI/Common/EditorCulture.h"
 
 #include "Library/Core/Types/CString.h"
+#include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Engine/Engine.h"
+#include "Library/Platform/System/FileSystem.h"
 
 DEFINE_LOG_CATEGORY( LogEditorUI )
 
 bool NDebugUI::InputString( const char* Label, FString& Value, ImGuiInputTextFlags Flags )
 {
 	return InputStringWithHint( Label, nullptr, Value, Flags );
+}
+
+bool NDebugUI::SaveAsButton( const char* Label, const FString& Path, const char* Extension, const FString& CurrentPath )
+{
+	FString Target = Path.TrimStartAndEnd().Replace( "\\", "/" ); // 各エディターの保存処理と同じ形に揃える。
+	if ( !Target.IsEmpty() && !Target.EndsWith( Extension, ESearchCase::IgnoreCase ) )
+	{
+		Target += Extension;
+	}
+	ImGuiStorage* Storage = ImGui::GetStateStorage(); // ダイアログごとに、警告を出した保存先を覚える。
+	const ImGuiID Key = ImGui::GetID( "SaveAsWarning" );
+	const int32 TargetHash = static_cast<int32>( ImGui::GetID( *Target ) );
+	if ( ImGui::IsWindowAppearing() )
+	{
+		Storage->SetInt( Key, 0 ); // 前に開いたときの警告は引き継がない。
+	}
+	if ( Storage->GetInt( Key, 0 ) != TargetHash )
+	{
+		if ( !ImGui::Button( Label ) )
+		{
+			return false;
+		}
+		const CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
+		const bool bAbsolute = Target.Contains( ":" ) || Target.StartsWith( "/" );
+		const FString Full = bAbsolute || Assets == nullptr ? Target : Assets->GetRootDirectory() / Target;
+		if ( Target.Equals( CurrentPath.Replace( "\\", "/" ), ESearchCase::IgnoreCase ) || !NFileSystem::FileExists( Full ) )
+		{
+			return true;
+		}
+		Storage->SetInt( Key, TargetHash );
+		return false;
+	}
+	ImGui::TextColored( ImVec4( 1.0f, 0.75f, 0.35f, 1.0f ), "%s", NEditorCulture::Text( "同じ名前のファイルがあります。置き換えると元の内容は失われます。", "This file already exists. Replacing it discards its contents." ) );
+	return ImGui::Button( NEditorCulture::Text( "置き換える", "Replace" ) );
 }
 
 bool NDebugUI::InputStringWithHint( const char* Label, const char* Hint, FString& Value, ImGuiInputTextFlags Flags )

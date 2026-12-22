@@ -109,7 +109,8 @@ namespace
 		{
 			NDebugUI::InputString( "Save path", State.SaveAsPath );
 		}
-		if ( ImGui::Button( "Save and continue" ) && NEffectEditorUI::CompletePendingAction( State, true, pOpen ) )
+		const FString Target = State.FilePath.IsEmpty() ? State.SaveAsPath : State.FilePath; // 新規の文書だけ、別のファイルへの上書きを確かめる。
+		if ( NDebugUI::SaveAsButton( "Save and continue", Target, ".gxeffect", State.FilePath ) && NEffectEditorUI::CompletePendingAction( State, true, pOpen ) )
 		{
 			ImGui::CloseCurrentPopup();
 		}
@@ -334,7 +335,7 @@ namespace
 		if ( ImGui::BeginPopupModal( "Save effect as##EffectEditor", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
 			NDebugUI::InputString( "Path", State.SaveAsPath );
-			if ( ImGui::Button( "Save" ) && NDebugUI::SaveEffectFile( State, State.SaveAsPath ) )
+			if ( NDebugUI::SaveAsButton( "Save", State.SaveAsPath, ".gxeffect", State.FilePath ) && NDebugUI::SaveEffectFile( State, State.SaveAsPath ) )
 			{
 				ImGui::CloseCurrentPopup();
 			}

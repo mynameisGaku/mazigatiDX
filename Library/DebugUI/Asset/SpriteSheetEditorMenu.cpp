@@ -140,7 +140,7 @@ namespace NSpriteSheetEditorUI
 		{
 			ImGui::TextUnformatted( NEditorCulture::Text( "保存先 (*.gxsprite)", "Save path (*.gxsprite)" ) );
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
-			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )
+			if ( NDebugUI::SaveAsButton( "Save", S.SaveAsPath, SheetExtension, S.FilePath ) && !S.SaveAsPath.IsEmpty() )
 			{
 				if ( SaveCurrent( S, S.SaveAsPath ) )
 				{
