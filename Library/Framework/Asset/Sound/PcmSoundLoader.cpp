@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "PcmSoundLoader.h"
+#include "Library/Framework/Asset/Loading/AssetFileWriter.h"
 #include "Library/Framework/Asset/Loading/AssetLog.h"
 
 #include "Library/Core/File/File.h"
@@ -55,10 +56,10 @@ bool CPcmSoundLoader::Decode( const FString& FullPath, FPcmBuffer& OutPcm ) cons
 	return false;
 }
 
-bool CPcmSoundLoader::SaveWav( const FPcmBuffer& Pcm, const FString& FullPath )
+bool CPcmSoundLoader::SaveWav( const FPcmBuffer& Pcm, const FString& FullPath, const FString& RootDirectory )
 {
 	TArray<uint8> Bytes;
-	if ( FullPath.IsEmpty() || !NWavFile::Encode( Pcm, Bytes ) || !NFile::WriteAllBytes( FullPath, Bytes.GetData(), static_cast<usize>( Bytes.Num() ) ) )
+	if ( FullPath.IsEmpty() || !NWavFile::Encode( Pcm, Bytes ) || !NAssetFileWriter::SaveBytes( Bytes.GetData(), static_cast<usize>( Bytes.Num() ), FullPath, RootDirectory ) )
 	{
 		LOG( LogAsset, Error, "Failed to save the WAV file '%s'.", *FullPath );
 		return false;

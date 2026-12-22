@@ -5,6 +5,7 @@
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Time/PlatformTime.h"
+#include "Library/Framework/Asset/Loading/AssetFileWriter.h"
 #include "Library/Framework/Asset/Loading/AssetLoadRecorder.h"
 #include "Library/Framework/Asset/Loading/AssetLog.h"
 #include "Library/Framework/Asset/Loading/AssetPathResolver.h"
@@ -97,7 +98,7 @@ bool CModelAnimationLoader::Save( const FString& Path, const FModelAnimationDefi
 
 	NJson::CJsonObject Json;
 	Json.GetRoot() = Definition.ToJson();
-	if ( !Json.SaveToFile( Full.Get( FString() ) ) )
+	if ( !NAssetFileWriter::SaveJson( Json, Full.Get( FString() ), Context.GetPaths().GetRootDirectory() ) )
 	{
 		LOG( LogAsset, Error, "Failed to write the model animation definition '%s'.", *Full.Get( FString() ) );
 		return false;

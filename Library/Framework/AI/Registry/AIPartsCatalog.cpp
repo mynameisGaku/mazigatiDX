@@ -4,6 +4,7 @@
 #include "Library/Core/Collection/Sort.h"
 #include "Library/Framework/AI/Registry/AIParts.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Loading/AssetFileWriter.h"
 #include "Library/Platform/System/FileSystem.h"
 #include "Library/Json/JsonHelpers.h"
 #include "Library/Math/MathUtils.h"
@@ -315,7 +316,7 @@ bool NAI::SavePartsCatalog( CAssetSubsystem& Assets, const FString& RelativePath
 	}
 	NJson::CJsonObject Json;
 	Json.GetRoot() = ExportPartsCatalog( GetRegistry() );
-	return Json.SaveToFile( Full );
+	return NAssetFileWriter::SaveJson( Json, Full, Assets.GetRootDirectory() );
 }
 
 int32 NAI::LoadPartsCatalog( CAssetSubsystem& Assets, CAIRegistry& Registry, const FString& RelativePath, TArray<FAIIssue>* Issues )
