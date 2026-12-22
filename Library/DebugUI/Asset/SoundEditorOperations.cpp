@@ -347,7 +347,7 @@ namespace NSoundEditorUI
 		{
 			NFileSystem::EnsureDirectory( Full.Left( Slash ) );
 		}
-		if ( !CPcmSoundLoader::SaveWav( S.Pcm, Full ) )
+		if ( !CPcmSoundLoader::SaveWav( S.Pcm, Full, Assets->GetRootDirectory() ) )
 		{
 			SetStatus( S, "The file could not be written: " + Path, true );
 			return false;

@@ -222,6 +222,7 @@
     <ClCompile Include="..\Library\Framework\Asset\Gpu\VertexBuffer.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\Loading\AssetLoadContext.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\Loading\AssetLoadRecorder.cpp" />
+    <ClCompile Include="..\Library\Framework\Asset\Loading\AssetFileWriter.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\Loading\AssetPathResolver.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\Model\Model.cpp" />
     <ClCompile Include="..\Library\Framework\Asset\Model\ModelAnimationAsset.cpp" />
@@ -1237,6 +1238,7 @@
     <ClInclude Include="..\Library\Framework\Asset\Loading\AssetLoadContext.h" />
     <ClInclude Include="..\Library\Framework\Asset\Loading\AssetLoadRecorder.h" />
     <ClInclude Include="..\Library\Framework\Asset\Loading\AssetLog.h" />
+    <ClInclude Include="..\Library\Framework\Asset\Loading\AssetFileWriter.h" />
     <ClInclude Include="..\Library\Framework\Asset\Loading\AssetPathResolver.h" />
     <ClInclude Include="..\Library\Framework\Asset\Model\Model.h" />
     <ClInclude Include="..\Library\Framework\Asset\Model\ModelAnimationAsset.h" />

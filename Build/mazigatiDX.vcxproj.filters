@@ -460,6 +460,9 @@
     <ClCompile Include="..\Library\Framework\Asset\Loading\AssetLoadRecorder.cpp">
       <Filter>Library\Framework\Asset\Loading</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\Framework\Asset\Loading\AssetFileWriter.cpp">
+      <Filter>Library\Framework\Asset\Loading</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\Framework\Asset\Loading\AssetPathResolver.cpp">
       <Filter>Library\Framework\Asset\Loading</Filter>
     </ClCompile>
@@ -3499,6 +3502,9 @@
       <Filter>Library\Framework\Asset\Loading</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\Framework\Asset\Loading\AssetLog.h">
+      <Filter>Library\Framework\Asset\Loading</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\Framework\Asset\Loading\AssetFileWriter.h">
       <Filter>Library\Framework\Asset\Loading</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\Framework\Asset\Loading\AssetPathResolver.h">

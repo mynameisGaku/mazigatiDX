@@ -3,6 +3,7 @@
 
 #include "Library/Core/Collection/Sort.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
+#include "Library/Framework/Asset/Loading/AssetFileWriter.h"
 #include "Library/Framework/World/Definition/WorldDefinition.h"
 #include "Library/Platform/System/FileSystem.h"
 
@@ -191,12 +192,12 @@ FAssetRenameResult NAssetReferences::RenameAsset( CAssetSubsystem& Assets, const
 	for ( int32 Index = 0; Index < Pending.Num(); ++Index )
 	{
 		const TSharedPtr<FPending>& Item = Pending[Index];
-		if ( !Item->Document.SaveToFile( Root / Item->File ) )
+		if ( !NAssetFileWriter::SaveJson( Item->Document, Root / Item->File, Root ) )
 		{
 			for ( int32 Done = 0; Done < Index; ++Done )
 			{
 				ReplacePathStrings( Pending[Done]->Document.GetRoot(), NewTarget, Old );
-				Pending[Done]->Document.SaveToFile( Root / Pending[Done]->File );
+				NAssetFileWriter::SaveJson( Pending[Done]->Document, Root / Pending[Done]->File, Root );
 			}
 			NFileSystem::RenameFile( Root / New, Root / Old );
 			Result.Error = "'" + Item->File + "' could not be written. Nothing was changed.";

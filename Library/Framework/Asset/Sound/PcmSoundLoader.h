@@ -35,7 +35,7 @@ public:
 	bool Decode( const FString& FullPath, FPcmBuffer& OutPcm ) const;
 
 	// 生の音（PCM）を、16 ビットの WAV ファイル（絶対パス。フォルダは作らない）に保存する
-	static bool SaveWav( const FPcmBuffer& Pcm, const FString& FullPath );
+	static bool SaveWav( const FPcmBuffer& Pcm, const FString& FullPath, const FString& RootDirectory = FString() );
 
 private:
 	ISoundBackend* Backend = nullptr;

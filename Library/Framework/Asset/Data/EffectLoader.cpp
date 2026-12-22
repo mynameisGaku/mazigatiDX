@@ -4,6 +4,7 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Time/PlatformTime.h"
+#include "Library/Framework/Asset/Loading/AssetFileWriter.h"
 #include "Library/Framework/Asset/Loading/AssetLoadRecorder.h"
 #include "Library/Framework/Asset/Loading/AssetLog.h"
 #include "Library/Framework/Asset/Loading/AssetPathResolver.h"
@@ -67,7 +68,7 @@ bool CEffectLoader::Save( const FString& Path, const FParticleEffectDefinition& 
 
 	NJson::CJsonObject Json;
 	Json.GetRoot() = Definition.ToJson();
-	if ( !Json.SaveToFile( Full.Get( FString() ) ) )
+	if ( !NAssetFileWriter::SaveJson( Json, Full.Get( FString() ), Context.GetPaths().GetRootDirectory() ) )
 	{
 		LOG( LogAsset, Error, "Failed to write the effect '%s'.", *Full.Get( FString() ) );
 		return false;

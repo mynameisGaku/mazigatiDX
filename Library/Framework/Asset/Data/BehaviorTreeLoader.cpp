@@ -4,6 +4,7 @@
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Thread/GameThread.h"
 #include "Library/Core/Time/PlatformTime.h"
+#include "Library/Framework/Asset/Loading/AssetFileWriter.h"
 #include "Library/Framework/Asset/Loading/AssetLoadRecorder.h"
 #include "Library/Framework/Asset/Loading/AssetLog.h"
 #include "Library/Framework/Asset/Loading/AssetPathResolver.h"
@@ -66,7 +67,7 @@ bool CBehaviorTreeLoader::Save( const FString& Path, const FBehaviorTreeDefiniti
 
 	NJson::CJsonObject Json;
 	Json.GetRoot() = Definition.ToJson();
-	if ( !Json.SaveToFile( Full.Get( FString() ) ) )
+	if ( !NAssetFileWriter::SaveJson( Json, Full.Get( FString() ), Context.GetPaths().GetRootDirectory() ) )
 	{
 		LOG( LogAsset, Error, "Failed to write the behavior tree '%s'.", *Full.Get( FString() ) );
 		return false;
