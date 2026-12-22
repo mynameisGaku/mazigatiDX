@@ -109,10 +109,11 @@ namespace
 	}
 
 	// ノードの一覧（分類ごと）。選ばれたら、種類を返す
-	bool DrawPalette( FMaterialEditorState& State, EMaterialNodeKind& OutKind )
+	template<size_t SearchSize>
+	bool DrawPalette( const FMaterialEditorState& State, char ( &Search )[SearchSize], EMaterialNodeKind& OutKind )
 	{
 		ImGui::SetNextItemWidth( -FLT_MIN );
-		ImGui::InputTextWithHint( "##search", "search nodes", State.SearchBuffer, sizeof( State.SearchBuffer ) );
+		ImGui::InputTextWithHint( "##search", "search nodes", Search, SearchSize );
 		bool bPicked = false;
 		const char* Categories[] = { "Values", "Inputs", "Math", "Utility", "Substrate" };
 		for ( const char* Category : Categories )
@@ -121,7 +122,7 @@ namespace
 			for ( int32 Index = 0; Index < static_cast<int32>( EMaterialNodeKind::Count ) && !bAny; ++Index )
 			{
 				const FMaterialNodeInfo& Info = NMaterialNodes::GetInfo( static_cast<EMaterialNodeKind>( Index ) );
-				bAny = FString( Info.Category ) == Category && NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) && MatchesSearch( Info.Name, State.SearchBuffer );
+				bAny = FString( Info.Category ) == Category && NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) && MatchesSearch( Info.Name, Search );
 			}
 			if ( !bAny )
 			{
@@ -137,7 +138,7 @@ namespace
 			for ( int32 Index = 0; Index < static_cast<int32>( EMaterialNodeKind::Count ); ++Index )
 			{
 				const FMaterialNodeInfo& Info = NMaterialNodes::GetInfo( static_cast<EMaterialNodeKind>( Index ) );
-				if ( FString( Info.Category ) != Category || !NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) || !MatchesSearch( Info.Name, State.SearchBuffer ) )
+				if ( FString( Info.Category ) != Category || !NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) || !MatchesSearch( Info.Name, Search ) )
 				{
 					continue;
 				}
@@ -437,6 +438,94 @@ void NMaterialEditorUI::ArrangeNodes( FMaterialEditorState& State )
 // ---- 描画 ----------------------------------------------------------------------------------------
 namespace
 {
+	// すべてのノードが占める範囲（左上と右下）。ノードが無ければ、原点
+	void MeasureNodes( const FMaterialGraph& Graph, ImVec2& OutMin, ImVec2& OutMax )
+	{
+		OutMin = ImVec2( 0.0f, 0.0f );
+		OutMax = ImVec2( 0.0f, 0.0f );
+		for ( int32 Index = 0; Index < Graph.Nodes.Num(); ++Index )
+		{
+			const FMaterialNode& Node = Graph.Nodes[Index];
+			const ImVec2 Size = NodeSize( NumRows( Node ) );
+			OutMin.x = Index == 0 ? Node.Position.x : NMath::Min( OutMin.x, Node.Position.x );
+			OutMin.y = Index == 0 ? Node.Position.y : NMath::Min( OutMin.y, Node.Position.y );
+			OutMax.x = Index == 0 ? Node.Position.x + Size.x : NMath::Max( OutMax.x, Node.Position.x + Size.x );
+			OutMax.y = Index == 0 ? Node.Position.y + Size.y : NMath::Max( OutMax.y, Node.Position.y + Size.y );
+		}
+	}
+
+	// 「Result」の左上。いちばん右のノードの、さらに右
+	ImVec2 GetResultPosition( const FMaterialGraph& Graph )
+	{
+		ImVec2 Min;
+		ImVec2 Max;
+		MeasureNodes( Graph, Min, Max );
+		return ImVec2( NMath::Max( Max.x, 0.0f ) + 90.0f, NMath::Min( Min.y, 0.0f ) );
+	}
+
+	// すべてのノードと「Result」が見えるように、表示を合わせる（ノードの位置は変えない）
+	void FrameAllNodes( FMaterialEditorState& State )
+	{
+		const FMaterialGraph& Graph = State.Definition.Graph;
+		const TArray<FMaterialOutputPin> OutputPins = NMaterialNodes::GetOutputPins( State.Definition.Domain, State.Definition.Shading );
+		const ImVec2 ResultMin = GetResultPosition( Graph );
+		const ImVec2 ResultSize = NodeSize( NMath::Max( 1, OutputPins.Num() ) );
+		ImVec2 Min;
+		ImVec2 Max;
+		MeasureNodes( Graph, Min, Max );
+		if ( Graph.Nodes.IsEmpty() )
+		{
+			Min = ResultMin;
+		}
+		Min.y = NMath::Min( Min.y, ResultMin.y );
+		Max.x = ResultMin.x + ResultSize.x;
+		Max.y = NMath::Max( Max.y, ResultMin.y + ResultSize.y );
+		State.View.bFrameRequested = true;
+		State.View.FrameMin = Min;
+		State.View.FrameSize = ImVec2( Max.x - Min.x, Max.y - Min.y );
+	}
+
+	// 左の一覧から足す。選んだノードの右隣（選んでいなければ、画面の中央）の、ほかのノードと重ならない位置へ置く。番号を返す
+	int32 AddNodeAtFreePosition( FMaterialEditorState& State, EMaterialNodeKind Kind )
+	{
+		constexpr float Gap = 24.0f; // ノードどうしの、上下の間。
+		const FMaterialNode* Selected = State.Definition.Graph.FindNode( State.SelectedNode );
+		const ImVec2 Wanted = Selected != nullptr ? ImVec2( Selected->Position.x + NodeWidth + 44.0f, Selected->Position.y ) : State.CanvasCenterWorld;
+		const int32 Id = NMaterialEditorUI::AddNodeWithDefaults( State, Kind, Wanted );
+		FMaterialGraph& Graph = State.Definition.Graph;
+		FMaterialNode* Added = Graph.FindNode( Id );
+		const ImVec2 Size = NodeSize( NumRows( *Added ) );
+		// 重なる相手の下へずらす。下へしか動かないので、同じ相手に 2 度は当たらず、ノードの数だけ調べれば終わる
+		for ( int32 Pass = 0; Pass < Graph.Nodes.Num(); ++Pass )
+		{
+			bool bMoved = false;
+			for ( int32 Index = 0; Index < Graph.Nodes.Num(); ++Index )
+			{
+				const FMaterialNode& Other = Graph.Nodes[Index];
+				const ImVec2 OtherSize = NodeSize( NumRows( Other ) );
+				const bool bOverlapsX = Added->Position.x < Other.Position.x + OtherSize.x && Other.Position.x < Added->Position.x + Size.x;
+				const bool bOverlapsY = Added->Position.y < Other.Position.y + OtherSize.y + Gap && Other.Position.y < Added->Position.y + Size.y + Gap;
+				if ( Other.Id != Id && bOverlapsX && bOverlapsY )
+				{
+					Added->Position.y = Other.Position.y + OtherSize.y + Gap;
+					bMoved = true;
+				}
+			}
+			if ( !bMoved )
+			{
+				break;
+			}
+		}
+		// 画面の外へ置いたときは、見える所まで動かす
+		const bool bVisible = Added->Position.x >= State.CanvasVisibleMin.x && Added->Position.y >= State.CanvasVisibleMin.y && Added->Position.x + Size.x <= State.CanvasVisibleMax.x && Added->Position.y + Size.y <= State.CanvasVisibleMax.y;
+		if ( !bVisible )
+		{
+			State.View.bCenterRequested = true;
+			State.View.CenterWorld = ImVec2( Added->Position.x + Size.x * 0.5f, Added->Position.y + Size.y * 0.5f );
+		}
+		return Id;
+	}
+
 	// グラフ。変更したら true
 	bool DrawGraph( FMaterialEditorState& State, float Height )
 	{
@@ -445,20 +534,13 @@ namespace
 		bool bChanged = false;
 
 		// 全体の大きさと、Result の位置
-		float MinY = 0.0f;
-		float MaxX = 0.0f;
-		float MaxY = 0.0f;
-		for ( int32 Index = 0; Index < Graph.Nodes.Num(); ++Index )
-		{
-			const FMaterialNode& Node = Graph.Nodes[Index];
-			MinY = NMath::Min( MinY, Node.Position.y );
-			MaxX = NMath::Max( MaxX, Node.Position.x + NodeWidth );
-			MaxY = NMath::Max( MaxY, Node.Position.y + NodeSize( NumRows( Node ) ).y );
-		}
-		const ImVec2 ResultMin( MaxX + 90.0f, MinY );
+		ImVec2 NodesMin;
+		ImVec2 NodesMax;
+		MeasureNodes( Graph, NodesMin, NodesMax );
+		const ImVec2 ResultMin = GetResultPosition( Graph );
 		const ImVec2 ResultSize = NodeSize( NMath::Max( 1, OutputPins.Num() ) );
 		// グラフ全体の大きさ（原点から）。編集のたびに合わせ直すと、画面が勝手に動くので、合わせたあとは、そのときの大きさのまま（New / Open / Arrange で合わせ直す）
-		const ImVec2 MeasuredContent( ResultMin.x + ResultSize.x + 60.0f, NMath::Max( MaxY, ResultMin.y + ResultSize.y ) + 60.0f );
+		const ImVec2 MeasuredContent( ResultMin.x + ResultSize.x + 60.0f, NMath::Max( NodesMax.y, ResultMin.y + ResultSize.y ) + 60.0f );
 		const ImVec2 Content = State.View.bFitted ? State.View.FittedContent : MeasuredContent;
 
 		FNodeGraphCanvas Canvas;
@@ -470,6 +552,8 @@ namespace
 		const ImVec2 Mouse = ImGui::GetMousePos();
 		const float Zoom = Canvas.GetZoom();
 		State.CanvasCenterWorld = Canvas.ToWorld( ImVec2( ImGui::GetWindowPos().x + ImGui::GetWindowSize().x * 0.5f, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y * 0.5f ) );
+		State.CanvasVisibleMin = Canvas.ToWorld( ImGui::GetWindowPos() );
+		State.CanvasVisibleMax = Canvas.ToWorld( ImVec2( ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y ) );
 		auto ScreenDistance = [&]( const ImVec2& World )
 		{
 			const ImVec2 Screen = Canvas.ToScreen( World );
@@ -678,7 +762,8 @@ namespace
 			State.DragFromNode = -1;
 			State.MovingNode = -1;
 		}
-		// 右クリック: ノードを足す（ノードの上なら、そのノードを選ぶ）
+		// 右クリック: ノードを足す（ノードの上なら、そのノードを選ぶ）。ポップアップは、キャンバスの ID の外で開く（中で開くと、BeginPopup と ID が合わない）
+		bool bOpenAddMenu = false;
 		if ( ImGui::IsMouseClicked( ImGuiMouseButton_Right ) && Canvas.IsHovered() )
 		{
 			if ( HoverBodyNode >= 0 )
@@ -688,7 +773,7 @@ namespace
 			else
 			{
 				State.PopupWorld = Canvas.ToWorld( Mouse );
-				ImGui::OpenPopup( "##addnode" );
+				bOpenAddMenu = true;
 			}
 		}
 		if ( ImGui::IsKeyPressed( ImGuiKey_Delete ) && State.SelectedNode >= 0 && Canvas.IsHovered() && !ImGui::GetIO().WantTextInput )
@@ -697,14 +782,40 @@ namespace
 			State.SelectedNode = -1;
 			bChanged = true;
 		}
+		// A: 全体、F: 選んだノード（選んでいなければ、全体）を表示する
+		if ( Canvas.IsHovered() && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None )
+		{
+			const FMaterialNode* Selected = Graph.FindNode( State.SelectedNode );
+			if ( ImGui::IsKeyPressed( ImGuiKey_F, false ) && Selected != nullptr )
+			{
+				State.View.bFrameRequested = true;
+				State.View.FrameMin = ImVec2( Selected->Position.x, Selected->Position.y );
+				State.View.FrameSize = NodeSize( NumRows( *Selected ) );
+			}
+			else if ( ImGui::IsKeyPressed( ImGuiKey_A, false ) || ImGui::IsKeyPressed( ImGuiKey_F, false ) )
+			{
+				FrameAllNodes( State );
+			}
+		}
 		// 次のフレームのパンを、止めるか: ノードやピンの上、動かしている・つないでいる最中
 		State.bPanBlocked = bOverPin || HoverBodyNode >= 0 || State.MovingNode >= 0 || State.DragFromNode >= 0;
 		Canvas.End();
 
+		if ( bOpenAddMenu )
+		{
+			State.PopupSearchBuffer[0] = '\0';
+			ImGui::OpenPopup( "##addnode" );
+		}
+		// ノードの種類が多いので、メニューが画面の高さいっぱいに伸びないようにする
+		ImGui::SetNextWindowSizeConstraints( ImVec2( 240.0f, 0.0f ), ImVec2( 240.0f, 460.0f ) );
 		if ( ImGui::BeginPopup( "##addnode" ) )
 		{
 			EMaterialNodeKind Kind = EMaterialNodeKind::Constant;
-			if ( DrawPalette( State, Kind ) )
+			if ( ImGui::IsWindowAppearing() )
+			{
+				ImGui::SetKeyboardFocusHere(); // 開いてすぐ、名前を打って絞り込める。
+			}
+			if ( DrawPalette( State, State.PopupSearchBuffer, Kind ) )
 			{
 				State.SelectedNode = NMaterialEditorUI::AddNodeWithDefaults( State, Kind, State.PopupWorld );
 				bChanged = true;
@@ -1139,6 +1250,20 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	{
 		NMaterialEditorUI::ArrangeNodes( State );
 	}
+	ImGui::SameLine();
+	if ( ImGui::Button( Text( "全体を表示", "Show all" ) ) )
+	{
+		FrameAllNodes( State );
+	}
+	if ( ImGui::IsItemHovered( ImGuiHoveredFlags_ForTooltip ) )
+	{
+		ImGui::SetTooltip( "%s", Text( "ノードの位置は変えずに、全体が見えるようにします。グラフの上では、A で全体、F で選んだノードを表示します。", "Fits the whole graph without moving nodes. Over the graph: A shows everything, F shows the selected node." ) );
+	}
+	// 文字の入力中や、確認の画面を開いている間は、ほかの編集画面と同じく受け付けない
+	if ( ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen( nullptr, ImGuiPopupFlags_AnyPopup ) && ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_S ) )
+	{
+		NMaterialEditorUI::SaveMaterial( State, FString() );
+	}
 	ImGui::Text( "%s%s", State.FilePath.IsEmpty() ? "(unsaved)" : *State.FilePath, State.Material && State.Material->IsValid() ? "" : "  [errors]" );
 	if ( !State.StatusMessage.IsEmpty() )
 	{
@@ -1157,9 +1282,9 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	{
 		ImGui::TextDisabled( "Nodes (or right-click the graph)" );
 		EMaterialNodeKind Kind = EMaterialNodeKind::Constant;
-		if ( DrawPalette( State, Kind ) )
+		if ( DrawPalette( State, State.SearchBuffer, Kind ) )
 		{
-			State.SelectedNode = NMaterialEditorUI::AddNodeWithDefaults( State, Kind, State.CanvasCenterWorld );
+			State.SelectedNode = AddNodeAtFreePosition( State, Kind );
 			bChanged = true;
 		}
 		ImGui::Separator();
