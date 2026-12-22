@@ -8,6 +8,9 @@
 #include "Library/Framework/Subsystem/AppSubsystem.h"
 #include "Library/Platform/DxLib/Asset/DxLibModelMaterialGeometry.h"
 
+struct ID3D11PixelShader;
+struct ID3D11VertexShader;
+
 //=============================================================================
 // CDxLibAssetBackendSubsystem
 //   IAssetBackend の DxLib 実装。アプリで 1 つ、自動で生成される。
@@ -146,6 +149,14 @@ public:
 	int64 GetNumTrackedModelFrameOverrides() const;
 
 private:
+	// DxLib が最後に使ったシェーダーの参照を持ち、前に持っていた参照を放す。DxLib のシェーダーを消す直前に呼ぶ
+	void RetainShadersInUse();
+	// 持っているシェーダーの参照を放す
+	void ReleaseRetainedShaders();
+
+	// 消したあとも DxLib が指し続けるシェーダー。次に消すときか、終了時に放す（持つのは、種類ごとに 1 つまで）
+	ID3D11VertexShader* RetainedVertexShader = nullptr;
+	ID3D11PixelShader* RetainedPixelShader = nullptr;
 	// effect描画から読む登録済みの不変形状を所有する。
 	TMap<int32, TSharedPtr<const FDxLibModelMaterialGeometry>> ModelMaterialGeometries;
 	// 重複を避けて次のbackend内部handleを割り当てる値。
