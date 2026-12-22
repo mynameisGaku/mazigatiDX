@@ -103,6 +103,42 @@ namespace
 		NMaterialEditorUI::Recompile( State );
 	}
 
+	// 分類の見出し。色分けや検索に使う Category は、英語のまま変えない
+	const char* CategoryLabel( const char* Category )
+	{
+		const FString Name( Category );
+		if ( Name == "Values" )
+		{
+			return NEditorCulture::Text( "値", "Values" );
+		}
+		if ( Name == "Inputs" )
+		{
+			return NEditorCulture::Text( "入力", "Inputs" );
+		}
+		if ( Name == "Math" )
+		{
+			return NEditorCulture::Text( "計算", "Math" );
+		}
+		if ( Name == "Utility" )
+		{
+			return NEditorCulture::Text( "補助", "Utility" );
+		}
+		return Category;
+	}
+
+	const char* SeverityLabel( EMaterialSeverity Severity )
+	{
+		switch ( Severity )
+		{
+		case EMaterialSeverity::Error:
+			return NEditorCulture::Text( "エラー", "Error" );
+		case EMaterialSeverity::Warning:
+			return NEditorCulture::Text( "注意", "Warning" );
+		default:
+			return NEditorCulture::Text( "知らせ", "Info" );
+		}
+	}
+
 	// 検索の文字（大文字小文字は区別しない）に合うか
 	bool MatchesSearch( const char* Name, const char* Search )
 	{
@@ -138,7 +174,7 @@ namespace
 				   && ( LinkSource == nullptr || FindLinkPin( Info, LinkSource->Kind ) >= 0 );
 		};
 		ImGui::SetNextItemWidth( -FLT_MIN );
-		ImGui::InputTextWithHint( "##search", "search nodes", Search, SearchSize );
+		ImGui::InputTextWithHint( "##search", NEditorCulture::Text( "ノードを検索", "search nodes" ), Search, SearchSize );
 		bool bPicked = false;
 		const char* Categories[] = { "Values", "Inputs", "Math", "Utility", "Substrate" };
 		for ( const char* Category : Categories )
@@ -153,7 +189,7 @@ namespace
 				continue;
 			}
 			ImGui::PushStyleColor( ImGuiCol_Text, CategoryColor( Category ) );
-			const bool bOpen = ImGui::TreeNodeEx( Category, ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth );
+			const bool bOpen = ImGui::TreeNodeEx( Category, ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth, "%s", CategoryLabel( Category ) );
 			ImGui::PopStyleColor();
 			if ( !bOpen )
 			{
@@ -235,7 +271,7 @@ void NMaterialEditorUI::NewMaterial( FMaterialEditorState& State, EMaterialDomai
 	State.bDirty = false;
 	ResetHistory( State );
 	Recompile( State );
-	SetStatus( State, "New material", false );
+	SetStatus( State, NEditorCulture::Text( "新しいマテリアルを作成しました", "New material" ), false );
 }
 
 bool NMaterialEditorUI::OpenMaterial( FMaterialEditorState& State, const FString& Path )
@@ -245,7 +281,7 @@ bool NMaterialEditorUI::OpenMaterial( FMaterialEditorState& State, const FString
 	TArray<uint8> Bytes;
 	if ( !Resolved.IsSet() || !NFile::ReadAllBytes( Resolved.GetValue(), Bytes ) )
 	{
-		SetStatus( State, "Cannot read '" + Path + "'", true );
+		SetStatus( State, FString::Printf( NEditorCulture::Text( "「%s」を読み込めません", "Cannot read '%s'" ), *Path ), true );
 		return false;
 	}
 	int32 Start = 0;
@@ -263,7 +299,7 @@ bool NMaterialEditorUI::OpenMaterial( FMaterialEditorState& State, const FString
 	FString Error;
 	if ( !FMaterialDefinition::FromJson( FString( Chars.GetData() ), Loaded, &Error ) )
 	{
-		SetStatus( State, "'" + Path + "' is not a material: " + Error, true );
+		SetStatus( State, FString::Printf( NEditorCulture::Text( "「%s」はマテリアルとして読み込めません: %s", "'%s' is not a material: %s" ), *Path, *Error ), true );
 		return false;
 	}
 	// 位置が決まっていない（ノード同士が重なる）か、画面の外（負）にあるときは、並べ直す
@@ -299,7 +335,7 @@ bool NMaterialEditorUI::OpenMaterial( FMaterialEditorState& State, const FString
 	ResetHistory( State );
 	State.View.bFitted = false;
 	Recompile( State );
-	SetStatus( State, "Opened " + Path, false );
+	SetStatus( State, FString( NEditorCulture::Text( "マテリアルを開きました: ", "Opened " ) ) + Path, false );
 	return true;
 }
 
@@ -308,23 +344,23 @@ bool NMaterialEditorUI::SaveMaterial( FMaterialEditorState& State, const FString
 	const FString Path = InPath.IsEmpty() ? State.FilePath : InPath;
 	if ( Path.IsEmpty() )
 	{
-		SetStatus( State, "Enter a file name (Save as)", true );
+		SetStatus( State, NEditorCulture::Text( "ファイル名を入力して「名前を付けて保存」を押してください", "Enter a file name (Save as)" ), true );
 		return false;
 	}
 	if ( IsReadOnlyPath( Path ) )
 	{
-		SetStatus( State, "'" + Path + "' is built in and read-only: use Save as", true );
+		SetStatus( State, FString::Printf( NEditorCulture::Text( "「%s」は組み込みの読み取り専用です。「名前を付けて保存」を使ってください", "'%s' is built in and read-only: use Save as" ), *Path ), true );
 		return false;
 	}
 	if ( !Path.EndsWith( ".gxmaterial", ESearchCase::IgnoreCase ) )
 	{
-		SetStatus( State, "The file name must end with .gxmaterial", true );
+		SetStatus( State, NEditorCulture::Text( "ファイル名の最後は .gxmaterial にしてください", "The file name must end with .gxmaterial" ), true );
 		return false;
 	}
 	CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
 	if ( Assets == nullptr )
 	{
-		SetStatus( State, "The asset system is not available", true );
+		SetStatus( State, NEditorCulture::Text( "アセットを管理する機能が動いていません", "The asset system is not available" ), true );
 		return false;
 	}
 	FString SavedPath; // 保存に成功した場合だけ編集先を更新する。
@@ -339,7 +375,7 @@ bool NMaterialEditorUI::SaveMaterial( FMaterialEditorState& State, const FString
 	State.bDirty = false;
 	State.SavedJson = State.Definition.ToJson();
 	State.LastScanTime = -100.0;
-	SetStatus( State, "Saved " + SavedPath, false );
+	SetStatus( State, FString( NEditorCulture::Text( "マテリアルを保存しました: ", "Saved " ) ) + SavedPath, false );
 	return true;
 }
 
@@ -1007,29 +1043,29 @@ namespace
 		FMaterialNode* Node = State.Definition.Graph.FindNode( State.SelectedNode );
 		if ( Node == nullptr )
 		{
-			ImGui::TextDisabled( "Select a node to edit it." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "ノードを選ぶと、ここで編集できます。", "Select a node to edit it." ) );
 			return false;
 		}
 		bool bChanged = false;
 		const FMaterialNodeInfo& Info = NMaterialNodes::GetInfo( Node->Kind );
-		ImGui::Text( "%s  (id %d)", Info.Name, Node->Id );
+		ImGui::Text( NEditorCulture::Text( "%s（ノード %d）", "%s  (node %d)" ), Info.Name, Node->Id );
 		ImGui::Separator();
 		const bool bHasName = Node->Kind == EMaterialNodeKind::ScalarParameter || Node->Kind == EMaterialNodeKind::VectorParameter || Node->Kind == EMaterialNodeKind::ParameterCollectionScalar
 							  || Node->Kind == EMaterialNodeKind::ParameterCollectionVector || Node->Kind == EMaterialNodeKind::TextureSample || Node->Kind == EMaterialNodeKind::TextureSampleTiled || Node->Kind == EMaterialNodeKind::Mask;
 		if ( bHasName )
 		{
-			const char* Label = Node->Kind == EMaterialNodeKind::Mask ? "Letters (xyzw / rgba)" : "Name";
+			const char* Label = Node->Kind == EMaterialNodeKind::Mask ? NEditorCulture::Text( "成分 (xyzw / rgba)", "Letters (xyzw / rgba)" ) : NEditorCulture::Text( "名前", "Name" );
 			bChanged = NDebugUI::InputString( Label, Node->Name ) || bChanged;
 		}
 		if ( Node->Kind == EMaterialNodeKind::ParameterCollectionScalar || Node->Kind == EMaterialNodeKind::ParameterCollectionVector )
 		{
-			bChanged = NDebugUI::InputString( "Parameter collection", Node->ParameterCollection ) || bChanged;
+			bChanged = NDebugUI::InputString( NEditorCulture::Text( "パラメーターコレクション", "Parameter collection" ), Node->ParameterCollection ) || bChanged;
 		}
 		if ( Node->Kind == EMaterialNodeKind::TextureSample || Node->Kind == EMaterialNodeKind::TextureSampleTiled )
 		{
-			bChanged = NDebugUI::InputString( "Default texture", Node->TexturePath ) || bChanged;
+			bChanged = NDebugUI::InputString( NEditorCulture::Text( "既定の画像", "Default texture" ), Node->TexturePath ) || bChanged;
 			bool bLinearData = Node->TextureMipMode == ETextureMipMode::LinearData; // 色変換しないデータ画像か。
-			if ( ImGui::Checkbox( "Linear data (normal / roughness / masks)", &bLinearData ) )
+			if ( ImGui::Checkbox( NEditorCulture::Text( "色ではない画像（法線・粗さなど）", "Linear data (normal / roughness / masks)" ), &bLinearData ) )
 			{
 				Node->TextureMipMode = bLinearData ? ETextureMipMode::LinearData : ETextureMipMode::Color;
 				bChanged = true;
@@ -1039,7 +1075,7 @@ namespace
 		if ( bVector )
 		{
 			int32 Components = NMath::Clamp( Node->ValueComponents, 1, 4 );
-			if ( ImGui::SliderInt( "Components", &Components, 1, 4 ) )
+			if ( ImGui::SliderInt( NEditorCulture::Text( "成分の数", "Components" ), &Components, 1, 4 ) )
 			{
 				Node->ValueComponents = Components;
 				bChanged = true;
@@ -1047,12 +1083,12 @@ namespace
 		}
 		if ( Node->Kind == EMaterialNodeKind::VectorParameter )
 		{
-			bChanged = ImGui::Checkbox( "Color", &Node->bColor ) || bChanged;
+			bChanged = ImGui::Checkbox( NEditorCulture::Text( "色として扱う", "Color" ), &Node->bColor ) || bChanged;
 		}
 		const bool bScalar = Node->Kind == EMaterialNodeKind::ScalarParameter || Node->Kind == EMaterialNodeKind::ParameterCollectionScalar;
 		if ( bScalar )
 		{
-			bChanged = ImGui::DragFloat( "Default", &Node->Value.x, 0.01f ) || bChanged;
+			bChanged = ImGui::DragFloat( NEditorCulture::Text( "既定値", "Default" ), &Node->Value.x, 0.01f ) || bChanged;
 		}
 		else if ( bVector )
 		{
@@ -1061,11 +1097,11 @@ namespace
 			bool bValueChanged = false;
 			if ( Node->bColor && Components >= 3 )
 			{
-				bValueChanged = Components == 3 ? ImGui::ColorEdit3( "Value", Values ) : ImGui::ColorEdit4( "Value", Values );
+				bValueChanged = Components == 3 ? ImGui::ColorEdit3( NEditorCulture::Text( "値", "Value" ), Values ) : ImGui::ColorEdit4( NEditorCulture::Text( "値", "Value" ), Values );
 			}
 			else
 			{
-				bValueChanged = ImGui::DragScalarN( "Value", ImGuiDataType_Float, Values, Components, 0.01f );
+				bValueChanged = ImGui::DragScalarN( NEditorCulture::Text( "値", "Value" ), ImGuiDataType_Float, Values, Components, 0.01f );
 			}
 			if ( bValueChanged )
 			{
@@ -1076,7 +1112,7 @@ namespace
 		if ( Node->Kind == EMaterialNodeKind::Panner )
 		{
 			float Speed[2] = { Node->Value.x, Node->Value.y };
-			if ( ImGui::DragFloat2( "Speed (per second)", Speed, 0.01f ) )
+			if ( ImGui::DragFloat2( NEditorCulture::Text( "速さ (/s)", "Speed (per second)" ), Speed, 0.01f ) )
 			{
 				Node->Value = FVector4( Speed[0], Speed[1], 0.0f, 0.0f );
 				bChanged = true;
@@ -1085,7 +1121,7 @@ namespace
 		if ( Node->Kind == EMaterialNodeKind::Tiling )
 		{
 			float Tiling[4] = { Node->Value.x, Node->Value.y, Node->Value.z, Node->Value.w };
-			if ( ImGui::DragFloat4( "Scale xy, offset xy", Tiling, 0.01f ) )
+			if ( ImGui::DragFloat4( NEditorCulture::Text( "倍率 xy・ずれ xy", "Scale xy, offset xy" ), Tiling, 0.01f ) )
 			{
 				Node->Value = FVector4( Tiling[0], Tiling[1], Tiling[2], Tiling[3] );
 				bChanged = true;
@@ -1103,7 +1139,7 @@ namespace
 			if ( !bHeader )
 			{
 				ImGui::Separator();
-				ImGui::TextDisabled( "Unlinked pins" );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "つないでいないピンの値", "Unlinked pins" ) );
 				bHeader = true;
 			}
 			// 選んだだけでは定義を変えない。値を変えたときに、ピンの数だけ用意する
@@ -1119,7 +1155,7 @@ namespace
 			}
 		}
 		ImGui::Separator();
-		if ( ImGui::Button( "Delete node" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "ノードを削除", "Delete node" ) ) )
 		{
 			bChanged = NMaterialEditorUI::DeleteSelectedNodes( State ) || bChanged;
 		}
@@ -1168,7 +1204,7 @@ namespace
 			}
 			if ( Slot.IsFromParameterCollection() )
 			{
-				ImGui::TextDisabled( "%s.%s (collection)", *Slot.ParameterCollection, *Slot.Name );
+				ImGui::TextDisabled( NEditorCulture::Text( "%s.%s（コレクション）", "%s.%s (collection)" ), *Slot.ParameterCollection, *Slot.Name );
 				bAny = true;
 				continue;
 			}
@@ -1209,13 +1245,13 @@ namespace
 		{
 			if ( Program.Textures[Index].Source == EMaterialTextureSource::Parameter )
 			{
-				ImGui::TextDisabled( "%s (texture t%d%s)", *Program.Textures[Index].Name, Program.Textures[Index].Register, Program.Textures[Index].DefaultPath.IsEmpty() ? ": none" : "" );
+				ImGui::TextDisabled( NEditorCulture::Text( "%s（画像 t%d%s）", "%s (texture t%d%s)" ), *Program.Textures[Index].Name, Program.Textures[Index].Register, Program.Textures[Index].DefaultPath.IsEmpty() ? NEditorCulture::Text( "、既定なし", ": none" ) : "" );
 				bAny = true;
 			}
 		}
 		if ( !bAny )
 		{
-			ImGui::TextDisabled( "No parameters." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "パラメーターはありません。", "No parameters." ) );
 		}
 	}
 
@@ -1223,7 +1259,7 @@ namespace
 	{
 		if ( State.Diagnostics.IsEmpty() )
 		{
-			ImGui::TextColored( ImVec4( 0.5f, 0.85f, 0.55f, 1.0f ), "No problems." );
+			ImGui::TextColored( ImVec4( 0.5f, 0.85f, 0.55f, 1.0f ), "%s", NEditorCulture::Text( "問題はありません。", "No problems." ) );
 			return;
 		}
 		for ( int32 Index = 0; Index < State.Diagnostics.Num(); ++Index )
@@ -1232,7 +1268,7 @@ namespace
 			const ImVec4 Color = Diagnostic.Severity == EMaterialSeverity::Error ? ImVec4( 1.0f, 0.45f, 0.45f, 1.0f ) : ( Diagnostic.Severity == EMaterialSeverity::Warning ? ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ) : ImVec4( 0.7f, 0.78f, 0.9f, 1.0f ) );
 			ImGui::PushStyleColor( ImGuiCol_Text, Color );
 			ImGui::PushID( Index );
-			const FString Text = FString::Printf( "[%s] %s%s", NMaterial::ToString( Diagnostic.Severity ), *Diagnostic.Message, Diagnostic.NodeId >= 0 ? FString::Printf( "  (node %d)", Diagnostic.NodeId ).GetData() : "" );
+			const FString Text = FString::Printf( "[%s] %s%s", SeverityLabel( Diagnostic.Severity ), *Diagnostic.Message, Diagnostic.NodeId >= 0 ? FString::Printf( NEditorCulture::Text( "（ノード %d）", "  (node %d)" ), Diagnostic.NodeId ).GetData() : "" );
 			if ( ImGui::Selectable( *Text ) && Diagnostic.NodeId >= 0 )
 			{
 				const FMaterialNode* Node = State.Definition.Graph.FindNode( Diagnostic.NodeId );
@@ -1252,21 +1288,21 @@ namespace
 	{
 		if ( State.Definition.Domain == EMaterialDomain::Surface )
 		{
-			ImGui::Combo( "Shape", &State.PreviewShape, "Sphere\0Cube\0Plane\0" );
-			ImGui::Checkbox( "Spin", &State.bPreviewSpin );
+			ImGui::Combo( NEditorCulture::Text( "形", "Shape" ), &State.PreviewShape, NEditorCulture::Text( "球\0立方体\0平面\0", "Sphere\0Cube\0Plane\0" ) );
+			ImGui::Checkbox( NEditorCulture::Text( "回す", "Spin" ), &State.bPreviewSpin );
 		}
 		else if ( State.Definition.Domain == EMaterialDomain::UI )
 		{
-			ImGui::SliderFloat( "Hover", &State.PreviewFrame.Hover, 0.0f, 1.0f );
-			ImGui::SliderFloat( "Press", &State.PreviewFrame.Press, 0.0f, 1.0f );
-			ImGui::SliderFloat( "Value", &State.PreviewFrame.Value, 0.0f, 1.0f );
+			ImGui::SliderFloat( NEditorCulture::Text( "ホバー", "Hover" ), &State.PreviewFrame.Hover, 0.0f, 1.0f );
+			ImGui::SliderFloat( NEditorCulture::Text( "押し込み", "Press" ), &State.PreviewFrame.Press, 0.0f, 1.0f );
+			ImGui::SliderFloat( NEditorCulture::Text( "値の割合##PreviewValue", "Value##PreviewValue" ), &State.PreviewFrame.Value, 0.0f, 1.0f );
 		}
 		IDrawExecutor* Executor = GetAppSubsystem<IDrawExecutor>();
 		const float Side = NMath::Min( ImGui::GetContentRegionAvail().x, static_cast<float>( FMaterialPreviewSurface::Size ) );
 		if ( Executor == nullptr || !State.Material || !State.Material->IsValid() )
 		{
 			ImGui::Dummy( ImVec2( Side, Side ) );
-			ImGui::TextDisabled( State.Material && !State.Material->IsValid() ? "The material has errors." : "No preview in this backend." );
+			ImGui::TextDisabled( State.Material && !State.Material->IsValid() ? NEditorCulture::Text( "マテリアルにエラーがあります。", "The material has errors." ) : NEditorCulture::Text( "この描画方式では、プレビューを表示できません。", "No preview in this backend." ) );
 			return;
 		}
 		State.PreviewFrame.Time = static_cast<float32>( ImGui::GetTime() );
@@ -1283,7 +1319,7 @@ namespace
 		}
 		else
 		{
-			ImGui::TextDisabled( "The preview could not be drawn (see the problems list)." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビューを描けませんでした（下の問題の一覧を見てください）。", "The preview could not be drawn (see the problems list)." ) );
 		}
 		// ドラッグで回す（Surface）
 		if ( State.Definition.Domain == EMaterialDomain::Surface && ImGui::IsItemHovered() && ImGui::IsMouseDown( ImGuiMouseButton_Left ) )
@@ -1417,7 +1453,7 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	}
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth( 260.0f );
-	NDebugUI::FileCombo( "##open", State.OpenSelection, State.Files, "(open a material)" );
+	NDebugUI::FileCombo( "##open", State.OpenSelection, State.Files, NEditorCulture::Text( "（開くマテリアルを選ぶ）", "(open a material)" ) );
 	ImGui::SameLine();
 	const bool bOpenRequested = ImGui::Button( Text( "開く", "Open" ) ) && !State.OpenSelection.IsEmpty(); // 未選択時は現在のマテリアルを維持する。
 	if ( ConfirmMaterialReplacement( State, bOpenRequested, Text( "未保存の変更###OpenMaterialConfirm", "Unsaved changes###OpenMaterialConfirm" ) ) )
@@ -1494,7 +1530,7 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 			}
 		}
 	}
-	ImGui::Text( "%s%s", State.FilePath.IsEmpty() ? "(unsaved)" : *State.FilePath, State.Material && State.Material->IsValid() ? "" : "  [errors]" );
+	ImGui::Text( "%s%s", State.FilePath.IsEmpty() ? NEditorCulture::Text( "（未保存）", "(unsaved)" ) : *State.FilePath, State.Material && State.Material->IsValid() ? "" : NEditorCulture::Text( "  [エラーあり]", "  [errors]" ) );
 	if ( !State.StatusMessage.IsEmpty() )
 	{
 		ImGui::TextColored( State.bStatusIsError ? ImVec4( 1.0f, 0.5f, 0.5f, 1.0f ) : ImVec4( 0.6f, 0.85f, 0.6f, 1.0f ), "%s", *State.StatusMessage );
@@ -1510,7 +1546,7 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	// 左: ノードの一覧・パラメーター
 	if ( ImGui::BeginChild( "##left", ImVec2( LeftWidth, Avail.y ), ImGuiChildFlags_Borders ) )
 	{
-		ImGui::TextDisabled( "Nodes (or right-click the graph)" );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "ノード（グラフの右クリックでも追加）", "Nodes (or right-click the graph)" ) );
 		EMaterialNodeKind Kind = EMaterialNodeKind::Constant;
 		if ( DrawPalette( State, State.SearchBuffer, nullptr, Kind ) )
 		{
@@ -1518,7 +1554,7 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 			bChanged = true;
 		}
 		ImGui::Separator();
-		ImGui::TextDisabled( "Parameters (preview values)" );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "パラメーター（プレビューの値）", "Parameters (preview values)" ) );
 		DrawParameters( State );
 	}
 	ImGui::EndChild();

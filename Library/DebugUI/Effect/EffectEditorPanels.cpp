@@ -70,12 +70,12 @@ namespace
 		// 再現可能な粒子の生成に使うシード。
 		uint32 Seed = S.Document.Get().Seed;
 		// このフレームで全体の設定が変更されたか。
-		bool bChanged = TrackInputEnd( NDebugUI::InputString( "Name", Name ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( "Duration (s)", &Duration, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		ImGui::TextDisabled( "0 seconds: emit until stopped" );
-		bChanged |= TrackInputEnd( ImGui::Checkbox( "Loop", &bLoop ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::InputScalar( "Seed", ImGuiDataType_U32, &Seed ), S.Document );
-		ImGui::TextDisabled( "Format version: %d", S.Document.Get().Version );
+		bool bChanged = TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "名前", "Name" ), Name ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "長さ (秒)", "Duration (s)" ), &Duration, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "0 秒: 止めるまで出し続けます", "0 seconds: emit until stopped" ) );
+		bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "繰り返す", "Loop" ), &bLoop ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::InputScalar( NEditorCulture::Text( "乱数の種", "Seed" ), ImGuiDataType_U32, &Seed ), S.Document );
+		ImGui::TextDisabled( NEditorCulture::Text( "形式のバージョン: %d", "Format version: %d" ), S.Document.Get().Version );
 		if ( bChanged )
 		{
 			NParticleEdit::SetProperties( S.Document, Name, Duration, bLoop, Seed, "effect-properties" );
@@ -107,33 +107,33 @@ namespace
 			ImGui::EndListBox();
 		}
 		ImGui::BeginDisabled( S.Document.Get().Emitters.Num() >= FParticleEffectDefinition::MaxEmitters );
-		if ( ImGui::Button( "Add emitter" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "エミッターを追加", "Add emitter" ) ) )
 		{
 			S.SelectedEmitter = NParticleEdit::AddEmitter( S.Document );
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) );
-		if ( ImGui::Button( "Duplicate" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "複製", "Duplicate" ) ) )
 		{
 			S.SelectedEmitter = NParticleEdit::DuplicateEmitter( S.Document, S.SelectedEmitter );
 		}
 		ImGui::EndDisabled();
 		ImGui::EndDisabled();
 		ImGui::BeginDisabled( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) );
-		if ( ImGui::Button( "Delete emitter" ) && NParticleEdit::RemoveEmitter( S.Document, S.SelectedEmitter ) )
+		if ( ImGui::Button( NEditorCulture::Text( "エミッターを削除", "Delete emitter" ) ) && NParticleEdit::RemoveEmitter( S.Document, S.SelectedEmitter ) )
 		{
 			S.SelectedEmitter = NMath::Min( S.SelectedEmitter, S.Document.Get().Emitters.Num() - 1 );
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled( S.SelectedEmitter <= 0 );
-		if ( ImGui::Button( "Up" ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter - 1 ) )
+		if ( ImGui::Button( NEditorCulture::Text( "上へ", "Up" ) ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter - 1 ) )
 		{
 			--S.SelectedEmitter;
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled( S.SelectedEmitter < 0 || S.SelectedEmitter + 1 >= S.Document.Get().Emitters.Num() );
-		if ( ImGui::Button( "Down" ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter + 1 ) )
+		if ( ImGui::Button( NEditorCulture::Text( "下へ", "Down" ) ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter + 1 ) )
 		{
 			++S.SelectedEmitter;
 		}
@@ -146,7 +146,7 @@ namespace
 	{
 		// このフレームで生成時刻や個数が変わったか。
 		bool bChanged = false;
-		if ( ImGui::Button( "Add burst" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "バーストを追加", "Add burst" ) ) )
 		{
 			// 末尾へ加え、次回の時刻順への整列でも既存行が移らないようにする。
 			FParticleBurst Added;
@@ -166,14 +166,14 @@ namespace
 			const float32 Earliest = Index > 0 ? NMath::Max( Emitter.Bursts[Index - 1].Time, 0.0f ) : 0.0f;
 			// 最後の行は、有限の正の時刻を任意に指定できる。
 			const float32 Latest = Index + 1 < Emitter.Bursts.Num() ? NMath::Max( Emitter.Bursts[Index + 1].Time, Earliest ) : TNumericLimits<float32>::Max();
-			ImGui::TextDisabled( "Burst %d", Index + 1 );
-			if ( TrackInputEnd( ImGui::DragFloat( "Time (s)", &Burst.Time, 0.01f, 0.0f, 0.0f, "%.3f" ), Document ) )
+			ImGui::TextDisabled( NEditorCulture::Text( "バースト %d", "Burst %d" ), Index + 1 );
+			if ( TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "時刻 (秒)", "Time (s)" ), &Burst.Time, 0.01f, 0.0f, 0.0f, "%.3f" ), Document ) )
 			{
 				Burst.Time = NMath::Clamp( Burst.Time, Earliest, Latest );
 				bChanged = true;
 			}
-			bChanged |= TrackInputEnd( ImGui::DragInt( "Count", &Burst.Count, 1.0f, 0, TNumericLimits<int32>::Max(), "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-			if ( ImGui::SmallButton( "Remove burst" ) )
+			bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "個数", "Count" ), &Burst.Count, 1.0f, 0, TNumericLimits<int32>::Max(), "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
+			if ( ImGui::SmallButton( NEditorCulture::Text( "バーストを削除", "Remove burst" ) ) )
 			{
 				RemoveIndex = Index;
 			}
@@ -190,21 +190,21 @@ namespace
 	// リボンと雷の形を、エミッターのコピー上で編集する。未選択の種類の設定は保持する。
 	bool DrawPathSettings( FParticleEmitterDefinition& Emitter, TParticleEffectDocument& Document )
 	{
-		ImGui::SeparatorText( "Path" );
+		ImGui::SeparatorText( NEditorCulture::Text( "経路", "Path" ) );
 		// 既存の板、帯、枝分かれする雷、固定形状のTree lightningを並べた表示名。
-		static const char* KindNames[] = { "Sprites", "Ribbon", "Branch lightning", "Tree lightning (fixed path)" };
+		const char* const KindNames[] = { NEditorCulture::Text( "粒子", "Sprites" ), NEditorCulture::Text( "リボン", "Ribbon" ), NEditorCulture::Text( "枝分かれする雷", "Branch lightning" ), NEditorCulture::Text( "樹状の雷（固定の経路）", "Tree lightning (fixed path)" ) };
 		// 編集中の種類を、選択肢の番号へ写す。
 		int32 Kind = static_cast<int32>( Emitter.Path.Kind );
 		// このフレームに、種類または形の設定が変わったか。
 		bool bChanged = false;
-		if ( ImGui::Combo( "Draw as", &Kind, KindNames, 4 ) )
+		if ( ImGui::Combo( NEditorCulture::Text( "描き方", "Draw as" ), &Kind, KindNames, 4 ) )
 		{
 			Emitter.Path.Kind = static_cast<FEffectPathDefinition::EKind>( Kind );
 			bChanged = true;
 		}
 		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Ribbon )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat( "Break distance (m)", &Emitter.Path.BreakDistance, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "途切れる距離 (m)", "Break distance (m)" ), &Emitter.Path.BreakDistance, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
 		}
 		// Treeの共通形状値が不正なら、同じ関数末尾のUV repeat入力も隠す状態。
 		bool bTreeCommonPathValid = true;
@@ -212,8 +212,8 @@ namespace
 		{
 			if ( Emitter.Path.HasInvalidUseTarget() )
 			{
-				ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Path.UseTarget must be a boolean; reset it before editing." );
-				if ( ImGui::SmallButton( "Reset Use target" ) )
+				ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "「目標へ届かせる」の値が正しくありません。編集の前に初期値に戻してください。", "Path.UseTarget must be a boolean; reset it before editing." ) );
+				if ( ImGui::SmallButton( NEditorCulture::Text( "「目標へ届かせる」を初期値に戻す", "Reset Use target" ) ) )
 				{
 					Emitter.Path.bUseTarget = false;
 					Emitter.Path.ClearInvalidFlags();
@@ -222,15 +222,15 @@ namespace
 			}
 			else
 			{
-				bChanged |= TrackInputEnd( ImGui::Checkbox( "Use target", &Emitter.Path.bUseTarget ), Document );
+				bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "目標へ届かせる", "Use target" ), &Emitter.Path.bUseTarget ), Document );
 			}
 			// Treeの共通形状値をImGuiへ渡す前に有限性と許容範囲を調べる。
 			bTreeCommonPathValid = Emitter.Path.Kind != FEffectPathDefinition::EKind::TreeLightning || ( NMath::IsFinite( Emitter.Path.End.x ) && NMath::IsFinite( Emitter.Path.End.y ) && NMath::IsFinite( Emitter.Path.End.z ) && ( Emitter.Path.End.x != 0.0f || Emitter.Path.End.y != 0.0f || Emitter.Path.End.z != 0.0f ) && NMath::Abs( Emitter.Path.End.x ) <= 10000.0f && NMath::Abs( Emitter.Path.End.y ) <= 10000.0f && NMath::Abs( Emitter.Path.End.z ) <= 10000.0f && Emitter.Path.Segments >= 2 && Emitter.Path.Segments <= 128 && Emitter.Path.Branches >= 0 && Emitter.Path.Branches <= 16 && NMath::IsFinite( Emitter.Path.Jitter ) && Emitter.Path.Jitter >= 0.0f && Emitter.Path.Jitter <= 1.0f && NMath::IsFinite( Emitter.Path.BranchLength ) && Emitter.Path.BranchLength >= 0.0f && Emitter.Path.BranchLength <= 2.0f && NMath::IsFinite( Emitter.Path.RefreshHz ) && Emitter.Path.RefreshHz >= 0.0f && NMath::IsFinite( Emitter.Path.UVRepeat ) && Emitter.Path.UVRepeat > 0.0f && Emitter.Path.UVRepeat <= 10000.0f && NMath::IsFinite( Emitter.Path.BreakDistance ) && Emitter.Path.BreakDistance > 0.0f );
 			if ( !bTreeCommonPathValid )
 			{
-				ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Common tree path values are invalid; reset them before editing." );
+				ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "経路の値が正しくありません。編集の前に初期値に戻してください。", "Common tree path values are invalid; reset them before editing." ) );
 			}
-			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning && ImGui::SmallButton( "Reset tree path values" ) )
+			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning && ImGui::SmallButton( NEditorCulture::Text( "経路の値を初期値に戻す", "Reset tree path values" ) ) )
 			{
 				// 共通パス項目だけ既定値へ戻し、Tree固有の8項目と他の材質を保つ。
 				const FEffectPathDefinition Defaults;
@@ -246,15 +246,15 @@ namespace
 			}
 			if ( bTreeCommonPathValid )
 			{
-				bChanged |= TrackInputEnd( ImGui::DragFloat3( "End position (m)", &Emitter.Path.End.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), Document );
-				bChanged |= TrackInputEnd( ImGui::DragInt( "Segments", &Emitter.Path.Segments, 1.0f, 2, 128, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-				bChanged |= TrackInputEnd( ImGui::DragInt( "Branches", &Emitter.Path.Branches, 1.0f, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-				bChanged |= TrackInputEnd( ImGui::DragFloat( "Jitter ratio", &Emitter.Path.Jitter, 0.005f, 0.0f, Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ? 1.0f : 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
-				bChanged |= TrackInputEnd( ImGui::DragFloat( "Branch length ratio", &Emitter.Path.BranchLength, 0.005f, 0.0f, Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ? 2.0f : 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+				bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "終点 (m)", "End position (m)" ), &Emitter.Path.End.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), Document );
+				bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "分割数", "Segments" ), &Emitter.Path.Segments, 1.0f, 2, 128, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
+				bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "枝の数", "Branches" ), &Emitter.Path.Branches, 1.0f, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
+				bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "揺れの割合", "Jitter ratio" ), &Emitter.Path.Jitter, 0.005f, 0.0f, Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ? 1.0f : 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+				bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "枝の長さの割合", "Branch length ratio" ), &Emitter.Path.BranchLength, 0.005f, 0.0f, Emitter.Path.Kind == FEffectPathDefinition::EKind::TreeLightning ? 2.0f : 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
 			}
 			if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::Lightning )
 			{
-				bChanged |= TrackInputEnd( ImGui::DragFloat( "Refresh (Hz)", &Emitter.Path.RefreshHz, 0.1f, 0.0f, 120.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), Document );
+				bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "形の更新 (Hz)", "Refresh (Hz)" ), &Emitter.Path.RefreshHz, 0.1f, 0.0f, 120.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), Document );
 			}
 			else
 			{
@@ -263,9 +263,9 @@ namespace
 				// 不正値を入力欄へ渡さず、Tree専用Resetで修復できるようにする。
 				if ( !TreeIssues.IsEmpty() )
 				{
-					ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Tree settings are invalid; reset them before editing." );
+					ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "樹状の設定が正しくありません。編集の前に初期値に戻してください。", "Tree settings are invalid; reset them before editing." ) );
 				}
-				if ( ImGui::SmallButton( "Reset tree settings" ) )
+				if ( ImGui::SmallButton( NEditorCulture::Text( "樹状の設定を初期値に戻す", "Reset tree settings" ) ) )
 				{
 					Emitter.Path.Tree = FEffectLightningTreeDefinition();
 					bChanged = true;
@@ -274,20 +274,20 @@ namespace
 				{
 					// Tree Lightningの段数、枝数、角度、成長と発光設定。
 					FEffectLightningTreeDefinition& Tree = Emitter.Path.Tree;
-					bChanged |= TrackInputEnd( ImGui::DragInt( "Tree depth", &Tree.Depth, 1.0f, 0, 2, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragInt( "Children per branch", &Tree.ChildBranches, 1.0f, 0, 4, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragFloat( "Branch angle (deg)", &Tree.BranchAngleDegrees, 0.5f, 5.0f, 85.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragFloat( "Growth seconds", &Tree.GrowthSeconds, 0.005f, 0.0f, 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragFloat( "Branch delay (s)", &Tree.BranchDelaySeconds, 0.001f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragInt( "Stroke count", &Tree.StrokeCount, 1.0f, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragFloat( "Stroke interval (s)", &Tree.StrokeInterval, 0.005f, NMath::Max( 0.001f, Tree.StrokeSeconds ), 2.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
-					bChanged |= TrackInputEnd( ImGui::DragFloat( "Stroke duration (s)", &Tree.StrokeSeconds, 0.001f, 0.0001f, Tree.StrokeInterval, "%.4f", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "枝分かれの深さ", "Tree depth" ), &Tree.Depth, 1.0f, 0, 2, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "枝ごとの小枝", "Children per branch" ), &Tree.ChildBranches, 1.0f, 0, 4, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "枝の角度 (度)", "Branch angle (deg)" ), &Tree.BranchAngleDegrees, 0.5f, 5.0f, 85.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "伸びる時間 (秒)", "Growth seconds" ), &Tree.GrowthSeconds, 0.005f, 0.0f, 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "枝の遅れ (秒)", "Branch delay (s)" ), &Tree.BranchDelaySeconds, 0.001f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "放電の回数", "Stroke count" ), &Tree.StrokeCount, 1.0f, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "放電の間隔 (秒)", "Stroke interval (s)" ), &Tree.StrokeInterval, 0.005f, NMath::Max( 0.001f, Tree.StrokeSeconds ), 2.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+					bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "放電の長さ (秒)", "Stroke duration (s)" ), &Tree.StrokeSeconds, 0.001f, 0.0001f, Tree.StrokeInterval, "%.4f", ImGuiSliderFlags_AlwaysClamp ), Document );
 				}
 			}
 		}
 		if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None && ( Emitter.Path.Kind != FEffectPathDefinition::EKind::TreeLightning || bTreeCommonPathValid ) )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat( "UV repeat (/m)", &Emitter.Path.UVRepeat, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "UV の繰り返し", "UV repeat (/m)" ), &Emitter.Path.UVRepeat, 0.01f, 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), Document );
 		}
 		return bChanged;
 	}
@@ -302,44 +302,44 @@ namespace
 		// このフレームだけ編集するコピー。履歴を積んだ後も古い文書を参照しない。
 		FParticleEmitterDefinition Emitter = S.Document.Get().Emitters[S.SelectedEmitter];
 		// どれかの入力が変化した場合だけ、文書を更新する。
-		bool bChanged = TrackInputEnd( NDebugUI::InputString( "Emitter name", Emitter.Name ), S.Document );
+		bool bChanged = TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "エミッター名", "Emitter name" ), Emitter.Name ), S.Document );
 		// 力場UIから伝える入力終了の印。
 		bool bForceFieldInputEnded = false;
 		// Undo境界を追加する配列操作があったか。
 		bool bForceFieldStructureChanged = false;
 		// 力場の保存値が変わったか。
 		bool bForceFieldChanged = false;
-		bChanged |= TrackInputEnd( NDebugUI::FileCombo( "Image", Emitter.Texture, S.TextureFiles, "(soft dot)" ), S.Document );
-		bChanged |= TrackInputEnd( NDebugUI::InputString( "Image path", Emitter.Texture ), S.Document );
-		if ( ImGui::SmallButton( "Use soft dot" ) )
+		bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "画像", "Image" ), Emitter.Texture, S.TextureFiles, NEditorCulture::Text( "（ぼけた点）", "(soft dot)" ) ), S.Document );
+		bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "画像のパス", "Image path" ), Emitter.Texture ), S.Document );
+		if ( ImGui::SmallButton( NEditorCulture::Text( "ぼけた点を使う", "Use soft dot" ) ) )
 		{
 			Emitter.Texture.Empty();
 			bChanged = true;
 		}
 		// 四角形の粒子を描くマテリアル（Particle ドメインの .gxmaterial。空なら、使わない）。組み込みのものは、パスを直接書く（Engine:/Materials/Particle/Flame.gxmaterial など）
-		bChanged |= TrackInputEnd( NDebugUI::FileCombo( "Material", Emitter.MaterialAsset, S.MaterialFiles, "(none)" ), S.Document );
-		bChanged |= TrackInputEnd( NDebugUI::InputString( "Material path", Emitter.MaterialAsset ), S.Document );
+		bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "マテリアル", "Material" ), Emitter.MaterialAsset, S.MaterialFiles, NEditorCulture::Text( "（なし）", "(none)" ) ), S.Document );
+		bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "マテリアルのパス", "Material path" ), Emitter.MaterialAsset ), S.Document );
 		if ( !Emitter.MaterialAsset.IsEmpty() )
 		{
-			if ( ImGui::SmallButton( "Use no material" ) )
+			if ( ImGui::SmallButton( NEditorCulture::Text( "マテリアルを外す", "Use no material" ) ) )
 			{
 				Emitter.MaterialAsset.Empty();
 				bChanged = true;
 			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "Engine flame" ) )
+			if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎", "Engine flame" ) ) )
 			{
 				Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
 				bChanged = true;
 			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "Engine soft glow" ) )
+			if ( ImGui::SmallButton( NEditorCulture::Text( "標準の柔らかい光", "Engine soft glow" ) ) )
 			{
 				Emitter.MaterialAsset = "Engine:/Materials/Particle/SoftGlow.gxmaterial";
 				bChanged = true;
 			}
 		}
-		else if ( ImGui::SmallButton( "Use engine flame material" ) )
+		else if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎のマテリアルを使う", "Use engine flame material" ) ) )
 		{
 			Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
 			bChanged = true;
@@ -349,19 +349,19 @@ namespace
 		bChanged |= NEffectEditorUI::DrawFlipbookPanel( S, Emitter );
 		bChanged |= NEffectEditorUI::DrawMeshPanel( S, Emitter );
 		// 定義の列挙値と同じ順序にある、合成方法の表示名。
-		static const char* BlendNames[] = { "Alpha", "Add" };
+		const char* const BlendNames[] = { NEditorCulture::Text( "アルファ", "Alpha" ), NEditorCulture::Text( "加算", "Add" ) };
 		// 画面が編集中に使う合成方法の番号。
 		int32 Blend = static_cast<int32>( Emitter.Blend );
-		if ( ImGui::Combo( "Blend", &Blend, BlendNames, 2 ) )
+		if ( ImGui::Combo( NEditorCulture::Text( "合成", "Blend" ), &Blend, BlendNames, 2 ) )
 		{
 			Emitter.Blend = static_cast<EParticleBlend>( Blend );
 			bChanged = true;
 		}
 		// 生まれた位置に残すか、エフェクトの動きについて来るか。
-		static const char* SpaceNames[] = { "World", "Local" };
+		const char* const SpaceNames[] = { NEditorCulture::Text( "ワールド", "World" ), NEditorCulture::Text( "ローカル", "Local" ) };
 		// 画面が編集中に使う空間の番号。
 		int32 Space = static_cast<int32>( Emitter.Space );
-		if ( ImGui::Combo( "Space", &Space, SpaceNames, 2 ) )
+		if ( ImGui::Combo( NEditorCulture::Text( "座標", "Space" ), &Space, SpaceNames, 2 ) )
 		{
 			Emitter.Space = static_cast<EParticleSpace>( Space );
 			bChanged = true;
@@ -373,10 +373,10 @@ namespace
 		else if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
 		{
 			// カメラに合わせる向きと、固定する向き。
-			static const char* OrientNames[] = { "Camera", "Camera Y", "Fixed" };
+			const char* const OrientNames[] = { NEditorCulture::Text( "カメラ", "Camera" ), NEditorCulture::Text( "カメラ（Y 軸だけ）", "Camera Y" ), NEditorCulture::Text( "固定", "Fixed" ) };
 			// 画面が編集中に使う板の向きの番号。
 			int32 Orient = static_cast<int32>( Emitter.Orient );
-			if ( ImGui::Combo( "Orientation", &Orient, OrientNames, 3 ) )
+			if ( ImGui::Combo( NEditorCulture::Text( "向き", "Orientation" ), &Orient, OrientNames, 3 ) )
 			{
 				Emitter.Orient = static_cast<EParticleOrient>( Orient );
 				bChanged = true;
@@ -384,28 +384,28 @@ namespace
 		}
 		else
 		{
-			ImGui::TextDisabled( "Path strips face the camera" );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "経路の帯は、カメラを向きます", "Path strips face the camera" ) );
 		}
 		bChanged |= DrawPathSettings( Emitter, S.Document );
 		bChanged |= NEffectEditorUI::DrawMaterialPanel( S, Emitter );
-		ImGui::SeparatorText( "Emission" );
-		bChanged |= TrackInputEnd( ImGui::DragInt( "Particle limit", &Emitter.MaxParticles, 1.0f, 1, FParticleEffectDefinition::MaxParticlesPerEmitter, "%d", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( "Delay (s)", &Emitter.Delay, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( "Rate (/s)", &Emitter.Rate, 0.1f, 0.0f, 100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		if ( ImGui::TreeNodeEx( "Bursts", ImGuiTreeNodeFlags_DefaultOpen ) )
+		ImGui::SeparatorText( NEditorCulture::Text( "発生", "Emission" ) );
+		bChanged |= TrackInputEnd( ImGui::DragInt( NEditorCulture::Text( "粒子の上限", "Particle limit" ), &Emitter.MaxParticles, 1.0f, 1, FParticleEffectDefinition::MaxParticlesPerEmitter, "%d", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "開始の遅れ (秒)", "Delay (s)" ), &Emitter.Delay, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "発生数 (/s)", "Rate (/s)" ), &Emitter.Rate, 0.1f, 0.0f, 100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		if ( ImGui::TreeNodeEx( NEditorCulture::Text( "バースト", "Bursts" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 		{
 			bChanged |= DrawBursts( Emitter, S.Document );
 			ImGui::TreePop();
 		}
-		ImGui::TextDisabled( "Ranges: minimum / maximum" );
-		bChanged |= TrackInputEnd( DrawRange( "Lifetime (s)", Emitter.Lifetime, 0.001f ), S.Document );
-		bChanged |= TrackInputEnd( DrawRange( "Speed (m/s)", Emitter.Speed ), S.Document );
-		ImGui::SeparatorText( "Shape and motion" );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "範囲: 最小 / 最大", "Ranges: minimum / maximum" ) );
+		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "寿命 (秒)", "Lifetime (s)" ), Emitter.Lifetime, 0.001f ), S.Document );
+		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "速さ (m/s)", "Speed (m/s)" ), Emitter.Speed ), S.Document );
+		ImGui::SeparatorText( NEditorCulture::Text( "形と動き", "Shape and motion" ) );
 		// 円錐・球・箱の生成位置と向きを選ぶ表示名。
-		static const char* ShapeNames[] = { "Cone", "Sphere", "Box" };
+		const char* const ShapeNames[] = { NEditorCulture::Text( "円すい", "Cone" ), NEditorCulture::Text( "球", "Sphere" ), NEditorCulture::Text( "箱", "Box" ) };
 		// 画面が編集中に使う形の番号。
 		int32 Shape = static_cast<int32>( Emitter.Shape );
-		if ( ImGui::Combo( "Shape", &Shape, ShapeNames, 3 ) )
+		if ( ImGui::Combo( NEditorCulture::Text( "形", "Shape" ), &Shape, ShapeNames, 3 ) )
 		{
 			Emitter.Shape = static_cast<EParticleShape>( Shape );
 			bChanged = true;
@@ -417,31 +417,31 @@ namespace
 		const bool bInvalidBoxSize = !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f;
 		if ( !bBox || bInvalidRadius )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat( "Radius (m)", &Emitter.ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "半径 (m)", "Radius (m)" ), &Emitter.ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
 		}
 		if ( Emitter.Shape == EParticleShape::Cone || bInvalidConeAngle )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat( "Cone angle (deg)", &Emitter.ConeAngle, 0.1f, 0.0f, 180.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "円すいの角度", "Cone angle (deg)" ), &Emitter.ConeAngle, 0.1f, 0.0f, 180.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
 		}
 		if ( bBox || bInvalidBoxSize )
 		{
-			bChanged |= TrackInputEnd( ImGui::DragFloat3( "Box size (m)", &Emitter.BoxSize.x, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+			bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "箱の大きさ (m)", "Box size (m)" ), &Emitter.BoxSize.x, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
 		}
-		bChanged |= TrackInputEnd( ImGui::DragFloat3( "Direction", &Emitter.Direction.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat3( "Gravity", &Emitter.Gravity.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( "Drag", &Emitter.Drag, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		ImGui::SeparatorText( "Appearance" );
-		bChanged |= TrackInputEnd( DrawRange( "Start size (m)", Emitter.StartSize ), S.Document );
-		bChanged |= TrackInputEnd( DrawRange( "End size (m)", Emitter.EndSize ), S.Document );
-		bChanged |= TrackInputEnd( DrawColor( "Start color", Emitter.StartColor ), S.Document );
-		bChanged |= TrackInputEnd( DrawColor( "End color", Emitter.EndColor ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "方向", "Direction" ), &Emitter.Direction.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "重力", "Gravity" ), &Emitter.Gravity.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
+		bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "空気抵抗", "Drag" ), &Emitter.Drag, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		ImGui::SeparatorText( NEditorCulture::Text( "見た目", "Appearance" ) );
+		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "始めの大きさ", "Start size (m)" ), Emitter.StartSize ), S.Document );
+		bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "終わりの大きさ", "End size (m)" ), Emitter.EndSize ), S.Document );
+		bChanged |= TrackInputEnd( DrawColor( NEditorCulture::Text( "始めの色", "Start color" ), Emitter.StartColor ), S.Document );
+		bChanged |= TrackInputEnd( DrawColor( NEditorCulture::Text( "終わりの色", "End color" ), Emitter.EndColor ), S.Document );
 		// Appearance入力だけの履歴session名を選ぶ変更状態。
 		const bool bAppearanceChanged = NEffectEditorUI::DrawAppearancePanel( S, Emitter );
 		bChanged |= bAppearanceChanged;
 		if ( Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
 		{
-			bChanged |= TrackInputEnd( DrawRange( "Start angle (deg)", Emitter.StartAngle, -360000.0f, 360000.0f ), S.Document );
-			bChanged |= TrackInputEnd( DrawRange( "Spin (deg/s)", Emitter.Spin, -360000.0f, 360000.0f ), S.Document );
+			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "始めの角度 (度)", "Start angle (deg)" ), Emitter.StartAngle, -360000.0f, 360000.0f ), S.Document );
+			bChanged |= TrackInputEnd( DrawRange( NEditorCulture::Text( "回転 (度/s)", "Spin (deg/s)" ), Emitter.Spin, -360000.0f, 360000.0f ), S.Document );
 		}
 		if ( bChanged )
 		{
@@ -858,13 +858,13 @@ void NEffectEditorUI::SetPendingEffectCameraFocus( FEffectEditorState& S, const 
 void NEffectEditorUI::DrawDefinitionPanel( FEffectEditorState& S )
 {
 	ImGui::PushItemWidth( -135.0f );
-	ImGui::SeparatorText( "Effect" );
+	ImGui::SeparatorText( NEditorCulture::Text( "エフェクト", "Effect" ) );
 	DrawProperties( S );
-	if ( ImGui::CollapsingHeader( "Used by (worlds)" ) )
+	if ( ImGui::CollapsingHeader( NEditorCulture::Text( "使っているワールド", "Used by (worlds)" ) ) )
 	{
 		NDebugUI::DrawAssetUsesPanel( S.Uses, S.FilePath );
 	}
-	ImGui::SeparatorText( "Emitters" );
+	ImGui::SeparatorText( NEditorCulture::Text( "エミッター", "Emitters" ) );
 	DrawEmitterList( S );
 	ImGui::Separator();
 	DrawEmitterSettings( S );
@@ -876,7 +876,7 @@ namespace
 	// 雷の試し再生だけに使う終点を操作する。
 	void DrawPreviewTargetControls( FEffectEditorState& S )
 	{
-		ImGui::Checkbox( "Enable preview target", &S.bPreviewTargetEnabled );
+		ImGui::Checkbox( NEditorCulture::Text( "プレビューの目標を使う", "Enable preview target" ), &S.bPreviewTargetEnabled );
 		// 雷があるのに、試し再生の終点が無効なときの案内。
 		if ( !S.bPreviewTargetEnabled )
 		{
@@ -884,62 +884,62 @@ namespace
 		}
 		if ( !NMath::IsFinite( S.PreviewTargetPosition.x ) || !NMath::IsFinite( S.PreviewTargetPosition.y ) || !NMath::IsFinite( S.PreviewTargetPosition.z ) )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ), "Preview target is invalid; reset it before editing." );
-			if ( ImGui::SmallButton( "Reset preview target" ) )
+			ImGui::TextColored( ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ), "%s", NEditorCulture::Text( "プレビューの目標が正しくありません。編集の前に初期値に戻してください。", "Preview target is invalid; reset it before editing." ) );
+			if ( ImGui::SmallButton( NEditorCulture::Text( "プレビューの目標を初期値に戻す", "Reset preview target" ) ) )
 			{
 				S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
 			}
 		}
 		else
 		{
-			ImGui::DragFloat3( "Preview target (world m)", &S.PreviewTargetPosition.x, 0.01f, -10000.0f, 10000.0f, "%.3f" );
+			ImGui::DragFloat3( NEditorCulture::Text( "プレビューの目標 (m)", "Preview target (world m)" ), &S.PreviewTargetPosition.x, 0.01f, -10000.0f, 10000.0f, "%.3f" );
 		}
-		if ( ImGui::Button( "Reset target" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "目標を初期値に戻す", "Reset target" ) ) )
 		{
 			S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
 			S.bPreviewTargetEnabled = false;
 		}
 		ImGui::SameLine();
-		if ( ImGui::Button( "Focus target" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "目標を表示", "Focus target" ) ) )
 		{
 			S.bPreviewTargetCameraFocusPending = true;
 		}
 		ImGui::SameLine();
-		ImGui::Checkbox( "Target guides", &S.bShowPreviewTargetGuides );
+		ImGui::Checkbox( NEditorCulture::Text( "目標の目印", "Target guides" ), &S.bShowPreviewTargetGuides );
 	}
 }
 
 // 試し再生の操作とカメラ入力を扱い、専用の描画先を画像として表示する。
 void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 {
-	if ( ImGui::Button( S.bPlaying ? "Pause" : "Play" ) )
+	if ( ImGui::Button( S.bPlaying ? NEditorCulture::Text( "一時停止", "Pause" ) : NEditorCulture::Text( "再生", "Play" ) ) )
 	{
 		S.bPlaying = !S.bPlaying;
 	}
 	ImGui::SameLine();
-	if ( ImGui::Button( "Restart" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "最初から", "Restart" ) ) )
 	{
 		NDebugUI::RestartEffectPreview( S );
 	}
 	ImGui::SameLine();
-	ImGui::Checkbox( "Repeat preview", &S.bRepeatPreview );
+	ImGui::Checkbox( NEditorCulture::Text( "繰り返し再生", "Repeat preview" ), &S.bRepeatPreview );
 	ImGui::SameLine();
-	ImGui::TextDisabled( "%d particles", S.Playback.IsValid() ? S.Playback->GetNumParticles() : 0 );
-	if ( ImGui::Checkbox( "Move emitter preview", &S.bPreviewMotion ) )
+	ImGui::TextDisabled( NEditorCulture::Text( "粒子 %d 個", "%d particles" ), S.Playback.IsValid() ? S.Playback->GetNumParticles() : 0 );
+	if ( ImGui::Checkbox( NEditorCulture::Text( "エミッターを動かす", "Move emitter preview" ), &S.bPreviewMotion ) )
 	{
 		NDebugUI::RestartEffectPreview( S );
 	}
 	ImGui::SameLine();
-	ImGui::TextDisabled( "Preview only" );
+	ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビューだけの設定", "Preview only" ) );
 	// 終点の操作は、終点を使う雷があるときだけ意味を持つ。
 	if ( NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
 	{
 		DrawPreviewTargetControls( S );
 	}
 	ImGui::SetNextItemWidth( 130.0f );
-	ImGui::SliderFloat( "Speed", &S.PreviewSpeed, 0.05f, 4.0f, "x%.2f", ImGuiSliderFlags_AlwaysClamp );
+	ImGui::SliderFloat( NEditorCulture::Text( "速さ", "Speed" ), &S.PreviewSpeed, 0.05f, 4.0f, "x%.2f", ImGuiSliderFlags_AlwaysClamp );
 	ImGui::SameLine();
-	if ( ImGui::Button( "Reset camera" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "カメラを戻す", "Reset camera" ) ) )
 	{
 		S.Camera = FEditorCamera();
 		S.Camera.Distance = 5.0f;
@@ -954,10 +954,10 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 		{
 			if ( Issue.Emitter >= 0 )
 			{
-				ImGui::Text( "Emitter %d", Issue.Emitter + 1 );
+				ImGui::Text( NEditorCulture::Text( "エミッター %d", "Emitter %d" ), Issue.Emitter + 1 );
 			}
 			ImGui::PushStyleColor( ImGuiCol_Text, Issue.bError ? ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ) : ImVec4( 1.0f, 0.8f, 0.35f, 1.0f ) );
-			ImGui::TextWrapped( "%s: %s", Issue.bError ? "Error" : "Warning", UI_TEXT( Issue.Message ) );
+			ImGui::TextWrapped( "%s: %s", Issue.bError ? NEditorCulture::Text( "エラー", "Error" ) : NEditorCulture::Text( "警告", "Warning" ), UI_TEXT( Issue.Message ) );
 			ImGui::PopStyleColor();
 		}
 		ImGui::EndChild();
@@ -1054,7 +1054,7 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	}
 	else
 	{
-		ImGui::GetWindowDrawList()->AddText( ImVec2( Origin.x + 12.0f, Origin.y + 12.0f ), IM_COL32( 230, 230, 230, 255 ), "Preview unavailable" );
+		ImGui::GetWindowDrawList()->AddText( ImVec2( Origin.x + 12.0f, Origin.y + 12.0f ), IM_COL32( 230, 230, 230, 255 ), NEditorCulture::Text( "プレビューを表示できません", "Preview unavailable" ) );
 	}
 	if ( bCanShowTargetGizmo )
 	{

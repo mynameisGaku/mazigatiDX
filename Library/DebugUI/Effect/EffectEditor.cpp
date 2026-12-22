@@ -6,6 +6,7 @@
 #include "Library/Core/Time/PlatformTime.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/Effect/EffectEditorInternal.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Asset/Loading/AssetPathResolver.h"
@@ -100,29 +101,29 @@ namespace
 		if ( State.bRequestUnsavedPopup )
 		{
 			State.bRequestUnsavedPopup = false;
-			ImGui::OpenPopup( "Unsaved effect##EffectEditor" );
+			ImGui::OpenPopup( NEditorCulture::Text( "未保存の変更###UnsavedEffect", "Unsaved effect###UnsavedEffect" ) );
 		}
-		if ( !ImGui::BeginPopupModal( "Unsaved effect##EffectEditor", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		if ( !ImGui::BeginPopupModal( NEditorCulture::Text( "未保存の変更###UnsavedEffect", "Unsaved effect###UnsavedEffect" ), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
 			return;
 		}
-		ImGui::TextUnformatted( "Save changes before continuing?" );
+		ImGui::TextUnformatted( NEditorCulture::Text( "続ける前に、変更を保存しますか？", "Save changes before continuing?" ) );
 		if ( State.FilePath.IsEmpty() )
 		{
-			NDebugUI::InputString( "Save path", State.SaveAsPath );
+			NDebugUI::InputString( NEditorCulture::Text( "保存先", "Save path" ), State.SaveAsPath );
 		}
 		const FString Target = State.FilePath.IsEmpty() ? State.SaveAsPath : State.FilePath; // 新規の文書だけ、別のファイルへの上書きを確かめる。
-		if ( NDebugUI::SaveAsButton( "Save and continue", Target, ".gxeffect", State.FilePath ) && NEffectEditorUI::CompletePendingAction( State, true, pOpen ) )
+		if ( NDebugUI::SaveAsButton( NEditorCulture::Text( "保存して続ける", "Save and continue" ), Target, ".gxeffect", State.FilePath ) && NEffectEditorUI::CompletePendingAction( State, true, pOpen ) )
 		{
 			ImGui::CloseCurrentPopup();
 		}
 		ImGui::SameLine();
-		if ( ImGui::Button( "Discard changes" ) && NEffectEditorUI::CompletePendingAction( State, false, pOpen ) )
+		if ( ImGui::Button( NEditorCulture::Text( "変更を破棄", "Discard changes" ) ) && NEffectEditorUI::CompletePendingAction( State, false, pOpen ) )
 		{
 			ImGui::CloseCurrentPopup();
 		}
 		ImGui::SameLine();
-		if ( ImGui::Button( "Cancel" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "キャンセル", "Cancel" ) ) )
 		{
 			State.Pending = FEffectEditorState::EPending::None;
 			State.PendingPath.Empty();
@@ -140,17 +141,17 @@ namespace
 		bool bSaveDialog = false;
 		if ( ImGui::BeginMenuBar() )
 		{
-			if ( ImGui::BeginMenu( "File" ) )
+			if ( ImGui::BeginMenu( NEditorCulture::Text( "ファイル", "File" ) ) )
 			{
-				if ( ImGui::MenuItem( "New" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "新規", "New" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::New, FString(), pOpen );
 				}
-				if ( ImGui::MenuItem( "Open..." ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "開く...", "Open..." ) ) )
 				{
 					bOpenDialog = true;
 				}
-				if ( ImGui::MenuItem( "Save", "Ctrl+S" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "保存", "Save" ), "Ctrl+S" ) )
 				{
 					if ( State.FilePath.IsEmpty() )
 					{
@@ -161,120 +162,120 @@ namespace
 						NDebugUI::SaveEffectFile( State );
 					}
 				}
-				if ( ImGui::MenuItem( "Save as..." ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "名前を付けて保存...", "Save as..." ) ) )
 				{
 					bSaveDialog = true;
 				}
 				ImGui::Separator();
-				if ( ImGui::MenuItem( "Close", nullptr, false, pOpen != nullptr ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "閉じる", "Close" ), nullptr, false, pOpen != nullptr ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Close, FString(), pOpen );
 				}
 				ImGui::EndMenu();
 			}
-			if ( ImGui::BeginMenu( "Preset" ) )
+			if ( ImGui::BeginMenu( NEditorCulture::Text( "プリセット", "Preset" ) ) )
 			{
-				if ( ImGui::MenuItem( "Campfire" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "たき火", "Campfire" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/campfire.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Sparks" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "火花", "Sparks" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/sparks.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Aura" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "オーラ", "Aura" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/aura.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Ribbon trail" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "リボンの軌跡", "Ribbon trail" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/ribbon_trail.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Branch lightning" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "枝分かれする雷", "Branch lightning" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/branch_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Target lightning" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "目標へ届く雷", "Target lightning" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/target_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Realistic lightning tree" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "写実的な樹状の雷", "Realistic lightning tree" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/tree_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Growing lightning tree" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "伸びていく樹状の雷", "Growing lightning tree" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/growing_tree_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Dissolve sigil" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "消えていく紋章", "Dissolve sigil" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/material_dissolve.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Material ribbon trail" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "材質効果のリボンの軌跡", "Material ribbon trail" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/material_ribbon_trail.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Material branch lightning" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "材質効果の枝分かれする雷", "Material branch lightning" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/material_branch_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Chromatic ribbon" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "色が移り変わるリボン", "Chromatic ribbon" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/appearance_ribbon_spectrum.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Pulse lightning" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "脈打つ雷", "Pulse lightning" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/appearance_pulse_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Flipbook sigil burst" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "フリップブックの紋章の破裂", "Flipbook sigil burst" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/flipbook_sigil_burst.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Flowing energy veil" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "流れるエネルギーの幕", "Flowing energy veil" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/uv_distortion_energy_veil.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Distorted ribbon trail" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "ゆがむリボンの軌跡", "Distorted ribbon trail" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/uv_distortion_ribbon.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Flowing lightning tree" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "流れる樹状の雷", "Flowing lightning tree" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/uv_distortion_tree_lightning.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Mesh energy ring" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュのエネルギーの輪", "Mesh energy ring" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/mesh_energy_ring.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Mesh tilted veil" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュの傾いた幕", "Mesh tilted veil" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/mesh_tilted_veil.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Force field wind" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "力場の風", "Force field wind" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_wind.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Gravity well" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "重力の井戸", "Gravity well" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_gravity_well.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Whirlwind" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "つむじ風", "Whirlwind" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_whirlwind.gxeffect", pOpen );
 				}
-				if ( ImGui::MenuItem( "Gust" ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "突風", "Gust" ) ) )
 				{
 					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_gust.gxeffect", pOpen );
 				}
 				ImGui::EndMenu();
 			}
-			if ( ImGui::BeginMenu( "Edit" ) )
+			if ( ImGui::BeginMenu( NEditorCulture::Text( "編集", "Edit" ) ) )
 			{
-				if ( ImGui::MenuItem( "Undo", "Ctrl+Z", false, State.Document.CanUndo() ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "元に戻す", "Undo" ), "Ctrl+Z", false, State.Document.CanUndo() ) )
 				{
 					State.Document.Undo();
 				}
-				if ( ImGui::MenuItem( "Redo", "Ctrl+Y", false, State.Document.CanRedo() ) )
+				if ( ImGui::MenuItem( NEditorCulture::Text( "やり直す", "Redo" ), "Ctrl+Y", false, State.Document.CanRedo() ) )
 				{
 					State.Document.Redo();
 				}
@@ -306,7 +307,7 @@ namespace
 		}
 		if ( bOpenDialog )
 		{
-			ImGui::OpenPopup( "Open effect##EffectEditor" );
+			ImGui::OpenPopup( NEditorCulture::Text( "エフェクトを開く###OpenEffect", "Open effect###OpenEffect" ) );
 		}
 		if ( bSaveDialog )
 		{
@@ -314,35 +315,35 @@ namespace
 			{
 				State.SaveAsPath = State.FilePath.IsEmpty() ? FString( "Effects/NewEffect.gxeffect" ) : State.FilePath;
 			}
-			ImGui::OpenPopup( "Save effect as##EffectEditor" );
+			ImGui::OpenPopup( NEditorCulture::Text( "名前を付けて保存###SaveEffectAs", "Save effect as###SaveEffectAs" ) );
 		}
-		if ( ImGui::BeginPopupModal( "Open effect##EffectEditor", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		if ( ImGui::BeginPopupModal( NEditorCulture::Text( "エフェクトを開く###OpenEffect", "Open effect###OpenEffect" ), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			NDebugUI::FileCombo( "Effect file", State.OpenSelection, State.EffectFiles );
-			NDebugUI::InputString( "Path", State.OpenSelection );
+			NDebugUI::FileCombo( NEditorCulture::Text( "エフェクト", "Effect file" ), State.OpenSelection, State.EffectFiles, NEditorCulture::Text( "（なし）", "(none)" ) );
+			NDebugUI::InputString( NEditorCulture::Text( "パス", "Path" ), State.OpenSelection );
 			ImGui::BeginDisabled( State.OpenSelection.IsEmpty() );
-			if ( ImGui::Button( "Open" ) )
+			if ( ImGui::Button( NEditorCulture::Text( "開く", "Open" ) ) )
 			{
 				NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Open, State.OpenSelection, pOpen );
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::EndDisabled();
 			ImGui::SameLine();
-			if ( ImGui::Button( "Cancel" ) )
+			if ( ImGui::Button( NEditorCulture::Text( "キャンセル", "Cancel" ) ) )
 			{
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::EndPopup();
 		}
-		if ( ImGui::BeginPopupModal( "Save effect as##EffectEditor", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		if ( ImGui::BeginPopupModal( NEditorCulture::Text( "名前を付けて保存###SaveEffectAs", "Save effect as###SaveEffectAs" ), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		{
-			NDebugUI::InputString( "Path", State.SaveAsPath );
-			if ( NDebugUI::SaveAsButton( "Save", State.SaveAsPath, ".gxeffect", State.FilePath ) && NDebugUI::SaveEffectFile( State, State.SaveAsPath ) )
+			NDebugUI::InputString( NEditorCulture::Text( "パス", "Path" ), State.SaveAsPath );
+			if ( NDebugUI::SaveAsButton( NEditorCulture::Text( "保存", "Save" ), State.SaveAsPath, ".gxeffect", State.FilePath ) && NDebugUI::SaveEffectFile( State, State.SaveAsPath ) )
 			{
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if ( ImGui::Button( "Cancel" ) )
+			if ( ImGui::Button( NEditorCulture::Text( "キャンセル", "Cancel" ) ) )
 			{
 				ImGui::CloseCurrentPopup();
 			}
@@ -371,7 +372,7 @@ bool NDebugUI::OpenEffectFile( FEffectEditorState& State, const FString& AssetPa
 	TArray<FString> Warnings;
 	if ( !FullPath.IsSet() || !Json.LoadFromFile( FullPath.GetValue() ) || !FParticleEffectDefinition::FromJson( Json.GetRoot(), Definition, &Warnings ) )
 	{
-		SetStatus( State, "エフェクトを開けません: " + Path, true );
+		SetStatus( State, FString( NEditorCulture::Text( "エフェクトを開けません: ", "Cannot open the effect: " ) ) + Path, true );
 		return false;
 	}
 	State.Document.Reset( Definition );
@@ -388,10 +389,10 @@ bool NDebugUI::OpenEffectFile( FEffectEditorState& State, const FString& AssetPa
 	// 動的終点つきの雷があれば、試し再生の終点を有効にして、終点を含む範囲へ一度だけcameraを合わせる。
 	NEffectEditorUI::ApplyInitialPreviewTarget( State );
 	RestartEffectPreview( State );
-	SetStatus( State, "エフェクトを開きました: " + Path );
+	SetStatus( State, FString( NEditorCulture::Text( "エフェクトを開きました: ", "Opened the effect: " ) ) + Path );
 	if ( !Warnings.IsEmpty() )
 	{
-		SetStatus( State, FString::Printf( "エフェクトを開きました: %s（読み込み時の警告 %d 件: %s）", *Path, Warnings.Num(), *Warnings[0] ) );
+		SetStatus( State, FString::Printf( NEditorCulture::Text( "エフェクトを開きました: %s（読み込み時の警告 %d 件: %s）", "Opened the effect: %s (%d load warning(s): %s)" ), *Path, Warnings.Num(), *Warnings[0] ) );
 	}
 	return true;
 }
@@ -415,7 +416,7 @@ void NDebugUI::NewEffect( FEffectEditorState& State )
 	State.Camera = FEditorCamera();
 	State.Camera.Distance = 6.0f;
 	RestartEffectPreview( State );
-	SetStatus( State, "新しいエフェクトを作成しました" );
+	SetStatus( State, NEditorCulture::Text( "新しいエフェクトを作成しました", "Created a new effect" ) );
 }
 
 bool NDebugUI::NewEffectFromPreset( FEffectEditorState& State, const FString& PresetPath )
@@ -454,7 +455,7 @@ bool NDebugUI::NewEffectFromPreset( FEffectEditorState& State, const FString& Pr
 		break;
 	}
 	RestartEffectPreview( State );
-	SetStatus( State, "プリセットを新しいエフェクトへコピーしました: " + Path );
+	SetStatus( State, FString( NEditorCulture::Text( "プリセットを新しいエフェクトへコピーしました: ", "Copied the preset to a new effect: " ) ) + Path );
 	return true;
 }
 
@@ -467,7 +468,7 @@ bool NDebugUI::SaveEffectFile( FEffectEditorState& State, const FString& AssetPa
 	State.Issues = State.Document.Get().Validate();
 	if ( Assets == nullptr || Path.IsEmpty() || FParticleEffectDefinition::HasErrors( State.Issues ) )
 	{
-		SetStatus( State, "保存先、アセット管理、定義のエラーを確認してください", true );
+		SetStatus( State, NEditorCulture::Text( "保存先、アセット管理、定義のエラーを確認してください", "Check the save path, the asset manager and the definition errors" ), true );
 		return false;
 	}
 	for ( int32 Index = 0; Index < State.Document.Get().Emitters.Num(); ++Index )
@@ -481,7 +482,7 @@ bool NDebugUI::SaveEffectFile( FEffectEditorState& State, const FString& AssetPa
 		const TArray<FString> AssetIssues = NEffectFlipbook::ValidateAssets( Emitter.Flipbook, *Assets );
 		if ( !AssetIssues.IsEmpty() )
 		{
-			SetStatus( State, FString::Printf( "Emitter %d: %s", Index + 1, *AssetIssues[0] ), true );
+			SetStatus( State, FString::Printf( NEditorCulture::Text( "エミッター %d: %s", "Emitter %d: %s" ), Index + 1, *AssetIssues[0] ), true );
 			return false;
 		}
 	}
@@ -502,7 +503,7 @@ bool NDebugUI::SaveEffectFile( FEffectEditorState& State, const FString& AssetPa
 		const TSharedPtr<CTexture> NoiseTexture = Assets->LoadTexture( Distortion.Texture, false );
 		if ( !NoiseTexture.IsValid() || !NoiseTexture->IsReady() )
 		{
-			SetStatus( State, FString::Printf( "Emitter %d: UV歪み用ノイズ画像を読み込めないか、まだ使用できません: %s", Index + 1, *Distortion.Texture ), true );
+			SetStatus( State, FString::Printf( NEditorCulture::Text( "エミッター %d: UV のゆがみに使うノイズ画像を読み込めないか、まだ使えません: %s", "Emitter %d: the UV distortion noise texture is missing or not ready: %s" ), Index + 1, *Distortion.Texture ), true );
 			return false;
 		}
 	}
@@ -512,7 +513,7 @@ bool NDebugUI::SaveEffectFile( FEffectEditorState& State, const FString& AssetPa
 	}
 	if ( !Assets->SaveEffect( Path, State.Document.Get() ) )
 	{
-		SetStatus( State, "エフェクトを保存できません: " + Path, true );
+		SetStatus( State, FString( NEditorCulture::Text( "エフェクトを保存できません: ", "Cannot save the effect: " ) ) + Path, true );
 		return false;
 	}
 	State.FilePath = Path;
@@ -520,7 +521,7 @@ bool NDebugUI::SaveEffectFile( FEffectEditorState& State, const FString& AssetPa
 	State.Document.MarkSaved();
 	State.LastScanTime = -100.0;
 	++State.SaveSerial;
-	SetStatus( State, "エフェクトを保存しました: " + Path );
+	SetStatus( State, FString( NEditorCulture::Text( "エフェクトを保存しました: ", "Saved the effect: " ) ) + Path );
 	return true;
 }
 
@@ -711,7 +712,7 @@ void NDebugUI::DrawEffectEditor( FEffectEditorState& State, bool* pOpen )
 	// ×を押しても、未保存確認が済むまで実際の表示フラグは下げない。
 	bool bWindowOpen = true;
 	// 折り畳み時にも、閉じる要求の確認だけは処理する。
-	const bool bExpanded = ImGui::Begin( "Effect Editor", pOpen != nullptr ? &bWindowOpen : nullptr, ImGuiWindowFlags_MenuBar );
+	const bool bExpanded = ImGui::Begin( NEditorCulture::Text( "エフェクト###EffectEditor", "Effect editor###EffectEditor" ), pOpen != nullptr ? &bWindowOpen : nullptr, ImGuiWindowFlags_MenuBar );
 	if ( !bWindowOpen )
 	{
 		NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Close, FString(), pOpen );
@@ -721,7 +722,7 @@ void NDebugUI::DrawEffectEditor( FEffectEditorState& State, bool* pOpen )
 		DrawMenu( State, pOpen );
 		if ( pOpen == nullptr || *pOpen )
 		{
-			ImGui::Text( "%s%s", State.FilePath.IsEmpty() ? "(new effect)" : UI_TEXT( State.FilePath ), State.Document.IsDirty() ? " *" : "" );
+			ImGui::Text( "%s%s", State.FilePath.IsEmpty() ? NEditorCulture::Text( "（新しいエフェクト）", "(new effect)" ) : UI_TEXT( State.FilePath ), State.Document.IsDirty() ? " *" : "" );
 			// 設定を十分な幅で読みつつ、小さい画面ではプレビュー領域も残す。
 			const float LeftWidth = NMath::Min( 460.0f, ImGui::GetContentRegionAvail().x * 0.46f );
 			ImGui::BeginChild( "EffectDefinition", ImVec2( LeftWidth, -28.0f ), ImGuiChildFlags_Borders );

@@ -32,11 +32,11 @@ namespace
 
 bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter )
 {
-	ImGui::SeparatorText( "Flipbook" );
+	ImGui::SeparatorText( NEditorCulture::Text( "フリップブック", "Flipbook" ) );
 	// 変更を選択中emitterへまとめる状態。
 	bool bChanged = false;
 	// Flipbookだけを既定値へ戻す。
-	if ( ImGui::SmallButton( "Reset flipbook" ) )
+	if ( ImGui::SmallButton( NEditorCulture::Text( "フリップブックを初期値に戻す", "Reset flipbook" ) ) )
 	{
 		Emitter.Flipbook = FEffectFlipbookDefinition();
 		State.FlipbookValidationCacheKey = ~0ull;
@@ -47,18 +47,18 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 	const TArray<FString> DefinitionIssues = Emitter.Flipbook.Validate();
 	if ( !DefinitionIssues.IsEmpty() )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Flipbook settings are invalid; reset or replace the invalid value." );
+		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "フリップブックの設定が正しくありません。初期値に戻すか、値を直してください。", "Flipbook settings are invalid; reset or replace the invalid value." ) );
 	}
 	// 有効/無効の切替でもシートとクリップ名を保持する。
-	bChanged |= TrackFlipbookInputEnd( ImGui::Checkbox( "Enable flipbook", &Emitter.Flipbook.bEnabled ), State.Document );
+	bChanged |= TrackFlipbookInputEnd( ImGui::Checkbox( NEditorCulture::Text( "フリップブックを使う", "Enable flipbook" ), &Emitter.Flipbook.bEnabled ), State.Document );
 	// .gxsprite候補と任意の相対パスを同じ値へ入力する。
-	bChanged |= TrackFlipbookInputEnd( NDebugUI::FileCombo( "Sheet file", Emitter.Flipbook.Sheet, State.SheetFiles, "(choose sheet)" ), State.Document );
-	bChanged |= TrackFlipbookInputEnd( NDebugUI::InputString( "Sheet path", Emitter.Flipbook.Sheet ), State.Document );
+	bChanged |= TrackFlipbookInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "シート", "Sheet file" ), Emitter.Flipbook.Sheet, State.SheetFiles, NEditorCulture::Text( "（シートを選ぶ）", "(choose sheet)" ) ), State.Document );
+	bChanged |= TrackFlipbookInputEnd( NDebugUI::InputString( NEditorCulture::Text( "シートのパス", "Sheet path" ), Emitter.Flipbook.Sheet ), State.Document );
 	// 無効・非四角形では未使用assetを読まず、名前の手入力だけを許可する。
 	const bool bCanBrowseSheet = Emitter.Flipbook.bEnabled && Emitter.Path.Kind == FEffectPathDefinition::EKind::None;
-	if ( bCanBrowseSheet && ImGui::BeginCombo( "Clip", Emitter.Flipbook.Clip.IsEmpty() ? "(first clip)" : UI_TEXT( Emitter.Flipbook.Clip ) ) )
+	if ( bCanBrowseSheet && ImGui::BeginCombo( NEditorCulture::Text( "クリップ", "Clip" ), Emitter.Flipbook.Clip.IsEmpty() ? NEditorCulture::Text( "（最初のクリップ）", "(first clip)" ) : UI_TEXT( Emitter.Flipbook.Clip ) ) )
 	{
-		if ( ImGui::Selectable( "(first clip)", Emitter.Flipbook.Clip.IsEmpty() ) )
+		if ( ImGui::Selectable( NEditorCulture::Text( "（最初のクリップ）", "(first clip)" ), Emitter.Flipbook.Clip.IsEmpty() ) )
 		{
 			Emitter.Flipbook.Clip.Empty();
 			bChanged = true;
@@ -96,19 +96,19 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 		ImGui::TextDisabled( "%s", NEditorCulture::Text( "フリップブック無効", "Flipbook inactive" ) );
 	}
 	// クリップ一覧が読めない場合も手入力で編集を続けられる。
-	bChanged |= TrackFlipbookInputEnd( NDebugUI::InputString( "Clip name", Emitter.Flipbook.Clip ), State.Document );
+	bChanged |= TrackFlipbookInputEnd( NDebugUI::InputString( NEditorCulture::Text( "クリップの名前", "Clip name" ), Emitter.Flipbook.Clip ), State.Document );
 	// enumの不正値をComboへ渡さず、明示的に修復を促す。
 	const bool bValidMode = Emitter.Flipbook.TimeMode == FEffectFlipbookDefinition::ETimeMode::Lifetime || Emitter.Flipbook.TimeMode == FEffectFlipbookDefinition::ETimeMode::Seconds;
 	if ( !bValidMode )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Time mode is invalid; reset flipbook to repair it." );
+		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "時間の基準が正しくありません。フリップブックを初期値に戻してください。", "Time mode is invalid; reset flipbook to repair it." ) );
 	}
 	else
 	{
 		// ImGuiへ渡す時計種別は検証済みの二択。
 		int32 TimeMode = Emitter.Flipbook.TimeMode == FEffectFlipbookDefinition::ETimeMode::Seconds ? 1 : 0;
-		static const char* TimeModeNames[] = { "Lifetime", "Seconds" };
-		if ( ImGui::Combo( "Time mode", &TimeMode, TimeModeNames, 2 ) )
+		const char* const TimeModeNames[] = { NEditorCulture::Text( "寿命", "Lifetime" ), NEditorCulture::Text( "秒", "Seconds" ) };
+		if ( ImGui::Combo( NEditorCulture::Text( "時間の基準", "Time mode" ), &TimeMode, TimeModeNames, 2 ) )
 		{
 			Emitter.Flipbook.TimeMode = TimeMode == 1 ? FEffectFlipbookDefinition::ETimeMode::Seconds : FEffectFlipbookDefinition::ETimeMode::Lifetime;
 			bChanged = true;
@@ -119,22 +119,22 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 		// 不正なfloatをDragFloatへ渡すとImGuiのassertや破損を招くため入力を止める。
 		if ( NMath::IsFinite( Emitter.Flipbook.Speed ) && Emitter.Flipbook.Speed >= 0.0f && Emitter.Flipbook.Speed <= 128.0f )
 		{
-			bChanged |= TrackFlipbookInputEnd( ImGui::DragFloat( "Seconds speed", &Emitter.Flipbook.Speed, 0.01f, 0.0f, 128.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), State.Document );
+			bChanged |= TrackFlipbookInputEnd( ImGui::DragFloat( NEditorCulture::Text( "再生の速さ", "Seconds speed" ), &Emitter.Flipbook.Speed, 0.01f, 0.0f, 128.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), State.Document );
 		}
 		else
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Seconds speed is invalid; reset flipbook to repair it." );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "再生の速さが正しくありません。フリップブックを初期値に戻してください。", "Seconds speed is invalid; reset flipbook to repair it." ) );
 		}
 	}
 	if ( Emitter.Path.Kind != FEffectPathDefinition::EKind::None )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Flipbook currently applies to quad particles only; this path keeps the setting but ignores it." );
+		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "フリップブックは四角形の粒子だけに効きます。この描き方では、設定を残したまま使いません。", "Flipbook currently applies to quad particles only; this path keeps the setting but ignores it." ) );
 	}
 	// enabledで四角形のときだけ資産とクリップを検証する。
 	if ( Emitter.Flipbook.bEnabled && Emitter.Path.Kind == FEffectPathDefinition::EKind::None )
 	{
 		// 一覧の選択やファイル差替え後に明示的に読込をやり直す。
-		if ( ImGui::SmallButton( "Recheck flipbook sheet" ) )
+		if ( ImGui::SmallButton( NEditorCulture::Text( "シートを確認し直す", "Recheck flipbook sheet" ) ) )
 		{
 			State.FlipbookSheetCachePath.Empty();
 			State.FlipbookSheetCache.Reset();
@@ -154,11 +154,11 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 		}
 		if ( GetAppSubsystem<CAssetSubsystem>() == nullptr )
 		{
-			ImGui::TextDisabled( "Asset manager unavailable; manual editing remains available." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "アセットを確認できません。手入力での編集はできます。", "Asset manager unavailable; manual editing remains available." ) );
 		}
 		else if ( !State.FlipbookValidationIssues.IsEmpty() )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Asset check: %s", UI_TEXT( State.FlipbookValidationIssues[0] ) );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), NEditorCulture::Text( "アセットの確認: %s", "Asset check: %s" ), UI_TEXT( State.FlipbookValidationIssues[0] ) );
 		}
 		else
 		{

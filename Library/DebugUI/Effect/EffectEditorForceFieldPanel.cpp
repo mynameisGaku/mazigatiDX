@@ -4,6 +4,7 @@
 
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Framework/Effect/Definition/EffectForceFieldDefinition.h"
 
 namespace
@@ -31,8 +32,6 @@ namespace
 
 	// Comboの表示順。FEffectForceFieldDefinition::EKindの宣言順と1対1にする。
 	constexpr FEffectForceFieldDefinition::EKind ForceFieldKindOrder[] = { FEffectForceFieldDefinition::EKind::Uniform, FEffectForceFieldDefinition::EKind::Radial, FEffectForceFieldDefinition::EKind::Vortex, FEffectForceFieldDefinition::EKind::Turbulence };
-	// Comboに表示する種類名。ForceFieldKindOrderと同じ順に並べる。
-	constexpr const char* ForceFieldKindNames[] = { "Uniform", "Radial", "Vortex", "Turbulence" };
 	// Comboの項目数。
 	constexpr int32 ForceFieldKindCount = static_cast<int32>( sizeof( ForceFieldKindOrder ) / sizeof( ForceFieldKindOrder[0] ) );
 
@@ -45,8 +44,8 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 	bool bChanged = false;
 	// 文書に保存しない表示設定の作業コピー。
 	bool bShowGuides = State.bShowForceFieldGuides;
-	ImGui::SeparatorText( "Force fields" );
-	if ( ImGui::Checkbox( "Show force field guides", &bShowGuides ) )
+	ImGui::SeparatorText( NEditorCulture::Text( "力場", "Force fields" ) );
+	if ( ImGui::Checkbox( NEditorCulture::Text( "力場の目印を表示", "Show force field guides" ), &bShowGuides ) )
 	{
 		State.bShowForceFieldGuides = bShowGuides;
 	}
@@ -74,42 +73,42 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 		ImGui::SetKeyboardFocusHere();
 		State.bForceFieldFocusPending = false;
 	}
-	if ( ImGui::Button( "Add##ForceFieldAdd" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "追加##ForceFieldAdd", "Add##ForceFieldAdd" ) ) )
 	{
 		bAdd = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection || bAtLimit );
-	if ( ImGui::Button( "Duplicate##ForceFieldDuplicate" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "複製##ForceFieldDuplicate", "Duplicate##ForceFieldDuplicate" ) ) )
 	{
 		bDuplicate = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection );
-	if ( ImGui::Button( "Delete##ForceFieldDelete" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "削除##ForceFieldDelete", "Delete##ForceFieldDelete" ) ) )
 	{
 		bDelete = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection || State.SelectedForceField <= 0 );
-	if ( ImGui::Button( "Up##ForceFieldUp" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "上へ##ForceFieldUp", "Up##ForceFieldUp" ) ) )
 	{
 		bMoveUp = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection || State.SelectedForceField >= FieldCount - 1 );
-	if ( ImGui::Button( "Down##ForceFieldDown" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "下へ##ForceFieldDown", "Down##ForceFieldDown" ) ) )
 	{
 		bMoveDown = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bHasSelection );
-	if ( ImGui::Button( "Reset##ForceFieldReset" ) )
+	if ( ImGui::Button( NEditorCulture::Text( "初期値に戻す##ForceFieldReset", "Reset##ForceFieldReset" ) ) )
 	{
 		bReset = true;
 	}
@@ -168,7 +167,7 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 
 	if ( Emitter.ForceFields.IsEmpty() )
 	{
-		ImGui::TextDisabled( "No force fields" );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "力場はありません", "No force fields" ) );
 	}
 	else
 	{
@@ -183,7 +182,7 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 				ImGui::SetKeyboardFocusHere();
 				State.bForceFieldFocusPending = false;
 			}
-			if ( ImGui::Selectable( FString::Printf( "Force field %d", Index + 1 ).GetData(), bSelected ) )
+			if ( ImGui::Selectable( FString::Printf( NEditorCulture::Text( "力場 %d", "Force field %d" ), Index + 1 ).GetData(), bSelected ) )
 			{
 				State.SelectedForceField = Index;
 			}
@@ -203,17 +202,19 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 			{
 				ImGui::TextWrapped( "%s", UI_TEXT( Issue ) );
 			}
-			ImGui::TextDisabled( "Numeric controls are hidden until the whole field is reset." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "力場全体を初期値に戻すまで、数値は編集できません。", "Numeric controls are hidden until the whole field is reset." ) );
 		}
 		else if ( !IsFiniteForceField( Field ) )
 		{
-			ImGui::TextWrapped( "力場の値に有限でない数値があります。全体をResetしてください。" );
+			ImGui::TextWrapped( "%s", NEditorCulture::Text( "力場の値に有限でない数値があります。力場全体を初期値に戻してください。", "The force field has non-finite values. Reset the whole field." ) );
 		}
 		else
 		{
-			bChanged |= TrackForceFieldInputEnd( ImGui::Checkbox( "Enable force field##ForceFieldEnabled", &Field.bEnabled ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::Checkbox( NEditorCulture::Text( "力場を使う##ForceFieldEnabled", "Enable force field##ForceFieldEnabled" ), &Field.bEnabled ), bInputEnded );
 			// Comboで一時的に選ぶ種類の番号。表示できない種類は検証で止まるため、ここでは4種のどれかになる。
 			int32 Kind = 0;
+			// Comboに表示する種類名。ForceFieldKindOrderと同じ順に並べる。
+			const char* const ForceFieldKindNames[] = { NEditorCulture::Text( "一様", "Uniform" ), NEditorCulture::Text( "放射", "Radial" ), NEditorCulture::Text( "渦", "Vortex" ), NEditorCulture::Text( "乱れ", "Turbulence" ) };
 			for ( int32 KindIndex = 0; KindIndex < ForceFieldKindCount; ++KindIndex )
 			{
 				if ( ForceFieldKindOrder[KindIndex] == Field.Kind )
@@ -221,18 +222,18 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 					Kind = KindIndex;
 				}
 			}
-			if ( TrackForceFieldInputEnd( ImGui::Combo( "Kind##ForceFieldKind", &Kind, ForceFieldKindNames, ForceFieldKindCount ), bInputEnded ) )
+			if ( TrackForceFieldInputEnd( ImGui::Combo( NEditorCulture::Text( "種類##ForceFieldKind", "Kind##ForceFieldKind" ), &Kind, ForceFieldKindNames, ForceFieldKindCount ), bInputEnded ) )
 			{
 				Field.Kind = ForceFieldKindOrder[NMath::Clamp( Kind, 0, ForceFieldKindCount - 1 )];
 				bChanged = true;
 			}
-			bChanged |= TrackForceFieldInputEnd( ImGui::Checkbox( "Follow emitter##ForceFieldFollowEmitter", &Field.bFollowEmitter ), bInputEnded );
-			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat3( "Acceleration (m/s2)##ForceFieldAcceleration", &Field.Acceleration.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
-			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat3( "World center (m)##ForceFieldPosition", &Field.Position.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::Checkbox( NEditorCulture::Text( "エミッターに付いていく##ForceFieldFollowEmitter", "Follow emitter##ForceFieldFollowEmitter" ), &Field.bFollowEmitter ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "加速度 (m/s2)##ForceFieldAcceleration", "Acceleration (m/s2)##ForceFieldAcceleration" ), &Field.Acceleration.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat3( NEditorCulture::Text( "中心 (m)##ForceFieldPosition", "World center (m)##ForceFieldPosition" ), &Field.Position.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
 			// 回転軸の編集コピー。全成分がゼロになる入力は保存へ反映しない。
 			FVector3 EditedAxis = Field.Axis;
 			// 回転軸の入力があったか。
-			const bool bAxisEdited = ImGui::DragFloat3( "Axis##ForceFieldAxis", &EditedAxis.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp );
+			const bool bAxisEdited = ImGui::DragFloat3( NEditorCulture::Text( "軸##ForceFieldAxis", "Axis##ForceFieldAxis" ), &EditedAxis.x, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp );
 			// 使える軸だけを保存へ反映する。
 			const bool bAxisChanged = bAxisEdited && IsUsableForceFieldAxis( EditedAxis );
 			if ( bAxisChanged )
@@ -240,10 +241,10 @@ bool NEffectEditorUI::DrawForceFieldPanel( FEffectEditorState& State, FParticleE
 				Field.Axis = EditedAxis;
 			}
 			bChanged |= TrackForceFieldInputEnd( bAxisChanged, bInputEnded );
-			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Radius (m)##ForceFieldRadius", &Field.Radius, 0.01f, 0.001f, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
-			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Strength (m/s2)##ForceFieldStrength", &Field.Strength, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
-			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Frequency (rad/m)##ForceFieldFrequency", &Field.Frequency, 0.01f, 0.001f, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
-			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( "Scroll speed (rad/s)##ForceFieldScrollSpeed", &Field.ScrollSpeed, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( NEditorCulture::Text( "半径 (m)##ForceFieldRadius", "Radius (m)##ForceFieldRadius" ), &Field.Radius, 0.01f, 0.001f, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( NEditorCulture::Text( "強さ (m/s2)##ForceFieldStrength", "Strength (m/s2)##ForceFieldStrength" ), &Field.Strength, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( NEditorCulture::Text( "細かさ (rad/m)##ForceFieldFrequency", "Frequency (rad/m)##ForceFieldFrequency" ), &Field.Frequency, 0.01f, 0.001f, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackForceFieldInputEnd( ImGui::DragFloat( NEditorCulture::Text( "流れ (rad/s)##ForceFieldScrollSpeed", "Scroll speed (rad/s)##ForceFieldScrollSpeed" ), &Field.ScrollSpeed, 0.01f, -FEffectForceFieldDefinition::MaxMagnitude, FEffectForceFieldDefinition::MaxMagnitude, "%.3f", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
 		}
 	}
 

@@ -4,6 +4,7 @@
 
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Math/MathUtils.h"
 
 namespace
@@ -159,7 +160,7 @@ namespace
 	ImGui::PushID( Label );
 	ImGui::TextUnformatted( Label );
 	// 保存enumの順に並ぶ補間方式の表示名。
-	static const char* InterpolationNames[] = { "Linear", "Step", "Smooth" };
+	const char* const InterpolationNames[] = { NEditorCulture::Text( "直線", "Linear" ), NEditorCulture::Text( "段階", "Step" ), NEditorCulture::Text( "なめらか", "Smooth" ) };
 	// Comboへ渡す現在の補間方式番号。
 	int32 Interpolation = static_cast<int32>( Curve.Interpolation );
 	if ( Interpolation < 0 || Interpolation >= 3 )
@@ -167,7 +168,7 @@ namespace
 		Interpolation = 0;
 	}
 	ImGui::SetNextItemWidth( 140.0f );
-	if ( ImGui::Combo( "Interpolation", &Interpolation, InterpolationNames, 3 ) )
+	if ( ImGui::Combo( NEditorCulture::Text( "補間", "Interpolation" ), &Interpolation, InterpolationNames, 3 ) )
 	{
 		Curve.Interpolation = static_cast<FEffectScalarCurve::EInterpolation>( Interpolation );
 		bChanged = true;
@@ -178,7 +179,7 @@ namespace
 	}
 	ImGui::SameLine();
 	ImGui::BeginDisabled( Curve.Keys.Num() >= FEffectScalarCurve::MaxKeys );
-	if ( ImGui::SmallButton( "Add key" ) )
+	if ( ImGui::SmallButton( NEditorCulture::Text( "キーを追加", "Add key" ) ) )
 	{
 		const bool bAdded = AddScalarCurveKey( Curve, DefaultValue );
 		bChanged |= bAdded;
@@ -193,7 +194,7 @@ namespace
 	const TArray<FString> CurveIssues = Curve.Validate();
 	// 既定曲線と違う値が保存されているか。
 	const bool bCurveNeedsReset = !Curve.Keys.IsEmpty() || Curve.Interpolation != FEffectScalarCurve::EInterpolation::Linear || !CurveIssues.IsEmpty();
-	if ( ImGui::SmallButton( "Reset" ) && bCurveNeedsReset )
+	if ( ImGui::SmallButton( NEditorCulture::Text( "初期値に戻す", "Reset" ) ) && bCurveNeedsReset )
 	{
 		Curve = FEffectScalarCurve();
 		bChanged = true;
@@ -204,16 +205,16 @@ namespace
 	}
 	if ( !CurveIssues.IsEmpty() )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Curve data is invalid. Remove a key or reset this curve." );
+		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "曲線の値が正しくありません。キーを消すか、初期値に戻してください。", "Curve data is invalid. Remove a key or reset this curve." ) );
 	}
 	if ( Curve.Keys.IsEmpty() )
 	{
-		ImGui::TextDisabled( "No keys: uses %.3g for the whole lifetime", DefaultValue );
+		ImGui::TextDisabled( NEditorCulture::Text( "キーなし: 寿命の間ずっと %.3g", "No keys: uses %.3g for the whole lifetime" ), DefaultValue );
 	}
 	if ( Curve.Keys.Num() > FEffectScalarCurve::MaxKeys )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Only the first %d keys are shown.", FEffectScalarCurve::MaxKeys );
-		if ( ImGui::SmallButton( "Keep first 32 keys" ) )
+		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), NEditorCulture::Text( "最初の %d 個のキーだけを表示しています。", "Only the first %d keys are shown." ), FEffectScalarCurve::MaxKeys );
+		if ( ImGui::SmallButton( NEditorCulture::Text( "最初の 32 個のキーだけを残す", "Keep first 32 keys" ) ) )
 		{
 			while ( Curve.Keys.Num() > FEffectScalarCurve::MaxKeys )
 			{
@@ -247,26 +248,26 @@ namespace
 		const bool bOrderedKey = ( Index == 0 || ( NMath::IsFinite( Curve.Keys[Index - 1].Time ) && Curve.Keys[Index - 1].Time < Key.Time ) ) && ( Index + 1 >= Curve.Keys.Num() || ( NMath::IsFinite( Curve.Keys[Index + 1].Time ) && Key.Time < Curve.Keys[Index + 1].Time ) );
 		if ( !bFiniteKey )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Invalid key values" );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "キーの値が正しくありません", "Invalid key values" ) );
 		}
 		if ( bFiniteKey && bOrderedKey && Earliest <= Latest )
 		{
 			ImGui::SetNextItemWidth( 100.0f );
-			if ( TrackInputEnd( ImGui::DragFloat( "Time", &Key.Time, 0.001f, Earliest, Latest, "%.9g", ImGuiSliderFlags_AlwaysClamp ), bInputEnded ) )
+			if ( TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "時刻", "Time" ), &Key.Time, 0.001f, Earliest, Latest, "%.9g", ImGuiSliderFlags_AlwaysClamp ), bInputEnded ) )
 			{
 				Key.Time = NMath::Clamp( Key.Time, Earliest, Latest );
 				bChanged = true;
 			}
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth( 100.0f );
-			bChanged |= TrackInputEnd( ImGui::DragFloat( "Value", &Key.Value, 0.01f, Minimum, Maximum, "%.9g", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
+			bChanged |= TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "値", "Value" ), &Key.Value, 0.01f, Minimum, Maximum, "%.9g", ImGuiSliderFlags_AlwaysClamp ), bInputEnded );
 			ImGui::SameLine();
 		}
 		else if ( bFiniteKey )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Invalid key order; remove or reset." );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "キーの順序が正しくありません。消すか、初期値に戻してください。", "Invalid key order; remove or reset." ) );
 		}
-		if ( ImGui::SmallButton( "Remove" ) )
+		if ( ImGui::SmallButton( NEditorCulture::Text( "削除", "Remove" ) ) )
 		{
 			RemoveIndex = Index;
 			if ( bInputEnded != nullptr )
@@ -324,7 +325,7 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 	ImGui::PushID( Label );
 	ImGui::TextUnformatted( Label );
 	// 保存enumの順に並ぶ補間方式の表示名。
-	static const char* InterpolationNames[] = { "Linear", "Step", "Smooth" };
+	const char* const InterpolationNames[] = { NEditorCulture::Text( "直線", "Linear" ), NEditorCulture::Text( "段階", "Step" ), NEditorCulture::Text( "なめらか", "Smooth" ) };
 	// Comboへ渡す現在の補間方式番号。
 	int32 Interpolation = static_cast<int32>( Curve.Interpolation );
 	if ( Interpolation < 0 || Interpolation >= 3 )
@@ -332,14 +333,14 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 		Interpolation = 0;
 	}
 	ImGui::SetNextItemWidth( 140.0f );
-	if ( ImGui::Combo( "Interpolation", &Interpolation, InterpolationNames, 3 ) )
+	if ( ImGui::Combo( NEditorCulture::Text( "補間", "Interpolation" ), &Interpolation, InterpolationNames, 3 ) )
 	{
 		Curve.Interpolation = static_cast<FEffectScalarCurve::EInterpolation>( Interpolation );
 		bChanged = true;
 	}
 	ImGui::SameLine();
 	ImGui::BeginDisabled( Curve.Keys.Num() >= FEffectColorCurve::MaxKeys );
-	if ( ImGui::SmallButton( "Add key" ) )
+	if ( ImGui::SmallButton( NEditorCulture::Text( "キーを追加", "Add key" ) ) )
 	{
 		bChanged |= AddColorCurveKey( Curve );
 	}
@@ -349,22 +350,22 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 	const TArray<FString> CurveIssues = Curve.Validate();
 	// 既定曲線と違う値が保存されているか。
 	const bool bCurveNeedsReset = !Curve.Keys.IsEmpty() || Curve.Interpolation != FEffectScalarCurve::EInterpolation::Linear || !CurveIssues.IsEmpty();
-	if ( ImGui::SmallButton( "Reset" ) && bCurveNeedsReset )
+	if ( ImGui::SmallButton( NEditorCulture::Text( "初期値に戻す", "Reset" ) ) && bCurveNeedsReset )
 	{
 		Curve = FEffectColorCurve();
 		bChanged = true;
 	}
 	if ( !CurveIssues.IsEmpty() )
 	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Color curve data is invalid. Remove a key or reset this curve." );
+		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "色の曲線の値が正しくありません。キーを消すか、初期値に戻してください。", "Color curve data is invalid. Remove a key or reset this curve." ) );
 	}
 	if ( Curve.Keys.IsEmpty() )
 	{
-		ImGui::TextDisabled( "No keys: uses white multiplier for the whole lifetime" );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "キーなし: 寿命の間ずっと元の色", "No keys: uses white multiplier for the whole lifetime" ) );
 	}
 	if ( Curve.Keys.Num() >= FEffectColorCurve::MaxKeys )
 	{
-		ImGui::TextDisabled( "Maximum 32 color keys" );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "色のキーは 32 個まで", "Maximum 32 color keys" ) );
 	}
 	// 表示走査の後に削除するkey index。
 	int32 RemoveIndex = INDEX_NONE;
@@ -387,18 +388,18 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 		const bool bOrderedKey = ( Index == 0 || ( NMath::IsFinite( Curve.Keys[Index - 1].Time ) && Curve.Keys[Index - 1].Time < Key.Time ) ) && ( Index + 1 >= Curve.Keys.Num() || ( NMath::IsFinite( Curve.Keys[Index + 1].Time ) && Key.Time < Curve.Keys[Index + 1].Time ) );
 		if ( !bFiniteTime || !IsFiniteNormalizedColor( Key.Value ) )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Invalid key values; remove or reset." );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "キーの値が正しくありません。消すか、初期値に戻してください。", "Invalid key values; remove or reset." ) );
 		}
 		if ( bFiniteTime && bOrderedKey && Earliest <= Latest )
 		{
 			ImGui::SetNextItemWidth( 100.0f );
-			if ( TrackInputEnd( ImGui::DragFloat( "Time", &Key.Time, 0.001f, Earliest, Latest, "%.9g", ImGuiSliderFlags_AlwaysClamp ), Document ) )
+			if ( TrackInputEnd( ImGui::DragFloat( NEditorCulture::Text( "時刻", "Time" ), &Key.Time, 0.001f, Earliest, Latest, "%.9g", ImGuiSliderFlags_AlwaysClamp ), Document ) )
 			{
 				Key.Time = NMath::Clamp( Key.Time, Earliest, Latest );
 				bChanged = true;
 			}
 			ImGui::SameLine();
-			if ( ImGui::SmallButton( "Remove" ) )
+			if ( ImGui::SmallButton( NEditorCulture::Text( "削除", "Remove" ) ) )
 			{
 				RemoveIndex = Index;
 			}
@@ -407,10 +408,10 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 				// ColorEdit4が編集する一時RGBA。
 				float32 Value[4] = { Key.Value.r, Key.Value.g, Key.Value.b, Key.Value.a };
 				// 入力欄で色成分が変更されたか。
-				const float32 ColorLabelWidth = ImGui::CalcTextSize( "Multiplier" ).x + ImGui::GetStyle().ItemInnerSpacing.x;
+				const float32 ColorLabelWidth = ImGui::CalcTextSize( NEditorCulture::Text( "倍率", "Multiplier" ) ).x + ImGui::GetStyle().ItemInnerSpacing.x;
 				// 表示ラベル分を除き、色入力全体がpanel幅に収まるようにする。
 				ImGui::SetNextItemWidth( NMath::Max( 1.0f, ImGui::GetContentRegionAvail().x - ColorLabelWidth ) );
-				const bool bColorChanged = ImGui::ColorEdit4( "Multiplier", Value, ImGuiColorEditFlags_AlphaPreview | ImGuiColorEditFlags_Float );
+				const bool bColorChanged = ImGui::ColorEdit4( NEditorCulture::Text( "倍率", "Multiplier" ), Value, ImGuiColorEditFlags_AlphaPreview | ImGuiColorEditFlags_Float );
 				// ImGuiから返った色4成分が有限か。
 				bool bFiniteColor = true;
 				// 各成分を保存する前に有限値だけを許す。
@@ -428,15 +429,15 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 				}
 				else if ( bColorChanged )
 				{
-					ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Color input must be finite." );
+					ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "色には有限の数値を入力してください。", "Color input must be finite." ) );
 				}
 			}
 		}
 		else if ( bFiniteTime )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "Invalid key order; remove or reset." );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "キーの順序が正しくありません。消すか、初期値に戻してください。", "Invalid key order; remove or reset." ) );
 		}
-		if ( !( bFiniteTime && bOrderedKey && Earliest <= Latest ) && ImGui::SmallButton( "Remove" ) )
+		if ( !( bFiniteTime && bOrderedKey && Earliest <= Latest ) && ImGui::SmallButton( NEditorCulture::Text( "削除", "Remove" ) ) )
 		{
 			RemoveIndex = Index;
 		}

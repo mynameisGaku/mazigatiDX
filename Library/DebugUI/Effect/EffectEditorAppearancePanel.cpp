@@ -5,6 +5,7 @@
 
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/Framework/Effect/Definition/EffectAppearanceDefinition.h"
 #include "Library/Framework/Effect/Particle/ParticleEffect.h"
 
@@ -19,7 +20,7 @@ namespace
 	// Start/End色とColor倍率を掛け、透明度を含む64区間のpreviewを描く。
 	void DrawAppearancePreview( const FParticleEmitterDefinition& Emitter )
 	{
-		ImGui::TextUnformatted( "Color preview" );
+		ImGui::TextUnformatted( NEditorCulture::Text( "色のプレビュー", "Color preview" ) );
 		// 64区間を並べるpreviewの左上。
 		const ImVec2 Origin = ImGui::GetCursorScreenPos();
 		// 現在のパネルが使える横幅。
@@ -76,15 +77,15 @@ bool NEffectEditorUI::DrawAppearancePanel( FEffectEditorState& State, FParticleE
 	FEffectAppearanceDefinition& Appearance = Emitter.Appearance;
 	// このframeで保存定義へ反映する変更の有無。
 	bool bChanged = false;
-	ImGui::SeparatorText( "Appearance curves" );
-	if ( ImGui::SmallButton( "Reset appearance" ) )
+	ImGui::SeparatorText( NEditorCulture::Text( "見た目の変化", "Appearance curves" ) );
+	if ( ImGui::SmallButton( NEditorCulture::Text( "見た目の変化を初期値に戻す", "Reset appearance" ) ) )
 	{
 		Appearance = FEffectAppearanceDefinition();
 		bChanged = true;
 		State.Document.EndEditSession();
 	}
-	bChanged |= NEffectEditorUI::DrawScalarCurve( "Size multiplier", Appearance.Size, State.Document, 1.0f, 0.0f, 32.0f );
-	bChanged |= NEffectEditorUI::DrawColorCurve( "Color multiplier", Appearance.Color, State.Document );
+	bChanged |= NEffectEditorUI::DrawScalarCurve( NEditorCulture::Text( "大きさの倍率", "Size multiplier" ), Appearance.Size, State.Document, 1.0f, 0.0f, 32.0f );
+	bChanged |= NEffectEditorUI::DrawColorCurve( NEditorCulture::Text( "色の倍率", "Color multiplier" ), Appearance.Color, State.Document );
 	DrawAppearancePreview( Emitter );
 	return bChanged;
 }
