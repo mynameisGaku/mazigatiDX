@@ -38,6 +38,10 @@ struct FNodeGraphView
 	// 指定したワールド座標が、キャンバスの真ん中に来るように動かす（次の Begin で 1 回だけ。小さすぎるときは、読める大きさまで拡大する）。Issues からのジャンプなどに使う
 	bool bCenterRequested = false;
 	ImVec2 CenterWorld = ImVec2( 0.0f, 0.0f );
+	// 指定した範囲（ワールド座標）が、ちょうど収まるように、パンとズームを合わせる（次の Begin で 1 回だけ。範囲は、負の座標でもよい）。全体や、選択したノードの表示に使う
+	bool bFrameRequested = false;
+	ImVec2 FrameMin = ImVec2( 0.0f, 0.0f );
+	ImVec2 FrameSize = ImVec2( 0.0f, 0.0f );
 	// true の間は、ドラッグでパンしない（ノードを動かすなど、キャンバスの上の操作が優先されるとき。エディタが、毎フレーム、次のフレームの分を設定する）
 	bool bPanBlocked = false;
 };

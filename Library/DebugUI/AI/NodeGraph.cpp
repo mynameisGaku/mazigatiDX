@@ -9,6 +9,8 @@ namespace
 	constexpr float FitMargin = 44.0f;
 	constexpr float MinZoom = 0.15f;
 	constexpr float MaxZoom = 2.5f;
+	// 範囲に合わせるときの、ズームの上限（小さなグラフを、大きくしすぎない）
+	constexpr float MaxFitZoom = 1.2f;
 	// 文字を描かないズームの下限（これより小さいと読めない）
 	constexpr float MinTextPixels = 5.0f;
 
@@ -76,7 +78,7 @@ bool FNodeGraphCanvas::Begin( const char* Id, FNodeGraphView& InView, const ImVe
 	{
 		const float ZoomX = CanvasSize.x / NMath::Max( ContentSize.x + FitMargin * 2.0f, 1.0f );
 		const float ZoomY = CanvasSize.y / NMath::Max( ContentSize.y + FitMargin * 2.0f, 1.0f );
-		View->Zoom = NMath::Clamp( NMath::Min( ZoomX, ZoomY ), MinZoom, 1.2f );
+		View->Zoom = NMath::Clamp( NMath::Min( ZoomX, ZoomY ), MinZoom, MaxFitZoom );
 		View->Pan = ImVec2( ( CanvasSize.x / View->Zoom - ContentSize.x ) * 0.5f, ( CanvasSize.y / View->Zoom - ContentSize.y ) * 0.5f );
 		View->bFitted = true;
 		View->FittedContent = ContentSize;
@@ -89,6 +91,17 @@ bool FNodeGraphCanvas::Begin( const char* Id, FNodeGraphView& InView, const ImVe
 		View->Zoom = NMath::Max( View->Zoom, 0.7f );
 		View->Pan = ImVec2( CanvasSize.x / View->Zoom * 0.5f - View->CenterWorld.x, CanvasSize.y / View->Zoom * 0.5f - View->CenterWorld.y );
 		View->bCenterRequested = false;
+	}
+
+	// 指定の範囲を、画面いっぱいへ
+	if ( View->bFrameRequested )
+	{
+		const float ZoomX = CanvasSize.x / NMath::Max( View->FrameSize.x + FitMargin * 2.0f, 1.0f );
+		const float ZoomY = CanvasSize.y / NMath::Max( View->FrameSize.y + FitMargin * 2.0f, 1.0f );
+		View->Zoom = NMath::Clamp( NMath::Min( ZoomX, ZoomY ), MinZoom, MaxFitZoom );
+		const ImVec2 FrameCenter = Plus( View->FrameMin, Scale( View->FrameSize, 0.5f ) );
+		View->Pan = Minus( Scale( CanvasSize, 0.5f / View->Zoom ), FrameCenter );
+		View->bFrameRequested = false;
 	}
 
 	const ImGuiIO& IO = ImGui::GetIO();
