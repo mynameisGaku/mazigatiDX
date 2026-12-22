@@ -182,6 +182,7 @@
     <ClCompile Include="Library\DebugUI\WorldEditorEffects.cpp" />
     <ClCompile Include="Library\DebugUI\WorldEditorMesh.cpp" />
     <ClCompile Include="Library\DebugUI\WorldEditorMeshMaterialPanel.cpp" />
+    <ClCompile Include="Library\DebugUI\WorldEditorModelEffect.cpp" />
     <ClCompile Include="Library\DebugUI\WorldEditorPanels.cpp" />
     <ClCompile Include="Library\DebugUI\WorldEditorViewport.cpp" />
     <ClCompile Include="Library\Framework\Animation\AnimationTimeline.cpp" />
@@ -379,6 +380,7 @@
     <ClCompile Include="Source\Scene\WorldMeshSelfTestData.cpp" />
     <ClCompile Include="Source\Scene\WorldMeshSelfTestEditor.cpp" />
     <ClCompile Include="Source\Scene\WorldMeshSelfTestOps.cpp" />
+    <ClCompile Include="Source\Scene\WorldModelMaterialSelfTest.cpp" />
     <ClCompile Include="Source\Scene\WorldPrefabSelfTest.cpp" />
     <ClCompile Include="Source\Scene\WorldSelfTestLogic.cpp" />
     <ClCompile Include="Source\Scene\WorldSelfTestScene.cpp" />

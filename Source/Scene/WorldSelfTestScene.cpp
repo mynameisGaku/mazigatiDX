@@ -583,6 +583,7 @@ void CWorldSelfTestScene::OnEnter()
 	NWorldTest::RunEffectMeshSelfTests( C, *Assets, S.Dir );
 	NWorldTest::RunEffectMeshResourceTests( C, *Assets, S.Fake, S.Dir );
 	NWorldTest::RunMeshMaterialResourceTests( C, *Assets, S.Fake, S.Dir );
+	NWorldTest::RunModelMaterialWorldTests( C, *this, *Assets, S.Fake, S.Dir );
 	Audio->SetBackendOverride( &S.Rec );
 	SetDrawExecutor( &S.Log );
 	for ( const char* Name : { "model.mv1", "a.png", "fire.wav", "only.mv1" } ) WriteFileText( S.Dir / Name, "x" );

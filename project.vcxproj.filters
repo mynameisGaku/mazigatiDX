@@ -91,6 +91,9 @@
     <ClCompile Include="Library\DebugUI\WorldEditorMeshMaterialPanel.cpp">
       <Filter>Library\DebugUI</Filter>
     </ClCompile>
+    <ClCompile Include="Library\DebugUI\WorldEditorModelEffect.cpp">
+      <Filter>Library\DebugUI</Filter>
+    </ClCompile>
     <ClCompile Include="Library\DebugUI\WorldEditorPanels.cpp">
       <Filter>Library\DebugUI</Filter>
     </ClCompile>
@@ -680,6 +683,9 @@
       <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\WorldMeshSelfTestOps.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\WorldModelMaterialSelfTest.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\WorldPrefabSelfTest.cpp">

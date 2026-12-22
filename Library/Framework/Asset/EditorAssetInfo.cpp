@@ -1,6 +1,7 @@
 ﻿#include "EditorAssetInfo.h"
 
 #include "Library/Framework/Asset/AssetManager.h"
+#include "Library/Framework/Asset/StaticModelSurface.h"
 
 FAssetEditorInfo::FAssetEditorInfo( CAssetManager& InAssets )
 	: Assets( InAssets )
@@ -79,10 +80,23 @@ TSharedPtr<CTexture> FAssetEditorInfo::GetTexture( const FString& Path ) const
 	return Texture;
 }
 
+int32 FAssetEditorInfo::GetModelMaterialCount( const FString& Path ) const
+{
+	if ( const int32* Found = MaterialCounts.Find( Path ) ) return *Found;
+	// 材質の数を数える、読み込み済みのモデル。
+	const TSharedPtr<CModel> Model = FindModel( Path ).Model;
+	// 読み込み中は覚えず、次の問い合わせで数え直す。
+	if ( Model.IsValid() && !Model->IsReady() ) return -1;
+	// 材質の一覧を持つ静的な面データ。
+	const TSharedPtr<const FStaticModelSurface> Surface = Model.IsValid() ? Model->CreateStaticSurfaceSnapshot() : nullptr;
+	return MaterialCounts.Add( Path, Surface.IsValid() ? Surface->GetData().Materials.Num() : -1 );
+}
+
 void FAssetEditorInfo::Clear()
 {
 	Models.Empty();
 	Textures.Empty();
 	Meshes.Empty();
 	Worlds.Empty();
+	MaterialCounts.Empty();
 }

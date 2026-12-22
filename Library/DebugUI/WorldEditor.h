@@ -9,6 +9,7 @@
 #include "Library/Framework/Asset/EditorAssetInfo.h"
 #include "Library/Framework/Effect/EffectBackend.h"
 #include "Library/Framework/Render/MeshRender.h"
+#include "Library/Framework/Render/ModelMaterialEffectRenderer.h"
 #include "Library/Framework/World/Editor/EditorSession.h"
 #include "Library/Framework/World/WorldValidate.h"
 #include "VendorModules/ImGui/imgui.h"
@@ -126,6 +127,21 @@ struct FWorldEditorState
 		FMeshRenderer Renderer;
 	};
 	TMap<int32, FMeshView> MeshViews;
+
+	//-------------------------------------------------------------------------
+	// モデルの材質効果（WorldEditorModelEffect.cpp）
+	//-------------------------------------------------------------------------
+	// オブジェクトの Id -> 視界で描く効果（モデル・材質番号・設定が変わったときだけ、作り直す）
+	struct FModelEffectView
+	{
+		TSharedPtr<CModel> Source;            // 準備に使ったモデル
+		int32 Material = 0;                   // 準備に使った材質番号
+		bool bTwoSided = false;               // 準備に使った両面の指定
+		FMeshMaterialEffectDefinition Effect; // 準備に使った設定
+		bool bBuilt = false;                  // 準備を試したか（失敗しても、設定が変わるまで作り直さない）
+		FModelMaterialEffectRenderer Renderer;
+	};
+	TMap<int32, FModelEffectView> ModelEffectViews;
 	FEditMeshHit HoverMeshHit;                  // 編集中、マウスの下の要素（最後に処理した入力から）
 	float32 MeshExtrudeDistance = 1.0f;         // ツールバーの入力
 	float32 MeshInsetAmount = 0.3f;

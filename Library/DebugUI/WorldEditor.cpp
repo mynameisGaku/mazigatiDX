@@ -140,6 +140,7 @@ bool NDebugUI::OpenWorldFile( FWorldEditorState& S, const FString& AssetPath )
 	}
 	S.Session.Reset( Asset->GetDefinition(), Path );
 	S.MeshViews.Empty();   // 別worldで同じIdと形状が再生時計を引き継がないようにする
+	S.ModelEffectViews.Empty();
 	S.EffectPreviews.Empty();   // 同じ Id と部品でも、前のワールドで生まれた粒子は引き継がない
 	S.Collapsed.Empty();
 	S.LastClickedId = WorldNoId;
@@ -154,6 +155,7 @@ void NDebugUI::NewWorld( FWorldEditorState& S )
 {
 	S.Session.Reset( FWorldDefinition(), FString() );
 	S.MeshViews.Empty();   // 新しいworldへ前のpreview clockとbufferを持ち込まない
+	S.ModelEffectViews.Empty();
 	S.EffectPreviews.Empty();   // 新しい文書では、前の再生と終了後の待ち時間を捨てる
 	S.Collapsed.Empty();
 	S.LastClickedId = WorldNoId;
@@ -221,6 +223,7 @@ void NDebugUI::ReleaseWorldEditor( FWorldEditorState& S )
 {
 	NWorldEditorUI::ReleaseViewport( S );
 	S.MeshViews.Empty();   // 頂点バッファを、画像と同じく、アセットの片付けの前に手放す
+	S.ModelEffectViews.Empty();
 	S.EffectPreviews.Empty();   // 粒子の画像も同じ
 	S.AssetInfo.Reset();
 }

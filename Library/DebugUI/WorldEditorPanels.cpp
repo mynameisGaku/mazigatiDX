@@ -518,6 +518,7 @@ namespace
 				if ( bChanged ) NWorldEdit::EditObject( Session.Document, Id )->Model.GetValue().Animations = Model.Animations;
 				if ( NDebugUI::InputStringWithHint( "##Clip", "clip to play (optional)", Model.Clip ) ) NWorldEdit::EditObject( Session.Document, Id, "Inspector.Model.Clip" )->Model.GetValue().Clip = Model.Clip;
 				if ( ImGui::DragFloat( "Speed", &Model.Speed, 0.01f, 0.0f, 10.0f ) ) NWorldEdit::EditObject( Session.Document, Id, "Inspector.Model.Speed" )->Model.GetValue().Speed = Model.Speed;
+				NWorldEditorUI::DrawModelMaterialEffectSection( S, Object );
 				ImGui::BeginDisabled( !S.AssetInfo.IsValid() || Object.Mesh.IsSet() );
 				if ( ImGui::Button( "Convert to editable mesh" ) && S.AssetInfo.IsValid() )
 				{

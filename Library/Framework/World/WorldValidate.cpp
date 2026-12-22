@@ -96,6 +96,19 @@ namespace
 		if ( !Assets->Exists( Path ) ) Report.Error( EWorldIssueCode::MissingAsset, ObjectId, FString( What ) + " file '" + Path + "' was not found" );
 	}
 
+	// 有効な材質効果が参照する画像を確かめる。Owner は "the mesh" / "the model" のような呼び名。
+	void CheckEffectImages( FReporter& Report, const IWorldAssetQuery* Assets, int32 ObjectId, const char* Owner, const FEffectMaterialDefinition& Material )
+	{
+		if ( Material.bDissolve ) CheckOptionalAsset( Report, Assets, ObjectId, *( FString( Owner ) + " effect's mask image" ), Material.MaskTexture );
+		// 有効な効果が参照するUV歪み設定。
+		const FEffectUVDistortionDefinition& Distortion = Material.Distortion;
+		// 空の歪み曲線は材質効果では強度0として扱う。
+		bool bNeedsNoiseTexture = false;
+		// 一つでも正の強度を持つキーがあれば歪み画像を使う。
+		for ( const FEffectScalarCurve::FKey& Key : Distortion.Strength.Keys ) bNeedsNoiseTexture = bNeedsNoiseTexture || Key.Value > 0.0f;
+		if ( Distortion.bEnabled && bNeedsNoiseTexture ) CheckOptionalAsset( Report, Assets, ObjectId, *( FString( Owner ) + " effect's distortion image" ), Distortion.Texture );
+	}
+
 	// 入れ子（Prefab）をたどって、循環・深すぎる入れ子を探す。見つかったら、道筋（"A -> B -> A"）を返す。Stack は、いま見ているワールドまでの道筋
 	enum class EPrefabProblem : uint8 { None, Loop, TooDeep };
 
@@ -205,6 +218,17 @@ namespace
 			CheckOptionalAsset( Report, Assets, Id, "the animation set", Model.Animations );
 			if ( !IsFinite( Model.Speed ) ) Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the model's animation speed is not a finite number" );
 			else if ( !Model.Clip.IsEmpty() && Model.Speed == 0.0f ) Report.Warning( EWorldIssueCode::BadModel, Id, "the model plays a clip at speed 0 (it will not move)" );
+			if ( Model.HasMaterialEffectSettings() )
+			{
+				if ( Model.EffectMaterial < 0 ) Report.Error( EWorldIssueCode::BadModel, Id, "the model's material effect has no valid material number (0 or more)" );
+				// 無効化中の設定も保存されるので、壊れた値はここで知らせる。
+				for ( const FString& Issue : Model.Effect.Validate() ) Report.Error( EWorldIssueCode::BadModel, Id, "the model's material effect: " + Issue );
+				if ( Model.Effect.Material.bEnabled )
+				{
+					if ( !Model.Clip.IsEmpty() ) Report.Warning( EWorldIssueCode::BadModel, Id, "the model's material effect is not drawn while an animation clip is attached (clear the clip to use it)" );
+					CheckEffectImages( Report, Assets, Id, "the model", Model.Effect.Material );
+				}
+			}
 		}
 
 		// ビルボード
@@ -298,15 +322,7 @@ namespace
 			for ( const FEditMeshMaterial& Material : Mesh.Materials )
 			{
 				CheckOptionalAsset( Report, Assets, Id, "the mesh material's image", Material.Texture );
-				if ( !Material.Effect.Material.bEnabled ) continue;
-				if ( Material.Effect.Material.bDissolve ) CheckOptionalAsset( Report, Assets, Id, "the mesh effect's mask image", Material.Effect.Material.MaskTexture );
-				// 有効なmesh効果が参照するUV歪み設定。
-				const FEffectUVDistortionDefinition& Distortion = Material.Effect.Material.Distortion;
-				// 空の歪み曲線はこのMesh効果では強度0として扱う。
-				bool bNeedsNoiseTexture = false;
-				// 一つでも正の強度を持つキーがあれば歪み画像を使う。
-				for ( const FEffectScalarCurve::FKey& Key : Distortion.Strength.Keys ) bNeedsNoiseTexture = bNeedsNoiseTexture || Key.Value > 0.0f;
-				if ( Distortion.bEnabled && bNeedsNoiseTexture ) CheckOptionalAsset( Report, Assets, Id, "the mesh effect's distortion image", Distortion.Texture );
+				if ( Material.Effect.Material.bEnabled ) CheckEffectImages( Report, Assets, Id, "the mesh", Material.Effect.Material );
 			}
 		}
 

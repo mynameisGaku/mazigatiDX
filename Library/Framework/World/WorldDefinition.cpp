@@ -30,7 +30,8 @@
 //         "Transform": { "Position": [0, 1, 0], "Rotation": [0, 90, 0], "Scale": [1, 1, 1] },   // 角度は度（Pitch, Yaw, Roll）。省略した項目は既定値
 //         "Collision": "Auto",                            // "Auto"（既定）/ "On" / "Off"
 //         "Components": {                                 // 種類ごとに 1 つまで。知らない種類は、そのまま保存される
-//           "Model": { "Path": "Models/Torch.mv1", "Animations": "Models/Torch.modelanim.json", "Clip": "Burn", "Speed": 1 },
+//           "Model": { "Path": "Models/Torch.mv1", "Animations": "Models/Torch.modelanim.json", "Clip": "Burn", "Speed": 1,
+//                      "MaterialEffect": { "Material": 0, "TwoSided": false, "Effect": { ... } } },   // 静的モデルの 1 材質への効果。Effect は Mesh の材質の Effect と同じ書式。省略なら効果なし
 //           "Billboard": { "Texture": "Sprites/Glow.png", "Size": [1, 1], "Pivot": [0.5, 0.5], "Mode": "CameraY", "Tint": "#FFFFFF80",
 //                          "Rect": [0, 0, 64, 64], "FlipX": false, "FlipY": false },
 //           "Sound": { "Path": "Sounds/Fire.wav", "Bus": "Ambient", "Volume": 1, "Pitch": 1, "Loop": true, "AutoPlay": true, "MinDistance": 1, "MaxDistance": 25 },
@@ -125,16 +126,45 @@ namespace
 		if ( !Model.Animations.IsEmpty() ) Json["Animations"] = Model.Animations;
 		if ( !Model.Clip.IsEmpty() ) Json["Clip"] = Model.Clip;
 		if ( Model.Speed != 1.0f ) Json["Speed"] = NJson::Round4( Model.Speed );
+		if ( Model.HasMaterialEffectSettings() )
+		{
+			// 材質効果の番号・両面指定・効果定義をまとめる保存先。
+			NlohmannJson MaterialEffect = NlohmannJson::object();
+			MaterialEffect["Material"] = Model.EffectMaterial;
+			if ( Model.bEffectTwoSided ) MaterialEffect["TwoSided"] = true;
+			if ( !Model.Effect.IsDefault() ) MaterialEffect["Effect"] = Model.Effect.ToJson();
+			Json["MaterialEffect"] = MaterialEffect;
+		}
 		return Json;
 	}
 
-	FWorldModel ModelFromJson( const NlohmannJson& Json )
+	// Model 部品の MaterialEffect を読む。壊れた値は既定値へ直さず、検証で見つかる状態として残す。
+	void ReadModelMaterialEffect( const NlohmannJson& Json, FWorldModel& Model, TArray<FString>* Warnings, const FString& Where )
+	{
+		if ( !Json.is_object() )
+		{
+			// object でない値は、効果定義の不正な root として保持する。
+			FMeshMaterialEffectDefinition::FromJson( Json, Model.Effect, nullptr );
+			Warn( Warnings, Where + ": Model.MaterialEffect is not an object" );
+			return;
+		}
+		if ( Json.contains( "Material" ) )
+		{
+			Model.EffectMaterial = Json["Material"].is_number_integer() ? NJson::GetOr<int32>( Json, "Material", INDEX_NONE ) : INDEX_NONE;
+			if ( Model.EffectMaterial < 0 ) Warn( Warnings, Where + ": Model.MaterialEffect.Material is not a material number (0 or more)" );
+		}
+		Model.bEffectTwoSided = NJson::GetOr<bool>( Json, "TwoSided", false );
+		if ( Json.contains( "Effect" ) ) FMeshMaterialEffectDefinition::FromJson( Json["Effect"], Model.Effect, Warnings );
+	}
+
+	FWorldModel ModelFromJson( const NlohmannJson& Json, TArray<FString>* Warnings, const FString& Where )
 	{
 		FWorldModel Model;
 		Model.Path = NJson::GetOr<FString>( Json, "Path", FString() );
 		Model.Animations = NJson::GetOr<FString>( Json, "Animations", FString() );
 		Model.Clip = NJson::GetOr<FString>( Json, "Clip", FString() );
 		Model.Speed = NJson::GetOr<float32>( Json, "Speed", 1.0f );
+		if ( Json.contains( "MaterialEffect" ) ) ReadModelMaterialEffect( Json["MaterialEffect"], Model, Warnings, Where );
 		return Model;
 	}
 
@@ -396,7 +426,7 @@ namespace
 			{
 				const std::string Key = It.key();
 				const NlohmannJson& Value = It.value();
-				if ( Key == "Model" && Value.is_object() ) Object.Model = ModelFromJson( Value );
+				if ( Key == "Model" && Value.is_object() ) Object.Model = ModelFromJson( Value, Warnings, Where );
 				else if ( Key == "Billboard" && Value.is_object() ) Object.Billboard = BillboardFromJson( Value, Warnings, Where );
 				else if ( Key == "Sound" && Value.is_object() ) Object.Sound = SoundFromJson( Value );
 				else if ( Key == "Effect" && Value.is_object() ) Object.Effect = EffectFromJson( Value );

@@ -106,7 +106,7 @@ namespace
 	}
 
 	// 入れ子のワールド（Prefab 部品）の中身を描く。描けたら true（読み込めない・深すぎる・循環なら false）
-	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, TArray<FString>& Stack, TSet<int32>& SeenMeshes )
+	bool RecordPrefabContents( FDrawContext& Draw, FState& S, const FString& Path, const FTransform& Host, TArray<FString>& Stack, TSet<int32>& SeenMeshes, TSet<int32>& SeenModelEffects )
 	{
 		FAssetEditorInfo* Info = S.AssetInfo.Get();
 		if ( Info == nullptr || Path.IsEmpty() || Stack.Num() >= WorldMaxPrefabDepth ) return false;
@@ -130,15 +130,12 @@ namespace
 				SeenMeshes.Add( MeshKey );
 				NWorldEditorUI::RecordMeshObject( S, Object, Placed, Draw, MeshKey );
 			}
-			if ( Object.Model.IsSet() )
-			{
-				if ( const TSharedPtr<CModelInstance> Instance = Info->GetModelInstance( Object.Model.GetValue().Path ) ) Draw.Model( Instance->GetHandle(), Placed.ToMatrix() );
-			}
+			if ( Object.Model.IsSet() ) NWorldEditorUI::RecordModelObject( S, Object, Placed, Draw, MakeNestedMeshKey( Key, Object.Id ), SeenModelEffects );
 			if ( Object.Billboard.IsSet() )
 			{
 				if ( const TSharedPtr<CTexture> Texture = Info->GetTexture( Object.Billboard.GetValue().Texture ); Texture.IsValid() && Texture->GetHandle() >= 0 ) NWorld::MakeBillboard( Object.Billboard.GetValue(), Texture ).Record( Draw, Placed );
 			}
-			if ( Object.Prefab.IsSet() ) RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, Stack, SeenMeshes );
+			if ( Object.Prefab.IsSet() ) RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, Stack, SeenMeshes, SeenModelEffects );
 		}
 		Stack.RemoveAt( Stack.Num() - 1 );
 		return true;
@@ -158,6 +155,7 @@ namespace
 
 		if ( S.bShowGrid ) RecordGrid( Draw, S.Session.Camera );
 		TSet<int32> SeenMeshes;
+		TSet<int32> SeenModelEffects;
 
 		for ( int32 Index = 0; Index < World.Objects.Num(); ++Index )
 		{
@@ -176,19 +174,12 @@ namespace
 			if ( Object.Prefab.IsSet() && Object.bEnabled )
 			{
 				TArray<FString> Stack;
-				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, Stack, SeenMeshes ) ) bShownModel = true;
+				if ( RecordPrefabContents( Draw, S, Object.Prefab.GetValue().Path, Placed, Stack, SeenMeshes, SeenModelEffects ) ) bShownModel = true;
 			}
 
 			if ( Object.bEnabled && Info != nullptr )
 			{
-				if ( Object.Model.IsSet() )
-				{
-					if ( const TSharedPtr<CModelInstance> Instance = Info->GetModelInstance( Object.Model.GetValue().Path ) )
-					{
-						Draw.Model( Instance->GetHandle(), Placed.ToMatrix() );
-						bShownModel = true;
-					}
-				}
+				if ( NWorldEditorUI::RecordModelObject( S, Object, Placed, Draw, Object.Id, SeenModelEffects ) ) bShownModel = true;
 				if ( Object.Billboard.IsSet() )
 				{
 					if ( const TSharedPtr<CTexture> Texture = Info->GetTexture( Object.Billboard.GetValue().Texture ); Texture.IsValid() && Texture->GetHandle() >= 0 )
@@ -269,6 +260,7 @@ namespace
 			}
 		}
 		NWorldEditorUI::PruneMeshViews( S, SeenMeshes );
+		NWorldEditorUI::PruneModelEffectViews( S, SeenModelEffects );
 	}
 
 	void RenderScene( FState& S )
@@ -302,6 +294,7 @@ namespace
 		SetCameraPositionAndTargetAndUpVec( Camera.GetEye(), Camera.Target, FVector3::Up );
 		// 材質meshの表示時間を現在frameへ反映してからscene commandを記録する。
 		NWorldEditorUI::UpdateMeshMaterialPreviews( S, ImGui::GetIO().DeltaTime );
+		NWorldEditorUI::UpdateModelEffectPreviews( S, ImGui::GetIO().DeltaTime );
 
 		FDrawBuffer Buffer;
 		FDrawContext Draw( Buffer );

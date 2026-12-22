@@ -84,6 +84,16 @@ namespace NWorldEditorUI
 	void DrawMeshToolbar( FWorldEditorState& S );
 	// Inspector の Mesh 部品の中身（大きさ・材質）
 	void DrawMeshComponentBody( FWorldEditorState& S, const FWorldObject& Object );
+
+	// モデルの材質効果（WorldEditorModelEffect.cpp）
+	// Model 部品を描く。材質効果が有効で準備できれば効果で、それ以外は通常のモデルで描く。モデルを描けたら true。Seen には効果を持つ鍵を足す
+	bool RecordModelObject( FWorldEditorState& S, const FWorldObject& Object, const FTransform& Placed, FDrawContext& Draw, int32 CacheKey, TSet<int32>& Seen );
+	// 記録前に model 材質 preview の時計を一度だけ進める。
+	void UpdateModelEffectPreviews( FWorldEditorState& S, float32 DeltaTime );
+	// このフレームに効果を持っていた鍵以外の、準備した資源を捨てる
+	void PruneModelEffectViews( FWorldEditorState& S, const TSet<int32>& Seen );
+	// Inspector の Model 部品の中の、材質効果の欄
+	void DrawModelMaterialEffectSection( FWorldEditorState& S, const FWorldObject& Object );
 }
 
 #endif

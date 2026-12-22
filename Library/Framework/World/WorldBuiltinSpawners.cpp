@@ -15,6 +15,21 @@
 //=============================================================================
 namespace
 {
+	// 保存したモデル材質効果をこの個体の Animator へ準備する。準備できなければ通常のモデル描画で置き、理由を警告する。
+	void PrepareModelMaterialEffect( FWorldSpawnContext& Context, const FWorldModel& Spec, FModelAnimator& Animator )
+	{
+		if ( !Spec.Effect.Material.bEnabled ) return;
+		if ( !Spec.Clip.IsEmpty() ) Context.Warn( "the model's material effect is not drawn while an animation clip is attached; the model is drawn normally" );
+		// 効果の命令を実行する、このシーンの描画実行先。
+		const IDrawExecutor* Executor = Context.Scene.GetDrawExecutor();
+		// 効果が参照する画像を置くときに一度だけ読む窓口。
+		const auto LoadTexture = [&Context]( const FString& Path ) { return Context.Assets->LoadTexture( Path ); };
+		if ( Executor == nullptr || !Animator.PrepareMaterialEffect( Spec.EffectMaterial, Spec.Effect, LoadTexture, *Executor, Spec.bEffectTwoSided ) )
+		{
+			Context.Warn( FString::Printf( "the effect could not be applied to material %d of the model '%s' (see the log); the model is drawn normally", Spec.EffectMaterial, *Spec.Path ) );
+		}
+	}
+
 	void SpawnModel( FWorldSpawnContext& Context )
 	{
 		if ( !Context.Definition.Model.IsSet() ) return;
@@ -56,6 +71,7 @@ namespace
 
 		Animator.Speed = Spec.Speed;
 		if ( !Spec.Clip.IsEmpty() && !Animator.Play( Spec.Clip, 0.0f ) ) Context.Warn( "the model has no clip named '" + Spec.Clip + "'" );
+		PrepareModelMaterialEffect( Context, Spec, Animator );
 		Context.Object.AddData( Animator );
 	}
 

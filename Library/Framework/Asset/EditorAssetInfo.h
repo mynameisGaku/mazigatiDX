@@ -32,6 +32,8 @@ public:
 	// 画面に出すための、読み込み済みのモデル（自分用のインスタンス。同じインスタンスを、行列を変えて何度でも描ける）と画像。読み込めなければ nullptr
 	TSharedPtr<CModelInstance> GetModelInstance( const FString& Path ) const;
 	TSharedPtr<CTexture> GetTexture( const FString& Path ) const;
+	// モデルの材質の数。静的な面データを取れないモデル（未読み込み・backend非対応など）は -1
+	int32 GetModelMaterialCount( const FString& Path ) const;
 
 	// 覚えたものをすべて捨てる（次の問い合わせで読み直す）
 	void Clear();
@@ -51,4 +53,5 @@ private:
 	mutable TMap<FString, TSharedPtr<CTexture>> Textures;   // 読み込めなかったものは、空のポインタで覚える
 	mutable TMap<FString, TSharedPtr<FEditorCollisionMesh>> Meshes;   // 同じく（取れなかったものは、空のポインタ）
 	mutable TMap<FString, TSharedPtr<CWorldAsset>> Worlds;            // 入れ子のワールド。同じく
+	mutable TMap<FString, int32> MaterialCounts;                      // モデルの材質の数。面データの取得は重いので覚える（取れなければ -1）
 };

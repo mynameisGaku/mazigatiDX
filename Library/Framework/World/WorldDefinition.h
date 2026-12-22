@@ -135,6 +135,12 @@ struct FWorldModel
 	FString Animations;           // アニメーション集（.modelanim.json）。空なら、モデルのファイルに入っているアニメーション
 	FString Clip;                 // 最初に再生するクリップの名前。空なら再生しない
 	float32 Speed = 1.0f;         // 再生の速さ
+	int32 EffectMaterial = 0;     // 材質効果を付ける元モデルの材質番号（静的モデルだけ）
+	bool bEffectTwoSided = false; // 材質効果を面の裏側にも描くか
+	FMeshMaterialEffectDefinition Effect;   // 選んだ 1 材質の時間変化効果。Material.bEnabled が false なら通常のモデル描画
+
+	// 材質効果の項目がどれか 1 つでも既定値と違うか（違うときだけ保存し、検証する）
+	bool HasMaterialEffectSettings() const { return EffectMaterial != 0 || bEffectTwoSided || !Effect.IsDefault(); }
 };
 
 // 画像（板）
