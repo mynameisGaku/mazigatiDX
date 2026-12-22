@@ -48,6 +48,9 @@ public:
 	bool RequestScreenshot( const FString& Path, int32 DelayFrames = 0 ) override;
 	void SetFrameCaptureSink( IFrameCaptureSink* Sink ) override;
 	bool IsExitRequested() const override;
+	void RequestClose() override;
+	void SetCloseConfirmationEnabled( bool bEnabled ) override;
+	bool TakeCloseRequest() override;
 
 	float32 GetDeltaTime() const override;  // 最大 0.25 秒
 	float64 GetTime() const override;
@@ -102,6 +105,8 @@ private:
 	bool bImGuiActive   = false;
 	bool bInFrame       = false;
 	bool bExitRequested = false;
+	bool bCloseConfirmation = false; // ×ボタンなどの終了操作を保留にする
+	bool bCloseRequested = false;    // まだ受け取られていない終了操作
 
 	CImGuiLayoutSettings LayoutSettings; // 文脈の破棄までレイアウトの保存先を保持する。
 	CImGuiViewportScheduler Viewports; // 外部窓の更新頻度と表示順。

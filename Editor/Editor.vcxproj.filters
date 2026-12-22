@@ -13,6 +13,9 @@
     <ClCompile Include="Source\Application\EditorApplication.cpp">
       <Filter>Source\Application</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Application\EditorExitConfirmation.cpp">
+      <Filter>Source\Application</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\EditorWorkspace.cpp">
       <Filter>Source\Application</Filter>
     </ClCompile>
@@ -28,6 +31,9 @@
       <Filter>Source\Play</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\EditorApplication.h">
+      <Filter>Source\Application</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\EditorExitConfirmation.h">
       <Filter>Source\Application</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\EditorWorkspace.h">

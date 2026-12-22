@@ -10,7 +10,7 @@
 
 |分類|項目数|Unreviewed|Missing|Partial|Implemented|Verified|Excluded|
 |---|---:|---:|---:|---:|---:|---:|---:|
-|API|442|9|1|205|225|0|2|
+|API|445|9|1|208|225|0|2|
 |Draw|109|0|0|65|40|4|0|
 |Sample|37|28|0|7|2|0|0|
 |Editor|11|11|0|0|0|0|0|
@@ -236,24 +236,27 @@
 |[API.IPhysicsQuery.Sweep](../Library/Core/Interfaces/Physics/IPhysicsQuery.h#L44)|Implemented|R9|既存の自己確認とDxLib／DX12／Nullの起動・呼出・通知・終了を比較|GPUを所有しない共通実装／callback契約。DX12構成の回帰検査は未完了||
 |[API.IPlatform.BeginFrame](../Library/Core/Interfaces/Platform/IPlatform.h#L25)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
 |[API.IPlatform.EndFrame](../Library/Core/Interfaces/Platform/IPlatform.h#L26)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetDeltaTime](../Library/Core/Interfaces/Platform/IPlatform.h#L34)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetFPS](../Library/Core/Interfaces/Platform/IPlatform.h#L37)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetFrameCount](../Library/Core/Interfaces/Platform/IPlatform.h#L36)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetScreenHeight](../Library/Core/Interfaces/Platform/IPlatform.h#L43)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetScreenWidth](../Library/Core/Interfaces/Platform/IPlatform.h#L42)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetTime](../Library/Core/Interfaces/Platform/IPlatform.h#L35)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetWindowMode](../Library/Core/Interfaces/Platform/IPlatform.h#L45)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.GetWindowTitle](../Library/Core/Interfaces/Platform/IPlatform.h#L50)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetDeltaTime](../Library/Core/Interfaces/Platform/IPlatform.h#L45)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetFPS](../Library/Core/Interfaces/Platform/IPlatform.h#L48)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetFrameCount](../Library/Core/Interfaces/Platform/IPlatform.h#L47)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetScreenHeight](../Library/Core/Interfaces/Platform/IPlatform.h#L54)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetScreenWidth](../Library/Core/Interfaces/Platform/IPlatform.h#L53)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetTime](../Library/Core/Interfaces/Platform/IPlatform.h#L46)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetWindowMode](../Library/Core/Interfaces/Platform/IPlatform.h#L56)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.GetWindowTitle](../Library/Core/Interfaces/Platform/IPlatform.h#L61)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
 |[API.IPlatform.IsExitRequested](../Library/Core/Interfaces/Platform/IPlatform.h#L29)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
 |[API.IPlatform.IsInitialized](../Library/Core/Interfaces/Platform/IPlatform.h#L23)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.IsMouseCursorVisible](../Library/Core/Interfaces/Platform/IPlatform.h#L56)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.IsMouseCursorVisible](../Library/Core/Interfaces/Platform/IPlatform.h#L67)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.RequestClose](../Library/Core/Interfaces/Platform/IPlatform.h#L36)|Partial|R8|閉じるボタン・Alt+F4・終了操作から、確認の有無に応じて終了または要求の保持になることをWindowsで比較|DX12とDxLibに実装あり。DX12の実機確認は未実施|Library/Platform/DX12/Window/DX12PlatformSubsystem.cpp; Library/Platform/DxLib/DxLibBackendSubsystem.cpp; Editor/Source/Application/EditorExitConfirmation.cpp|
 |[API.IPlatform.RequestExit](../Library/Core/Interfaces/Platform/IPlatform.h#L28)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.RequestScreenshot](../Library/Core/Interfaces/Platform/IPlatform.h#L64)|Missing|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.SetFrameCaptureSink](../Library/Core/Interfaces/Platform/IPlatform.h#L66)|Implemented|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|主画面のゲーム描画とUI込みをRGBA8で通知。段階の順序・番号と通知中の解除、PNG/GIF保存を検査|Docs/DX12_CAPTURE.md; dx12-capture|
-|[API.IPlatform.SetMouseCursorVisible](../Library/Core/Interfaces/Platform/IPlatform.h#L57)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.SetWindowMode](../Library/Core/Interfaces/Platform/IPlatform.h#L46)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.SetWindowTitle](../Library/Core/Interfaces/Platform/IPlatform.h#L51)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
-|[API.IPlatform.ToggleFullscreen](../Library/Core/Interfaces/Platform/IPlatform.h#L48)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.RequestScreenshot](../Library/Core/Interfaces/Platform/IPlatform.h#L75)|Missing|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.SetCloseConfirmationEnabled](../Library/Core/Interfaces/Platform/IPlatform.h#L38)|Partial|R8|有効時は閉じる操作で終了せず、無効時はすぐ終了することをWindowsで比較|DX12とDxLibに実装あり。DX12の実機確認は未実施|Library/Platform/DX12/Window/DX12PlatformSubsystem.cpp; Library/Platform/DxLib/DxLibBackendSubsystem.cpp; Editor/Source/Application/EditorExitConfirmation.cpp|
+|[API.IPlatform.SetFrameCaptureSink](../Library/Core/Interfaces/Platform/IPlatform.h#L77)|Implemented|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|主画面のゲーム描画とUI込みをRGBA8で通知。段階の順序・番号と通知中の解除、PNG/GIF保存を検査|Docs/DX12_CAPTURE.md; dx12-capture|
+|[API.IPlatform.SetMouseCursorVisible](../Library/Core/Interfaces/Platform/IPlatform.h#L68)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.SetWindowMode](../Library/Core/Interfaces/Platform/IPlatform.h#L57)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.SetWindowTitle](../Library/Core/Interfaces/Platform/IPlatform.h#L62)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
+|[API.IPlatform.TakeCloseRequest](../Library/Core/Interfaces/Platform/IPlatform.h#L40)|Partial|R8|閉じる要求を1回だけ受け取れることをWindowsで比較|DX12とDxLibに実装あり。DX12の実機確認は未実施|Library/Platform/DX12/Window/DX12PlatformSubsystem.cpp; Library/Platform/DxLib/DxLibBackendSubsystem.cpp; Editor/Source/Application/EditorExitConfirmation.cpp|
+|[API.IPlatform.ToggleFullscreen](../Library/Core/Interfaces/Platform/IPlatform.h#L59)|Partial|R8|起動・終了、時間・frame、窓modeとtitle、focus、撮影をWindowsで比較|DX12窓とフレームの処理あり。撮影・排他全画面等の対応は未完了||
 |[API.IPlatformFileSystem.EnsureDirectory](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L15)|Implemented|R8|日本語名の入れ子の作成と再利用を調べる|Windows が親フォルダから順に作成する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp|
 |[API.IPlatformFileSystem.GetCurrentLocalTime](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L29)|Implemented|R8|現地時刻の年月日と時分秒をログのファイル名で確認する|Windows の現地時刻を FFileTime へ変換する|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Library/Platform/System/LogArchive.cpp; Library/Core/File/FileTime.cpp|
 |[API.IPlatformFileSystem.GetFileSize](../Library/Core/Interfaces/Platform/IPlatformFileSystem.h#L25)|Implemented|R8|日本語名のファイルと空ファイルのバイト数を照合する|ディレクトリや属性照会の失敗では -1 を返す|Library/Platform/Windows/File/WindowsFileSystem.cpp; Library/Platform/System/FileSystem.cpp; Source/SelfTest/AssetSelfTestCoreString.cpp; Source/SelfTest/AssetSelfTestCoreFile.cpp|

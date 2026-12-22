@@ -920,6 +920,11 @@ bool NDebugUI::OpenAIEditorFile( FAIEditorState& State, const FString& AssetPath
 	return OpenTab( State, Tab, AssetPath );
 }
 
+bool NDebugUI::SaveAIEditorFile( FAIEditorState& State, EAIEditorTab Tab )
+{
+	return SaveTab( State, Tab, PathOf( State, Tab ) );
+}
+
 void NDebugUI::DrawAIEditor( FAIEditorState& S, bool* pOpen )
 {
 	const ImGuiViewport* MainViewport = ImGui::GetMainViewport();

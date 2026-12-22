@@ -58,6 +58,7 @@
     <ClCompile Include="Source\LiveCoding\EditorLiveCoding.cpp" />
     <ClCompile Include="Source\Play\EditorPlaySession.cpp" />
     <ClCompile Include="Source\Application\EditorApplication.cpp" />
+    <ClCompile Include="Source\Application\EditorExitConfirmation.cpp" />
     <ClCompile Include="Source\Application\EditorWorkspace.cpp" />
     <ClCompile Include="Source\Scene\EditorScene.cpp" />
   </ItemGroup>
@@ -65,6 +66,7 @@
     <ClInclude Include="Source\LiveCoding\EditorLiveCoding.h" />
     <ClInclude Include="Source\Play\EditorPlaySession.h" />
     <ClInclude Include="Source\Application\EditorApplication.h" />
+    <ClInclude Include="Source\Application\EditorExitConfirmation.h" />
     <ClInclude Include="Source\Application\EditorWorkspace.h" />
     <ClInclude Include="Source\Scene\EditorScene.h" />
   </ItemGroup>

@@ -123,6 +123,7 @@
     <ClCompile Include="..\Library\DebugUI\Asset\SpriteSheetEditorPreview.cpp" />
     <ClCompile Include="..\Library\DebugUI\Asset\SpriteSheetEditorTabs.cpp" />
     <ClCompile Include="..\Library\DebugUI\Asset\SpriteSheetEditorTimeline.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Asset\UnsavedDocuments.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\DebugViewPanel.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\EditorCommon.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\EditorCulture.cpp" />
@@ -1144,6 +1145,7 @@
     <ClInclude Include="..\Library\DebugUI\Asset\SoundEditorInternal.h" />
     <ClInclude Include="..\Library\DebugUI\Asset\SpriteSheetEditor.h" />
     <ClInclude Include="..\Library\DebugUI\Asset\SpriteSheetEditorInternal.h" />
+    <ClInclude Include="..\Library\DebugUI\Asset\UnsavedDocuments.h" />
     <ClInclude Include="..\Library\DebugUI\Common\DebugViewPanel.h" />
     <ClInclude Include="..\Library\DebugUI\Common\EditorCommon.h" />
     <ClInclude Include="..\Library\DebugUI\Common\EditorCulture.h" />

@@ -110,6 +110,8 @@ namespace NDebugUI
 	bool OpenModelAnimationFile( FModelAnimationEditorState& State, const FString& AssetPath );
 	bool NewModelAnimationFromModel( FModelAnimationEditorState& State, const FString& ModelPath );
 	bool NewMotionPack( FModelAnimationEditorState& State, const FString& PreviewModelPath = FString() );
+	// 開いているファイルへ保存する。保存先が無い・保存できないときは false
+	bool SaveModelAnimationFile( FModelAnimationEditorState& State );
 	// 3D プレビューに使った画面を片付ける（アプリの終了前に）
 	void ReleaseModelAnimationEditor( FModelAnimationEditorState& State );
 }

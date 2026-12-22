@@ -163,6 +163,9 @@
     <ClCompile Include="..\Library\DebugUI\Asset\SpriteSheetEditorTimeline.cpp">
       <Filter>Library\DebugUI\Asset</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\Asset\UnsavedDocuments.cpp">
+      <Filter>Library\DebugUI\Asset</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\Common\DebugViewPanel.cpp">
       <Filter>Library\DebugUI\Common</Filter>
     </ClCompile>
@@ -3220,6 +3223,9 @@
       <Filter>Library\DebugUI\Asset</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Asset\SpriteSheetEditorInternal.h">
+      <Filter>Library\DebugUI\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\DebugUI\Asset\UnsavedDocuments.h">
       <Filter>Library\DebugUI\Asset</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Common\DebugViewPanel.h">

@@ -98,4 +98,6 @@ namespace NDebugUI
 	// ファイルを開く / 新規（コマンドラインや他のウィンドウから呼ぶ用）。失敗したら false（State.StatusMessage に理由）
 	bool OpenSpriteSheetFile( FSpriteSheetEditorState& State, const FString& AssetPath );
 	bool NewSpriteSheetFromTexture( FSpriteSheetEditorState& State, const FString& TexturePath );
+	// 開いているファイルへ保存する。保存先が無い・保存できないときは false
+	bool SaveSpriteSheetFile( FSpriteSheetEditorState& State );
 }
