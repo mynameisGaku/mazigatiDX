@@ -82,6 +82,7 @@ namespace
 		}
 		if ( Action == FEffectEditorState::EPending::Close )
 		{
+			State.Document.MarkSaved(); // 破棄した変更を未保存に数えない。次に開くと文書を作り直す。
 			NDebugUI::ReleaseEffectEditor( State );
 			State.bInitialized = false;
 			if ( pOpen != nullptr )
