@@ -3,6 +3,7 @@
 
 
 #include "Library/Core/Log/Log.h"
+#include "Library/Core/Time/PlatformTime.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Effect/EffectEditorInternal.h"
@@ -400,6 +401,9 @@ void NDebugUI::NewEffect( FEffectEditorState& State )
 	State.Document.Reset( FParticleEffectDefinition() );
 	NParticleEdit::SetProperties( State.Document, "NewEffect", 0.0f, true, 1u );
 	State.SelectedEmitter = NParticleEdit::AddEmitter( State.Document );
+	// 作った直後の状態を基準にする。何も変えていない文書を未保存として扱わず、元に戻す操作で最初のエミッターも消さない。
+	const FParticleEffectDefinition Initial = State.Document.Get();
+	State.Document.Reset( Initial );
 	State.SelectedForceField = 0;
 	State.FilePath.Empty();
 	State.SaveAsPath = "Effects/NewEffect.gxeffect";
@@ -534,16 +538,74 @@ void NDebugUI::RestartEffectPreview( FEffectEditorState& State )
 	State.Playback.Reset();
 	State.PlaybackRevision = ~0u;
 	State.FinishedTime = 0.0f;
+	State.PreviewElapsed = 0.0f;
 	State.PreviewMotionTime = 0.0f;
+}
+
+namespace
+{
+	// 試し再生をStep秒進める。生成位置の円運動も同じ時間だけ進める。
+	void AdvancePreview( FEffectEditorState& State, float32 Step )
+	{
+		if ( State.bPreviewMotion )
+		{
+			// 一周で折り返し、長時間開いたままでも位置の計算精度を保つ。
+			constexpr float32 CirclePeriod = 6.283185307f;
+			State.PreviewMotionTime = NMath::Fmod( State.PreviewMotionTime + Step, CirclePeriod );
+			State.Playback->SetTransform( NEffectEditorUI::GetPreviewEmitterTransform( State ) );
+		}
+		else
+		{
+			State.Playback->SetTransform( FTransform::Identity );
+		}
+		State.Playback->Update( Step );
+		State.PreviewElapsed += Step;
+	}
+
+	// 作り直した再生を、作り直す前の時刻まで早送りする。値を動かしている間も、出そろった粒子を見ながら調整できる。
+	void FastForwardPreview( FEffectEditorState& State )
+	{
+		constexpr float32 MaxSeconds = 12.0f; // 1回の変更でやり直す時間の上限。
+		constexpr float32 FineStep = 1.0f / 30.0f; // 短い早送りで使う刻み。
+		constexpr float32 MaxSteps = 120.0f; // これを超える長さは刻みを粗くする。
+		constexpr int64 BudgetMilliseconds = 30; // 粒子が多い文書で、入力を止めないための処理時間の上限。
+		const FParticleEffectDefinition& Definition = State.Document.Get();
+		float32 Goal = State.PreviewElapsed;
+		if ( Goal > MaxSeconds && Definition.bLoop && Definition.Duration > 0.0f )
+		{
+			// 繰り返しの中の時刻を保ったまま、過ぎた周を省く。前の周に出た粒子も残るよう、上限までの周は進める。
+			const float32 Phase = NMath::Fmod( Goal, Definition.Duration );
+			const float32 Laps = Phase < MaxSeconds ? NMath::Floor( ( MaxSeconds - Phase ) / Definition.Duration ) : 0.0f;
+			Goal = Phase + Laps * Definition.Duration;
+		}
+		Goal = NMath::Min( Goal, MaxSeconds );
+		State.PreviewElapsed = 0.0f;
+		State.PreviewMotionTime = 0.0f;
+		const float32 Step = NMath::Max( FineStep, Goal / MaxSteps );
+		const int64 EndTicks = NPlatformTime::GetTicks() + NPlatformTime::GetTicksPerSecond() * BudgetMilliseconds / 1000;
+		while ( Goal - State.PreviewElapsed > 1.0e-4f && NPlatformTime::GetTicks() < EndTicks )
+		{
+			AdvancePreview( State, NMath::Min( Step, Goal - State.PreviewElapsed ) );
+		}
+		// 途中で打ち切っても、続く変更で目標の時刻が縮み続けないようにする。
+		State.PreviewElapsed = Goal;
+	}
 }
 
 void NDebugUI::UpdateEffectEditor( FEffectEditorState& State, float32 DeltaTime )
 {
+	// 文書の変更で再生を作り直したか。最初からの再生では早送りしない。
+	bool bResumePreview = false;
 	if ( State.PlaybackRevision != State.Document.GetRevision() )
 	{
+		// 一度だけの再生が終わった後の変更は、最初から見せる。
+		if ( State.PlaybackRevision == ~0u || ( State.Playback.IsValid() && State.Playback->IsFinished() ) )
+		{
+			RestartEffectPreview( State );
+		}
+		bResumePreview = State.PreviewElapsed > 0.0f;
 		State.Playback.Reset();
 		State.FinishedTime = 0.0f;
-		State.PreviewMotionTime = 0.0f;
 		State.PlaybackRevision = State.Document.GetRevision();
 		State.Issues = State.Document.Get().Validate();
 		// 選択が削除・取り消しで範囲外になった場合だけ補正する。
@@ -569,6 +631,10 @@ void NDebugUI::UpdateEffectEditor( FEffectEditorState& State, float32 DeltaTime 
 		{
 			State.Playback->ClearTargetPosition();
 		}
+		if ( bResumePreview )
+		{
+			FastForwardPreview( State );
+		}
 	}
 	if ( !State.bPlaying || !State.Playback.IsValid() || !NMath::IsFinite( DeltaTime ) || DeltaTime <= 0.0f )
 	{
@@ -576,18 +642,7 @@ void NDebugUI::UpdateEffectEditor( FEffectEditorState& State, float32 DeltaTime 
 	}
 	// 長く止まっていた直後も、編集画面の粒子が一度に遠くへ飛ばないようにする。
 	const float32 Step = NMath::Clamp( DeltaTime, 0.0f, 0.1f ) * ( NMath::IsFinite( State.PreviewSpeed ) ? NMath::Clamp( State.PreviewSpeed, 0.0f, 4.0f ) : 1.0f );
-	if ( State.bPreviewMotion )
-	{
-		// 一周で折り返し、長時間開いたままでも位置の計算精度を保つ。
-		constexpr float32 CirclePeriod = 6.283185307f;
-		State.PreviewMotionTime = NMath::Fmod( State.PreviewMotionTime + Step, CirclePeriod );
-		State.Playback->SetTransform( NEffectEditorUI::GetPreviewEmitterTransform( State ) );
-	}
-	else
-	{
-		State.Playback->SetTransform( FTransform::Identity );
-	}
-	State.Playback->Update( Step );
+	AdvancePreview( State, Step );
 	if ( State.bRepeatPreview && State.Playback->IsFinished() )
 	{
 		State.FinishedTime += Step;

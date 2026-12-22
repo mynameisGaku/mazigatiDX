@@ -410,9 +410,23 @@ namespace
 			Emitter.Shape = static_cast<EParticleShape>( Shape );
 			bChanged = true;
 		}
-		bChanged |= TrackInputEnd( ImGui::DragFloat( "Radius (m)", &Emitter.ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat( "Cone angle (deg)", &Emitter.ConeAngle, 0.1f, 0.0f, 180.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
-		bChanged |= TrackInputEnd( ImGui::DragFloat3( "Box size (m)", &Emitter.BoxSize.x, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		// 選んだ形が使う値だけを表示し、隠した値は変えない。使わない値でも検査で不正になるものは、直せるように残す。
+		const bool bBox = Emitter.Shape == EParticleShape::Box;
+		const bool bInvalidRadius = !NMath::IsFinite( Emitter.ShapeRadius ) || Emitter.ShapeRadius < 0.0f;
+		const bool bInvalidConeAngle = !NMath::IsFinite( Emitter.ConeAngle ) || Emitter.ConeAngle < 0.0f || Emitter.ConeAngle > 180.0f;
+		const bool bInvalidBoxSize = !NMath::IsFinite( Emitter.BoxSize.x ) || !NMath::IsFinite( Emitter.BoxSize.y ) || !NMath::IsFinite( Emitter.BoxSize.z ) || Emitter.BoxSize.x < 0.0f || Emitter.BoxSize.y < 0.0f || Emitter.BoxSize.z < 0.0f;
+		if ( !bBox || bInvalidRadius )
+		{
+			bChanged |= TrackInputEnd( ImGui::DragFloat( "Radius (m)", &Emitter.ShapeRadius, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		}
+		if ( Emitter.Shape == EParticleShape::Cone || bInvalidConeAngle )
+		{
+			bChanged |= TrackInputEnd( ImGui::DragFloat( "Cone angle (deg)", &Emitter.ConeAngle, 0.1f, 0.0f, 180.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		}
+		if ( bBox || bInvalidBoxSize )
+		{
+			bChanged |= TrackInputEnd( ImGui::DragFloat3( "Box size (m)", &Emitter.BoxSize.x, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
+		}
 		bChanged |= TrackInputEnd( ImGui::DragFloat3( "Direction", &Emitter.Direction.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
 		bChanged |= TrackInputEnd( ImGui::DragFloat3( "Gravity", &Emitter.Gravity.x, 0.01f, -10000.0f, 10000.0f, "%.3f" ), S.Document );
 		bChanged |= TrackInputEnd( ImGui::DragFloat( "Drag", &Emitter.Drag, 0.01f, 0.0f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ), S.Document );
@@ -857,6 +871,44 @@ void NEffectEditorUI::DrawDefinitionPanel( FEffectEditorState& S )
 	ImGui::PopItemWidth();
 }
 
+namespace
+{
+	// 雷の試し再生だけに使う終点を操作する。
+	void DrawPreviewTargetControls( FEffectEditorState& S )
+	{
+		ImGui::Checkbox( "Enable preview target", &S.bPreviewTargetEnabled );
+		// 雷があるのに、試し再生の終点が無効なときの案内。
+		if ( !S.bPreviewTargetEnabled )
+		{
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビュー対象が無効", "Preview target off" ) );
+		}
+		if ( !NMath::IsFinite( S.PreviewTargetPosition.x ) || !NMath::IsFinite( S.PreviewTargetPosition.y ) || !NMath::IsFinite( S.PreviewTargetPosition.z ) )
+		{
+			ImGui::TextColored( ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ), "Preview target is invalid; reset it before editing." );
+			if ( ImGui::SmallButton( "Reset preview target" ) )
+			{
+				S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
+			}
+		}
+		else
+		{
+			ImGui::DragFloat3( "Preview target (world m)", &S.PreviewTargetPosition.x, 0.01f, -10000.0f, 10000.0f, "%.3f" );
+		}
+		if ( ImGui::Button( "Reset target" ) )
+		{
+			S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
+			S.bPreviewTargetEnabled = false;
+		}
+		ImGui::SameLine();
+		if ( ImGui::Button( "Focus target" ) )
+		{
+			S.bPreviewTargetCameraFocusPending = true;
+		}
+		ImGui::SameLine();
+		ImGui::Checkbox( "Target guides", &S.bShowPreviewTargetGuides );
+	}
+}
+
 // 試し再生の操作とカメラ入力を扱い、専用の描画先を画像として表示する。
 void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 {
@@ -879,36 +931,11 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	}
 	ImGui::SameLine();
 	ImGui::TextDisabled( "Preview only" );
-	ImGui::Checkbox( "Enable preview target", &S.bPreviewTargetEnabled );
-	// 動的終点つきの雷があるのに、試し再生の終点が無効なときの案内。
-	if ( !S.bPreviewTargetEnabled && NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
+	// 終点の操作は、終点を使う雷があるときだけ意味を持つ。
+	if ( NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
 	{
-		ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビュー対象が無効", "Preview target off" ) );
+		DrawPreviewTargetControls( S );
 	}
-	if ( !NMath::IsFinite( S.PreviewTargetPosition.x ) || !NMath::IsFinite( S.PreviewTargetPosition.y ) || !NMath::IsFinite( S.PreviewTargetPosition.z ) )
-	{
-		ImGui::TextColored( ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ), "Preview target is invalid; reset it before editing." );
-		if ( ImGui::SmallButton( "Reset preview target" ) )
-		{
-			S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
-		}
-	}
-	else
-	{
-		ImGui::DragFloat3( "Preview target (world m)", &S.PreviewTargetPosition.x, 0.01f, -10000.0f, 10000.0f, "%.3f" );
-	}
-	if ( ImGui::Button( "Reset target" ) )
-	{
-		S.PreviewTargetPosition = FVector3( 0.0f, 1.0f, 0.0f );
-		S.bPreviewTargetEnabled = false;
-	}
-	ImGui::SameLine();
-	if ( ImGui::Button( "Focus target" ) )
-	{
-		S.bPreviewTargetCameraFocusPending = true;
-	}
-	ImGui::SameLine();
-	ImGui::Checkbox( "Target guides", &S.bShowPreviewTargetGuides );
 	ImGui::SetNextItemWidth( 130.0f );
 	ImGui::SliderFloat( "Speed", &S.PreviewSpeed, 0.05f, 4.0f, "x%.2f", ImGuiSliderFlags_AlwaysClamp );
 	ImGui::SameLine();
