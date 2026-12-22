@@ -75,6 +75,8 @@ struct FEffectEditorState
 	bool bRepeatPreview = true;
 	// 一度だけの再生が終わってから、やり直すまでの経過秒。
 	float32 FinishedTime = 0.0f;
+	// 試し再生を始めてから進めた秒数。値を変えて再生を作り直したとき、同じ時刻の姿へ戻すために使う。
+	float32 PreviewElapsed = 0.0f;
 	// 試し再生だけに掛ける時間の倍率。
 	float32 PreviewSpeed = 1.0f;
 	// リボンの残像を見るため、試し再生だけ生成位置を円形に動かすか。
