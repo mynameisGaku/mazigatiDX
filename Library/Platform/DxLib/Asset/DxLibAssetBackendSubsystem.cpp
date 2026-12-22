@@ -14,6 +14,7 @@
 #include "Library/Platform/DxLib/DxLibTypes.h"
 #include "Library/Platform/DxLib/Render/DxLibVertex.h"
 
+#include <d3d11.h>
 #include <psapi.h>   // windows.h（DxLib.h が読み込む）より後に
 #include <d3dcompiler.h>
 
@@ -933,7 +934,40 @@ void CDxLibAssetBackendSubsystem::DeleteShader( int32 Shader )
 {
 	if ( Shader >= 0 )
 	{
+		RetainShadersInUse();
 		::DeleteShader( Shader );
+	}
+}
+
+void CDxLibAssetBackendSubsystem::RetainShadersInUse()
+{
+	// DxLib は、最後に描いたシェーダーのポインターを覚えていて、シェーダーを消しても忘れない。画面の転送（ScreenFlip）や RefreshDxLibDirect3DSetting で
+	// 設定し直すので、実体が消えていると落ちる。覚えているものは、いま設定されているものと同じなので、その参照を持って実体を残す
+	ID3D11DeviceContext* const Context = const_cast<ID3D11DeviceContext*>( static_cast<const ID3D11DeviceContext*>( GetUseDirect3D11DeviceContext() ) );
+	if ( Context == nullptr )
+	{
+		return;
+	}
+	ID3D11VertexShader* CurrentVertexShader = nullptr;
+	ID3D11PixelShader* CurrentPixelShader = nullptr;
+	Context->VSGetShader( &CurrentVertexShader, nullptr, nullptr );
+	Context->PSGetShader( &CurrentPixelShader, nullptr, nullptr );
+	ReleaseRetainedShaders();
+	RetainedVertexShader = CurrentVertexShader;
+	RetainedPixelShader = CurrentPixelShader;
+}
+
+void CDxLibAssetBackendSubsystem::ReleaseRetainedShaders()
+{
+	if ( RetainedVertexShader != nullptr )
+	{
+		RetainedVertexShader->Release();
+		RetainedVertexShader = nullptr;
+	}
+	if ( RetainedPixelShader != nullptr )
+	{
+		RetainedPixelShader->Release();
+		RetainedPixelShader = nullptr;
 	}
 }
 

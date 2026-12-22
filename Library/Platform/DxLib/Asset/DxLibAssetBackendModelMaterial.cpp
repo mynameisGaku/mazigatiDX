@@ -9,6 +9,7 @@
 
 void CDxLibAssetBackendSubsystem::Deinitialize()
 {
+	ReleaseRetainedShaders();
 	ModelMaterialGeometries.Empty();
 	NextModelMaterialGeometry = 1;
 	CAppSubsystem::Deinitialize();
