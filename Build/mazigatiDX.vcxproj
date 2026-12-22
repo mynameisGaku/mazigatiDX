@@ -142,6 +142,7 @@
     <ClCompile Include="..\Library\DebugUI\Log\ConsoleWindow.cpp" />
     <ClCompile Include="..\Library\DebugUI\Log\LogCategoryPanel.cpp" />
     <ClCompile Include="..\Library\DebugUI\Material\MaterialEditor.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Material\MaterialEditorEditing.cpp" />
     <ClCompile Include="..\Library\DebugUI\Material\MaterialPreviewSurface.cpp" />
     <ClCompile Include="..\Library\DebugUI\Profiler\ProfilerTimeline.cpp" />
     <ClCompile Include="..\Library\DebugUI\Profiler\ProfilerTimelineContinuous.cpp" />

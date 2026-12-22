@@ -34,6 +34,7 @@
 - UI のテーマのファイル（`.gxuitheme`。`CUIThemeLoader`。色・数・ブラシ・部品のスタイルと、スタイルの `Extends`）、そのホットリロード（`CUIThemeDocument`）、状態のブラシのなめらかな切り替え（スタイルの `TransitionDuration`。`CUIWidget::AdvanceTime`）、色の文字の読み取り（`FColor32::TryParseHex`）。
 - エフェクトの粒子を、Particle ドメインのマテリアルで描く（エミッターの `MaterialAsset`。`CMaterial::BeginParticles`・描画命令 `ShaderQuad3D`・組み込みの `Engine:/Materials/Particle`）。
 - マテリアルエディタ（`Editor.exe`。ノードのグラフ・プレビュー・診断・保存）と、サンプル `Materials`。
+- マテリアルエディタの、元に戻す・やり直す、複数のノードの選択、コピー・切り取り・貼り付け・複製と、線を空いた所で放してノードを足す操作。
 - チュートリアル（[Docs/TUTORIAL.md](TUTORIAL.md)。最初のゲームを作る）。
 - エンジン組み込みの素材の場所を書くファイル（`EngineContent.location`）。フレームワークとは別の場所に作ったゲームのプロジェクトから、`Engine:/` の素材を読める（`Tools/NewProject.ps1` が作る）。
 - 配布物を作るスクリプト（`Tools/PackageGame.ps1`。実行ファイル・DLL・`Config`・`Assets`・`EngineContent`・ライセンス文を、フォルダーと zip にまとめて、起動を確かめる）。
