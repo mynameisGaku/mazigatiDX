@@ -167,7 +167,7 @@ void NConsole::NBuiltin::RegisterConsoleCommands( FConsoleRegistry& Registry )
 				 return false;
 			 }
 			 Context.Print( "exiting..." );
-			 Platform->RequestExit();
+			 Platform->RequestClose();
 			 return true;
 		 },
 		 {}, CategoryConsole );

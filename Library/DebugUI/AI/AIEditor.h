@@ -153,4 +153,7 @@ namespace NDebugUI
 
 	// ファイルを開く（コマンドラインや他のウィンドウから呼ぶ用）。拡張子（.gxblackboard / .gxstate / .gxbt）でタブが決まる。失敗したら false（State.StatusMessage に理由）
 	bool OpenAIEditorFile( FAIEditorState& State, const FString& AssetPath );
+
+	// そのタブで開いているファイルへ保存する。保存先が無い・保存できないときは false
+	bool SaveAIEditorFile( FAIEditorState& State, EAIEditorTab Tab );
 }

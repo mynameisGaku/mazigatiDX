@@ -222,6 +222,11 @@ bool NDebugUI::NewMotionPack( FModelAnimationEditorState& State, const FString& 
 	return true;
 }
 
+bool NDebugUI::SaveModelAnimationFile( FModelAnimationEditorState& State )
+{
+	return SaveCurrent( State, State.FilePath );
+}
+
 void NDebugUI::ReleaseModelAnimationEditor( FModelAnimationEditorState& State )
 {
 	State.PreviewTarget.Reset();

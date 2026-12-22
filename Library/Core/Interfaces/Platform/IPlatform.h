@@ -29,6 +29,17 @@ public:
 	virtual bool IsExitRequested() const = 0;
 
 	//-------------------------------------------------------------------------
+	// 利用者の操作による終了（実装しなくてもよい）
+	//   ウィンドウを閉じる・終了の命令は RequestClose を呼ぶ。撮影後の自動終了などは RequestExit のまま。
+	//-------------------------------------------------------------------------
+	// 利用者が終了を頼んだ。確認が有効なら終了せずに依頼を覚え、無効ならそのまま終了する
+	virtual void RequestClose() { RequestExit(); }
+	// 有効にすると、RequestClose の依頼を TakeCloseRequest で受け取れる。確認の画面を出せる側だけが有効にする。未対応の実装では何もしない
+	virtual void SetCloseConfirmationEnabled( bool bEnabled ) { (void)bEnabled; }
+	// 覚えている終了の依頼を 1 回だけ受け取る
+	virtual bool TakeCloseRequest() { return false; }
+
+	//-------------------------------------------------------------------------
 	// 時間
 	//-------------------------------------------------------------------------
 	virtual float32 GetDeltaTime() const = 0;   // 前フレームからの経過秒

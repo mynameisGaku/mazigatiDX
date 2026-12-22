@@ -94,6 +94,9 @@ namespace NDebugUI
 	// 音のファイル（アセットのルートからの相対パス）を開く。読めない・未保存の加工が別のファイルにあるときは false（理由は State.StatusMessage）
 	bool OpenSoundFile( FSoundEditorState& State, const FString& AssetPath );
 
+	// State.SaveAsPath へ WAV で保存する（画面の「Save as WAV」と同じ。元のファイルは変えない）。保存できないときは false
+	bool SaveSoundFile( FSoundEditorState& State );
+
 	// ウィンドウを 1 つ出す。pOpen を渡すと、閉じるボタンが付く
 	void DrawSoundEditor( FSoundEditorState& State, bool* pOpen = nullptr );
 }

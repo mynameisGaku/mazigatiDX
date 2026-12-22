@@ -359,7 +359,7 @@ void CDebugOverlay::DrawDebugWindow( CGameInstance& Game )
 
 		if ( ImGui::Button( "Exit" ) )
 		{
-			Platform->RequestExit();
+			Platform->RequestClose();
 		}
 	}
 	ImGui::End();

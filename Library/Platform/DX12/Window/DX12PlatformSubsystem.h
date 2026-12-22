@@ -82,6 +82,12 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	void RequestExit() override;
 	// 終了要求を返す。
 	bool IsExitRequested() const override;
+	// 利用者の終了操作。確認が有効なら依頼を覚え、最小化しているウィンドウは元に戻す。
+	void RequestClose() override;
+	// 利用者の終了操作を保留にするか。無効にすると、覚えた依頼も捨てる。
+	void SetCloseConfirmationEnabled( bool bEnabled ) override;
+	// 覚えた終了の依頼を一度だけ返す。
+	bool TakeCloseRequest() override;
 	// 実時間での前フレームからの秒数。
 	float32 GetDeltaTime() const override;
 	// 起動からの秒数。
@@ -255,6 +261,8 @@ class CDX12PlatformSubsystem : public CAppSubsystem, public IPlatform, public IR
 	bool bWindowRenderPhase = false; // Presentと外部窓の間だけ、窓側がGPU接続を排他的に借りる。
 	bool bInFrame = false; // 描画記録中の印。
 	bool bExit = false; // 終了要求。
+	bool bCloseConfirmation = false; // 利用者の終了操作を保留にする印。
+	bool bCloseRequested = false; // まだ受け取られていない終了操作。
 	int32 NumConsecutiveDroppedFrames = 0; // 描画の内容が失敗して、表示しなかったフレームの連続回数（表示できたら 0 へ戻る。上限を超えて続くと、終了する）。
 	static constexpr int32 MaxConsecutiveDroppedFrames = 120; // 連続して表示しなくてよいフレームの数（約 2 秒）。デバイスの失敗は、数えずに、すぐ終了する。
 	int32 DropFrameForTest = -1; // 検査用（--dx12-drop-frame=<番号>）: そのフレームを、描画の内容の失敗として扱う。負なら、なし。

@@ -56,6 +56,11 @@ bool NDebugUI::OpenSoundFile( FSoundEditorState& S, const FString& AssetPath )
 	return true;
 }
 
+bool NDebugUI::SaveSoundFile( FSoundEditorState& State )
+{
+	return Save( State );
+}
+
 void NDebugUI::DrawSoundEditor( FSoundEditorState& S, bool* pOpen )
 {
 	RescanFiles( S );

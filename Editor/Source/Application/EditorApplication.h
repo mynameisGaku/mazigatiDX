@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "EditorExitConfirmation.h"
 #include "EditorWorkspace.h"
 #include "Library/DebugUI/Asset/AssetTools.h"
 #include "Library/DebugUI/DebugOverlay.h"
@@ -48,6 +49,7 @@ private:
 	bool bResetLayout = false; // メニューから復元を依頼したフレームでだけ配置を作り直す。
 	CDebugOverlay Overlay;
 	FAssetToolsState Tools;
+	CEditorExitConfirmation ExitConfirmation; // 未保存のまま閉じないようにする。
 	FContentDrawerState ContentDrawer; // 画面ごとに開閉し、再生の入力とは分ける。
 	CEditorPlaySession Play; // 編集中のデータとゲームの実行を別々に管理する。
 	CEditorLiveCoding LiveCoding; // ワールドを閉じる前に実行中のモジュールを解放する。

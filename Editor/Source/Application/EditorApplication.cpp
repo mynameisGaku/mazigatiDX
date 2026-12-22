@@ -3,6 +3,7 @@
 #include "EditorApplication.h"
 #include "EditorWorkspace.h"
 
+#include "Library/Core/Interfaces/Platform/IPlatform.h"
 #include "Library/Core/Log/Log.h"
 #include "Library/Core/Render/RenderLook.h"
 #include "Library/Core/Types/Numeric.h"
@@ -233,6 +234,11 @@ void CEditorApplication::OnInit()
 			NDebugUI::DrawConsoleWindow( EditorConsole, &bShowConsole );
 		}
 #endif
+		// ほかの画面の後に描き、同じフレームの編集も未保存として数える。
+		if ( IPlatform* Platform = GetAppSubsystem<IPlatform>() )
+		{
+			ExitConfirmation.Draw( *Platform, Tools );
+		}
 	};
 	Overlay.Init();
 	Overlay.SetDebugWindowVisible( false );
@@ -565,6 +571,10 @@ void CEditorApplication::OnDraw()
 
 void CEditorApplication::OnTerm()
 {
+	if ( IPlatform* Platform = GetAppSubsystem<IPlatform>() )
+	{
+		Platform->SetCloseConfirmationEnabled( false );
+	}
 	Play.Stop();
 	FDebugViewRegistry::Global().Unregister( "Collision" );
 	LiveCoding.Shutdown();

@@ -5,6 +5,7 @@
 #include "Source/LiveCoding/EditorLiveCoding.h"
 #include "Source/Play/EditorPlaySession.h"
 #include "Library/DebugUI/Asset/AssetTools.h"
+#include "Library/DebugUI/Asset/UnsavedDocuments.h"
 #include "Library/Framework/Engine/BackendInfo.h"
 #include "Library/DebugUI/Log/ConsoleWindow.h"
 #include "Library/Math/MathUtils.h"
@@ -745,7 +746,7 @@ bool NEditorWorkspace::Draw( FAssetToolsState& Tools, bool bReset, FConsoleWindo
 		{
 			ImGui::SetCursorPosX( Right - 198.0f );
 			ImGui::AlignTextToFramePadding();
-			const bool bDirty = Tools.WorldEditor.Session.Document.IsDirty() || Tools.SpriteSheet.Document.IsDirty() || Tools.ModelAnimation.Document.IsDirty() || Tools.EffectEditor.Document.IsDirty() || Tools.SoundEditor.bDirty || Tools.MaterialEditor.bDirty || Tools.AIEditor.Blackboard.IsDirty() || Tools.AIEditor.StateMachine.IsDirty() || Tools.AIEditor.BehaviorTree.IsDirty(); // 閉じたタブに残る変更も含める。
+			const bool bDirty = !NDebugUI::CollectUnsavedDocuments( Tools ).IsEmpty(); // 閉じたタブに残る変更も含める。
 			ImGui::TextDisabled( "%s     %.0f FPS     %s", *NBackendInfo::GetName(), IO.Framerate, bDirty ? Text( "未保存", "Modified" ) : Text( "変更なし", "No changes" ) );
 			ImGui::SameLine();
 		}

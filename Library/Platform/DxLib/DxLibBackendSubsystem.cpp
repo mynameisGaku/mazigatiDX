@@ -71,6 +71,8 @@ TResult<void> CDxLibBackendSubsystem::Init( const FWindowSettings& InSettings )
 
 	Settings       = InSettings;
 	bExitRequested = false;
+	bCloseConfirmation = false;
+	bCloseRequested = false;
 	if ( Settings.WindowMode != EWindowMode::Windowed )
 	{
 		LastFullscreenMode = Settings.WindowMode;
@@ -216,6 +218,11 @@ bool CDxLibBackendSubsystem::BeginFrame()
 			LOG( LogPlatform, Log, "Window closed by the user (ProcessMessage returned -1)" );
 			return false;
 		}
+	}
+	// 確認が有効な間は DxLib が自分で閉じないので、×ボタンをここで受け取る
+	if ( bCloseConfirmation && GetWindowUserCloseFlag( TRUE ) != 0 )
+	{
+		RequestClose();
 	}
 	if ( bExitRequested )
 	{
@@ -673,6 +680,43 @@ void CDxLibBackendSubsystem::RequestExit()
 bool CDxLibBackendSubsystem::IsExitRequested() const
 {
 	return bExitRequested;
+}
+
+void CDxLibBackendSubsystem::RequestClose()
+{
+	if ( !bCloseConfirmation )
+	{
+		RequestExit();
+		return;
+	}
+	bCloseRequested = true;
+	// 最小化したまま閉じる操作をしても、確認の画面が見えるようにする
+	const HWND Window = GetMainWindowHandle();
+	if ( Window != nullptr && IsIconic( Window ) )
+	{
+		ShowWindow( Window, SW_RESTORE );
+	}
+}
+
+void CDxLibBackendSubsystem::SetCloseConfirmationEnabled( bool bEnabled )
+{
+	bCloseRequested = bCloseRequested && bEnabled;
+	if ( bCloseConfirmation == bEnabled )
+	{
+		return;
+	}
+	bCloseConfirmation = bEnabled;
+	if ( bInitialized )
+	{
+		SetWindowUserCloseEnableFlag( bEnabled ? FALSE : TRUE );
+	}
+}
+
+bool CDxLibBackendSubsystem::TakeCloseRequest()
+{
+	const bool bRequested = bCloseRequested; // 受け取った依頼は残さない
+	bCloseRequested = false;
+	return bRequested;
 }
 
 float32 CDxLibBackendSubsystem::GetDeltaTime() const

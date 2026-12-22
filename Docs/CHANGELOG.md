@@ -5,6 +5,7 @@
 ## [未リリース]
 
 ### 追加
+- エディターの終了時の未保存確認。閉じるボタン・Alt+F4・Exit・`quit` で、9 種類の文書の未保存一覧と保存先を示し、保存して終了・保存せずに終了・キャンセルを選べる。`IPlatform` に `RequestClose`・`SetCloseConfirmationEnabled`・`TakeCloseRequest` を追加。
 - 専用描画スレッドのIsInRenderThread／RENDER_THREAD_ONLYとIRenderCommandQueue。開始と終了に識別を登録・解除し、ゲーム・共有ワーカー・別の所有者との区別を検査。
 - DX12の主画面のゲーム／UI記録、撮影、画像・バッファ・compute操作を専用側へ集約。APIに依存しない2D命令の所有コピーと64件単位の受渡し、同期結果の寿命保証、GPU提出と窓側Presentの分離を追加。外部窓は専用側とCPU完了で同期して排他的に接続。
 - 既存ジョブを共有する直列実行CJobPipe、同じ専用スレッドで処理するCCommandThread、CPU処理の区切りFTaskFence。受付上限・順序・自己待機拒否・期限付き完了確認・受付終了と全件実行を共通化し、ローカル／公式オンライン文書に基づくスレッド設計を追加。

@@ -41,7 +41,7 @@ namespace
 		{
 			if ( Message == WM_CLOSE )
 			{
-				Owner->RequestExit();
+				Owner->RequestClose();
 				return 0;
 			}
 			if ( Message == WM_SIZE )
@@ -301,6 +301,8 @@ void CDX12PlatformSubsystem::Deinitialize()
 	UnregisterClassW( L"MazigatiDX12", GetModuleHandleW( nullptr ) );
 	bInitialized = false;
 	bExit = false;
+	bCloseConfirmation = false;
+	bCloseRequested = false;
 	NumConsecutiveDroppedFrames = 0;
 	FrameCount = 0;
 	TotalTime = 0;
@@ -646,6 +648,31 @@ void CDX12PlatformSubsystem::RequestExit()
 bool CDX12PlatformSubsystem::IsExitRequested() const
 {
 	return bExit;
+}
+void CDX12PlatformSubsystem::RequestClose()
+{
+	if ( !bCloseConfirmation )
+	{
+		RequestExit();
+		return;
+	}
+	bCloseRequested = true;
+	// 最小化したまま閉じる操作をしても、確認の画面が見えるようにする。
+	if ( Window && IsIconic( static_cast<HWND>( Window ) ) )
+	{
+		ShowWindow( static_cast<HWND>( Window ), SW_RESTORE );
+	}
+}
+void CDX12PlatformSubsystem::SetCloseConfirmationEnabled( bool bEnabled )
+{
+	bCloseConfirmation = bEnabled;
+	bCloseRequested = bCloseRequested && bEnabled;
+}
+bool CDX12PlatformSubsystem::TakeCloseRequest()
+{
+	const bool bRequested = bCloseRequested; // 受け取った依頼は残さない。
+	bCloseRequested = false;
+	return bRequested;
 }
 float32 CDX12PlatformSubsystem::GetDeltaTime() const
 {

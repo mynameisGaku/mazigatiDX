@@ -227,6 +227,11 @@ bool NDebugUI::NewSpriteSheetFromTexture( FSpriteSheetEditorState& State, const 
 	return true;
 }
 
+bool NDebugUI::SaveSpriteSheetFile( FSpriteSheetEditorState& State )
+{
+	return SaveCurrent( State, State.FilePath );
+}
+
 void NDebugUI::DrawSpriteSheetEditor( FSpriteSheetEditorState& S, bool* pOpen )
 {
 	const ImGuiViewport* MainViewport = ImGui::GetMainViewport();
