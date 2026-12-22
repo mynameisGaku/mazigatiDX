@@ -164,7 +164,7 @@ namespace NModelAnimationEditorUI
 			ImGui::TextUnformatted( NEditorCulture::Text( "保存先 (*.gxmodelanim)", "Save path (*.gxmodelanim)" ) );
 			NDebugUI::InputString( "##SaveAs", S.SaveAsPath );
 			ImGui::Checkbox( "Also output referenced models as .mv1", &S.bExportMV1OnSave );
-			if ( ImGui::Button( "Save" ) && !S.SaveAsPath.IsEmpty() )
+			if ( NDebugUI::SaveAsButton( "Save", S.SaveAsPath, DefinitionExtension, S.FilePath ) && !S.SaveAsPath.IsEmpty() )
 			{
 				if ( SaveCurrent( S, S.SaveAsPath ) )
 				{

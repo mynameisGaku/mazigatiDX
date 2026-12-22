@@ -1160,6 +1160,14 @@ namespace
 			if ( S.MakePrefabPath.IsEmpty() )
 			{
 				S.MakePrefabPath = "Prefabs/NewPrefab.gxworld";
+				if ( const CAssetSubsystem* Assets = NWorldEditorUI::GetAssets() )
+				{
+					const FString Root = Assets->GetRootDirectory();
+					for ( int32 Number = 2; NFileSystem::FileExists( Root / S.MakePrefabPath ) || NFileSystem::DirectoryExists( Root / S.MakePrefabPath ); ++Number )
+					{
+						S.MakePrefabPath = FString::Printf( "Prefabs/NewPrefab%d.gxworld", Number );
+					}
+				}
 			}
 			ImGui::OpenPopup( NEditorCulture::Text( "プレハブを作成###WorldPrefab", "Create prefab###WorldPrefab" ) );
 		}
@@ -1169,7 +1177,7 @@ namespace
 			ImGui::SetNextItemWidth( 360.0f );
 			NDebugUI::InputString( "##MakePrefabPath", S.MakePrefabPath );
 			ImGui::BeginDisabled( S.MakePrefabPath.TrimStartAndEnd().IsEmpty() );
-			if ( ImGui::Button( NEditorCulture::Text( "作成", "Create" ) ) && NWorldEditorUI::MakePrefabFromSelection( S, S.MakePrefabPath ) )
+			if ( NDebugUI::SaveAsButton( NEditorCulture::Text( "作成", "Create" ), S.MakePrefabPath, ".gxworld", S.Session.FilePath ) && NWorldEditorUI::MakePrefabFromSelection( S, S.MakePrefabPath ) )
 			{
 				S.MakePrefabPath = FString();
 				ImGui::CloseCurrentPopup();
@@ -1193,7 +1201,9 @@ namespace
 				ImGui::TextWrapped( "%s", *S.StatusMessage );
 			}
 			ImGui::BeginDisabled( S.SaveAsPath.TrimStartAndEnd().IsEmpty() );
-			if ( ImGui::Button( NEditorCulture::Text( "保存", "Save" ) ) && NDebugUI::SaveWorldFile( S, S.SaveAsPath ) )
+			const char* SaveLabel = NEditorCulture::Text( "保存", "Save" );
+			const bool bSave = NWorldEdit::IsGenerated( S.Session.Document.Get() ) ? ImGui::Button( SaveLabel ) : NDebugUI::SaveAsButton( SaveLabel, S.SaveAsPath, ".gxworld", S.Session.FilePath ); // 生成したワールドは同名のファイルを置き換えない。
+			if ( bSave && NDebugUI::SaveWorldFile( S, S.SaveAsPath ) )
 			{
 				S.SaveAsPath = FString();
 				ImGui::CloseCurrentPopup();

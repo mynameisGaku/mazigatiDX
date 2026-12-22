@@ -19,6 +19,11 @@ namespace NDebugUI
 	bool InputString( const char* Label, FString& Value, ImGuiInputTextFlags Flags = 0 );
 	bool InputStringWithHint( const char* Label, const char* Hint, FString& Value, ImGuiInputTextFlags Flags = 0 );
 
+	// 名前を付けて保存するダイアログの保存ボタン。保存してよければ true を返す。
+	// Path に別のファイルがあれば、1 回目は警告を出し、置き換えるボタンが押されるまで false を返す。Path を変えると警告は消える。
+	// Extension は省略された拡張子を補って調べるため。CurrentPath（編集中のファイル）への保存は警告しない。
+	bool SaveAsButton( const char* Label, const FString& Path, const char* Extension, const FString& CurrentPath );
+
 	// 絞り込み付きの一覧で選んだときだけ Selected を更新する。複数の値が混在する間は選択印を付けない。
 	bool FileCombo( const char* Label, FString& Selected, const TArray<FString>& Files, const char* NoneText = "(none)", bool bAllowNone = false, bool bMultipleValues = false );
 
