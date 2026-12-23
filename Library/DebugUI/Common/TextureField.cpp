@@ -29,33 +29,33 @@ namespace
 		double LastUseTime = 0.0;
 	};
 
-	TArray<FThumbnail> GThumbnails;
+	// 探している間に配列が伸びても、受け取った側の参照が無効にならないように、1 つずつ別に持つ
+	TArray<TSharedPtr<FThumbnail>> GThumbnails;
 	int32 GLastLoadFrame = -1;
 
 	// まだ読み込んでいなければ nullptr。一覧を動かしても止まらないように、読み込みは 1 フレームに 1 枚まで
-	const FThumbnail* FindThumbnail( const FString& Path )
+	TSharedPtr<FThumbnail> FindThumbnail( const FString& Path )
 	{
-		FThumbnail* Found = nullptr;
-		for ( FThumbnail& Thumbnail : GThumbnails )
+		TSharedPtr<FThumbnail> Found;
+		for ( const TSharedPtr<FThumbnail>& Thumbnail : GThumbnails )
 		{
-			if ( Thumbnail.Path == Path )
+			if ( Thumbnail->Path == Path )
 			{
-				Found = &Thumbnail;
+				Found = Thumbnail;
 				break;
 			}
 		}
 		const double Now = ImGui::GetTime();
-		const bool bWantsLoad = Found == nullptr || ( !Found->Texture && Now - Found->LastTryTime > RetrySeconds );
+		const bool bWantsLoad = !Found || ( !Found->Texture && Now - Found->LastTryTime > RetrySeconds );
 		CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
 		if ( bWantsLoad && Assets != nullptr && GLastLoadFrame != ImGui::GetFrameCount() )
 		{
 			GLastLoadFrame = ImGui::GetFrameCount();
-			if ( Found == nullptr )
+			if ( !Found )
 			{
-				FThumbnail Added;
-				Added.Path = Path;
-				GThumbnails.Add( Added );
-				Found = &GThumbnails[GThumbnails.Num() - 1];
+				Found = MakeShared<FThumbnail>();
+				Found->Path = Path;
+				GThumbnails.Add( Found );
 			}
 			Found->LastTryTime = Now;
 			// 無いファイルを読むと毎回ログに残るので、先に調べる
@@ -64,20 +64,20 @@ namespace
 				Found->Texture = Assets->LoadTexture( Path );
 			}
 		}
-		if ( Found != nullptr )
+		if ( Found )
 		{
 			Found->LastUseTime = Now;
 		}
 		return Found;
 	}
 
-	bool IsUsable( const FThumbnail* Thumbnail )
+	bool IsUsable( const TSharedPtr<FThumbnail>& Thumbnail )
 	{
-		return Thumbnail != nullptr && Thumbnail->Texture && Thumbnail->Texture->GetHandle() >= 0 && Thumbnail->Texture->GetWidth() > 0 && Thumbnail->Texture->GetHeight() > 0;
+		return Thumbnail && Thumbnail->Texture && Thumbnail->Texture->GetHandle() >= 0 && Thumbnail->Texture->GetWidth() > 0 && Thumbnail->Texture->GetHeight() > 0;
 	}
 
 	// 縦横の比を保って、正方形の中に描く
-	void DrawThumbnail( const FThumbnail* Thumbnail, float32 Size )
+	void DrawThumbnail( const TSharedPtr<FThumbnail>& Thumbnail, float32 Size )
 	{
 		const ImVec2 Min = ImGui::GetCursorScreenPos();
 		const ImVec2 Max( Min.x + Size, Min.y + Size );
@@ -220,7 +220,7 @@ bool NDebugUI::TextureField( const char* Label, FString& Path, const TArray<FStr
 	const ImGuiStyle& Style = ImGui::GetStyle();
 	const float32 FieldWidth = ImGui::CalcItemWidth(); // ほかの欄と、右のラベルの位置をそろえる。
 	const float32 ThumbnailSize = ImGui::GetFrameHeight() + ImGui::GetTextLineHeight() + Style.ItemSpacing.y;
-	const FThumbnail* Thumbnail = Path.IsEmpty() ? nullptr : FindThumbnail( Path );
+	const TSharedPtr<FThumbnail> Thumbnail = Path.IsEmpty() ? TSharedPtr<FThumbnail>() : FindThumbnail( Path );
 	ImGui::PushID( Label );
 	ImGui::BeginGroup();
 	DrawThumbnail( Thumbnail, ThumbnailSize );
@@ -254,7 +254,7 @@ bool NDebugUI::TextureField( const char* Label, FString& Path, const TArray<FStr
 		{
 			ImGui::TextDisabled( "%d x %d", Thumbnail->Texture->GetWidth(), Thumbnail->Texture->GetHeight() );
 		}
-		else if ( Thumbnail != nullptr )
+		else if ( Thumbnail )
 		{
 			ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), "%s", NEditorCulture::Text( "見つかりません", "Missing" ) );
 		}
@@ -275,7 +275,7 @@ void NDebugUI::TickTextureThumbnails()
 	const double Now = ImGui::GetTime();
 	for ( int32 Index = GThumbnails.Num() - 1; Index >= 0; --Index )
 	{
-		if ( Now - GThumbnails[Index].LastUseTime > KeepSeconds )
+		if ( Now - GThumbnails[Index]->LastUseTime > KeepSeconds )
 		{
 			GThumbnails.RemoveAt( Index );
 		}
