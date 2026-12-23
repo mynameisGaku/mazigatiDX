@@ -65,8 +65,8 @@ namespace
 		State.LastScanTime = Now;
 		State.EffectFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxeffect" } );
 		State.TextureFiles = NDebugUI::ListTextureFiles( *Assets );
-		State.MaterialFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxmaterial" } );
-		for ( const FString& File : NFileSystem::ListFilesRecursive( Assets->GetEngineContentDirectory() / "Materials/Particle", { ".gxmaterial" } ) )
+		State.MaterialFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxmaterial", ".gxmaterialinstance" } );
+		for ( const FString& File : NFileSystem::ListFilesRecursive( Assets->GetEngineContentDirectory() / "Materials/Particle", { ".gxmaterial", ".gxmaterialinstance" } ) )
 		{
 			State.MaterialFiles.Add( "Engine:/Materials/Particle/" + File );
 		}
