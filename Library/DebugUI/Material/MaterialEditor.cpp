@@ -1739,15 +1739,22 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	// 右: プレビュー・ノードの設定・パラメーター。プレビューは、選ぶノードで位置が変わらないように、いちばん上に置く
 	if ( ImGui::BeginChild( "##right", ImVec2( RightWidth, Avail.y ), ImGuiChildFlags_Borders ) )
 	{
+		// パラメーターやピンの名前は自由に付けられるので、同じ名前の欄が混ざらないように、区分ごとに識別子を分ける
+		ImGui::PushID( "Preview" );
 		DrawPreview( State );
+		ImGui::PopID();
 		ImGui::Separator();
 		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "ノードの設定###SectionNode", "Node settings###SectionNode" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 		{
+			ImGui::PushID( "Node" );
 			bChanged = DrawDetails( State ) || bChanged;
+			ImGui::PopID();
 		}
 		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "パラメーター（プレビューの値）###SectionParameters", "Parameters (preview values)###SectionParameters" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 		{
+			ImGui::PushID( "Parameters" );
 			DrawParameters( State );
+			ImGui::PopID();
 		}
 	}
 	ImGui::EndChild();
