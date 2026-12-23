@@ -126,6 +126,7 @@
     <ClCompile Include="..\Library\DebugUI\Asset\UnsavedDocuments.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\DebugViewPanel.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\EditorCommon.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Common\TextureField.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\EditorCulture.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\ImGuiPropertyInspector.cpp" />
     <ClCompile Include="..\Library\DebugUI\Common\ImGuiTexture.cpp" />
@@ -1154,6 +1155,7 @@
     <ClInclude Include="..\Library\DebugUI\Asset\UnsavedDocuments.h" />
     <ClInclude Include="..\Library\DebugUI\Common\DebugViewPanel.h" />
     <ClInclude Include="..\Library\DebugUI\Common\EditorCommon.h" />
+    <ClInclude Include="..\Library\DebugUI\Common\TextureField.h" />
     <ClInclude Include="..\Library\DebugUI\Common\EditorCulture.h" />
     <ClInclude Include="..\Library\DebugUI\Common\EditorLog.h" />
     <ClInclude Include="..\Library\DebugUI\Common\ImGuiPropertyInspector.h" />

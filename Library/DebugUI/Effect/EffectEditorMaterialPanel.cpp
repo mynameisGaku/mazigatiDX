@@ -8,6 +8,7 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Effect/Particle/ParticleEffect.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -52,8 +53,11 @@ namespace
 			bChanged = true;
 		}
 		bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "消失と縁を使う", "Dissolve and edge" ), &Material.bDissolve ), State.Document );
-		bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "マスク画像", "Mask texture" ), Material.MaskTexture, State.TextureFiles, NEditorCulture::Text( "（内蔵ノイズ）", "(built-in noise)" ) ), State.Document );
-		bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "マスクのパス", "Mask path" ), Material.MaskTexture ), State.Document );
+		if ( NDebugUI::TextureField( NEditorCulture::Text( "マスク画像", "Mask texture" ), Material.MaskTexture, State.TextureFiles, NEditorCulture::Text( "（内蔵ノイズ）", "(built-in noise)" ) ) )
+		{
+			State.Document.EndEditSession();
+			bChanged = true;
+		}
 		float32 UVScale[2] = { Material.UVScale.x, Material.UVScale.y }; // 精度を保って編集する画像の反復率。
 		if ( TrackInputEnd( ImGui::DragFloat2( NEditorCulture::Text( "UV の倍率", "UV scale" ), UVScale, 0.01f, 0.001f, 128.0f, "%.9g", ImGuiSliderFlags_AlwaysClamp ), State.Document ) )
 		{
@@ -110,8 +114,11 @@ namespace
 			bChanged = true;
 		}
 		bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "UV のゆがみを使う", "Enable UV distortion" ), &Distortion.bEnabled ), State.Document );
-		bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "ノイズ画像", "Noise texture" ), Distortion.Texture, State.TextureFiles, NEditorCulture::Text( "（画像を選ぶ）", "(choose texture)" ) ), State.Document );
-		bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "ノイズのパス", "Noise path" ), Distortion.Texture ), State.Document );
+		if ( NDebugUI::TextureField( NEditorCulture::Text( "ノイズ画像", "Noise texture" ), Distortion.Texture, State.TextureFiles, NEditorCulture::Text( "（画像を選ぶ）", "(choose texture)" ) ) )
+		{
+			State.Document.EndEditSession();
+			bChanged = true;
+		}
 		// 二成分とも有限値なら保存範囲へ収めて表示する。
 		const bool bFiniteScale = NMath::IsFinite( Distortion.UVScale.x ) && NMath::IsFinite( Distortion.UVScale.y );
 		// 不正値をImGuiへ渡さない一時的な横・縦倍率。

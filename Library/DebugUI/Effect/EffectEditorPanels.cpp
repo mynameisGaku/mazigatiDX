@@ -7,6 +7,7 @@
 #include "Library/Framework/Render/Draw/DrawCommand.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Effect/Geometry/EffectPathGeometry.h"
 #include "Library/Framework/Render/Draw/DrawContext.h"
@@ -328,39 +329,15 @@ namespace
 		}
 		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "見た目###SectionAppearance", "Appearance###SectionAppearance" ), ImGuiTreeNodeFlags_DefaultOpen ) )
 		{
-			bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "画像", "Image" ), Emitter.Texture, S.TextureFiles, NEditorCulture::Text( "（ぼけた点）", "(soft dot)" ) ), S.Document );
-			bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "画像のパス", "Image path" ), Emitter.Texture ), S.Document );
-			if ( ImGui::SmallButton( NEditorCulture::Text( "ぼけた点を使う", "Use soft dot" ) ) )
+			if ( NDebugUI::TextureField( NEditorCulture::Text( "画像", "Image" ), Emitter.Texture, S.TextureFiles, NEditorCulture::Text( "（ぼけた点）", "(soft dot)" ) ) )
 			{
-				Emitter.Texture.Empty();
+				S.Document.EndEditSession(); // 選び直すたびに、1 回ずつ元に戻せるようにする。
 				bChanged = true;
 			}
-			// 四角形の粒子を描くマテリアル（Particle ドメインの .gxmaterial。空なら、使わない）。組み込みのものは、パスを直接書く（Engine:/Materials/Particle/Flame.gxmaterial など）
-			bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "マテリアル", "Material" ), Emitter.MaterialAsset, S.MaterialFiles, NEditorCulture::Text( "（なし）", "(none)" ) ), S.Document );
-			bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "マテリアルのパス", "Material path" ), Emitter.MaterialAsset ), S.Document );
-			if ( !Emitter.MaterialAsset.IsEmpty() )
+			// 四角形の粒子を描くマテリアル（Particle ドメインの .gxmaterial。空なら、使わない）
+			if ( NDebugUI::FileCombo( NEditorCulture::Text( "マテリアル", "Material" ), Emitter.MaterialAsset, S.MaterialFiles, NEditorCulture::Text( "（なし）", "(none)" ), true ) )
 			{
-				if ( ImGui::SmallButton( NEditorCulture::Text( "マテリアルを外す", "Use no material" ) ) )
-				{
-					Emitter.MaterialAsset.Empty();
-					bChanged = true;
-				}
-				ImGui::SameLine();
-				if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎", "Engine flame" ) ) )
-				{
-					Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
-					bChanged = true;
-				}
-				ImGui::SameLine();
-				if ( ImGui::SmallButton( NEditorCulture::Text( "標準の柔らかい光", "Engine soft glow" ) ) )
-				{
-					Emitter.MaterialAsset = "Engine:/Materials/Particle/SoftGlow.gxmaterial";
-					bChanged = true;
-				}
-			}
-			else if ( ImGui::SmallButton( NEditorCulture::Text( "標準の炎のマテリアルを使う", "Use engine flame material" ) ) )
-			{
-				Emitter.MaterialAsset = "Engine:/Materials/Particle/Flame.gxmaterial";
+				S.Document.EndEditSession();
 				bChanged = true;
 			}
 			// 定義の列挙値と同じ順序にある、合成方法の表示名。

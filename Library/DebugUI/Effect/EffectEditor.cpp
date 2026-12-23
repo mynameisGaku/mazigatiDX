@@ -7,6 +7,7 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/DebugUI/Effect/EffectEditorInternal.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Asset/Loading/AssetPathResolver.h"
@@ -62,8 +63,12 @@ namespace
 		}
 		State.LastScanTime = Now;
 		State.EffectFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxeffect" } );
-		State.TextureFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds" } );
+		State.TextureFiles = NDebugUI::ListTextureFiles( *Assets );
 		State.MaterialFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxmaterial" } );
+		for ( const FString& File : NFileSystem::ListFilesRecursive( Assets->GetEngineContentDirectory() / "Materials/Particle", { ".gxmaterial" } ) )
+		{
+			State.MaterialFiles.Add( "Engine:/Materials/Particle/" + File );
+		}
 		State.SheetFiles = NFileSystem::ListFilesRecursive( Assets->GetRootDirectory(), { ".gxsprite" } );
 	}
 

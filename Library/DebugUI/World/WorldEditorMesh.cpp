@@ -3,6 +3,7 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Core/Profiler/ProfilerScope.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/DebugUI/World/WorldEditorMeshMaterialPanel.h"
 #include "Library/Framework/Asset/EditorAssetInfo.h"
@@ -971,14 +972,10 @@ void NWorldEditorUI::DrawMeshComponentBody( FWorldEditorState& S, const FWorldOb
 			bool bChanged = false;
 			ImGui::TextUnformatted( NEditorCulture::Text( "画像", "Image" ) );
 			ImGui::SetNextItemWidth( -FLT_MIN );
-			bChanged = NDebugUI::FileCombo( "##Texture", Texture, S.TextureFiles, NEditorCulture::Text( "なし", "None" ) );
+			bChanged = NDebugUI::TextureField( "##Texture", Texture, S.TextureFiles, NEditorCulture::Text( "なし", "None" ) );
 			if ( bChanged )
 			{
 				NWorldEdit::EditObject( Session.Document, Id )->Mesh.GetValue().Materials[i].Texture = Texture;
-			}
-			if ( !Texture.IsEmpty() && S.AssetInfo.IsValid() && !S.AssetInfo->Exists( Texture ) )
-			{
-				ImGui::TextColored( ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ), NEditorCulture::Text( "未検出：%s", "Missing: %s" ), UI_TEXT( Texture ) );
 			}
 			float32 Tile = Material.Tile;
 			if ( ImGui::DragFloat( NEditorCulture::Text( "タイル幅 (m)", "Tile (m)" ), &Tile, 0.02f, 0.01f, 1000.0f, "%.2f" ) )

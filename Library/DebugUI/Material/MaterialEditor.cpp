@@ -10,6 +10,7 @@
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
 #include "Library/DebugUI/Common/ImGuiTexture.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Engine/Engine.h"
 #include "Library/Framework/Material/MaterialCompiler.h"
@@ -293,6 +294,48 @@ namespace
 }
 
 // ---- 操作 ----------------------------------------------------------------------------------------
+namespace
+{
+	// 既定の画像を読み込む。同じ画像は読み直さない。見つからなかった画像は、次に呼ばれたときに探し直す
+	void LoadPreviewTextures( FMaterialEditorState& State )
+	{
+		CAssetSubsystem* Assets = GetAppSubsystem<CAssetSubsystem>();
+		if ( !State.Material || Assets == nullptr )
+		{
+			return;
+		}
+		TArray<FMaterialEditorState::FPreviewTexture> Wanted;
+		const TArray<FMaterialTextureSlot> Slots = State.Material->GetProgram().Textures;
+		for ( const FMaterialTextureSlot& Slot : Slots )
+		{
+			if ( Slot.Source != EMaterialTextureSource::Parameter )
+			{
+				continue;
+			}
+			FMaterialEditorState::FPreviewTexture Texture;
+			Texture.Name = Slot.Name;
+			Texture.Path = Slot.DefaultPath;
+			Texture.MipMode = Slot.MipMode;
+			for ( const FMaterialEditorState::FPreviewTexture& Loaded : State.PreviewTextures )
+			{
+				Texture.bLoaded = Texture.bLoaded || ( Loaded.bLoaded && Loaded.Name == Texture.Name && Loaded.Path == Texture.Path && Loaded.MipMode == Texture.MipMode );
+			}
+			if ( !Texture.bLoaded )
+			{
+				TSharedPtr<CTexture> Image;
+				if ( !Texture.Path.IsEmpty() && Assets->ResolvePath( Texture.Path ).IsSet() )
+				{
+					Image = Texture.MipMode == ETextureMipMode::LinearData ? Assets->LoadTextureData( Texture.Path ) : Assets->LoadTexture( Texture.Path );
+				}
+				State.Material->SetTexture( Texture.Name, Image ); // 読めなければ、前の画像も外す。
+				Texture.bLoaded = Image.IsValid();
+			}
+			Wanted.Add( Texture );
+		}
+		State.PreviewTextures = Wanted;
+	}
+}
+
 void NMaterialEditorUI::Recompile( FMaterialEditorState& State )
 {
 	if ( State.Material )
@@ -302,7 +345,9 @@ void NMaterialEditorUI::Recompile( FMaterialEditorState& State )
 	else
 	{
 		State.Material = CMaterial::Create( State.Definition );
+		State.PreviewTextures.Empty();
 	}
+	LoadPreviewTextures( State );
 	State.Diagnostics = State.Material->GetDiagnostics();
 }
 
@@ -1176,7 +1221,7 @@ namespace
 		}
 		if ( Node->Kind == EMaterialNodeKind::TextureSample || Node->Kind == EMaterialNodeKind::TextureSampleTiled )
 		{
-			bChanged = NDebugUI::InputString( NEditorCulture::Text( "既定の画像", "Default texture" ), Node->TexturePath ) || bChanged;
+			bChanged = NDebugUI::TextureField( NEditorCulture::Text( "既定の画像", "Default texture" ), Node->TexturePath, State.TextureFiles, NEditorCulture::Text( "（画像を選ぶ）", "(choose texture)" ) ) || bChanged;
 			bool bLinearData = Node->TextureMipMode == ETextureMipMode::LinearData; // 色変換しないデータ画像か。
 			if ( ImGui::Checkbox( NEditorCulture::Text( "色ではない画像（法線・粗さなど）", "Linear data (normal / roughness / masks)" ), &bLinearData ) )
 			{
@@ -1513,6 +1558,8 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 		{
 			State.Files.Add( "Engine:/Materials/" + Built[Index] );
 		}
+		State.TextureFiles = NDebugUI::ListTextureFiles( *Assets );
+		LoadPreviewTextures( State ); // あとから置かれた画像も使う。
 	}
 
 	ImGui::SetNextWindowSize( ImVec2( 1500.0f, 800.0f ), ImGuiCond_FirstUseEver );

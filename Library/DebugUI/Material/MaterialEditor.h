@@ -33,6 +33,7 @@ struct FMaterialEditorState
 	FString SaveAsPath;
 	FString OpenSelection;
 	TArray<FString> Files;
+	TArray<FString> TextureFiles;
 	double LastScanTime = -100.0;
 	// 操作結果の文章
 	FString StatusMessage;
@@ -68,6 +69,16 @@ struct FMaterialEditorState
 	FMaterialDefinition HistoryBaseline; // 最後に編集を残したときの定義
 	FString SavedJson;                   // 保存した（開いた）ときの内容。同じ内容へ戻せば、未保存としない
 	bool bEditPending = false;           // まだ履歴に残していない変更があるか
+
+	// プレビューに読み込んだ既定の画像。Path・MipMode が変わったら読み直す
+	struct FPreviewTexture
+	{
+		FString Name;
+		FString Path;
+		ETextureMipMode MipMode = ETextureMipMode::Color;
+		bool bLoaded = false;
+	};
+	TArray<FPreviewTexture> PreviewTextures;
 
 	// プレビュー
 	FMaterialPreviewSurface Preview;

@@ -6,6 +6,7 @@
 #include "Library/Core/Types/CString.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/DebugUI/Effect/EffectEditorInternal.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
 #include "Library/Framework/Audio/AudioSubsystem.h"
@@ -556,6 +557,7 @@ void NDebugUI::DrawAssetTools( FAssetToolsState& State )
 		State.Browser.SelectedPath = OpenRequest;
 		State.WorldEditor.BrowserSelection = OpenRequest;
 	}
+	NDebugUI::TickTextureThumbnails();
 	NDebugUI::TickImGuiTextureCache();
 
 	if ( State.bShowSpriteSheetEditor )
@@ -817,5 +819,6 @@ void NDebugUI::ShutdownAssetTools( FAssetToolsState& State )
 	ReleaseWorldEditor( State.WorldEditor );
 	State.SpriteSheet.Sheet.Reset();
 	State.SpriteSheet.Preview = FSpriteAnimator();
+	NDebugUI::ClearTextureThumbnails();
 	NDebugUI::ClearImGuiTextureCache();
 }

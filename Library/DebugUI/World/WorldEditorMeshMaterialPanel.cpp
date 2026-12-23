@@ -6,6 +6,7 @@
 #include "Library/DebugUI/Effect/EffectEditorCurveInput.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Common/TextureField.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Engine/Engine.h"
 
@@ -146,9 +147,11 @@ bool NWorldEditorUI::DrawMaterialEffectDefinitionPanel( FMeshMaterialEffectDefin
 	FEffectMaterialDefinition& Material = Effect.Material;
 	bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "消失と縁を使う", "Dissolve and edge" ), &Material.bDissolve ), bInputEnded );
 	// 画像maskを一覧から選ぶ。
-	bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "マスク画像", "Mask texture" ), Material.MaskTexture, TextureFiles, NEditorCulture::Text( "（内蔵ノイズ）", "(built-in noise)" ) ), bInputEnded );
-	// 画像maskを相対pathで直接指定する。
-	bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "マスクのパス", "Mask path" ), Material.MaskTexture ), bInputEnded );
+	if ( NDebugUI::TextureField( NEditorCulture::Text( "マスク画像", "Mask texture" ), Material.MaskTexture, TextureFiles, NEditorCulture::Text( "（内蔵ノイズ）", "(built-in noise)" ) ) )
+	{
+		bInputEnded = true;
+		bChanged = true;
+	}
 	// 有限値だけをUV scale入力へ渡す。
 	float32 UVScale[2] = { SafeValue( Material.UVScale.x, 1.0f, 0.001f, 128.0f ), SafeValue( Material.UVScale.y, 1.0f, 0.001f, 128.0f ) };
 	if ( TrackInputEnd( ImGui::DragFloat2( NEditorCulture::Text( "UV の倍率", "UV scale" ), UVScale, 0.01f, 0.001f, 128.0f, "%.5g", ImGuiSliderFlags_AlwaysClamp ), bInputEnded ) )
@@ -195,8 +198,11 @@ bool NWorldEditorUI::DrawMaterialEffectDefinitionPanel( FMeshMaterialEffectDefin
 	// ノイズ画像の設定を独立して編集する。
 	FEffectUVDistortionDefinition& Distortion = Material.Distortion;
 	bChanged |= TrackInputEnd( ImGui::Checkbox( NEditorCulture::Text( "UV のゆがみを使う", "Enable UV distortion" ), &Distortion.bEnabled ), bInputEnded );
-	bChanged |= TrackInputEnd( NDebugUI::FileCombo( NEditorCulture::Text( "ノイズ画像", "Noise texture" ), Distortion.Texture, TextureFiles, NEditorCulture::Text( "（画像を選ぶ）", "(choose texture)" ) ), bInputEnded );
-	bChanged |= TrackInputEnd( NDebugUI::InputString( NEditorCulture::Text( "ノイズのパス", "Noise path" ), Distortion.Texture ), bInputEnded );
+	if ( NDebugUI::TextureField( NEditorCulture::Text( "ノイズ画像", "Noise texture" ), Distortion.Texture, TextureFiles, NEditorCulture::Text( "（画像を選ぶ）", "(choose texture)" ) ) )
+	{
+		bInputEnded = true;
+		bChanged = true;
+	}
 	// 有限値だけを歪みscale入力へ渡す。
 	float32 DistortionScale[2] = { SafeValue( Distortion.UVScale.x, 1.0f, 0.001f, 128.0f ), SafeValue( Distortion.UVScale.y, 1.0f, 0.001f, 128.0f ) };
 	if ( TrackInputEnd( ImGui::DragFloat2( NEditorCulture::Text( "ゆがみの倍率", "Distortion scale" ), DistortionScale, 0.01f, 0.001f, 128.0f, "%.5g", ImGuiSliderFlags_AlwaysClamp ), bInputEnded ) )

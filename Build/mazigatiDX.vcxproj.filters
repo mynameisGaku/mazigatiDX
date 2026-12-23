@@ -172,6 +172,9 @@
     <ClCompile Include="..\Library\DebugUI\Common\EditorCommon.cpp">
       <Filter>Library\DebugUI\Common</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\Common\TextureField.cpp">
+      <Filter>Library\DebugUI\Common</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\Common\EditorCulture.cpp">
       <Filter>Library\DebugUI\Common</Filter>
     </ClCompile>
@@ -3250,6 +3253,9 @@
       <Filter>Library\DebugUI\Common</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Common\EditorCommon.h">
+      <Filter>Library\DebugUI\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\DebugUI\Common\TextureField.h">
       <Filter>Library\DebugUI\Common</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Common\EditorCulture.h">
