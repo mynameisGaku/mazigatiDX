@@ -12,6 +12,8 @@ namespace NEffectEditorUI
 	bool RequestAction( FEffectEditorState& State, FEffectEditorState::EPending Action, const FString& Path, bool* pOpen );
 	// 確認済みの操作を実行する。保存が必要なのに失敗した場合は、文書と操作を保持する。
 	bool CompletePendingAction( FEffectEditorState& State, bool bSave, bool* pOpen );
+	// プリセットの絵を並べた一覧。bRequestOpen で開き、選ぶと、コピーした新しい文書を作る（未保存の確認を通す）。
+	void DrawPresetGallery( FEffectEditorState& State, bool bRequestOpen, bool* pOpen );
 	// 全体の設定とエミッター一覧・設定を編集する。履歴は既存の文書へ記録する。
 	void DrawDefinitionPanel( FEffectEditorState& State );
 	// エミッターの選択・追加・複製・削除・並べ替えと、プレビューでの表示を操作する。

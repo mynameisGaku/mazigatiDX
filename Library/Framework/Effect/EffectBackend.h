@@ -58,6 +58,8 @@ public:
 	virtual bool IsFinished() const = 0;
 	// 画面に出ている粒子などの数（確認・表示用。分からなければ 0）
 	virtual int32 GetNumParticles() const { return 0; }
+	// エミッター 1 つぶんの数（確認・表示用。分からなければ 0）
+	virtual int32 GetNumEmitterParticles( int32 EmitterIndex ) const { (void)EmitterIndex; return 0; }
 };
 
 class IEffectBackend

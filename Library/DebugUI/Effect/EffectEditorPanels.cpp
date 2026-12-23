@@ -886,43 +886,102 @@ namespace
 	}
 }
 
+namespace
+{
+	// 幅 Width の部品が残りの幅に入るときだけ、同じ行に続ける
+	void ContinueRow( float32 Width )
+	{
+		ImGui::SameLine();
+		if ( ImGui::GetContentRegionAvail().x < Width )
+		{
+			ImGui::NewLine();
+		}
+	}
+
+	float32 GetButtonWidth( const char* Label )
+	{
+		return ImGui::CalcTextSize( Label, nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+	}
+
+	float32 GetCheckboxWidth( const char* Label )
+	{
+		return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize( Label, nullptr, true ).x;
+	}
+
+	// 再生・カメラ・目標の操作を、1 行に並べる。幅が足りなければ折り返す
+	void DrawPreviewControls( FEffectEditorState& S )
+	{
+		// 押すたびに名前が変わっても、隣のボタンが動かないように、広いほうの幅にそろえる
+		const char* PauseLabel = NEditorCulture::Text( "一時停止###PlayPause", "Pause###PlayPause" );
+		const char* PlayLabel = NEditorCulture::Text( "再生###PlayPause", "Play###PlayPause" );
+		if ( ImGui::Button( S.bPlaying ? PauseLabel : PlayLabel, ImVec2( NMath::Max( GetButtonWidth( PauseLabel ), GetButtonWidth( PlayLabel ) ), 0.0f ) ) )
+		{
+			S.bPlaying = !S.bPlaying;
+		}
+
+		const char* RestartLabel = NEditorCulture::Text( "最初から", "Restart" );
+		ContinueRow( GetButtonWidth( RestartLabel ) );
+		if ( ImGui::Button( RestartLabel ) )
+		{
+			NDebugUI::RestartEffectPreview( S );
+		}
+
+		const char* RepeatLabel = NEditorCulture::Text( "繰り返す", "Repeat" );
+		ContinueRow( GetCheckboxWidth( RepeatLabel ) );
+		ImGui::Checkbox( RepeatLabel, &S.bRepeatPreview );
+
+		constexpr float32 SpeedWidth = 100.0f;
+		ContinueRow( SpeedWidth );
+		ImGui::SetNextItemWidth( SpeedWidth );
+		ImGui::SliderFloat( "##PreviewSpeed", &S.PreviewSpeed, 0.05f, 4.0f, NEditorCulture::Text( "速さ x%.2f", "Speed x%.2f" ), ImGuiSliderFlags_AlwaysClamp );
+		ImGui::SetItemTooltip( "%s", NEditorCulture::Text( "プレビューだけの再生の速さ。右クリックで等倍に戻す", "Playback speed of the preview only. Right-click for normal speed" ) );
+		if ( ImGui::IsItemClicked( ImGuiMouseButton_Right ) )
+		{
+			S.PreviewSpeed = 1.0f;
+		}
+
+		const char* MotionLabel = NEditorCulture::Text( "動かす", "Move" );
+		ContinueRow( GetCheckboxWidth( MotionLabel ) );
+		if ( ImGui::Checkbox( MotionLabel, &S.bPreviewMotion ) )
+		{
+			NDebugUI::RestartEffectPreview( S );
+		}
+		ImGui::SetItemTooltip( "%s", NEditorCulture::Text( "プレビューだけ、エミッターを円形に動かします。リボンの軌跡などを確かめるときに使います", "Moves the emitter in a circle in the preview only, for example to check a ribbon trail" ) );
+
+		const char* CameraLabel = NEditorCulture::Text( "カメラを戻す", "Reset camera" );
+		ContinueRow( GetButtonWidth( CameraLabel ) );
+		if ( ImGui::Button( CameraLabel ) )
+		{
+			S.Camera = FEditorCamera();
+			S.Camera.Distance = 5.0f;
+			// reset後に実viewportで一度だけTree・meshの全体を合わせる。
+			NEffectEditorUI::SetPendingEffectCameraFocus( S, S.Document.Get() );
+		}
+
+		// 終点の操作は、終点を使う雷があるときだけ意味を持つ。
+		if ( NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
+		{
+			const char* TargetLabel = S.bPreviewTargetEnabled ? NEditorCulture::Text( "目標###Target", "Target###Target" ) : NEditorCulture::Text( "目標（無効）###Target", "Target (off)###Target" );
+			ContinueRow( GetButtonWidth( TargetLabel ) );
+			if ( ImGui::Button( TargetLabel ) )
+			{
+				ImGui::OpenPopup( "PreviewTarget" );
+			}
+			if ( ImGui::BeginPopup( "PreviewTarget" ) )
+			{
+				ImGui::PushItemWidth( 220.0f );
+				DrawPreviewTargetControls( S );
+				ImGui::PopItemWidth();
+				ImGui::EndPopup();
+			}
+		}
+	}
+}
+
 // 試し再生の操作とカメラ入力を扱い、専用の描画先を画像として表示する。
 void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 {
-	if ( ImGui::Button( S.bPlaying ? NEditorCulture::Text( "一時停止", "Pause" ) : NEditorCulture::Text( "再生", "Play" ) ) )
-	{
-		S.bPlaying = !S.bPlaying;
-	}
-	ImGui::SameLine();
-	if ( ImGui::Button( NEditorCulture::Text( "最初から", "Restart" ) ) )
-	{
-		NDebugUI::RestartEffectPreview( S );
-	}
-	ImGui::SameLine();
-	ImGui::Checkbox( NEditorCulture::Text( "繰り返し再生", "Repeat preview" ), &S.bRepeatPreview );
-	ImGui::SameLine();
-	ImGui::TextDisabled( NEditorCulture::Text( "粒子 %d 個", "%d particles" ), S.Playback.IsValid() ? S.Playback->GetNumParticles() : 0 );
-	if ( ImGui::Checkbox( NEditorCulture::Text( "エミッターを動かす", "Move emitter preview" ), &S.bPreviewMotion ) )
-	{
-		NDebugUI::RestartEffectPreview( S );
-	}
-	ImGui::SameLine();
-	ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビューだけの設定", "Preview only" ) );
-	// 終点の操作は、終点を使う雷があるときだけ意味を持つ。
-	if ( NEffectEditorUI::FindTargetPathEmitter( S.Document.Get() ) != nullptr )
-	{
-		DrawPreviewTargetControls( S );
-	}
-	ImGui::SetNextItemWidth( 130.0f );
-	ImGui::SliderFloat( NEditorCulture::Text( "速さ", "Speed" ), &S.PreviewSpeed, 0.05f, 4.0f, "x%.2f", ImGuiSliderFlags_AlwaysClamp );
-	ImGui::SameLine();
-	if ( ImGui::Button( NEditorCulture::Text( "カメラを戻す", "Reset camera" ) ) )
-	{
-		S.Camera = FEditorCamera();
-		S.Camera.Distance = 5.0f;
-		// reset後に実viewportで一度だけTree・meshの全体を合わせる。
-		NEffectEditorUI::SetPendingEffectCameraFocus( S, S.Document.Get() );
-	}
+	DrawPreviewControls( S );
 	if ( !S.Issues.IsEmpty() )
 	{
 		ImGui::BeginChild( "EffectValidation", ImVec2( 0.0f, 90.0f ), ImGuiChildFlags_Borders );
@@ -1033,6 +1092,11 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	else
 	{
 		ImGui::GetWindowDrawList()->AddText( ImVec2( Origin.x + 12.0f, Origin.y + 12.0f ), IM_COL32( 230, 230, 230, 255 ), NEditorCulture::Text( "プレビューを表示できません", "Preview unavailable" ) );
+	}
+	if ( bRendered && S.Playback.IsValid() )
+	{
+		const FString Count = FString::Printf( NEditorCulture::Text( "粒子 %d 個", "%d particles" ), S.Playback->GetNumParticles() );
+		ImGui::GetWindowDrawList()->AddText( ImVec2( Origin.x + 8.0f, Origin.y + 6.0f ), IM_COL32( 170, 175, 190, 255 ), *Count );
 	}
 	if ( bCanShowTargetGizmo )
 	{

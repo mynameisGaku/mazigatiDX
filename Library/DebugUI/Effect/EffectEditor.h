@@ -10,6 +10,9 @@
 #include "Library/DebugUI/Asset/AssetUsesPanel.h"
 #include "Library/DebugUI/Effect/EffectPreviewSurface.h"
 
+// プリセットの一覧に並べる絵。中身は EffectEditorPresetGallery.cpp。
+struct FEffectPresetGallery;
+
 // 内蔵エフェクトの編集中の文書、選択、再生と画面の寿命を一つのツールにまとめる。
 struct FEffectEditorState
 {
@@ -137,6 +140,8 @@ struct FEffectEditorState
 	FEditorViewport View;
 	// ツールが開いている間だけ所有する描画先。
 	FEffectPreviewSurface Surface;
+	// プリセットの一覧を開いている間だけ持つ。
+	TSharedPtr<FEffectPresetGallery> PresetGallery;
 	// 未保存の変更を確認したあとに実行する操作。
 	enum class EPending : uint8
 	{

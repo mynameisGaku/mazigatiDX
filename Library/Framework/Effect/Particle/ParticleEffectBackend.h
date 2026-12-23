@@ -63,6 +63,7 @@ public:
 	void Stop( bool bImmediate ) override { NParticle::Stop( Simulation, bImmediate ); }
 	bool IsFinished() const override { return Simulation.IsFinished(); }
 	int32 GetNumParticles() const override { return Simulation.GetNumParticles(); }
+	int32 GetNumEmitterParticles( int32 EmitterIndex ) const override { return Simulation.Emitters.IsValidIndex( EmitterIndex ) ? Simulation.Emitters[EmitterIndex].Particles.Num() : 0; }
 
 	const FParticleSimulation& GetSimulation() const { return Simulation; }
 

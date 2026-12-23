@@ -144,6 +144,8 @@ namespace
 		bool bOpenDialog = false;
 		// メニューを閉じてから開く、保存先入力の要求。
 		bool bSaveDialog = false;
+		// メニューを閉じてから開く、プリセットの一覧の要求。
+		bool bPresetGallery = false;
 		if ( ImGui::BeginMenuBar() )
 		{
 			if ( ImGui::BeginMenu( NEditorCulture::Text( "ファイル", "File" ) ) )
@@ -178,101 +180,9 @@ namespace
 				}
 				ImGui::EndMenu();
 			}
-			if ( ImGui::BeginMenu( NEditorCulture::Text( "プリセット", "Preset" ) ) )
+			if ( ImGui::MenuItem( NEditorCulture::Text( "プリセット", "Presets" ) ) )
 			{
-				if ( ImGui::MenuItem( NEditorCulture::Text( "たき火", "Campfire" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/campfire.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "火花", "Sparks" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/sparks.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "オーラ", "Aura" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/aura.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "リボンの軌跡", "Ribbon trail" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/ribbon_trail.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "枝分かれする雷", "Branch lightning" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/branch_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "目標へ届く雷", "Target lightning" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/target_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "写実的な樹状の雷", "Realistic lightning tree" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/tree_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "伸びていく樹状の雷", "Growing lightning tree" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/growing_tree_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "消えていく紋章", "Dissolve sigil" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/material_dissolve.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "材質効果のリボンの軌跡", "Material ribbon trail" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/material_ribbon_trail.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "材質効果の枝分かれする雷", "Material branch lightning" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/material_branch_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "色が移り変わるリボン", "Chromatic ribbon" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/appearance_ribbon_spectrum.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "脈打つ雷", "Pulse lightning" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/appearance_pulse_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "フリップブックの紋章の破裂", "Flipbook sigil burst" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/flipbook_sigil_burst.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "流れるエネルギーの幕", "Flowing energy veil" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/uv_distortion_energy_veil.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "ゆがむリボンの軌跡", "Distorted ribbon trail" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/uv_distortion_ribbon.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "流れる樹状の雷", "Flowing lightning tree" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/uv_distortion_tree_lightning.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュのエネルギーの輪", "Mesh energy ring" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/mesh_energy_ring.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "メッシュの傾いた幕", "Mesh tilted veil" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/mesh_tilted_veil.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "力場の風", "Force field wind" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_wind.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "重力の井戸", "Gravity well" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_gravity_well.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "つむじ風", "Whirlwind" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_whirlwind.gxeffect", pOpen );
-				}
-				if ( ImGui::MenuItem( NEditorCulture::Text( "突風", "Gust" ) ) )
-				{
-					NEffectEditorUI::RequestAction( State, FEffectEditorState::EPending::Preset, "Engine:/Effects/force_field_gust.gxeffect", pOpen );
-				}
-				ImGui::EndMenu();
+				bPresetGallery = true;
 			}
 			if ( ImGui::BeginMenu( NEditorCulture::Text( "編集", "Edit" ) ) )
 			{
@@ -310,6 +220,7 @@ namespace
 				}
 			}
 		}
+		NEffectEditorUI::DrawPresetGallery( State, bPresetGallery, pOpen );
 		if ( bOpenDialog )
 		{
 			ImGui::OpenPopup( NEditorCulture::Text( "エフェクトを開く###OpenEffect", "Open effect###OpenEffect" ) );
@@ -684,6 +595,7 @@ void NDebugUI::ReleaseEffectEditor( FEffectEditorState& State )
 	RestartEffectPreview( State );
 	ResetPreviewTargetState( State );
 	State.Surface.Release();
+	State.PresetGallery.Reset();
 	State.FlipbookSheetCache.Reset();
 	State.FlipbookSheetCachePath.Empty();
 	State.bFlipbookSheetLoadAttempted = false;

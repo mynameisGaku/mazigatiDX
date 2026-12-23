@@ -142,6 +142,7 @@
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorEmitterList.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorTimeline.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorPanels.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorPresetGallery.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectPreviewSurface.cpp" />
     <ClCompile Include="..\Library\DebugUI\Log\ConsoleWindow.cpp" />
     <ClCompile Include="..\Library\DebugUI\Log\LogCategoryPanel.cpp" />

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #pragma once
 
+#include "Library/Core/Collection/String.h"
 #include "Library/Core/Memory/SharedPtr.h"
 #include "Library/Core/Types/TypeDefinition.h"
 
@@ -27,6 +28,12 @@ public:
 	// 描画先の所有権は代入で共有しない。
 	FEffectPreviewSurface& operator=( const FEffectPreviewSurface& ) = delete;
 
+	// 描画先の名前。同じ名前と大きさの描画先は 1 枚を共有するので、同時に使うものには別の名前を付ける。
+	void SetName( const FString& InName ) { Name = InName; }
+
+	// 床の格子と軸を描くか。
+	void SetGridVisible( bool bInVisible ) { bGridVisible = bInVisible; }
+
 	// ImGuiツールの表示中に、指定した視界の格子と再生状態を描く。時間は進めない。
 	// 不正な視界・カメラや描画先の確保失敗はfalse（確保に失敗したときは、前の描画先と絵を残す）。Playbackがnullptrなら格子だけ描く。
 	bool Render( const FEditorCamera& Camera, const FEditorViewport& View, const IEffectPlayback* Playback, IDrawExecutor& Executor );
@@ -41,6 +48,8 @@ public:
 private:
 	// この値だけが所有する描画先。nullptrなら未確保。
 	TSharedPtr<CRenderTarget> Target;
+	FString Name = "Preview";
+	bool bGridVisible = true;
 	// 現在の描画先の横幅。
 	int32 Width = 0;
 	// 現在の描画先の縦幅。

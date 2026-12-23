@@ -214,6 +214,9 @@
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorEmitterList.cpp">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorPresetGallery.cpp">
+      <Filter>Library\DebugUI\Effect</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorTimeline.cpp">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClCompile>

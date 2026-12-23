@@ -180,7 +180,7 @@ bool FEffectPreviewSurface::Render( const FEditorCamera& Camera, const FEditorVi
 		Desc.Height = View.Height;
 		Desc.bAlpha = false;
 		Desc.bDepth = true;
-		const TSharedPtr<CRenderTarget> NewTarget = Assets->CreateRenderTarget( FString::Printf( "Editor/Effect/Preview/%dx%d", View.Width, View.Height ), Desc );
+		const TSharedPtr<CRenderTarget> NewTarget = Assets->CreateRenderTarget( FString::Printf( "Editor/Effect/%s/%dx%d", *Name, View.Width, View.Height ), Desc );
 		if ( !NewTarget.IsValid() )
 		{
 			LOG( LogEditorUI, Warning, "プレビュー画面を確保できませんでした: %d x %d", View.Width, View.Height );
@@ -235,7 +235,10 @@ bool FEffectPreviewSurface::Render( const FEditorCamera& Camera, const FEditorVi
 	// 不透明な床格子
 	if ( !Run( true, true, [&]( FDrawContext& Draw, FDrawBuffer& )
 	{
-		RecordGrid( Draw, Camera );
+		if ( bGridVisible )
+		{
+			RecordGrid( Draw, Camera );
+		}
 	} ) )
 	{
 		return false;
