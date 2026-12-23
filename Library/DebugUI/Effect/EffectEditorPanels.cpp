@@ -82,65 +82,6 @@ namespace
 		}
 	}
 
-	// 一覧の選択と追加・複製・削除・移動を扱う。配列の変更後は元の参照を使わない。
-	void DrawEmitterList( FEffectEditorState& S )
-	{
-		if ( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) )
-		{
-			S.SelectedEmitter = S.Document.Get().Emitters.IsEmpty() ? INDEX_NONE : 0;
-		}
-		if ( ImGui::BeginListBox( "##Emitters", ImVec2( -1.0f, 112.0f ) ) )
-		{
-			// 一覧の表示中は配列のサイズを変えず、選択だけを更新する。
-			for ( int32 Index = 0; Index < S.Document.Get().Emitters.Num(); ++Index )
-			{
-				// 同名のエミッターも、配列上の番号で区別する表示名。
-				const FString Label = FString::Printf( "%d  %s", Index + 1, *S.Document.Get().Emitters[Index].Name );
-				ImGui::PushID( Index );
-				if ( ImGui::Selectable( UI_TEXT( Label ), S.SelectedEmitter == Index ) )
-				{
-					S.Document.EndEditSession();
-					S.SelectedEmitter = Index;
-				}
-				ImGui::PopID();
-			}
-			ImGui::EndListBox();
-		}
-		ImGui::BeginDisabled( S.Document.Get().Emitters.Num() >= FParticleEffectDefinition::MaxEmitters );
-		if ( ImGui::Button( NEditorCulture::Text( "エミッターを追加", "Add emitter" ) ) )
-		{
-			S.SelectedEmitter = NParticleEdit::AddEmitter( S.Document );
-		}
-		ImGui::SameLine();
-		ImGui::BeginDisabled( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) );
-		if ( ImGui::Button( NEditorCulture::Text( "複製", "Duplicate" ) ) )
-		{
-			S.SelectedEmitter = NParticleEdit::DuplicateEmitter( S.Document, S.SelectedEmitter );
-		}
-		ImGui::EndDisabled();
-		ImGui::EndDisabled();
-		ImGui::BeginDisabled( !S.Document.Get().Emitters.IsValidIndex( S.SelectedEmitter ) );
-		if ( ImGui::Button( NEditorCulture::Text( "エミッターを削除", "Delete emitter" ) ) && NParticleEdit::RemoveEmitter( S.Document, S.SelectedEmitter ) )
-		{
-			S.SelectedEmitter = NMath::Min( S.SelectedEmitter, S.Document.Get().Emitters.Num() - 1 );
-		}
-		ImGui::SameLine();
-		ImGui::BeginDisabled( S.SelectedEmitter <= 0 );
-		if ( ImGui::Button( NEditorCulture::Text( "上へ", "Up" ) ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter - 1 ) )
-		{
-			--S.SelectedEmitter;
-		}
-		ImGui::EndDisabled();
-		ImGui::SameLine();
-		ImGui::BeginDisabled( S.SelectedEmitter < 0 || S.SelectedEmitter + 1 >= S.Document.Get().Emitters.Num() );
-		if ( ImGui::Button( NEditorCulture::Text( "下へ", "Down" ) ) && NParticleEdit::MoveEmitter( S.Document, S.SelectedEmitter, S.SelectedEmitter + 1 ) )
-		{
-			++S.SelectedEmitter;
-		}
-		ImGui::EndDisabled();
-		ImGui::EndDisabled();
-	}
-
 	// 一括生成する時刻と個数を編集する。削除は表示の走査を終えてから行う。
 	bool DrawBursts( FParticleEmitterDefinition& Emitter, TParticleEffectDocument& Document )
 	{
@@ -924,7 +865,7 @@ void NEffectEditorUI::DrawDefinitionPanel( FEffectEditorState& S )
 		NDebugUI::DrawAssetUsesPanel( S.Uses, S.FilePath );
 	}
 	ImGui::SeparatorText( NEditorCulture::Text( "エミッター", "Emitters" ) );
-	DrawEmitterList( S );
+	NEffectEditorUI::DrawEmitterList( S );
 	ImGui::Separator();
 	DrawEmitterSettings( S );
 	ImGui::PopItemWidth();
@@ -1023,8 +964,9 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 	}
 	// プレビューを描く領域の左上。入力用の領域を作る前に記録する。
 	const ImVec2 Origin = ImGui::GetCursorScreenPos();
-	// 親の残り領域を、入力と画像の表示にそのまま使う。
-	const ImVec2 Size = ImGui::GetContentRegionAvail();
+	// 下に並べる時間の帯を除いた残り領域を、入力と画像の表示に使う。
+	const ImVec2 Available = ImGui::GetContentRegionAvail();
+	const ImVec2 Size( Available.x, Available.y - NEffectEditorUI::GetTimelineHeight( S ) - ImGui::GetStyle().ItemSpacing.y );
 	if ( Size.x < 16.0f || Size.y < 16.0f )
 	{
 		return;

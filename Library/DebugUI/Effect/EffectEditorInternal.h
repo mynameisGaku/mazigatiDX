@@ -14,6 +14,18 @@ namespace NEffectEditorUI
 	bool CompletePendingAction( FEffectEditorState& State, bool bSave, bool* pOpen );
 	// 全体の設定とエミッター一覧・設定を編集する。履歴は既存の文書へ記録する。
 	void DrawDefinitionPanel( FEffectEditorState& State );
+	// エミッターの選択・追加・複製・削除・並べ替えと、プレビューでの表示を操作する。
+	void DrawEmitterList( FEffectEditorState& State );
+	// プレビューに出すエミッターか。
+	bool IsEmitterVisible( const FEffectEditorState& State, int32 Index );
+	// 元に戻す、またはやり直す。エミッターの並びが変わったときは、隠していたものを表示へ戻す。
+	void StepHistory( FEffectEditorState& State, bool bRedo );
+	// プレビューの下に、時刻の目盛りとエミッターごとの帯を描く。時刻を選ぶと、試し再生をその姿で止める。
+	void DrawTimeline( FEffectEditorState& State );
+	// 時間の帯が使う高さ。
+	float32 GetTimelineHeight( const FEffectEditorState& State );
+	// 時間の帯に出す秒数。長さが決まっていないエフェクトでは、最後のバーストの粒子が消えるまで。
+	float32 GetPreviewLength( const FParticleEffectDefinition& Definition );
 	// Sprite の材質・寿命曲線をエミッターのコピー上で編集する。
 	bool DrawMaterialPanel( FEffectEditorState& State, FParticleEmitterDefinition& Emitter );
 	// 材質効果のUVのゆがみをエミッターのコピー上で編集し、ノイズ画像の状態を表示する。

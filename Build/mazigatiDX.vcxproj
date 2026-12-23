@@ -138,6 +138,8 @@
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorForceFieldPreview.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorMaterialPanel.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorMeshPanel.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorEmitterList.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorTimeline.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorPanels.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectPreviewSurface.cpp" />
     <ClCompile Include="..\Library\DebugUI\Log\ConsoleWindow.cpp" />

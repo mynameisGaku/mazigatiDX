@@ -273,11 +273,11 @@ namespace
 			{
 				if ( ImGui::MenuItem( NEditorCulture::Text( "元に戻す", "Undo" ), "Ctrl+Z", false, State.Document.CanUndo() ) )
 				{
-					State.Document.Undo();
+					NEffectEditorUI::StepHistory( State, false );
 				}
 				if ( ImGui::MenuItem( NEditorCulture::Text( "やり直す", "Redo" ), "Ctrl+Y", false, State.Document.CanRedo() ) )
 				{
-					State.Document.Redo();
+					NEffectEditorUI::StepHistory( State, true );
 				}
 				ImGui::EndMenu();
 			}
@@ -287,11 +287,11 @@ namespace
 		{
 			if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_Z ) )
 			{
-				State.Document.Undo();
+				NEffectEditorUI::StepHistory( State, false );
 			}
 			if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_Y ) )
 			{
-				State.Document.Redo();
+				NEffectEditorUI::StepHistory( State, true );
 			}
 			if ( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | ImGuiKey_S ) )
 			{
@@ -381,6 +381,7 @@ bool NDebugUI::OpenEffectFile( FEffectEditorState& State, const FString& AssetPa
 	State.SelectedEmitter = State.Document.Get().Emitters.IsEmpty() ? INDEX_NONE : 0;
 	State.SelectedForceField = 0;
 	State.SectionEmitter = INDEX_NONE;
+	State.HiddenEmitters.Empty();
 	State.bInitialized = true;
 	State.bPreviewMotion = false;
 	ResetPreviewTargetState( State );
@@ -408,6 +409,7 @@ void NDebugUI::NewEffect( FEffectEditorState& State )
 	State.Document.Reset( Initial );
 	State.SelectedForceField = 0;
 	State.SectionEmitter = INDEX_NONE;
+	State.HiddenEmitters.Empty();
 	State.FilePath.Empty();
 	State.SaveAsPath = "Effects/NewEffect.gxeffect";
 	State.bInitialized = true;
@@ -568,7 +570,7 @@ namespace
 	// 作り直した再生を、作り直す前の時刻まで早送りする。値を動かしている間も、出そろった粒子を見ながら調整できる。
 	void FastForwardPreview( FEffectEditorState& State )
 	{
-		constexpr float32 MaxSeconds = 12.0f; // 1回の変更でやり直す時間の上限。
+		constexpr float32 MaxSeconds = 12.0f; // 1回の変更で細かくやり直す時間の上限。
 		constexpr float32 FineStep = 1.0f / 30.0f; // 短い早送りで使う刻み。
 		constexpr float32 MaxSteps = 120.0f; // これを超える長さは刻みを粗くする。
 		constexpr int64 BudgetMilliseconds = 30; // 粒子が多い文書で、入力を止めないための処理時間の上限。
@@ -581,10 +583,16 @@ namespace
 			const float32 Laps = Phase < MaxSeconds ? NMath::Floor( ( MaxSeconds - Phase ) / Definition.Duration ) : 0.0f;
 			Goal = Phase + Laps * Definition.Duration;
 		}
-		Goal = NMath::Min( Goal, MaxSeconds );
+		// 終わりのないエフェクトは似た姿が続くので、上限より先は省く。長さが決まっていれば、見ている時刻を守る。
+		Goal = NMath::Min( Goal, NMath::Max( MaxSeconds, NEffectEditorUI::GetPreviewLength( Definition ) ) );
 		State.PreviewElapsed = 0.0f;
 		State.PreviewMotionTime = 0.0f;
-		const float32 Step = NMath::Max( FineStep, Goal / MaxSteps );
+		const float32 Skipped = NMath::Max( Goal - MaxSeconds, 0.0f ); // 粗く進める、先頭の時間。
+		for ( int32 Index = 0; Index < 8 && Skipped > 0.0f; ++Index )
+		{
+			AdvancePreview( State, Skipped / 8.0f );
+		}
+		const float32 Step = NMath::Max( FineStep, ( Goal - State.PreviewElapsed ) / MaxSteps );
 		const int64 EndTicks = NPlatformTime::GetTicks() + NPlatformTime::GetTicksPerSecond() * BudgetMilliseconds / 1000;
 		while ( Goal - State.PreviewElapsed > 1.0e-4f && NPlatformTime::GetTicks() < EndTicks )
 		{
@@ -599,7 +607,7 @@ void NDebugUI::UpdateEffectEditor( FEffectEditorState& State, float32 DeltaTime 
 {
 	// 文書の変更で再生を作り直したか。最初からの再生では早送りしない。
 	bool bResumePreview = false;
-	if ( State.PlaybackRevision != State.Document.GetRevision() )
+	if ( State.PlaybackRevision != State.Document.GetRevision() || State.bPreviewRebuildPending )
 	{
 		// 一度だけの再生が終わった後の変更は、最初から見せる。
 		if ( State.PlaybackRevision == ~0u || ( State.Playback.IsValid() && State.Playback->IsFinished() ) )
@@ -607,6 +615,7 @@ void NDebugUI::UpdateEffectEditor( FEffectEditorState& State, float32 DeltaTime 
 			RestartEffectPreview( State );
 		}
 		bResumePreview = State.PreviewElapsed > 0.0f;
+		State.bPreviewRebuildPending = false;
 		State.Playback.Reset();
 		State.FinishedTime = 0.0f;
 		State.PlaybackRevision = State.Document.GetRevision();
@@ -615,7 +624,16 @@ void NDebugUI::UpdateEffectEditor( FEffectEditorState& State, float32 DeltaTime 
 		const int32 NumEmitters = State.Document.Get().Emitters.Num();
 		State.SelectedEmitter = NumEmitters > 0 ? NMath::Clamp( State.SelectedEmitter, 0, NumEmitters - 1 ) : INDEX_NONE;
 		// 未保存の変更を、共有アセットや既に作った再生へ書き込まない。
-		const TSharedPtr<const FParticleEffectDefinition> Snapshot = MakeShared<FParticleEffectDefinition>( State.Document.Get() );
+		const TSharedPtr<FParticleEffectDefinition> Snapshot = MakeShared<FParticleEffectDefinition>( State.Document.Get() );
+		for ( int32 Index = 0; Index < Snapshot->Emitters.Num(); ++Index )
+		{
+			// 乱数はエミッターの番号で決まるので、取り除かずに発生だけを止め、ほかのエミッターの姿を変えない。
+			if ( !NEffectEditorUI::IsEmitterVisible( State, Index ) )
+			{
+				Snapshot->Emitters[Index].Rate = 0.0f;
+				Snapshot->Emitters[Index].Bursts.Empty();
+			}
+		}
 		if ( !FParticleEffectDefinition::HasErrors( State.Issues ) )
 		{
 			State.Playback = NEffect::CreateParticlePlayback( Snapshot, GetAppSubsystem<CAssetSubsystem>(), FEffectPlayParams(), FTransform::Identity, "editor" );
@@ -734,6 +752,7 @@ void NDebugUI::DrawEffectEditor( FEffectEditorState& State, bool* pOpen )
 			UpdateEffectEditor( State, ImGui::GetIO().DeltaTime );
 			ImGui::BeginChild( "EffectPreview", ImVec2( 0.0f, -28.0f ), ImGuiChildFlags_Borders );
 			NEffectEditorUI::DrawPreview( State );
+			NEffectEditorUI::DrawTimeline( State );
 			ImGui::EndChild();
 			if ( State.bStatusIsError )
 			{

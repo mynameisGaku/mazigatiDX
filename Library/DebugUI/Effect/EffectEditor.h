@@ -25,6 +25,8 @@ struct FEffectEditorState
 	FString OpenSelection;
 	// いま編集しているエミッターの番号。
 	int32 SelectedEmitter = 0;
+	// プレビューで隠すエミッターは 1。エミッターと同じ順に並べ、文書には保存しない。
+	TArray<uint8> HiddenEmitters;
 	// 力場一覧で選択中の番号。文書には保存しない。
 	int32 SelectedForceField = 0;
 	// 力場の範囲表示を試し再生へ重ねるか。文書には保存しない。
@@ -85,6 +87,20 @@ struct FEffectEditorState
 	TSharedPtr<IEffectPlayback> Playback;
 	// いまの再生へ反映した文書の変更番号。
 	uint32 PlaybackRevision = ~0u;
+	// 文書を変えずに、いまの時刻を保って再生を作り直すか（隠すエミッターや、見る時刻を変えたとき）。
+	bool bPreviewRebuildPending = false;
+	// 時間の帯でつかんでいる部分。
+	enum class ETimelinePart : uint8
+	{
+		None,
+		Seek,  // 見る時刻。
+		Delay, // エミッターの開始の遅れ。
+		Burst, // バーストの時刻。
+	};
+	ETimelinePart TimelinePart = ETimelinePart::None;
+	int32 TimelineBurst = INDEX_NONE;
+	float32 TimelineGrabOffset = 0.0f; // つかんだ値と、マウスの時刻のずれ（秒）。
+	float32 TimelineLength = 0.0f;     // つかんだ時点の、帯の秒数。
 	// 再生を進めるか。一時停止中も描画と編集はできる。
 	bool bPlaying = true;
 	// 一度だけのエフェクトも終了したら試し再生をやり直すか。

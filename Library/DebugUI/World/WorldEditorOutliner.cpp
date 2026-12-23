@@ -85,17 +85,6 @@ namespace
 		return Text( "アクター", "Actor" );
 	}
 
-	// オブジェクトの有効状態を示す目の印。ゲームでも無効な行は斜線を入れる。
-	void DrawEye( ImDrawList& List, ImVec2 Center, bool bEnabled, ImU32 Color )
-	{
-		List.AddEllipse( Center, ImVec2( 5.5f, 3.5f ), Color, 0.0f, 16, 1.15f );
-		List.AddCircleFilled( Center, 1.8f, Color, 10 );
-		if ( !bEnabled )
-		{
-			List.AddLine( ImVec2( Center.x - 5, Center.y + 5 ), ImVec2( Center.x + 5, Center.y - 5 ), Color, 1.5f );
-		}
-	}
-
 	// 既存の comp: 検索と同じ条件を、分類メニューからも選べるようにする。
 	void DrawFilter( FState& S )
 	{
@@ -292,7 +281,7 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 	const ImU32 Muted = IM_COL32( 169, 169, 169, 255 ); // 見出しと未選択の補足情報。
 	auto& Background = *ImGui::GetWindowDrawList(); // 固定見出しと集計行。
 	Background.AddRectFilled( Header, ImVec2( Header.x + Width, Header.y + RowHeight + 2 ), IM_COL32( 46, 46, 46, 255 ) );
-	DrawEye( Background, ImVec2( Header.x + Gutter * 0.5f, Header.y + RowHeight * 0.5f + 1 ), true, Muted );
+	NDebugUI::DrawVisibilityIcon( Background, ImVec2( Header.x + Gutter * 0.5f, Header.y + RowHeight * 0.5f + 1 ), true, Muted );
 	Background.AddLine( ImVec2( Header.x + Gutter, Header.y ), ImVec2( Header.x + Gutter, Header.y + RowHeight + 2 ), IM_COL32( 26, 26, 26, 255 ) );
 	Background.AddText( ImVec2( Header.x + Gutter + Indent, Header.y + 2 ), Muted, Text( "名前", "Item Label" ) );
 	if ( bShowType )
@@ -373,7 +362,7 @@ void NWorldEditorUI::DrawOutliner( FWorldEditorState& S )
 		const bool bEyeHovered = ImGui::IsItemHovered(); // 表示中の行はカーソルを合わせたときだけ印を出す。
 		if ( bEyeHovered || !bVisible || bSelected || ImGui::IsMouseHoveringRect( RowMin, RowMax ) )
 		{
-			DrawEye( *DL, ImVec2( RowMin.x + Gutter * 0.5f, RowMin.y + RowHeight * 0.5f ), bVisible, bEyeHovered ? IM_COL32_WHITE : Muted );
+			NDebugUI::DrawVisibilityIcon( *DL, ImVec2( RowMin.x + Gutter * 0.5f, RowMin.y + RowHeight * 0.5f ), bVisible, bEyeHovered ? IM_COL32_WHITE : Muted );
 		}
 		ImGui::SetItemTooltip( "%s", bVisible ? Text( "ビューポートで非表示", "Hide in viewport" ) : Text( "ビューポートに表示", "Show in viewport" ) );
 

@@ -33,6 +33,9 @@ namespace NDebugUI
 	// 市松模様（透明な部分の背景）
 	void DrawChecker( ImDrawList* DrawList, const ImVec2& Min, const ImVec2& Max, float CellSize = 8.0f );
 
+	// 表示・非表示を切り替える目の印。bVisible でなければ斜線を入れる
+	void DrawVisibilityIcon( ImDrawList& DrawList, const ImVec2& Center, bool bVisible, ImU32 Color );
+
 	// ボタンの色を、未保存などの強調に変える
 	void PushWarningColor();
 	void PopWarningColor();

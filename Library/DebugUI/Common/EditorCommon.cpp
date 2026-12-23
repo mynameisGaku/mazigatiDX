@@ -150,6 +150,16 @@ void NDebugUI::DrawChecker( ImDrawList* DrawList, const ImVec2& Min, const ImVec
 	}
 }
 
+void NDebugUI::DrawVisibilityIcon( ImDrawList& DrawList, const ImVec2& Center, bool bVisible, ImU32 Color )
+{
+	DrawList.AddEllipse( Center, ImVec2( 5.5f, 3.5f ), Color, 0.0f, 16, 1.15f );
+	DrawList.AddCircleFilled( Center, 1.8f, Color, 10 );
+	if ( !bVisible )
+	{
+		DrawList.AddLine( ImVec2( Center.x - 5.0f, Center.y + 5.0f ), ImVec2( Center.x + 5.0f, Center.y - 5.0f ), Color, 1.5f );
+	}
+}
+
 void NDebugUI::PushWarningColor()
 {
 	ImGui::PushStyleColor( ImGuiCol_Text, IM_COL32( 255, 200, 90, 255 ) );
