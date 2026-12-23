@@ -7,6 +7,7 @@
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Effect/EffectIssueText.h"
 #include "Library/DebugUI/Common/TextureField.h"
 #include "Library/DebugUI/Effect/EffectEditorInternal.h"
 #include "Library/Framework/Asset/AssetSubsystem.h"
@@ -310,7 +311,7 @@ bool NDebugUI::OpenEffectFile( FEffectEditorState& State, const FString& AssetPa
 	SetStatus( State, FString( NEditorCulture::Text( "エフェクトを開きました: ", "Opened the effect: " ) ) + Path );
 	if ( !Warnings.IsEmpty() )
 	{
-		SetStatus( State, FString::Printf( NEditorCulture::Text( "エフェクトを開きました: %s（読み込み時の警告 %d 件: %s）", "Opened the effect: %s (%d load warning(s): %s)" ), *Path, Warnings.Num(), *Warnings[0] ) );
+		SetStatus( State, FString::Printf( NEditorCulture::Text( "エフェクトを開きました: %s（読み込み時の警告 %d 件: %s）", "Opened the effect: %s (%d load warning(s): %s)" ), *Path, Warnings.Num(), *GetEffectIssueText( Warnings[0] ) ) );
 	}
 	return true;
 }
@@ -402,7 +403,7 @@ bool NDebugUI::SaveEffectFile( FEffectEditorState& State, const FString& AssetPa
 		const TArray<FString> AssetIssues = NEffectFlipbook::ValidateAssets( Emitter.Flipbook, *Assets );
 		if ( !AssetIssues.IsEmpty() )
 		{
-			SetStatus( State, FString::Printf( NEditorCulture::Text( "エミッター %d: %s", "Emitter %d: %s" ), Index + 1, *AssetIssues[0] ), true );
+			SetStatus( State, FString::Printf( NEditorCulture::Text( "エミッター %d: %s", "Emitter %d: %s" ), Index + 1, *GetEffectIssueText( AssetIssues[0] ) ), true );
 			return false;
 		}
 	}

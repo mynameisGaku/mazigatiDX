@@ -123,7 +123,8 @@ struct FParticleIssue
 {
 	bool bError = false;    // エラー = このままでは正しく動かない / 警告 = 動くが、意図と違うかもしれない
 	int32 Emitter = -1;     // 問題のあるエミッター（エフェクト全体の問題なら -1）
-	FString Message;
+	FString Message;         // ログや検査で使う文
+	FString JapaneseMessage; // 日本語の画面に出す文。空なら Message を使う
 };
 
 // 複数のエミッターと再生条件を持つ粒子エフェクト定義。

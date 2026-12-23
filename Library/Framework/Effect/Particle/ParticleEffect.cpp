@@ -664,12 +664,13 @@ bool FParticleEffectDefinition::FromJson( const NlohmannJson& Json, FParticleEff
 TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 {
 	TArray<FParticleIssue> Issues;
-	const auto Add = [&]( bool bError, int32 Emitter, const FString& Message )
+	const auto Add = [&]( bool bError, int32 Emitter, const FString& Message, const FString& JapaneseMessage = FString() )
 	{
 		FParticleIssue Issue;
 		Issue.bError = bError;
 		Issue.Emitter = Emitter;
 		Issue.Message = Message;
+		Issue.JapaneseMessage = JapaneseMessage;
 		Issues.Add( Issue );
 	};
 	// Tree Lightningの全emitterが要求するparticle枠の合計。
@@ -692,24 +693,24 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 	}
 	if ( TreeParticleBudget > 4 )
 	{
-		Add( false, -1, "Tree Lightningは負荷を抑えるため、全エミッター合計で先頭4粒子まで描画します" );
+		Add( false, -1, "Tree Lightningは負荷を抑えるため、全エミッター合計で先頭4粒子まで描画します", "負荷を抑えるため、樹状の雷は、すべてのエミッターを合わせて 4 本まで表示します" );
 	}
 	if ( MeshParticleBudget > 64 )
 	{
-		Add( false, -1, "Mesh粒子は負荷を抑えるため、全エミッター合計で先頭64個まで描画します" );
+		Add( false, -1, "Mesh粒子は負荷を抑えるため、全エミッター合計で先頭64個まで描画します", "負荷を抑えるため、メッシュの粒子は、すべてのエミッターを合わせて 64 個まで表示します" );
 	}
 
 	if ( Emitters.IsEmpty() )
 	{
-		Add( false, -1, "the effect has no emitters (nothing is shown)" );
+		Add( false, -1, "the effect has no emitters (nothing is shown)", "エミッターがないので、何も表示されません" );
 	}
 	if ( Emitters.Num() > MaxEmitters )
 	{
-		Add( true, -1, FString::Printf( "the effect has %d emitters (the limit is %d)", Emitters.Num(), MaxEmitters ) );
+		Add( true, -1, FString::Printf( "the effect has %d emitters (the limit is %d)", Emitters.Num(), MaxEmitters ), FString::Printf( "エミッターが %d 個あります。%d 個以下にしてください", Emitters.Num(), MaxEmitters ) );
 	}
 	if ( !IsFinite( Duration ) || Duration < 0.0f )
 	{
-		Add( true, -1, "the duration must be 0 (until stopped) or more" );
+		Add( true, -1, "the duration must be 0 (until stopped) or more", "「長さ」は 0 以上にしてください（0 は、止めるまで続きます）" );
 	}
 
 	for ( int32 i = 0; i < Emitters.Num(); ++i )
@@ -728,7 +729,7 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 		// UV歪みは材質が無効でも値を、Material.Validate経由で検証する。
 		if ( E.Material.Distortion.bEnabled && !E.Material.bEnabled )
 		{
-			Add( false, i, "UV歪みを適用するには材質を有効にしてください。設定値は保持します" );
+			Add( false, i, "UV歪みを適用するには材質を有効にしてください。設定値は保持します", "UV のゆがみは、「材質効果を使う」を入れるまで表示に使いません。設定は残ります" );
 		}
 		// 寿命に沿った倍率曲線は保存前に値域と順序を検証する。
 		for ( const FString& Message : E.Appearance.Validate() )
@@ -742,7 +743,7 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 		}
 		if ( E.Flipbook.bEnabled && E.Path.Kind != FEffectPathDefinition::EKind::None )
 		{
-			Add( false, i, "Flipbook は四角形粒子にだけ適用され、帯と雷の再生では無視します" );
+			Add( false, i, "Flipbook は四角形粒子にだけ適用され、帯と雷の再生では無視します", "フリップブックは四角形の粒子だけに効きます。リボンと雷では使いません" );
 		}
 		// 保存されているmesh値はNone中も検証し、排他設定は自動で消さない。
 		for ( const FString& Message : E.Mesh.Validate() )
@@ -752,7 +753,7 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 		// 計算上限を超えたfield配列は保存状態を保ったままエラーにする。
 		if ( E.ForceFields.Num() > FEffectForceFieldDefinition::MaxFields )
 		{
-			Add( true, i, FString::Printf( "ForceFieldsは1エミッターあたり%d個以下にしてください", FEffectForceFieldDefinition::MaxFields ) );
+			Add( true, i, FString::Printf( "ForceFieldsは1エミッターあたり%d個以下にしてください", FEffectForceFieldDefinition::MaxFields ), FString::Printf( "力場は、1 つのエミッターに %d 個までです", FEffectForceFieldDefinition::MaxFields ) );
 		}
 		for ( int32 FieldIndex = 0; FieldIndex < E.ForceFields.Num(); ++FieldIndex )
 		{
@@ -764,11 +765,11 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 		}
 		if ( E.Mesh.Kind != FEffectMeshDefinition::EKind::None && E.Path.Kind != FEffectPathDefinition::EKind::None )
 		{
-			Add( true, i, "MeshはPathと同時に使えません。どちらかをNoneにしてください" );
+			Add( true, i, "MeshはPathと同時に使えません。どちらかをNoneにしてください", "メッシュは、リボンや雷と一緒に使えません。「描き方」を「粒子」にするか、「メッシュの種類」を「なし」にしてください" );
 		}
 		if ( E.Mesh.Kind != FEffectMeshDefinition::EKind::None && E.Flipbook.bEnabled )
 		{
-			Add( true, i, "MeshはFlipbookと同時に使えません。どちらかを無効にしてください" );
+			Add( true, i, "MeshはFlipbookと同時に使えません。どちらかを無効にしてください", "メッシュとフリップブックは一緒に使えません。どちらかを切ってください" );
 		}
 		// RibbonのUV位相はshaderへ連続floatで渡すため、寿命全体の移動量を制限する。
 		if ( E.Material.bEnabled && E.Path.Kind == FEffectPathDefinition::EKind::Ribbon && NMath::IsFinite( E.Lifetime.Min ) && NMath::IsFinite( E.Lifetime.Max ) && E.Lifetime.Min > 0.0f && E.Lifetime.Max > 0.0f && NMath::IsFinite( E.Material.UVScroll.x ) && NMath::IsFinite( E.Material.UVScroll.y ) )
@@ -779,7 +780,7 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 			const double MaximumScroll = NMath::Max( NMath::Abs( static_cast<double>( E.Material.UVScroll.x ) ), NMath::Abs( static_cast<double>( E.Material.UVScroll.y ) ) );
 			if ( MaximumLifetime * MaximumScroll > 1.0e6 )
 			{
-				Add( true, i, "帯の材質では寿命×UV速度を 1000000 以下にしてください" );
+				Add( true, i, "帯の材質では寿命×UV速度を 1000000 以下にしてください", "リボンの材質効果では、「寿命」と「UV の移動」を掛けた値を 1000000 以下にしてください" );
 			}
 		}
 		if ( E.Material.bEnabled && E.Material.Distortion.bEnabled && E.Path.Kind == FEffectPathDefinition::EKind::Ribbon && NMath::IsFinite( E.Lifetime.Min ) && NMath::IsFinite( E.Lifetime.Max ) && E.Lifetime.Min > 0.0f && E.Lifetime.Max > 0.0f && NMath::IsFinite( E.Material.Distortion.UVScroll.x ) && NMath::IsFinite( E.Material.Distortion.UVScroll.y ) )
@@ -790,97 +791,97 @@ TArray<FParticleIssue> FParticleEffectDefinition::Validate() const
 			const double MaximumDistortionScroll = NMath::Max( NMath::Abs( static_cast<double>( E.Material.Distortion.UVScroll.x ) ), NMath::Abs( static_cast<double>( E.Material.Distortion.UVScroll.y ) ) );
 			if ( MaximumDistortionLifetime * MaximumDistortionScroll > 1.0e6 )
 			{
-				Add( true, i, "帯のUV歪みでは寿命×noise速度を 1000000 以下にしてください" );
+				Add( true, i, "帯のUV歪みでは寿命×noise速度を 1000000 以下にしてください", "リボンの UV のゆがみでは、「寿命」と「ゆがみの移動」を掛けた値を 1000000 以下にしてください" );
 			}
 		}
 		if ( E.Path.Kind == FEffectPathDefinition::EKind::Lightning && E.MaxParticles > 64 )
 		{
-			Add( false, i, "雷は負荷を抑えるため、先頭の 64 個まで描画します" );
+			Add( false, i, "雷は負荷を抑えるため、先頭の 64 個まで描画します", "負荷を抑えるため、雷は 64 本まで表示します" );
 		}
 		if ( E.MaxParticles < 1 || E.MaxParticles > MaxParticlesPerEmitter )
 		{
-			Add( true, i, FString::Printf( "MaxParticles must be between 1 and %d", MaxParticlesPerEmitter ) );
+			Add( true, i, FString::Printf( "MaxParticles must be between 1 and %d", MaxParticlesPerEmitter ), FString::Printf( "「粒子の上限」は 1 以上 %d 以下にしてください", MaxParticlesPerEmitter ) );
 		}
 		if ( !IsFinite( E.Delay ) || E.Delay < 0.0f )
 		{
-			Add( true, i, "the delay must not be negative" );
+			Add( true, i, "the delay must not be negative", "「開始の遅れ」は 0 以上にしてください" );
 		}
 		if ( !IsFinite( E.Rate ) || E.Rate < 0.0f )
 		{
-			Add( true, i, "the rate must not be negative" );
+			Add( true, i, "the rate must not be negative", "「発生数」は 0 以上にしてください" );
 		}
 		for ( const FParticleBurst& Burst : E.Bursts )
 		{
 			if ( !IsFinite( Burst.Time ) || Burst.Time < 0.0f )
 			{
-				Add( true, i, "a burst time must not be negative" );
+				Add( true, i, "a burst time must not be negative", "バーストの「時刻」は 0 以上にしてください" );
 			}
 			if ( Burst.Count < 0 )
 			{
-				Add( true, i, "a burst count must not be negative" );
+				Add( true, i, "a burst count must not be negative", "バーストの「個数」は 0 以上にしてください" );
 			}
 		}
-		const auto CheckRange = [&]( const FParticleRange& Range, const char* What, bool bMustBePositive )
+		const auto CheckRange = [&]( const FParticleRange& Range, const char* What, const char* JapaneseWhat, bool bMustBePositive )
 		{
 			if ( !IsFinite( Range.Min ) || !IsFinite( Range.Max ) )
 			{
-				Add( true, i, FString( What ) + " has a value that is not a finite number" );
+				Add( true, i, FString( What ) + " has a value that is not a finite number", FString::Printf( "「%s」に、数として扱えない値があります", JapaneseWhat ) );
 				return;
 			}
 			if ( Range.Min > Range.Max )
 			{
-				Add( false, i, FString( What ) + ": the minimum is larger than the maximum (they are swapped)" );
+				Add( false, i, FString( What ) + ": the minimum is larger than the maximum (they are swapped)", FString::Printf( "「%s」の最小が最大より大きいので、入れ替えて使います", JapaneseWhat ) );
 			}
 			if ( bMustBePositive && NMath::Min( Range.Min, Range.Max ) <= 0.0f )
 			{
-				Add( true, i, FString( What ) + " must be greater than 0" );
+				Add( true, i, FString( What ) + " must be greater than 0", FString::Printf( "「%s」は 0 より大きくしてください", JapaneseWhat ) );
 			}
 		};
-		CheckRange( E.Lifetime, "the lifetime", true );
-		CheckRange( E.Speed, "the speed", false );
-		CheckRange( E.StartSize, "the start size", false );
-		CheckRange( E.EndSize, "the end size", false );
-		CheckRange( E.StartAngle, "the start angle", false );
-		CheckRange( E.Spin, "the spin", false );
+		CheckRange( E.Lifetime, "the lifetime", "寿命", true );
+		CheckRange( E.Speed, "the speed", "速さ", false );
+		CheckRange( E.StartSize, "the start size", "始めの大きさ", false );
+		CheckRange( E.EndSize, "the end size", "終わりの大きさ", false );
+		CheckRange( E.StartAngle, "the start angle", "始めの角度", false );
+		CheckRange( E.Spin, "the spin", "回転", false );
 		if ( NMath::Min( E.Speed.Min, E.Speed.Max ) < 0.0f )
 		{
-			Add( true, i, "the speed must not be negative" );
+			Add( true, i, "the speed must not be negative", "「速さ」は 0 以上にしてください" );
 		}
 		if ( NMath::Min( E.StartSize.Min, E.StartSize.Max ) < 0.0f || NMath::Min( E.EndSize.Min, E.EndSize.Max ) < 0.0f )
 		{
-			Add( true, i, "a size must not be negative" );
+			Add( true, i, "a size must not be negative", "「始めの大きさ」と「終わりの大きさ」は 0 以上にしてください" );
 		}
 		if ( !IsFinite( E.ShapeRadius ) || E.ShapeRadius < 0.0f )
 		{
-			Add( true, i, "the shape radius must not be negative" );
+			Add( true, i, "the shape radius must not be negative", "「半径」は 0 以上にしてください" );
 		}
 		if ( !IsFinite( E.ConeAngle ) || E.ConeAngle < 0.0f || E.ConeAngle > 180.0f )
 		{
-			Add( true, i, "the cone angle must be between 0 and 180 degrees" );
+			Add( true, i, "the cone angle must be between 0 and 180 degrees", "「円すいの角度」は 0 度から 180 度の間にしてください" );
 		}
 		if ( !IsFinite( E.BoxSize ) || E.BoxSize.x < 0.0f || E.BoxSize.y < 0.0f || E.BoxSize.z < 0.0f )
 		{
-			Add( true, i, "the box size must not be negative" );
+			Add( true, i, "the box size must not be negative", "「箱の大きさ」は、どの向きも 0 以上にしてください" );
 		}
 		if ( !IsFinite( E.Direction ) || E.Direction.LengthSquared() < 1.0e-12f )
 		{
-			Add( true, i, "the direction must not be zero" );
+			Add( true, i, "the direction must not be zero", "「方向」がすべて 0 です。どれかを 0 以外にしてください" );
 		}
 		if ( !IsFinite( E.Gravity ) )
 		{
-			Add( true, i, "the gravity is not a finite number" );
+			Add( true, i, "the gravity is not a finite number", "「重力」に、数として扱えない値があります" );
 		}
 		if ( !IsFinite( E.Drag ) || E.Drag < 0.0f )
 		{
-			Add( true, i, "the drag must not be negative" );
+			Add( true, i, "the drag must not be negative", "「空気抵抗」は 0 以上にしてください" );
 		}
 		if ( E.Rate > 0.0f && E.MaxParticles >= 1 && E.Rate * NMath::Max( E.Lifetime.Max, E.Lifetime.Min ) > static_cast<float32>( E.MaxParticles ) * 1.01f )
 		{
-			Add( false, i, FString::Printf( "at this rate and lifetime more than %d particles would be alive at once (the extra ones are not emitted)", E.MaxParticles ) );
+			Add( false, i, FString::Printf( "at this rate and lifetime more than %d particles would be alive at once (the extra ones are not emitted)", E.MaxParticles ), FString::Printf( "この「発生数」と「寿命」では、粒子が上限の %d 個を超えます。超えた分は出ません", E.MaxParticles ) );
 		}
 		if ( E.Rate == 0.0f && E.Bursts.IsEmpty() )
 		{
-			Add( false, i, "the emitter has no rate and no bursts (nothing is emitted)" );
+			Add( false, i, "the emitter has no rate and no bursts (nothing is emitted)", "「発生数」が 0 でバーストもないので、粒子が出ません" );
 		}
 	}
 	return Issues;

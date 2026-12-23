@@ -6,6 +6,7 @@
 #include "Library/DebugUI/Effect/EffectEditorCurveInput.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Effect/EffectIssueText.h"
 #include "Library/DebugUI/Common/TextureField.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/Framework/Engine/Engine.h"
@@ -220,7 +221,7 @@ bool NWorldEditorUI::DrawMaterialEffectDefinitionPanel( FMeshMaterialEffectDefin
 	const TArray<FString> Issues = Effect.Validate();
 	for ( const FString& Issue : Issues )
 	{
-		ImGui::TextWrapped( "%s", UI_TEXT( Issue ) );
+		ImGui::TextWrapped( "%s", *NDebugUI::GetEffectIssueText( Issue ) );
 	}
 	ImGui::PopItemWidth();
 	return bChanged;

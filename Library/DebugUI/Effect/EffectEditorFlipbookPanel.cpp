@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "EffectEditorInternal.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Effect/EffectIssueText.h"
 
 
 #include "Library/Core/Types/Numeric.h"
@@ -157,7 +158,7 @@ bool NEffectEditorUI::DrawFlipbookPanel( FEffectEditorState& State, FParticleEmi
 		}
 		else if ( !State.FlipbookValidationIssues.IsEmpty() )
 		{
-			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), NEditorCulture::Text( "アセットの確認: %s", "Asset check: %s" ), UI_TEXT( State.FlipbookValidationIssues[0] ) );
+			ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), NEditorCulture::Text( "アセットの確認: %s", "Asset check: %s" ), *NDebugUI::GetEffectIssueText( State.FlipbookValidationIssues[0] ) );
 		}
 		else
 		{

@@ -217,6 +217,9 @@
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorPresetGallery.cpp">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectIssueText.cpp">
+      <Filter>Library\DebugUI\Effect</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorTimeline.cpp">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClCompile>
@@ -3283,6 +3286,9 @@
       <Filter>Library\DebugUI\Effect</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Effect\EffectEditorInternal.h">
+      <Filter>Library\DebugUI\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\DebugUI\Effect\EffectIssueText.h">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Effect\EffectPreviewSurface.h">

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "EffectEditorInternal.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Effect/EffectIssueText.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
 
 
@@ -993,7 +994,7 @@ void NEffectEditorUI::DrawPreview( FEffectEditorState& S )
 				ImGui::Text( NEditorCulture::Text( "エミッター %d", "Emitter %d" ), Issue.Emitter + 1 );
 			}
 			ImGui::PushStyleColor( ImGuiCol_Text, Issue.bError ? ImVec4( 1.0f, 0.45f, 0.4f, 1.0f ) : ImVec4( 1.0f, 0.8f, 0.35f, 1.0f ) );
-			ImGui::TextWrapped( "%s: %s", Issue.bError ? NEditorCulture::Text( "エラー", "Error" ) : NEditorCulture::Text( "警告", "Warning" ), UI_TEXT( Issue.Message ) );
+			ImGui::TextWrapped( "%s: %s", Issue.bError ? NEditorCulture::Text( "エラー", "Error" ) : NEditorCulture::Text( "警告", "Warning" ), *NDebugUI::GetEffectIssueText( Issue ) );
 			ImGui::PopStyleColor();
 		}
 		ImGui::EndChild();
