@@ -53,40 +53,23 @@ namespace
 		}
 	}
 
-	// 上限で粒子が出なくなる設定か。初めから上限と同じ数だけ出す設定（雷の 1 本など）は含めない
-	bool IsShortOfParticles( const FParticleEmitterDefinition& Emitter )
-	{
-		if ( Emitter.Rate * Emitter.Lifetime.Min > static_cast<float32>( Emitter.MaxParticles ) )
-		{
-			return true;
-		}
-		for ( const FParticleBurst& Burst : Emitter.Bursts )
-		{
-			if ( Burst.Count > Emitter.MaxParticles )
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
 	// プレビューに出ている粒子の数を、幅 Width の右端にそろえて書く
 	void DrawParticleCount( const FEffectEditorState& S, int32 Index, float32 Width )
 	{
 		const FParticleEmitterDefinition& Emitter = S.Document.Get().Emitters[Index];
 		const int32 Count = S.Playback.IsValid() ? S.Playback->GetNumEmitterParticles( Index ) : 0;
-		const bool bShort = Count >= Emitter.MaxParticles && IsShortOfParticles( Emitter );
+		const bool bDropping = S.Playback.IsValid() && S.Playback->IsEmitterDroppingParticles( Index );
 		const FString Text = FString::Printf( "%d", Count );
 		const ImVec2 Origin = ImGui::GetCursorScreenPos();
 		ImGui::Dummy( ImVec2( Width, ImGui::GetTextLineHeight() ) ); // 桁数が少なくても、欄のどこでも説明が出るようにする。
 		const ImVec2 TextOrigin( Origin.x + NMath::Max( Width - ImGui::CalcTextSize( *Text ).x, 0.0f ), Origin.y );
-		ImGui::GetWindowDrawList()->AddText( TextOrigin, bShort ? IM_COL32( 255, 204, 90, 255 ) : ImGui::GetColorU32( ImGuiCol_TextDisabled ), *Text );
+		ImGui::GetWindowDrawList()->AddText( TextOrigin, bDropping ? IM_COL32( 255, 204, 90, 255 ) : ImGui::GetColorU32( ImGuiCol_TextDisabled ), *Text );
 		if ( ImGui::BeginItemTooltip() )
 		{
 			ImGui::Text( NEditorCulture::Text( "出ている粒子 %d 個（上限 %d 個）", "%d particles alive (limit %d)" ), Count, Emitter.MaxParticles );
-			if ( bShort )
+			if ( bDropping )
 			{
-				ImGui::TextUnformatted( NEditorCulture::Text( "上限に達したので、これ以上は出ません。", "The limit is reached, so no more are emitted." ) );
+				ImGui::TextUnformatted( NEditorCulture::Text( "上限を超えるので、出ていない粒子があります。", "Some particles are not emitted because of the limit." ) );
 			}
 			ImGui::EndTooltip();
 		}

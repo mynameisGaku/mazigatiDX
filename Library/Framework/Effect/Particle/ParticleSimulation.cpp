@@ -260,6 +260,7 @@ namespace
 		for ( int32 i = 0; i < Simulation.Emitters.Num(); ++i )
 		{
 			UpdateParticles( Simulation, i, Step );
+			Simulation.Emitters[i].TimeSinceDropped += Step;
 			if ( !Simulation.bEmitting )
 			{
 				continue;
@@ -287,10 +288,17 @@ namespace
 			// 実際に作る数だけを整数型で保持する。
 			int32 NumToEmit = static_cast<int32>( NMath::Min( FromRate, static_cast<float64>( Available ) ) );
 			State.Carry -= FromRate;
+			bool bDropped = FromRate > static_cast<float64>( Available );
 			while ( State.BurstsDone < Def.Bursts.Num() && Def.Bursts[State.BurstsDone].Time <= LocalNow )
 			{
-				NumToEmit += NMath::Min( NMath::Max( Def.Bursts[State.BurstsDone].Count, 0 ), Available - NumToEmit );
+				const int32 NumWanted = NMath::Max( Def.Bursts[State.BurstsDone].Count, 0 );
+				bDropped = bDropped || NumWanted > Available - NumToEmit;
+				NumToEmit += NMath::Min( NumWanted, Available - NumToEmit );
 				++State.BurstsDone;
+			}
+			if ( bDropped )
+			{
+				State.TimeSinceDropped = 0.0f;
 			}
 			for ( int32 n = 0; n < NumToEmit; ++n )
 			{

@@ -43,6 +43,7 @@ struct FParticleEmitterState
 	int32 BurstsDone = 0;                 // 出し終えた Burst の数
 	uint32 Random = 1;                    // 乱数の状態（0 にならない）
 	uint32 NextSerial = 0;                // 次に生まれる粒子の生成番号。再生の最初にだけ戻す。
+	float32 TimeSinceDropped = 1000.0f;   // 上限のために、最後に粒子を出せなかったときからの秒（確認・表示用。動きには使わない）
 	TArray<FParticle> Particles;          // 生まれた順
 };
 

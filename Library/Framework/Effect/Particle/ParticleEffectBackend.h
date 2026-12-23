@@ -64,6 +64,7 @@ public:
 	bool IsFinished() const override { return Simulation.IsFinished(); }
 	int32 GetNumParticles() const override { return Simulation.GetNumParticles(); }
 	int32 GetNumEmitterParticles( int32 EmitterIndex ) const override { return Simulation.Emitters.IsValidIndex( EmitterIndex ) ? Simulation.Emitters[EmitterIndex].Particles.Num() : 0; }
+	bool IsEmitterDroppingParticles( int32 EmitterIndex ) const override { return Simulation.Emitters.IsValidIndex( EmitterIndex ) && Simulation.Emitters[EmitterIndex].TimeSinceDropped < 1.0f; }
 
 	const FParticleSimulation& GetSimulation() const { return Simulation; }
 

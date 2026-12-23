@@ -60,6 +60,8 @@ public:
 	virtual int32 GetNumParticles() const { return 0; }
 	// エミッター 1 つぶんの数（確認・表示用。分からなければ 0）
 	virtual int32 GetNumEmitterParticles( int32 EmitterIndex ) const { (void)EmitterIndex; return 0; }
+	// エミッターが、上限のために、直近 1 秒の間に粒子を出せなかったか（確認・表示用。分からなければ false）
+	virtual bool IsEmitterDroppingParticles( int32 EmitterIndex ) const { (void)EmitterIndex; return false; }
 };
 
 class IEffectBackend
