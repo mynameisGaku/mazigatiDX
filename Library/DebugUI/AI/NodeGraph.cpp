@@ -291,12 +291,15 @@ void FNodeGraphCanvas::DrawDot( const ImVec2& WorldPos, ImU32 Color, float Radiu
 	DrawList->AddCircleFilled( ToScreen( WorldPos ), NMath::Max( Radius * View->Zoom, 2.0f ), Color );
 }
 
-bool FNodeGraphCanvas::DrawRelay( const ImVec2& WorldPos, ImU32 Color, float Radius )
+bool FNodeGraphCanvas::DrawRelay( const ImVec2& WorldPos, ImU32 Color, float Radius, bool bFilled )
 {
 	const ImVec2 Center = ToScreen( WorldPos );
 	const float ScreenRadius = NMath::Max( Radius * View->Zoom, 2.5f );
 	DrawList->AddCircleFilled( Center, ScreenRadius, IM_COL32( 28, 30, 36, 255 ) );
-	DrawList->AddCircleFilled( Center, ScreenRadius * 0.62f, Color );
+	if ( bFilled )
+	{
+		DrawList->AddCircleFilled( Center, ScreenRadius * 0.62f, Color );
+	}
 	DrawList->AddCircle( Center, ScreenRadius, Color, 0, 1.6f );
 	return bHovered && Length( Minus( ImGui::GetIO().MousePos, Center ) ) < ScreenRadius + 3.0f;
 }

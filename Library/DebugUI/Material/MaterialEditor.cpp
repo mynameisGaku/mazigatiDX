@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "MaterialEditor.h"
+#include "MaterialLink.h"
 #include "MaterialNodeText.h"
 
 #include "Library/Core/File/File.h"
@@ -74,6 +75,65 @@ namespace
 		return Title;
 	}
 
+	// 型ごとの色。ピンと線で同じ色を使う
+	ImU32 TypeColor( EMaterialValueType Type )
+	{
+		switch ( Type )
+		{
+		case EMaterialValueType::Float:
+			return IM_COL32( 160, 215, 130, 255 );
+		case EMaterialValueType::Float2:
+			return IM_COL32( 90, 200, 230, 255 );
+		case EMaterialValueType::Float3:
+			return IM_COL32( 245, 200, 85, 255 );
+		case EMaterialValueType::Float4:
+			return IM_COL32( 240, 135, 165, 255 );
+		case EMaterialValueType::Slab:
+			return IM_COL32( 185, 140, 245, 255 );
+		default:
+			return IM_COL32( 170, 175, 190, 255 );
+		}
+	}
+
+	ImU32 ExpectColor( EMaterialPinExpect Expect )
+	{
+		switch ( Expect )
+		{
+		case EMaterialPinExpect::Float:
+			return TypeColor( EMaterialValueType::Float );
+		case EMaterialPinExpect::Float2:
+			return TypeColor( EMaterialValueType::Float2 );
+		case EMaterialPinExpect::Float3:
+			return TypeColor( EMaterialValueType::Float3 );
+		case EMaterialPinExpect::Slab:
+			return TypeColor( EMaterialValueType::Slab );
+		default:
+			return IM_COL32( 170, 175, 190, 255 );
+		}
+	}
+
+	const char* ExpectLabel( EMaterialPinExpect Expect )
+	{
+		switch ( Expect )
+		{
+		case EMaterialPinExpect::Float:
+			return "Float";
+		case EMaterialPinExpect::Float2:
+			return "Float2";
+		case EMaterialPinExpect::Float3:
+			return "Float3";
+		case EMaterialPinExpect::Slab:
+			return "Slab";
+		default:
+			return NEditorCulture::Text( "数かベクトル", "number or vector" );
+		}
+	}
+
+	ImU32 WithAlpha( ImU32 Color, uint32 Alpha )
+	{
+		return ( Color & ~IM_COL32_A_MASK ) | ( Alpha << IM_COL32_A_SHIFT );
+	}
+
 	bool IsDiagnosed( const TArray<FMaterialDiagnostic>& Diagnostics, int32 NodeId, EMaterialSeverity Severity )
 	{
 		for ( int32 Index = 0; Index < Diagnostics.Num(); ++Index )
@@ -146,18 +206,12 @@ namespace
 		return Search[0] == '\0' || FString( Name ).Contains( FString( Search ), ESearchCase::IgnoreCase );
 	}
 
-	// 層（Slab）を出すノードか。層は、層を受けるピンにだけつなげる
-	bool OutputsSlab( EMaterialNodeKind Kind )
-	{
-		return Kind == EMaterialNodeKind::SubstrateSlab || Kind == EMaterialNodeKind::SubstrateMix || Kind == EMaterialNodeKind::SubstrateLayer;
-	}
-
-	// Source の出力をつなげる、最初の入力のピン。無ければ -1
-	int32 FindLinkPin( const FMaterialNodeInfo& Info, EMaterialNodeKind Source )
+	// 型 Source の値をつなげる、最初の入力のピン。無ければ -1
+	int32 FindLinkPin( const FMaterialNodeInfo& Info, EMaterialValueType Source )
 	{
 		for ( int32 Pin = 0; Pin < Info.NumPins; ++Pin )
 		{
-			if ( ( Info.Pins[Pin].Expect == EMaterialPinExpect::Slab ) == OutputsSlab( Source ) )
+			if ( NMaterialLink::GetRefusal( Source, Info.Pins[Pin].Expect ) == nullptr )
 			{
 				return Pin;
 			}
@@ -165,14 +219,14 @@ namespace
 		return -1;
 	}
 
-	// ノードの一覧（分類ごと）。選ばれたら、種類を返す。LinkSource があれば、その出力をつなげるノードだけを出す
+	// ノードの一覧（分類ごと）。選ばれたら、種類を返す。LinkSource があれば、その型の値をつなげるノードだけを出す
 	template<size_t SearchSize>
-	bool DrawPalette( const FMaterialEditorState& State, char ( &Search )[SearchSize], const FMaterialNode* LinkSource, EMaterialNodeKind& OutKind )
+	bool DrawPalette( const FMaterialEditorState& State, char ( &Search )[SearchSize], const EMaterialValueType* LinkSource, EMaterialNodeKind& OutKind )
 	{
 		const auto IsListed = [&]( const FMaterialNodeInfo& Info, const char* Category )
 		{
 			return FString( Info.Category ) == Category && NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) && ( MatchesSearch( Info.Name, Search ) || MatchesSearch( NMaterialEditorUI::GetNodeText( Info.Kind ).JapaneseName, Search ) )
-				   && ( LinkSource == nullptr || FindLinkPin( Info, LinkSource->Kind ) >= 0 );
+				   && ( LinkSource == nullptr || FindLinkPin( Info, *LinkSource ) >= 0 );
 		};
 		ImGui::SetNextItemWidth( -FLT_MIN );
 		ImGui::InputTextWithHint( "##search", NEditorCulture::Text( "ノードを検索", "search nodes" ), Search, SearchSize );
@@ -697,14 +751,37 @@ namespace
 		}
 		const bool bOverPin = HoverOutputNode >= 0 || HoverInputNode >= 0 || HoverResultPin >= 0;
 
-		// リンク
-		const ImU32 LinkColor = IM_COL32( 190, 195, 210, 255 );
-		const ImU32 SelectedLinkColor = IM_COL32( 255, 220, 120, 255 );
-		auto DrawLink = [&]( const ImVec2& From, const ImVec2& To, ImU32 Color )
+		const TMap<int32, EMaterialValueType> ValueTypes = NMaterialLink::ResolveTypes( Graph );
+		const auto TypeOf = [&]( int32 NodeId )
+		{
+			const EMaterialValueType* Type = ValueTypes.Find( NodeId );
+			return Type != nullptr ? *Type : EMaterialValueType::Float;
+		};
+		// 引いている線をつなげない理由。つなげるか、線を引いていなければ nullptr
+		const TArray<int32> DragSources = State.DragFromNode >= 0 ? NMaterialLink::CollectSources( Graph, State.DragFromNode ) : TArray<int32>();
+		const auto GetInputRefusal = [&]( const FMaterialNode& Node, int32 Pin ) -> const char*
+		{
+			if ( State.DragFromNode < 0 )
+			{
+				return nullptr;
+			}
+			if ( DragSources.Contains( Node.Id ) )
+			{
+				return NEditorCulture::Text( "自分の値を使うことになるため、つなげません。", "This would make the node depend on its own result." );
+			}
+			return NMaterialLink::GetRefusal( TypeOf( State.DragFromNode ), NMaterialNodes::GetInfo( Node.Kind ).Pins[Pin].Expect );
+		};
+		const auto GetResultRefusal = [&]( int32 Pin ) -> const char*
+		{
+			return State.DragFromNode >= 0 ? NMaterialLink::GetRefusal( TypeOf( State.DragFromNode ), OutputPins[Pin].Type ) : nullptr;
+		};
+
+		// リンク。色は、流れる値の型。選んだノードの線は太くする
+		auto DrawLink = [&]( const ImVec2& From, const ImVec2& To, ImU32 Color, bool bSelected )
 		{
 			const float MidX = ( From.x + To.x ) * 0.5f;
 			const ImVec2 Route[4] = { From, ImVec2( MidX, From.y ), ImVec2( MidX, To.y ), To };
-			Canvas.DrawElbowArrow( Route, 4, Color, 2.0f );
+			Canvas.DrawElbowArrow( Route, 4, WithAlpha( Color, bSelected ? 255 : 170 ), bSelected ? 3.5f : 2.0f );
 		};
 		for ( int32 Index = 0; Index < Graph.Nodes.Num(); ++Index )
 		{
@@ -714,7 +791,7 @@ namespace
 				const FMaterialNode* Source = Graph.FindNode( Node.Inputs[Pin] );
 				if ( Source != nullptr )
 				{
-					DrawLink( OutputPinPosition( *Source ), InputPinPosition( Node, Pin ), ( NMaterialEditorUI::IsNodeSelected( State, Node.Id ) || NMaterialEditorUI::IsNodeSelected( State, Source->Id ) ) ? SelectedLinkColor : LinkColor );
+					DrawLink( OutputPinPosition( *Source ), InputPinPosition( Node, Pin ), TypeColor( TypeOf( Source->Id ) ), NMaterialEditorUI::IsNodeSelected( State, Node.Id ) || NMaterialEditorUI::IsNodeSelected( State, Source->Id ) );
 				}
 			}
 		}
@@ -723,20 +800,20 @@ namespace
 			const FMaterialNode* Source = Graph.FindNode( Graph.GetOutput( OutputPins[Pin].Name ) );
 			if ( Source != nullptr )
 			{
-				DrawLink( OutputPinPosition( *Source ), ImVec2( ResultMin.x, ResultMin.y + HeaderHeight + RowHeight * ( static_cast<float>( Pin ) + 0.5f ) ), NMaterialEditorUI::IsNodeSelected( State, Source->Id ) ? SelectedLinkColor : LinkColor );
+				DrawLink( OutputPinPosition( *Source ), ImVec2( ResultMin.x, ResultMin.y + HeaderHeight + RowHeight * ( static_cast<float>( Pin ) + 0.5f ) ), TypeColor( TypeOf( Source->Id ) ), NMaterialEditorUI::IsNodeSelected( State, Source->Id ) );
 			}
 		}
 		// つなぎ線を引いている最中
 		const FMaterialNode* Dragging = Graph.FindNode( State.DragFromNode );
 		if ( Dragging != nullptr )
 		{
-			Canvas.DrawLine( OutputPinPosition( *Dragging ), Canvas.ToWorld( Mouse ), SelectedLinkColor, 2.0f );
+			Canvas.DrawLine( OutputPinPosition( *Dragging ), Canvas.ToWorld( Mouse ), TypeColor( TypeOf( Dragging->Id ) ), 3.0f );
 		}
 		// 線を放した所でノードを選んでいる間も、どこからつなぐかを見せる
 		const FMaterialNode* PopupSource = Graph.FindNode( State.PopupLinkSource );
 		if ( PopupSource != nullptr )
 		{
-			Canvas.DrawLine( OutputPinPosition( *PopupSource ), State.PopupWorld, SelectedLinkColor, 2.0f );
+			Canvas.DrawLine( OutputPinPosition( *PopupSource ), State.PopupWorld, TypeColor( TypeOf( PopupSource->Id ) ), 3.0f );
 		}
 
 		// ノード
@@ -770,17 +847,19 @@ namespace
 				const ImVec2 Position = InputPinPosition( Node, Pin );
 				const bool bLinked = Pin < Node.Inputs.Num() && Node.Inputs[Pin] >= 0;
 				const bool bHot = HoverInputNode == Node.Id && HoverInputPin == Pin;
-				Canvas.DrawRelay( Position, bHot ? IM_COL32( 255, 255, 255, 255 ) : ( bLinked ? IM_COL32( 120, 200, 255, 255 ) : IM_COL32( 130, 135, 150, 255 ) ), bHot ? 6.5f : 5.0f );
+				const uint32 PinAlpha = GetInputRefusal( Node, Pin ) != nullptr ? 50 : 255; // 線を引いている間、つなげないピンは薄くする。
+				const ImU32 PinColor = bLinked ? TypeColor( TypeOf( Node.Inputs[Pin] ) ) : ExpectColor( Info.Pins[Pin].Expect );
+				Canvas.DrawRelay( Position, WithAlpha( bHot ? IM_COL32( 255, 255, 255, 255 ) : PinColor, PinAlpha ), bHot ? 6.5f : 5.0f, bLinked );
 				FString Label = Info.Pins[Pin].Name;
 				if ( !bLinked )
 				{
 					const float32 Default = Pin < Node.PinDefaults.Num() ? Node.PinDefaults[Pin] : Info.Pins[Pin].Default;
 					Label += Info.Pins[Pin].bUvDefault ? FString( " (UV)" ) : FString::Printf( " = %.3g", Default );
 				}
-				Canvas.DrawText( ImVec2( Position.x + 10.0f, Position.y - 7.0f ), bLinked ? IM_COL32( 225, 228, 238, 255 ) : IM_COL32( 160, 165, 180, 255 ), *Label, 12.0f, Min, Size );
+				Canvas.DrawText( ImVec2( Position.x + 10.0f, Position.y - 7.0f ), WithAlpha( bLinked ? IM_COL32( 225, 228, 238, 255 ) : IM_COL32( 160, 165, 180, 255 ), PinAlpha ), *Label, 12.0f, Min, Size );
 			}
 			const bool bOutHot = HoverOutputNode == Node.Id || State.DragFromNode == Node.Id;
-			Canvas.DrawRelay( OutputPinPosition( Node ), bOutHot ? IM_COL32( 255, 255, 255, 255 ) : IM_COL32( 255, 190, 90, 255 ), bOutHot ? 6.5f : 5.0f );
+			Canvas.DrawRelay( OutputPinPosition( Node ), bOutHot ? IM_COL32( 255, 255, 255, 255 ) : TypeColor( TypeOf( Node.Id ) ), bOutHot ? 6.5f : 5.0f );
 		}
 
 		// Result（出力のピン）
@@ -792,19 +871,29 @@ namespace
 			const ImVec2 Position( ResultMin.x, ResultMin.y + HeaderHeight + RowHeight * ( static_cast<float>( Pin ) + 0.5f ) );
 			const bool bLinked = Graph.GetOutput( OutputPins[Pin].Name ) >= 0;
 			const bool bHot = HoverResultPin == Pin;
-			Canvas.DrawRelay( Position, bHot ? IM_COL32( 255, 255, 255, 255 ) : ( bLinked ? IM_COL32( 120, 200, 255, 255 ) : IM_COL32( 130, 135, 150, 255 ) ), bHot ? 6.5f : 5.0f );
-			Canvas.DrawText( ImVec2( Position.x + 10.0f, Position.y - 7.0f ), bLinked ? IM_COL32( 225, 228, 238, 255 ) : IM_COL32( 160, 165, 180, 255 ), FString::Printf( "%s (%s)", OutputPins[Pin].Name, NMaterial::ToString( OutputPins[Pin].Type ) ).GetData(), 12.0f );
+			const uint32 PinAlpha = GetResultRefusal( Pin ) != nullptr ? 50 : 255;
+			const ImU32 PinColor = bLinked ? TypeColor( TypeOf( Graph.GetOutput( OutputPins[Pin].Name ) ) ) : TypeColor( OutputPins[Pin].Type );
+			Canvas.DrawRelay( Position, WithAlpha( bHot ? IM_COL32( 255, 255, 255, 255 ) : PinColor, PinAlpha ), bHot ? 6.5f : 5.0f, bLinked );
+			Canvas.DrawText( ImVec2( Position.x + 10.0f, Position.y - 7.0f ), WithAlpha( bLinked ? IM_COL32( 225, 228, 238, 255 ) : IM_COL32( 160, 165, 180, 255 ), PinAlpha ), FString::Printf( "%s (%s)", OutputPins[Pin].Name, NMaterial::ToString( OutputPins[Pin].Type ) ).GetData(), 12.0f );
 		}
 
-		// ピンの説明。線を引いている間は、つなぐ先が隠れないように出さない
-		if ( Canvas.IsHovered() && State.DragFromNode < 0 && ( HoverInputPin >= 0 || HoverResultPin >= 0 ) )
+		// ピンの型と説明。線を引いている間は、つなげない理由だけを出す
+		const FMaterialNode* HoverNode = Graph.FindNode( HoverInputNode );
+		const char* const Refusal = HoverNode != nullptr ? GetInputRefusal( *HoverNode, HoverInputPin ) : ( HoverResultPin >= 0 ? GetResultRefusal( HoverResultPin ) : nullptr );
+		if ( Refusal != nullptr )
 		{
-			const FMaterialNode* HoverNode = Graph.FindNode( HoverInputNode );
-			const char* const PinName = HoverResultPin >= 0 ? OutputPins[HoverResultPin].Name : ( HoverNode != nullptr ? NMaterialNodes::GetInfo( HoverNode->Kind ).Pins[HoverInputPin].Name : "" );
-			if ( const char* Description = NMaterialEditorUI::GetPinDescription( PinName ); Description != nullptr )
-			{
-				ImGui::SetTooltip( "%s\n%s", PinName, Description );
-			}
+			ImGui::SetTooltip( "%s", Refusal );
+		}
+		else if ( State.DragFromNode < 0 && ( HoverNode != nullptr || HoverResultPin >= 0 ) )
+		{
+			const char* const PinName = HoverNode != nullptr ? NMaterialNodes::GetInfo( HoverNode->Kind ).Pins[HoverInputPin].Name : OutputPins[HoverResultPin].Name;
+			const char* const PinType = HoverNode != nullptr ? ExpectLabel( NMaterialNodes::GetInfo( HoverNode->Kind ).Pins[HoverInputPin].Expect ) : NMaterial::ToString( OutputPins[HoverResultPin].Type );
+			const char* const Description = NMaterialEditorUI::GetPinDescription( PinName );
+			ImGui::SetTooltip( Description != nullptr ? "%s (%s)\n%s" : "%s (%s)", PinName, PinType, Description );
+		}
+		else if ( State.DragFromNode < 0 && HoverOutputNode >= 0 )
+		{
+			ImGui::SetTooltip( NEditorCulture::Text( "出力 (%s)", "Output (%s)" ), NMaterial::ToString( TypeOf( HoverOutputNode ) ) );
 		}
 
 		// 操作
@@ -906,7 +995,11 @@ namespace
 		{
 			if ( State.DragFromNode >= 0 )
 			{
-				if ( HoverInputNode >= 0 && HoverInputNode != State.DragFromNode )
+				if ( Refusal != nullptr )
+				{
+					SetStatus( State, Refusal, true );
+				}
+				else if ( HoverInputNode >= 0 && HoverInputNode != State.DragFromNode )
 				{
 					Graph.Connect( HoverInputNode, HoverInputPin, State.DragFromNode );
 					bChanged = true;
@@ -984,10 +1077,10 @@ namespace
 			{
 				ImGui::SetKeyboardFocusHere(); // 開いてすぐ、名前を打って絞り込める。
 			}
-			const FMaterialNode* LinkSource = Graph.FindNode( State.PopupLinkSource );
+			const EMaterialValueType* LinkSource = ValueTypes.Find( State.PopupLinkSource );
 			if ( DrawPalette( State, State.PopupSearchBuffer, LinkSource, Kind ) )
 			{
-				const int32 LinkPin = LinkSource != nullptr ? FindLinkPin( NMaterialNodes::GetInfo( Kind ), LinkSource->Kind ) : -1;
+				const int32 LinkPin = LinkSource != nullptr ? FindLinkPin( NMaterialNodes::GetInfo( Kind ), *LinkSource ) : -1;
 				ImVec2 Position = State.PopupWorld;
 				if ( LinkPin >= 0 )
 				{

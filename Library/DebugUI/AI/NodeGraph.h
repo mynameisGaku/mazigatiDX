@@ -74,7 +74,8 @@ public:
 	// 角は、CornerRadius（ワールド座標）で丸める。戻り値: マウスが線の近くにあるか
 	bool DrawElbowArrow( const ImVec2* Points, int32 NumPoints, ImU32 Color, float Thickness, float CornerRadius = 9.0f );
 	// 中継ノード（矢印が分かれる・合わさる所や、長い矢印の途中に置く、小さな丸）。戻り値: マウスが乗っているか
-	bool DrawRelay( const ImVec2& WorldPos, ImU32 Color, float Radius = 5.0f );
+	// bFilled が false なら、輪だけを描く
+	bool DrawRelay( const ImVec2& WorldPos, ImU32 Color, float Radius = 5.0f, bool bFilled = true );
 	// 塗りつぶした小さな点（UML の初期状態の印。入口の矢印の始点に使う）
 	void DrawDot( const ImVec2& WorldPos, ImU32 Color, float Radius = 4.0f );
 	// 枠だけ（選択・ドロップ先の強調など）。線（ドロップ位置の印など）
