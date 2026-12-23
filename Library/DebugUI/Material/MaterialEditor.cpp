@@ -1707,7 +1707,7 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	const float DiagnosticsHeight = 130.0f;
 	const float GraphWidth = NMath::Max( 200.0f, Avail.x - LeftWidth - RightWidth - 16.0f );
 
-	// 左: ノードの一覧・パラメーター
+	// 左: ノードの一覧
 	if ( ImGui::BeginChild( "##left", ImVec2( LeftWidth, Avail.y ), ImGuiChildFlags_Borders ) )
 	{
 		ImGui::TextDisabled( "%s", NEditorCulture::Text( "ノード（グラフの右クリックでも追加）", "Nodes (or right-click the graph)" ) );
@@ -1717,9 +1717,6 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 			NMaterialEditorUI::SelectNode( State, AddNodeAtFreePosition( State, Kind ) );
 			bChanged = true;
 		}
-		ImGui::Separator();
-		ImGui::TextDisabled( "%s", NEditorCulture::Text( "パラメーター（プレビューの値）", "Parameters (preview values)" ) );
-		DrawParameters( State );
 	}
 	ImGui::EndChild();
 	ImGui::SameLine();
@@ -1739,12 +1736,19 @@ void DrawMaterialEditor( FMaterialEditorState& State, bool* bOpen )
 	ImGui::EndGroup();
 	ImGui::SameLine();
 
-	// 右: 設定とプレビュー
+	// 右: プレビュー・ノードの設定・パラメーター。プレビューは、選ぶノードで位置が変わらないように、いちばん上に置く
 	if ( ImGui::BeginChild( "##right", ImVec2( RightWidth, Avail.y ), ImGuiChildFlags_Borders ) )
 	{
-		bChanged = DrawDetails( State ) || bChanged;
-		ImGui::Separator();
 		DrawPreview( State );
+		ImGui::Separator();
+		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "ノードの設定###SectionNode", "Node settings###SectionNode" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			bChanged = DrawDetails( State ) || bChanged;
+		}
+		if ( ImGui::CollapsingHeader( NEditorCulture::Text( "パラメーター（プレビューの値）###SectionParameters", "Parameters (preview values)###SectionParameters" ), ImGuiTreeNodeFlags_DefaultOpen ) )
+		{
+			DrawParameters( State );
+		}
 	}
 	ImGui::EndChild();
 
