@@ -1,4 +1,5 @@
 ﻿#include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Effect/EffectIssueText.h"
 #include "Library/Core/Collection/Map.h"
 #include "Library/Core/Types/Numeric.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
@@ -160,6 +161,14 @@ void NWorldEditorUI::DrawAssetBrowser( FWorldEditorState& S )
 //=============================================================================
 // 問題と設定
 //=============================================================================
+FString NWorldEditorUI::GetIssueText( const FWorldIssue& Issue )
+{
+	const FString& Text = FString( NEditorCulture::Get() ) == "ja" && !Issue.JapaneseMessage.IsEmpty() ? Issue.JapaneseMessage : Issue.Message;
+	// モデルとメッシュの問題は、材質効果の検証の文（保存形式の項目名を含む）を引用する
+	const bool bQuotesEffect = Issue.Code == EWorldIssueCode::BadModel || Issue.Code == EWorldIssueCode::BadMesh;
+	return bQuotesEffect ? NDebugUI::GetEffectIssueText( Text ) : Text;
+}
+
 namespace
 {
 	using FState = FWorldEditorState;
@@ -193,7 +202,10 @@ namespace
 			}
 			ImGui::PushID( i );
 			ImGui::PushStyleColor( ImGuiCol_Text, Issue.Severity == EWorldIssueSeverity::Error ? ImVec4( 1.0f, 0.55f, 0.45f, 1.0f ) : ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ) );
-			if ( ImGui::Selectable( UI_TEXT( Issue.ToDisplayString() ) ) && Issue.ObjectId != WorldNoId )
+			const char* Severity = Issue.Severity == EWorldIssueSeverity::Error ? NEditorCulture::Text( "エラー", "Error" ) : NEditorCulture::Text( "警告", "Warning" );
+			const FString Where = Issue.ObjectId != WorldNoId ? FString::Printf( " #%d", Issue.ObjectId ) : FString();
+			const FString Line = FString::Printf( "[%s]%s: %s", Severity, *Where, *NWorldEditorUI::GetIssueText( Issue ) );
+			if ( ImGui::Selectable( *Line ) && Issue.ObjectId != WorldNoId )
 			{
 				Session.Select( Issue.ObjectId );
 				Session.FocusSelection( NWorldEditorUI::MakeShapeContext( S ) );

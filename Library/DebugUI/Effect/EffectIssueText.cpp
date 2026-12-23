@@ -67,6 +67,11 @@ namespace
 		{ "object である必要があります", "{ } の形にしてください" },
 		{ "オブジェクトにしてください", "{ } の形にしてください" },
 		{ "root型", "形式" },
+		{ "MaterialEffect.Effect: ", "" },
+		{ "MaterialEffect.MaterialIndex", "「マテリアルの番号」" },
+		{ "MaterialEffect.TwoSided", "「両面」" },
+		{ "MaterialEffect.Effect", "材質効果" },
+		{ "MaterialEffect", "材質効果" },
 		{ "Path.Tree.BranchAngleDegrees", "「枝の角度」" },
 		{ "Path.Tree.BranchDelaySeconds", "「枝の遅れ」" },
 		{ "Path.Tree.ChildBranches", "「枝ごとの小枝」" },
@@ -182,7 +187,7 @@ FString NDebugUI::GetEffectIssueText( const FString& Message )
 		Text = Text.Replace( Word.From, Word.To );
 	}
 	// 名前をかぎ括弧で囲んだので、前後の空白を取る。「区分: 」の後ろは残す
-	return Text.Replace( "」 ", "」" ).Replace( " 「", "「" ).Replace( ":「", ": 「" );
+	return Text.Replace( "」 ", "」" ).Replace( " 「", "「" ).Replace( ":「", ": 「" ).Replace( "材質効果: 材質効果: ", "材質効果: " );
 }
 
 FString NDebugUI::GetEffectIssueText( const FParticleIssue& Issue )

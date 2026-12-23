@@ -37,7 +37,8 @@ struct FEditMeshIssue
 {
 	bool bError = false;     // false なら警告（使える）
 	int32 Face = -1;         // 面についてなら、その面の番号
-	FString Message;
+	FString Message;         // ログや検査で使う文
+	FString JapaneseMessage; // 日本語の画面に出す文
 };
 
 struct FEditMesh

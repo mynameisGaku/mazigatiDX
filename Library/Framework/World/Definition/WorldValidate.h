@@ -67,7 +67,8 @@ struct FWorldIssue
 	EWorldIssueSeverity Severity = EWorldIssueSeverity::Error;
 	EWorldIssueCode Code = EWorldIssueCode::InvalidId;
 	int32 ObjectId = WorldNoId;   // 問題のあるオブジェクト。ワールド全体の問題なら WorldNoId
-	FString Message;
+	FString Message;              // ログや検査で使う文
+	FString JapaneseMessage;      // 日本語の画面に出す文。空なら Message を使う
 
 	// "[Error] #3 'Torch': ..." のような一行
 	FString ToDisplayString() const;

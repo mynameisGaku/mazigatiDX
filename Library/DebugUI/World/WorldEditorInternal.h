@@ -13,6 +13,8 @@ class CMeshSurfacePass;
 
 namespace NWorldEditorUI
 {
+	// 検証の問題を、画面に出す文にする。日本語では、設定欄と同じ言葉を使う。英語では Message のまま。
+	FString GetIssueText( const FWorldIssue& Issue );
 	// アセットを視界・アウトライナーへドラッグするときの、ImGui の Payload の種類
 	constexpr const char* AssetPayloadType = NDebugUI::WorldAssetPayloadType;      // 中身: アセットのパス（'\0' で終わる文字列）
 	constexpr const char* ObjectPayloadType = "WORLD_OBJECTS";   // 中身は使わない（選択中のオブジェクトを動かす）

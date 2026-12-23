@@ -74,35 +74,36 @@ namespace
 	{
 		TArray<FWorldIssue> Issues;
 
-		void Add( EWorldIssueSeverity Severity, EWorldIssueCode Code, int32 ObjectId, const FString& Message )
+		void Add( EWorldIssueSeverity Severity, EWorldIssueCode Code, int32 ObjectId, const FString& Message, const FString& JapaneseMessage )
 		{
 			FWorldIssue Issue;
 			Issue.Severity = Severity;
 			Issue.Code = Code;
 			Issue.ObjectId = ObjectId;
 			Issue.Message = Message;
+			Issue.JapaneseMessage = JapaneseMessage;
 			Issues.Add( Issue );
 		}
-		void Error( EWorldIssueCode Code, int32 ObjectId, const FString& Message ) { Add( EWorldIssueSeverity::Error, Code, ObjectId, Message ); }
-		void Warning( EWorldIssueCode Code, int32 ObjectId, const FString& Message ) { Add( EWorldIssueSeverity::Warning, Code, ObjectId, Message ); }
+		void Error( EWorldIssueCode Code, int32 ObjectId, const FString& Message, const FString& JapaneseMessage = FString() ) { Add( EWorldIssueSeverity::Error, Code, ObjectId, Message, JapaneseMessage ); }
+		void Warning( EWorldIssueCode Code, int32 ObjectId, const FString& Message, const FString& JapaneseMessage = FString() ) { Add( EWorldIssueSeverity::Warning, Code, ObjectId, Message, JapaneseMessage ); }
 	};
 
 	// 必須のアセットのパスを確かめる（空・無い）
-	void CheckAsset( FReporter& Report, const IWorldAssetQuery* Assets, int32 ObjectId, const char* What, const FString& Path )
+	void CheckAsset( FReporter& Report, const IWorldAssetQuery* Assets, int32 ObjectId, const char* What, const char* JapaneseWhat, const FString& Path )
 	{
 		if ( Path.IsEmpty() )
 		{
-			Report.Error( EWorldIssueCode::EmptyAssetPath, ObjectId, FString( What ) + " has no file" );
+			Report.Error( EWorldIssueCode::EmptyAssetPath, ObjectId, FString( What ) + " has no file", FString( JapaneseWhat ) + "のファイルが空です" );
 			return;
 		}
 		if ( Assets != nullptr && !Assets->Exists( Path ) )
 		{
-			Report.Error( EWorldIssueCode::MissingAsset, ObjectId, FString( What ) + " file '" + Path + "' was not found" );
+			Report.Error( EWorldIssueCode::MissingAsset, ObjectId, FString( What ) + " file '" + Path + "' was not found", FString( JapaneseWhat ) + "のファイル「" + Path + "」が見つかりません" );
 		}
 	}
 
 	// 省略できるアセットのパス（空ならよい。あれば、あることを確かめる）
-	void CheckOptionalAsset( FReporter& Report, const IWorldAssetQuery* Assets, int32 ObjectId, const char* What, const FString& Path )
+	void CheckOptionalAsset( FReporter& Report, const IWorldAssetQuery* Assets, int32 ObjectId, const char* What, const char* JapaneseWhat, const FString& Path )
 	{
 		if ( Path.IsEmpty() || Assets == nullptr )
 		{
@@ -110,7 +111,7 @@ namespace
 		}
 		if ( !Assets->Exists( Path ) )
 		{
-			Report.Error( EWorldIssueCode::MissingAsset, ObjectId, FString( What ) + " file '" + Path + "' was not found" );
+			Report.Error( EWorldIssueCode::MissingAsset, ObjectId, FString( What ) + " file '" + Path + "' was not found", FString( JapaneseWhat ) + "のファイル「" + Path + "」が見つかりません" );
 		}
 	}
 
@@ -171,11 +172,11 @@ namespace
 		// 値
 		if ( !IsFinite( Object.Transform.Position ) || !IsFinite( Object.Transform.RotationDegrees ) || !IsFinite( Object.Transform.Scale ) )
 		{
-			Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the transform has a value that is not a finite number" );
+			Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the transform has a value that is not a finite number", "位置・回転・スケールに、数として扱えない値があります" );
 		}
 		else if ( Object.Transform.Scale.x == 0.0f || Object.Transform.Scale.y == 0.0f || Object.Transform.Scale.z == 0.0f )
 		{
-			Report.Warning( EWorldIssueCode::ZeroScale, Id, "the scale has a 0 component (the object collapses to a plane or a point)" );
+			Report.Warning( EWorldIssueCode::ZeroScale, Id, "the scale has a 0 component (the object collapses to a plane or a point)", "スケールに 0 の軸があるので、平面か点につぶれます" );
 		}
 
 		// 型名の書式だけを調べる。実行中のゲームで生成できるかは配置時に判定する。
@@ -226,13 +227,13 @@ namespace
 			const FString& Tag = Object.Tags[i];
 			if ( Tag.TrimStartAndEnd().IsEmpty() || Tag != Tag.TrimStartAndEnd() )
 			{
-				Report.Warning( EWorldIssueCode::EmptyTag, Id, "a tag is empty or has spaces around it ('" + Tag + "')" );
+				Report.Warning( EWorldIssueCode::EmptyTag, Id, "a tag is empty or has spaces around it ('" + Tag + "')", "タグ「" + Tag + "」が空か、前後に空白があります" );
 			}
 			for ( int32 j = 0; j < i; ++j )
 			{
 				if ( Object.Tags[j] == Tag )
 				{
-					Report.Warning( EWorldIssueCode::DuplicateTag, Id, "the tag '" + Tag + "' is listed more than once" );
+					Report.Warning( EWorldIssueCode::DuplicateTag, Id, "the tag '" + Tag + "' is listed more than once", "タグ「" + Tag + "」が重複しています" );
 					break;
 				}
 			}
@@ -244,14 +245,14 @@ namespace
 			const FWorldProp& Prop = Object.Props[i];
 			if ( Prop.Name.IsEmpty() )
 			{
-				Report.Error( EWorldIssueCode::EmptyPropName, Id, "a property has no name" );
+				Report.Error( EWorldIssueCode::EmptyPropName, Id, "a property has no name", "名前のないプロパティがあります" );
 				continue;
 			}
 			for ( int32 j = 0; j < i; ++j )
 			{
 				if ( Object.Props[j].Name == Prop.Name )
 				{
-					Report.Error( EWorldIssueCode::DuplicatePropName, Id, "the property '" + Prop.Name + "' is defined more than once" );
+					Report.Error( EWorldIssueCode::DuplicatePropName, Id, "the property '" + Prop.Name + "' is defined more than once", "プロパティ「" + Prop.Name + "」が重複しています" );
 					break;
 				}
 			}
@@ -260,33 +261,33 @@ namespace
 			case EWorldPropType::Float:
 				if ( !NMath::IsFinite( Prop.FloatValue ) )
 				{
-					Report.Error( EWorldIssueCode::BadPropValue, Id, "the property '" + Prop.Name + "' is not a finite number" );
+					Report.Error( EWorldIssueCode::BadPropValue, Id, "the property '" + Prop.Name + "' is not a finite number", "プロパティ「" + Prop.Name + "」が、数として扱えない値です" );
 				}
 				break;
 			case EWorldPropType::Vector3:
 				if ( !IsFinite( Prop.VectorValue ) )
 				{
-					Report.Error( EWorldIssueCode::BadPropValue, Id, "the property '" + Prop.Name + "' has a value that is not a finite number" );
+					Report.Error( EWorldIssueCode::BadPropValue, Id, "the property '" + Prop.Name + "' has a value that is not a finite number", "プロパティ「" + Prop.Name + "」に、数として扱えない値があります" );
 				}
 				break;
 			case EWorldPropType::Asset:
 				if ( Prop.StringValue.IsEmpty() )
 				{
-					Report.Warning( EWorldIssueCode::EmptyAssetPath, Id, "the asset property '" + Prop.Name + "' is empty" );
+					Report.Warning( EWorldIssueCode::EmptyAssetPath, Id, "the asset property '" + Prop.Name + "' is empty", "プロパティ「" + Prop.Name + "」のアセットが空です" );
 				}
 				else if ( Assets != nullptr && !Assets->Exists( Prop.StringValue ) )
 				{
-					Report.Error( EWorldIssueCode::MissingAsset, Id, "the asset property '" + Prop.Name + "' points to '" + Prop.StringValue + "', which was not found" );
+					Report.Error( EWorldIssueCode::MissingAsset, Id, "the asset property '" + Prop.Name + "' points to '" + Prop.StringValue + "', which was not found", "プロパティ「" + Prop.Name + "」のアセット「" + Prop.StringValue + "」が見つかりません" );
 				}
 				break;
 			case EWorldPropType::Object:
 				if ( Prop.ObjectId == Id )
 				{
-					Report.Warning( EWorldIssueCode::MissingObjectReference, Id, "the property '" + Prop.Name + "' refers to the object itself" );
+					Report.Warning( EWorldIssueCode::MissingObjectReference, Id, "the property '" + Prop.Name + "' refers to the object itself", "プロパティ「" + Prop.Name + "」が自分自身を指しています" );
 				}
 				else if ( World.FindObject( Prop.ObjectId ) == nullptr )
 				{
-					Report.Error( EWorldIssueCode::MissingObjectReference, Id, FString::Printf( "the property '%s' refers to object #%d, which does not exist", *Prop.Name, Prop.ObjectId ) );
+					Report.Error( EWorldIssueCode::MissingObjectReference, Id, FString::Printf( "the property '%s' refers to object #%d, which does not exist", *Prop.Name, Prop.ObjectId ), FString::Printf( "プロパティ「%s」が指すオブジェクト #%d がありません", *Prop.Name, Prop.ObjectId ) );
 				}
 				break;
 			default: break;
@@ -297,29 +298,29 @@ namespace
 		if ( Object.Model.IsSet() )
 		{
 			const FWorldModel& Model = Object.Model.GetValue();
-			CheckAsset( Report, Assets, Id, "the model", Model.Path );
-			CheckOptionalAsset( Report, Assets, Id, "the animation set", Model.Animations );
+			CheckAsset( Report, Assets, Id, "the model", "モデル", Model.Path );
+			CheckOptionalAsset( Report, Assets, Id, "the animation set", "アニメーションセット", Model.Animations );
 			if ( !IsFinite( Model.Speed ) )
 			{
-				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the model's animation speed is not a finite number" );
+				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the model's animation speed is not a finite number", "モデルのアニメーションの速度が、数として扱えない値です" );
 			}
 			else if ( !Model.Clip.IsEmpty() && Model.Speed == 0.0f )
 			{
-				Report.Warning( EWorldIssueCode::BadModel, Id, "the model plays a clip at speed 0 (it will not move)" );
+				Report.Warning( EWorldIssueCode::BadModel, Id, "the model plays a clip at speed 0 (it will not move)", "モデルのアニメーションの速度が 0 なので、動きません" );
 			}
 			if ( Model.bInvalidMaterialAssets )
 			{
-				Report.Error( EWorldIssueCode::BadModel, Id, "Model.MaterialAssets must be an array of material paths" );
+				Report.Error( EWorldIssueCode::BadModel, Id, "Model.MaterialAssets must be an array of material paths", "モデルのマテリアルの一覧を読み込めません。マテリアルを割り当て直してください" );
 			}
 			for ( const FString& Path : Model.MaterialAssets )
 			{
 				if ( !NWorld::IsValidMaterialAssetPath( Path ) )
 				{
-					Report.Error( EWorldIssueCode::BadModel, Id, "Model.MaterialAssets contains an invalid material path" );
+					Report.Error( EWorldIssueCode::BadModel, Id, "Model.MaterialAssets contains an invalid material path", "モデルに割り当てたマテリアルのパスが正しくありません" );
 				}
 				else
 				{
-					CheckOptionalAsset( Report, Assets, Id, "the model surface material", Path );
+					CheckOptionalAsset( Report, Assets, Id, "the model surface material", "モデルのマテリアル", Path );
 				}
 			}
 			if ( Model.MaterialEffect.IsSet() )
@@ -328,13 +329,13 @@ namespace
 				const FWorldModelMaterialEffect& Binding = Model.MaterialEffect.GetValue();
 				for ( const FString& Issue : Binding.Validate() )
 				{
-					Report.Error( EWorldIssueCode::BadModel, Id, "the model material effect: " + Issue );
+					Report.Error( EWorldIssueCode::BadModel, Id, "the model material effect: " + Issue, "モデルの材質効果: " + Issue );
 				}
 				if ( Binding.Effect.Material.bEnabled )
 				{
 					if ( Binding.Effect.Material.bDissolve )
 					{
-						CheckOptionalAsset( Report, Assets, Id, "the model material effect mask", Binding.Effect.Material.MaskTexture );
+						CheckOptionalAsset( Report, Assets, Id, "the model material effect mask", "モデルの材質効果のマスク画像", Binding.Effect.Material.MaskTexture );
 					}
 					// 正の強度キーがあれば歪み画像の有無を調べる。
 					const FEffectUVDistortionDefinition& Distortion = Binding.Effect.Material.Distortion;
@@ -346,7 +347,7 @@ namespace
 					}
 					if ( Distortion.bEnabled && bNeedsNoiseTexture )
 					{
-						CheckOptionalAsset( Report, Assets, Id, "the model material effect distortion", Distortion.Texture );
+						CheckOptionalAsset( Report, Assets, Id, "the model material effect distortion", "モデルの材質効果のノイズ画像", Distortion.Texture );
 					}
 				}
 			}
@@ -356,29 +357,29 @@ namespace
 		if ( Object.Billboard.IsSet() )
 		{
 			const FWorldBillboard& Board = Object.Billboard.GetValue();
-			CheckAsset( Report, Assets, Id, "the billboard's image", Board.Texture );
+			CheckAsset( Report, Assets, Id, "the billboard's image", "ビルボードの画像", Board.Texture );
 			if ( !IsFinite( Board.Size.x ) || !IsFinite( Board.Size.y ) || !IsFinite( Board.Pivot.x ) || !IsFinite( Board.Pivot.y ) )
 			{
-				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the billboard has a size or pivot that is not a finite number" );
+				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the billboard has a size or pivot that is not a finite number", "ビルボードの「サイズ」か「ピボット」に、数として扱えない値があります" );
 			}
 			else
 			{
 				if ( Board.Size.x <= 0.0f || Board.Size.y <= 0.0f )
 				{
-					Report.Error( EWorldIssueCode::BadBillboard, Id, "the billboard's size must be greater than 0" );
+					Report.Error( EWorldIssueCode::BadBillboard, Id, "the billboard's size must be greater than 0", "ビルボードの「サイズ」は 0 より大きくしてください" );
 				}
 				if ( Board.Pivot.x < 0.0f || Board.Pivot.x > 1.0f || Board.Pivot.y < 0.0f || Board.Pivot.y > 1.0f )
 				{
-					Report.Warning( EWorldIssueCode::BadBillboard, Id, "the billboard's pivot is outside 0..1" );
+					Report.Warning( EWorldIssueCode::BadBillboard, Id, "the billboard's pivot is outside 0..1", "ビルボードの「ピボット」が 0 から 1 の範囲の外にあります" );
 				}
 			}
 			if ( Board.bUseRect && ( Board.RectWidth <= 0 || Board.RectHeight <= 0 || Board.RectX < 0 || Board.RectY < 0 ) )
 			{
-				Report.Error( EWorldIssueCode::BadBillboard, Id, "the billboard's rectangle must have a positive size and start inside the image" );
+				Report.Error( EWorldIssueCode::BadBillboard, Id, "the billboard's rectangle must have a positive size and start inside the image", "ビルボードの「切り抜き」は、画像の中から始まる、幅と高さが 1 以上の範囲にしてください" );
 			}
 			if ( Board.Tint.a == 0 )
 			{
-				Report.Warning( EWorldIssueCode::BadBillboard, Id, "the billboard is fully transparent (alpha 0)" );
+				Report.Warning( EWorldIssueCode::BadBillboard, Id, "the billboard is fully transparent (alpha 0)", "ビルボードの色が完全に透明なので、見えません" );
 			}
 		}
 
@@ -399,29 +400,29 @@ namespace
 		if ( Object.Sound.IsSet() )
 		{
 			const FWorldSound& Sound = Object.Sound.GetValue();
-			CheckAsset( Report, Assets, Id, "the sound", Sound.Path );
+			CheckAsset( Report, Assets, Id, "the sound", "サウンド", Sound.Path );
 			EAudioBus Bus = EAudioBus::Ambient;
 			if ( !TryParse( Sound.Bus, Bus ) )
 			{
-				Report.Error( EWorldIssueCode::BadSound, Id, "the sound's bus '" + Sound.Bus + "' is not one of Master, Music, Sfx, Ambient, Voice, Ui" );
+				Report.Error( EWorldIssueCode::BadSound, Id, "the sound's bus '" + Sound.Bus + "' is not one of Master, Music, Sfx, Ambient, Voice, Ui", "サウンドの「バス」が「" + Sound.Bus + "」になっています。Master・Music・Sfx・Ambient・Voice・Ui から選んでください" );
 			}
 			if ( !IsFinite( Sound.Volume ) || !IsFinite( Sound.Pitch ) || !IsFinite( Sound.MinDistance ) || !IsFinite( Sound.MaxDistance ) )
 			{
-				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the sound has a value that is not a finite number" );
+				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the sound has a value that is not a finite number", "サウンドに、数として扱えない値があります" );
 			}
 			else
 			{
 				if ( Sound.Volume < 0.0f )
 				{
-					Report.Error( EWorldIssueCode::BadSound, Id, "the sound's volume must not be negative" );
+					Report.Error( EWorldIssueCode::BadSound, Id, "the sound's volume must not be negative", "サウンドの「音量」は 0 以上にしてください" );
 				}
 				if ( Sound.Pitch <= 0.0f )
 				{
-					Report.Error( EWorldIssueCode::BadSound, Id, "the sound's pitch must be greater than 0" );
+					Report.Error( EWorldIssueCode::BadSound, Id, "the sound's pitch must be greater than 0", "サウンドの「ピッチ」は 0 より大きくしてください" );
 				}
 				if ( Sound.MinDistance < 0.0f || Sound.MaxDistance <= Sound.MinDistance )
 				{
-					Report.Error( EWorldIssueCode::BadSound, Id, "the sound's MaxDistance must be greater than MinDistance (which must not be negative)" );
+					Report.Error( EWorldIssueCode::BadSound, Id, "the sound's MaxDistance must be greater than MinDistance (which must not be negative)", "サウンドの「近距離 / 遠距離」は、近距離を 0 以上、遠距離を近距離より大きくしてください" );
 				}
 			}
 		}
@@ -430,7 +431,7 @@ namespace
 		if ( Object.Effect.IsSet() )
 		{
 			const FWorldEffect& Effect = Object.Effect.GetValue();
-			CheckAsset( Report, Assets, Id, "the effect", Effect.Path );
+			CheckAsset( Report, Assets, Id, "the effect", "エフェクト", Effect.Path );
 			if ( Effect.Target != WorldNoId )
 			{
 				if ( Effect.Target == Id )
@@ -448,27 +449,27 @@ namespace
 			}
 			if ( !IsFinite( Effect.Scale ) || !IsFinite( Effect.Speed ) )
 			{
-				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the effect has a value that is not a finite number" );
+				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the effect has a value that is not a finite number", "エフェクトに、数として扱えない値があります" );
 			}
 			else
 			{
 				if ( Effect.Scale <= 0.0f )
 				{
-					Report.Error( EWorldIssueCode::BadEffect, Id, "the effect's scale must be greater than 0" );
+					Report.Error( EWorldIssueCode::BadEffect, Id, "the effect's scale must be greater than 0", "エフェクトの「スケール」は 0 より大きくしてください" );
 				}
 				if ( Effect.Speed < 0.0f )
 				{
-					Report.Error( EWorldIssueCode::BadEffect, Id, "the effect's speed must not be negative" );
+					Report.Error( EWorldIssueCode::BadEffect, Id, "the effect's speed must not be negative", "エフェクトの「速度」は 0 以上にしてください" );
 				}
 			}
 			if ( Effect.Seed < 0 )
 			{
-				Report.Error( EWorldIssueCode::BadEffect, Id, "the effect's seed must not be negative" );
+				Report.Error( EWorldIssueCode::BadEffect, Id, "the effect's seed must not be negative", "エフェクトの「シード」は 0 以上にしてください" );
 			}
 			// 扱うバックエンドが無い種類のファイルは、置かれない（外部のライブラリを登録していなければ、ここで分かる）
 			if ( !Effect.Path.IsEmpty() && FEffectBackendRegistry::Global().Find( Effect.Path ) == nullptr )
 			{
-				Report.Warning( EWorldIssueCode::BadEffect, Id, "no effect backend handles '" + Effect.Path + "' (the effect is not placed unless a backend for it is registered)" );
+				Report.Warning( EWorldIssueCode::BadEffect, Id, "no effect backend handles '" + Effect.Path + "' (the effect is not placed unless a backend for it is registered)", "「" + Effect.Path + "」を再生できる機能が登録されていないので、エフェクトを置けません" );
 			}
 		}
 
@@ -476,10 +477,10 @@ namespace
 		if ( Object.Prefab.IsSet() )
 		{
 			const FString& Path = Object.Prefab.GetValue().Path;
-			CheckAsset( Report, Assets, Id, "the prefab", Path );
+			CheckAsset( Report, Assets, Id, "the prefab", "プレハブ", Path );
 			if ( !Path.IsEmpty() && !Path.EndsWith( ".gxworld", ESearchCase::IgnoreCase ) )
 			{
-				Report.Warning( EWorldIssueCode::BadPrefab, Id, "the prefab '" + Path + "' is not a .gxworld file" );
+				Report.Warning( EWorldIssueCode::BadPrefab, Id, "the prefab '" + Path + "' is not a .gxworld file", "プレハブ「" + Path + "」はワールドのファイル（.gxworld）ではありません" );
 			}
 			if ( !Path.IsEmpty() && Assets != nullptr )
 			{
@@ -489,11 +490,11 @@ namespace
 				const EPrefabProblem Problem = FindPathProblem( Path, *Assets, NWorld::NormalizeAssetPath( WorldPath ), Stack, Chain );
 				if ( Problem == EPrefabProblem::Loop )
 				{
-					Report.Error( EWorldIssueCode::BadPrefab, Id, "the prefab leads back to itself (" + Chain + "): it is not placed" );
+					Report.Error( EWorldIssueCode::BadPrefab, Id, "the prefab leads back to itself (" + Chain + "): it is not placed", "プレハブをたどると元に戻ります（" + Chain + "）。このプレハブは置きません" );
 				}
 				else if ( Problem == EPrefabProblem::TooDeep )
 				{
-					Report.Error( EWorldIssueCode::BadPrefab, Id, FString::Printf( "the prefab is nested deeper than %d levels (at '%s'): it is not placed", WorldMaxPrefabDepth, *Chain ) );
+					Report.Error( EWorldIssueCode::BadPrefab, Id, FString::Printf( "the prefab is nested deeper than %d levels (at '%s'): it is not placed", WorldMaxPrefabDepth, *Chain ), FString::Printf( "プレハブの入れ子が %d 段を超えています（「%s」）。このプレハブは置きません", WorldMaxPrefabDepth, *Chain ) );
 				}
 			}
 		}
@@ -506,24 +507,24 @@ namespace
 			{
 				if ( Issue.bError )
 				{
-					Report.Error( EWorldIssueCode::BadMesh, Id, "the mesh: " + Issue.Message );
+					Report.Error( EWorldIssueCode::BadMesh, Id, "the mesh: " + Issue.Message, "メッシュ: " + Issue.JapaneseMessage );
 				}
 				else
 				{
-					Report.Warning( EWorldIssueCode::BadMesh, Id, "the mesh: " + Issue.Message );
+					Report.Warning( EWorldIssueCode::BadMesh, Id, "the mesh: " + Issue.Message, "メッシュ: " + Issue.JapaneseMessage );
 				}
 			}
 			for ( const FEditMeshMaterial& Material : Mesh.Materials )
 			{
-				CheckOptionalAsset( Report, Assets, Id, "the mesh material's image", Material.Texture );
-				CheckOptionalAsset( Report, Assets, Id, "the mesh surface material", Material.MaterialAsset );
+				CheckOptionalAsset( Report, Assets, Id, "the mesh material's image", "メッシュのマテリアルの画像", Material.Texture );
+				CheckOptionalAsset( Report, Assets, Id, "the mesh surface material", "メッシュのマテリアル", Material.MaterialAsset );
 				if ( !Material.Effect.Material.bEnabled )
 				{
 					continue;
 				}
 				if ( Material.Effect.Material.bDissolve )
 				{
-					CheckOptionalAsset( Report, Assets, Id, "the mesh effect's mask image", Material.Effect.Material.MaskTexture );
+					CheckOptionalAsset( Report, Assets, Id, "the mesh effect's mask image", "メッシュの材質効果のマスク画像", Material.Effect.Material.MaskTexture );
 				}
 				// 有効なmesh効果が参照するUV歪み設定。
 				const FEffectUVDistortionDefinition& Distortion = Material.Effect.Material.Distortion;
@@ -536,7 +537,7 @@ namespace
 				}
 				if ( Distortion.bEnabled && bNeedsNoiseTexture )
 				{
-					CheckOptionalAsset( Report, Assets, Id, "the mesh effect's distortion image", Distortion.Texture );
+					CheckOptionalAsset( Report, Assets, Id, "the mesh effect's distortion image", "メッシュの材質効果のノイズ画像", Distortion.Texture );
 				}
 			}
 		}
@@ -551,7 +552,7 @@ namespace
 			}
 			if ( !IsFinite( Collider.Size ) || !IsFinite( Collider.Radius ) || !IsFinite( Collider.Height ) || !IsFinite( Collider.Offset ) )
 			{
-				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the collider has a value that is not a finite number" );
+				Report.Error( EWorldIssueCode::NonFiniteValue, Id, "the collider has a value that is not a finite number", "コライダーに、数として扱えない値があります" );
 			}
 			else
 			{
@@ -560,23 +561,23 @@ namespace
 				case EWorldColliderShape::Box:
 					if ( Collider.Size.x <= 0.0f || Collider.Size.y <= 0.0f || Collider.Size.z <= 0.0f )
 					{
-						Report.Error( EWorldIssueCode::BadCollider, Id, "the box collider's size must be greater than 0 on every axis" );
+						Report.Error( EWorldIssueCode::BadCollider, Id, "the box collider's size must be greater than 0 on every axis", "箱のコライダーの「サイズ」は、どの軸も 0 より大きくしてください" );
 					}
 					break;
 				case EWorldColliderShape::Sphere:
 					if ( Collider.Radius <= 0.0f )
 					{
-						Report.Error( EWorldIssueCode::BadCollider, Id, "the sphere collider's radius must be greater than 0" );
+						Report.Error( EWorldIssueCode::BadCollider, Id, "the sphere collider's radius must be greater than 0", "球のコライダーの「半径」は 0 より大きくしてください" );
 					}
 					break;
 				case EWorldColliderShape::Capsule:
 					if ( Collider.Radius <= 0.0f )
 					{
-						Report.Error( EWorldIssueCode::BadCollider, Id, "the capsule collider's radius must be greater than 0" );
+						Report.Error( EWorldIssueCode::BadCollider, Id, "the capsule collider's radius must be greater than 0", "カプセルのコライダーの「半径」は 0 より大きくしてください" );
 					}
 					else if ( Collider.Height < Collider.Radius * 2.0f )
 					{
-						Report.Error( EWorldIssueCode::BadCollider, Id, "the capsule collider's height must be at least twice its radius" );
+						Report.Error( EWorldIssueCode::BadCollider, Id, "the capsule collider's height must be at least twice its radius", "カプセルのコライダーの「高さ」は「半径」の 2 倍以上にしてください" );
 					}
 					break;
 				case EWorldColliderShape::Mesh:
@@ -586,20 +587,20 @@ namespace
 					{
 						if ( Object.Mesh.GetValue().GetNumTriangles() == 0 )
 						{
-							Report.Warning( EWorldIssueCode::BadCollider, Id, "the mesh collider uses the object's Mesh component, which has no usable faces (nothing to collide with)" );
+							Report.Warning( EWorldIssueCode::BadCollider, Id, "the mesh collider uses the object's Mesh component, which has no usable faces (nothing to collide with)", "コライダーに使うメッシュに面がないので、何にも当たりません" );
 						}
 					}
 					else if ( MeshPath.IsEmpty() )
 					{
-						Report.Error( EWorldIssueCode::BadCollider, Id, "the mesh collider has no triangles to use: add a Mesh or Model component, or set the collider's Mesh file" );
+						Report.Error( EWorldIssueCode::BadCollider, Id, "the mesh collider has no triangles to use: add a Mesh or Model component, or set the collider's Mesh file", "メッシュのコライダーに使う形がありません。メッシュかモデルを追加するか、コライダーのファイルを選んでください" );
 					}
 					else
 					{
-						CheckOptionalAsset( Report, Assets, Id, "the mesh collider's model", MeshPath );
+						CheckOptionalAsset( Report, Assets, Id, "the mesh collider's model", "メッシュの当たり判定に使うモデル", MeshPath );
 					}
 					if ( Collider.bTrigger )
 					{
-						Report.Warning( EWorldIssueCode::BadCollider, Id, "a trigger with a mesh shape only detects bodies that are moving (a body that comes to rest inside is reported as leaving), and not one that is completely inside: a box, sphere or capsule is safer" );
+						Report.Warning( EWorldIssueCode::BadCollider, Id, "a trigger with a mesh shape only detects bodies that are moving (a body that comes to rest inside is reported as leaving), and not one that is completely inside: a box, sphere or capsule is safer", "メッシュの形のトリガーは、動いている物しか検知できません。中で止まった物は出たと見なし、完全に中にある物は見落とします。箱・球・カプセルのほうが確実です" );
 					}
 					break;
 				}
@@ -608,7 +609,7 @@ namespace
 		}
 		else if ( Object.Collision == EWorldCollisionMode::On )
 		{
-			Report.Warning( EWorldIssueCode::CollisionWithoutCollider, Id, "Collision is set to On, but the object has no collider shape" );
+			Report.Warning( EWorldIssueCode::CollisionWithoutCollider, Id, "Collision is set to On, but the object has no collider shape", "当たり判定が有効ですが、コライダーがありません" );
 		}
 
 		// 知らない部品
@@ -620,7 +621,7 @@ namespace
 				Report.Error( Code, Id, Raw.Type + " の設定を読み込めません。画面効果はオブジェクトで指定し、切り替えは真偽値、半幅は数値 3 個の配列、その他は有限の数値にしてください" );
 				continue;
 			}
-			Report.Warning( EWorldIssueCode::UnsupportedComponent, Id, "the component '" + Raw.Type + "' is not supported by this version (it is kept as it is, and not placed)" );
+			Report.Warning( EWorldIssueCode::UnsupportedComponent, Id, "the component '" + Raw.Type + "' is not supported by this version (it is kept as it is, and not placed)", "部品「" + Raw.Type + "」は、このバージョンでは使えません。内容は残しますが、置きません" );
 		}
 	}
 }
@@ -631,7 +632,7 @@ TArray<FWorldIssue> NWorld::ValidateWorld( const FWorldDefinition& World, const 
 
 	if ( World.Version > WorldFormatVersion )
 	{
-		Report.Warning( EWorldIssueCode::NewerVersion, WorldNoId, FString::Printf( "the world is version %d, newer than this program's version %d", World.Version, WorldFormatVersion ) );
+		Report.Warning( EWorldIssueCode::NewerVersion, WorldNoId, FString::Printf( "the world is version %d, newer than this program's version %d", World.Version, WorldFormatVersion ), FString::Printf( "ワールドの形式のバージョン %d は、このエディターが扱えるバージョン %d より新しいものです", World.Version, WorldFormatVersion ) );
 	}
 
 	// Id
@@ -641,7 +642,7 @@ TArray<FWorldIssue> NWorld::ValidateWorld( const FWorldDefinition& World, const 
 		const FWorldObject& Object = World.Objects[i];
 		if ( Object.Id <= WorldNoId )
 		{
-			Report.Error( EWorldIssueCode::InvalidId, WorldNoId, FString::Printf( "object #%d ('%s') has an invalid id (%d)", i, *Object.Name, Object.Id ) );
+			Report.Error( EWorldIssueCode::InvalidId, WorldNoId, FString::Printf( "object #%d ('%s') has an invalid id (%d)", i, *Object.Name, Object.Id ), FString::Printf( "%d 番目のオブジェクト「%s」の番号 %d が正しくありません", i + 1, *Object.Name, Object.Id ) );
 			continue;
 		}
 		MaxId = Object.Id > MaxId ? Object.Id : MaxId;
@@ -649,14 +650,14 @@ TArray<FWorldIssue> NWorld::ValidateWorld( const FWorldDefinition& World, const 
 		{
 			if ( World.Objects[j].Id == Object.Id )
 			{
-				Report.Error( EWorldIssueCode::DuplicateId, Object.Id, FString::Printf( "the id %d is used by more than one object ('%s' and '%s')", Object.Id, *World.Objects[j].Name, *Object.Name ) );
+				Report.Error( EWorldIssueCode::DuplicateId, Object.Id, FString::Printf( "the id %d is used by more than one object ('%s' and '%s')", Object.Id, *World.Objects[j].Name, *Object.Name ), FString::Printf( "番号 %d を、「%s」と「%s」の両方が使っています", Object.Id, *World.Objects[j].Name, *Object.Name ) );
 				break;
 			}
 		}
 	}
 	if ( World.NextId <= MaxId )
 	{
-		Report.Warning( EWorldIssueCode::NextIdTooSmall, WorldNoId, FString::Printf( "NextId (%d) is not greater than the largest id in use (%d)", World.NextId, MaxId ) );
+		Report.Warning( EWorldIssueCode::NextIdTooSmall, WorldNoId, FString::Printf( "NextId (%d) is not greater than the largest id in use (%d)", World.NextId, MaxId ), FString::Printf( "次に使う番号 %d が、使用中のいちばん大きい番号 %d 以下です", World.NextId, MaxId ) );
 	}
 
 	// タグ規則
@@ -665,14 +666,14 @@ TArray<FWorldIssue> NWorld::ValidateWorld( const FWorldDefinition& World, const 
 		const FWorldCollisionRule& Rule = World.Settings.CollisionRules[i];
 		if ( Rule.Tag.TrimStartAndEnd().IsEmpty() )
 		{
-			Report.Error( EWorldIssueCode::EmptyRuleTag, WorldNoId, FString::Printf( "collision rule #%d has no tag", i ) );
+			Report.Error( EWorldIssueCode::EmptyRuleTag, WorldNoId, FString::Printf( "collision rule #%d has no tag", i ), FString::Printf( "当たり判定のルール %d にタグがありません", i + 1 ) );
 			continue;
 		}
 		for ( int32 j = 0; j < i; ++j )
 		{
 			if ( World.Settings.CollisionRules[j].Tag == Rule.Tag )
 			{
-				Report.Warning( EWorldIssueCode::ShadowedRule, WorldNoId, FString::Printf( "collision rule #%d for the tag '%s' never applies (rule #%d comes first)", i, *Rule.Tag, j ) );
+				Report.Warning( EWorldIssueCode::ShadowedRule, WorldNoId, FString::Printf( "collision rule #%d for the tag '%s' never applies (rule #%d comes first)", i, *Rule.Tag, j ), FString::Printf( "タグ「%s」のルール %d は使われません。先にあるルール %d が優先されます", *Rule.Tag, i + 1, j + 1 ) );
 				break;
 			}
 		}
@@ -687,11 +688,11 @@ TArray<FWorldIssue> NWorld::ValidateWorld( const FWorldDefinition& World, const 
 		}
 		if ( Object.Parent == Object.Id )
 		{
-			Report.Error( EWorldIssueCode::SelfParent, Object.Id, "the object is its own parent" );
+			Report.Error( EWorldIssueCode::SelfParent, Object.Id, "the object is its own parent", "自分自身が親になっています" );
 		}
 		else if ( World.FindObject( Object.Parent ) == nullptr )
 		{
-			Report.Error( EWorldIssueCode::MissingParent, Object.Id, FString::Printf( "the parent #%d does not exist", Object.Parent ) );
+			Report.Error( EWorldIssueCode::MissingParent, Object.Id, FString::Printf( "the parent #%d does not exist", Object.Parent ), FString::Printf( "親のオブジェクト #%d がありません", Object.Parent ) );
 		}
 	}
 	const NWorld::FWorldSpawnOrder Order = NWorld::ComputeSpawnOrder( World, false );
@@ -702,7 +703,7 @@ TArray<FWorldIssue> NWorld::ValidateWorld( const FWorldDefinition& World, const 
 		{
 			continue;   // 自分が親のものは、上で報告した
 		}
-		Report.Error( EWorldIssueCode::ParentCycle, Object.Id, "this object is part of a loop of parents, or hangs below one" );
+		Report.Error( EWorldIssueCode::ParentCycle, Object.Id, "this object is part of a loop of parents, or hangs below one", "親をたどると元に戻る、循環した親子関係に入っています" );
 	}
 
 	for ( const FWorldObject& Object : World.Objects )

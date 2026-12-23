@@ -347,30 +347,31 @@ uint64 FEditMesh::ComputeHash() const
 TArray<FEditMeshIssue> FEditMesh::Validate() const
 {
 	TArray<FEditMeshIssue> Issues;
-	const auto Add = [&]( bool bError, int32 Face, const FString& Message )
+	const auto Add = [&]( bool bError, int32 Face, const FString& Message, const FString& JapaneseMessage )
 	{
 		FEditMeshIssue Issue;
 		Issue.bError = bError;
 		Issue.Face = Face;
 		Issue.Message = Message;
+		Issue.JapaneseMessage = JapaneseMessage;
 		Issues.Add( Issue );
 	};
 
 	if ( Vertices.Num() > MaxVertices )
 	{
-		Add( true, -1, FString::Printf( "the mesh has %d vertices (the limit is %d)", Vertices.Num(), MaxVertices ) );
+		Add( true, -1, FString::Printf( "the mesh has %d vertices (the limit is %d)", Vertices.Num(), MaxVertices ), FString::Printf( "頂点が %d 個あります。%d 個以下にしてください", Vertices.Num(), MaxVertices ) );
 	}
 	if ( Faces.Num() > MaxFaces )
 	{
-		Add( true, -1, FString::Printf( "the mesh has %d faces (the limit is %d)", Faces.Num(), MaxFaces ) );
+		Add( true, -1, FString::Printf( "the mesh has %d faces (the limit is %d)", Faces.Num(), MaxFaces ), FString::Printf( "面が %d 個あります。%d 個以下にしてください", Faces.Num(), MaxFaces ) );
 	}
 	if ( Faces.IsEmpty() )
 	{
-		Add( false, -1, "the mesh has no faces (nothing is drawn, and a mesh collider has nothing to collide with)" );
+		Add( false, -1, "the mesh has no faces (nothing is drawn, and a mesh collider has nothing to collide with)", "面がないので、何も表示されず、当たり判定もありません" );
 	}
 	if ( !NMath::IsFinite( SmoothAngle ) || SmoothAngle < 0.0f || SmoothAngle > 180.0f )
 	{
-		Add( true, -1, "the smoothing angle must be between 0 and 180 degrees" );
+		Add( true, -1, "the smoothing angle must be between 0 and 180 degrees", "「平滑化角度」は 0 度から 180 度の間にしてください" );
 	}
 
 	int32 NumNonFinite = 0;
@@ -380,7 +381,7 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 	}
 	if ( NumNonFinite > 0 )
 	{
-		Add( true, -1, FString::Printf( "%d vertex position(s) are not finite numbers", NumNonFinite ) );
+		Add( true, -1, FString::Printf( "%d vertex position(s) are not finite numbers", NumNonFinite ), FString::Printf( "%d 個の頂点の位置が、数として扱えない値です", NumNonFinite ) );
 	}
 
 	for ( int32 i = 0; i < Materials.Num(); ++i )
@@ -388,20 +389,20 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 		const FEditMeshMaterial& Material = Materials[i];
 		if ( !NMath::IsFinite( Material.Tile ) || Material.Tile <= 0.0f )
 		{
-			Add( true, -1, FString::Printf( "material %d: the tile length must be greater than 0", i ) );
+			Add( true, -1, FString::Printf( "material %d: the tile length must be greater than 0", i ), FString::Printf( "マテリアル %d の「タイル幅」は 0 より大きくしてください", i ) );
 		}
 		if ( !NMath::IsFinite( Material.Offset.x ) || !NMath::IsFinite( Material.Offset.y ) )
 		{
-			Add( true, -1, FString::Printf( "material %d: the offset is not a finite number", i ) );
+			Add( true, -1, FString::Printf( "material %d: the offset is not a finite number", i ), FString::Printf( "マテリアル %d のオフセットが、数として扱えない値です", i ) );
 		}
 		if ( !NWorld::IsValidMaterialAssetPath( Material.MaterialAsset ) )
 		{
-			Add( true, -1, FString::Printf( "material %d: MaterialAsset must be a relative .gxmaterial or .gxmaterialinstance path", i ) );
+			Add( true, -1, FString::Printf( "material %d: MaterialAsset must be a relative .gxmaterial or .gxmaterialinstance path", i ), FString::Printf( "マテリアル %d に割り当てたマテリアルのパスが正しくありません", i ) );
 		}
 		// 追加材質効果の検証内容をmesh issueへ渡す。
 		for ( const FString& Issue : Material.Effect.Validate() )
 		{
-			Add( true, -1, FString::Printf( "material %d: %s", i, *Issue ) );
+			Add( true, -1, FString::Printf( "material %d: %s", i, *Issue ), FString::Printf( "マテリアル %d の材質効果: %s", i, *Issue ) );
 		}
 	}
 
@@ -413,7 +414,7 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 		const FEditMeshFace& Item = Faces[Face];
 		if ( Item.Indices.Num() < 3 )
 		{
-			Add( true, Face, FString::Printf( "face %d has %d vertices (it needs at least 3)", Face, Item.Indices.Num() ) );
+			Add( true, Face, FString::Printf( "face %d has %d vertices (it needs at least 3)", Face, Item.Indices.Num() ), FString::Printf( "面 %d の頂点が %d 個しかありません。3 個以上必要です", Face, Item.Indices.Num() ) );
 			++NumBrokenFaces;
 			continue;
 		}
@@ -431,28 +432,28 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 		}
 		if ( !bInRange )
 		{
-			Add( true, Face, FString::Printf( "face %d uses a vertex that does not exist", Face ) );
+			Add( true, Face, FString::Printf( "face %d uses a vertex that does not exist", Face ), FString::Printf( "面 %d が、存在しない頂点を使っています", Face ) );
 			++NumBrokenFaces;
 			continue;
 		}
 		if ( !IsFaceValid( Face ) )
 		{
-			Add( false, Face, FString::Printf( "face %d uses the same vertex twice (it is not drawn)", Face ) );
+			Add( false, Face, FString::Printf( "face %d uses the same vertex twice (it is not drawn)", Face ), FString::Printf( "面 %d は同じ頂点を 2 回使っているので、表示されません", Face ) );
 			continue;
 		}
 		if ( Item.Material < 0 )
 		{
-			Add( true, Face, FString::Printf( "face %d has a negative material number", Face ) );
+			Add( true, Face, FString::Printf( "face %d has a negative material number", Face ), FString::Printf( "面 %d のマテリアルの番号が負の値です", Face ) );
 		}
 		else if ( Item.Material >= NMath::Max( Materials.Num(), 1 ) )
 		{
-			Add( false, Face, FString::Printf( "face %d uses material %d, which does not exist (the default material is used)", Face, Item.Material ) );
+			Add( false, Face, FString::Printf( "face %d uses material %d, which does not exist (the default material is used)", Face, Item.Material ), FString::Printf( "面 %d のマテリアル %d がないので、既定のマテリアルを使います", Face, Item.Material ) );
 		}
 
 		const FVector3 Normal = ComputeFaceNormal( Face );
 		if ( Normal.IsNearlyZero() )
 		{
-			Add( false, Face, FString::Printf( "face %d has no area (it is not drawn properly)", Face ) );
+			Add( false, Face, FString::Printf( "face %d has no area (it is not drawn properly)", Face ), FString::Printf( "面 %d はつぶれていて、正しく表示されません", Face ) );
 			continue;
 		}
 		// 凸でない・ねじれた面は、扇形の三角形の向きが、面の向きと食い違う
@@ -470,7 +471,7 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 			}
 			if ( bTwisted )
 			{
-				Add( false, Face, FString::Printf( "face %d is not convex, or is twisted (split it into triangles)", Face ) );
+				Add( false, Face, FString::Printf( "face %d is not convex, or is twisted (split it into triangles)", Face ), FString::Printf( "面 %d はへこんでいるか、ねじれています。三角形に分けてください", Face ) );
 			}
 		}
 	}
@@ -481,7 +482,7 @@ TArray<FEditMeshIssue> FEditMesh::Validate() const
 	}
 	if ( NumUnused > 0 && NumBrokenFaces == 0 )
 	{
-		Add( false, -1, FString::Printf( "%d vertex(es) are not used by any face", NumUnused ) );
+		Add( false, -1, FString::Printf( "%d vertex(es) are not used by any face", NumUnused ), FString::Printf( "どの面にも使われていない頂点が %d 個あります", NumUnused ) );
 	}
 	return Issues;
 }

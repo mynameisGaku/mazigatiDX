@@ -1837,7 +1837,9 @@ void NWorldEditorUI::DrawInspector( FWorldEditorState& S )
 			SectionTitle( NEditorCulture::Text( "問題", "Problems" ) );
 			bShownHeader = true;
 		}
-		ImGui::TextColored( Issue.Severity == EWorldIssueSeverity::Error ? ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ) : ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ), "%s", UI_TEXT( Issue.Message ) );
+		ImGui::PushStyleColor( ImGuiCol_Text, Issue.Severity == EWorldIssueSeverity::Error ? ImVec4( 1.0f, 0.5f, 0.4f, 1.0f ) : ImVec4( 1.0f, 0.85f, 0.4f, 1.0f ) );
+		ImGui::TextWrapped( "%s", *NWorldEditorUI::GetIssueText( Issue ) );
+		ImGui::PopStyleColor();
 	}
 	if ( Object != nullptr && !Object->Extra.is_null() && !Object->Extra.empty() )
 	{

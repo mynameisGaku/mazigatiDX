@@ -5,6 +5,7 @@
 #include "Library/Core/Types/CString.h"
 #include "Library/DebugUI/Common/EditorCommon.h"
 #include "Library/DebugUI/Common/EditorCulture.h"
+#include "Library/DebugUI/Effect/EffectIssueText.h"
 #include "Library/DebugUI/World/WorldEditorInternal.h"
 #include "Library/DebugUI/World/WorldEditorMeshMaterialPanel.h"
 #include "Library/DebugUI/World/WorldEditorModelPreview.h"
@@ -174,7 +175,7 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 					continue;
 				}
 				bHasBindingIssue = true;
-				ImGui::TextWrapped( "%s", UI_TEXT( Issue ) );
+				ImGui::TextWrapped( "%s", *NDebugUI::GetEffectIssueText( Issue ) );
 			}
 			if ( bHasBindingIssue )
 			{
