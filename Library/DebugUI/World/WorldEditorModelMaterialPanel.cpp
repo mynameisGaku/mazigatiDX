@@ -103,11 +103,11 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 	bool bChanged = false;
 	// 入力を離して履歴を区切る印。
 	bool bInputEnded = false;
-	ImGui::SeparatorText( "Model material effect" );
+	ImGui::SeparatorText( NEditorCulture::Text( "材質効果", "Model material effect" ) );
 
 	if ( !EditedModel.MaterialEffect.IsSet() )
 	{
-		if ( ImGui::Button( "Add material effect (disabled)###ModelMaterialBinding" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "材質効果を追加（無効の状態で）###ModelMaterialBinding", "Add material effect (disabled)###ModelMaterialBinding" ) ) )
 		{
 			EditedModel.MaterialEffect = FWorldModelMaterialEffect();
 			bChanged = true;
@@ -116,14 +116,14 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 	}
 	else
 	{
-		if ( ImGui::Button( "Remove material effect###ModelMaterialBinding" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "材質効果を外す###ModelMaterialBinding", "Remove material effect###ModelMaterialBinding" ) ) )
 		{
 			EditedModel.MaterialEffect.Reset();
 			bChanged = true;
 			bInputEnded = true;
 		}
 		ImGui::SameLine();
-		if ( ImGui::Button( "Reset binding" ) )
+		if ( ImGui::Button( NEditorCulture::Text( "割り当てを初期値に戻す", "Reset binding" ) ) )
 		{
 			EditedModel.MaterialEffect = FWorldModelMaterialEffect();
 			bChanged = true;
@@ -133,7 +133,7 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 		{
 			// Reset後も有効な保存binding。
 			FWorldModelMaterialEffect& CurrentBinding = EditedModel.MaterialEffect.GetValue();
-			bChanged |= TrackModelMaterialInputEnd( ImGui::InputInt( "Material index", &CurrentBinding.MaterialIndex ), bInputEnded );
+			bChanged |= TrackModelMaterialInputEnd( ImGui::InputInt( NEditorCulture::Text( "マテリアルの番号", "Material index" ), &CurrentBinding.MaterialIndex ), bInputEnded );
 			if ( PreparedSurface.IsValid() )
 			{
 				// 現在選択できるslot一覧。
@@ -141,14 +141,14 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 				// 保存番号が実slot範囲にあるか。
 				const bool bIndexValid = CurrentBinding.MaterialIndex >= 0 && CurrentBinding.MaterialIndex < SurfaceData.Materials.Num();
 				// 不正番号を変更せずcombo見出しへ残す。
-				const FString SlotLabel = bIndexValid ? FString::Printf( "Slot %d", CurrentBinding.MaterialIndex ) : FString::Printf( "Invalid slot (%d)", CurrentBinding.MaterialIndex );
-				if ( ImGui::BeginCombo( "Choose material slot", UI_TEXT( SlotLabel ) ) )
+				const FString SlotLabel = bIndexValid ? FString::Printf( NEditorCulture::Text( "スロット %d", "Slot %d" ), CurrentBinding.MaterialIndex ) : FString::Printf( NEditorCulture::Text( "使えないスロット (%d)", "Invalid slot (%d)" ), CurrentBinding.MaterialIndex );
+				if ( ImGui::BeginCombo( NEditorCulture::Text( "スロットを選ぶ", "Choose material slot" ), UI_TEXT( SlotLabel ) ) )
 				{
 					// snapshotにあるslotだけを選択候補にする。
 					for ( int32 SlotIndex = 0; SlotIndex < SurfaceData.Materials.Num(); ++SlotIndex )
 					{
 						// 候補slotの表示名。
-						const FString Option = FString::Printf( "Slot %d", SlotIndex );
+						const FString Option = FString::Printf( NEditorCulture::Text( "スロット %d", "Slot %d" ), SlotIndex );
 						if ( ImGui::Selectable( UI_TEXT( Option ), CurrentBinding.MaterialIndex == SlotIndex ) )
 						{
 							CurrentBinding.MaterialIndex = SlotIndex;
@@ -159,7 +159,7 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 					ImGui::EndCombo();
 				}
 			}
-			bChanged |= TrackModelMaterialInputEnd( ImGui::Checkbox( "Two-sided", &CurrentBinding.bTwoSided ), bInputEnded );
+			bChanged |= TrackModelMaterialInputEnd( ImGui::Checkbox( NEditorCulture::Text( "両面", "Two-sided" ), &CurrentBinding.bTwoSided ), bInputEnded );
 			// 共通definition欄から返る入力終了を一時受けする。
 			bool bDefinitionInputEnded = false;
 			bChanged |= DrawMaterialEffectDefinitionPanel( CurrentBinding.Effect, State.TextureFiles, bDefinitionInputEnded );
@@ -178,9 +178,9 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 			}
 			if ( bHasBindingIssue )
 			{
-				ImGui::TextDisabled( "Use Reset binding to clear invalid saved binding types." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "「割り当てを初期値に戻す」で、正しくない保存内容を消せます。", "Use Reset binding to clear invalid saved binding types." ) );
 			}
-			ImGui::TextDisabled( "Model material effects use unlit LDR Alpha / Add rendering; lighting and bloom are not included." );
+			ImGui::TextWrapped( "%s", NEditorCulture::Text( "材質効果は照明を受けず、ブルームもかかりません。", "Model material effects use unlit LDR Alpha / Add rendering; lighting and bloom are not included." ) );
 
 			// root Model配置専用previewを引くkey。
 			FWorldEditorModelPreviewKey PreviewKey;
@@ -191,15 +191,15 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 			const bool bPreviewMatches = Preview != nullptr && Preview->bBuilt && SameModelSettings( EditedModel, Preview->Definition );
 			if ( !FoundObject->bEnabled )
 			{
-				ImGui::TextDisabled( "This Model object is disabled and has no active placement preview." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "このオブジェクトは無効なので、プレビューはありません。", "This Model object is disabled and has no active placement preview." ) );
 			}
 			else if ( Preview == nullptr || !Preview->bBuilt )
 			{
-				ImGui::TextDisabled( "The placement preview is waiting for its next update." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビューの更新を待っています。", "The placement preview is waiting for its next update." ) );
 			}
 			else if ( !bPreviewMatches )
 			{
-				ImGui::TextDisabled( "The placement preview will refresh from the latest saved settings." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "プレビューは、最新の設定でまもなく更新されます。", "The placement preview will refresh from the latest saved settings." ) );
 			}
 			else if ( !Preview->FailureReason.IsEmpty() )
 			{
@@ -209,24 +209,24 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 			{
 				// 専用個体の再生状態。
 				FModelMaterialEffectRenderer& Renderer = Preview->Animator.GetMaterialEffect();
-				ImGui::SeparatorText( "Placement preview transport" );
+				ImGui::SeparatorText( NEditorCulture::Text( "プレビューの再生", "Placement preview transport" ) );
 				ImGui::BeginDisabled( !FoundObject->bEnabled );
-				if ( ImGui::Button( "Play" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "再生", "Play" ) ) )
 				{
 					Renderer.Play();
 				}
 				ImGui::SameLine();
-				if ( ImGui::Button( "Pause" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "一時停止", "Pause" ) ) )
 				{
 					Renderer.Pause();
 				}
 				ImGui::SameLine();
-				if ( ImGui::Button( "Stop" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "停止", "Stop" ) ) )
 				{
 					Renderer.Stop();
 				}
 				ImGui::SameLine();
-				if ( ImGui::Button( "Restart" ) )
+				if ( ImGui::Button( NEditorCulture::Text( "最初から", "Restart" ) ) )
 				{
 					Renderer.Restart();
 				}
@@ -234,23 +234,23 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 				// 専用previewの再生状態。
 				const FMeshMaterialEffectPlayback::EEffectPlaybackState Playback = Renderer.GetPlaybackState();
 				// 停止を既定にして再生状態を表示名へ変換する。
-				const char* StateText = "Stopped";
+				const char* StateText = NEditorCulture::Text( "停止中", "Stopped" );
 				switch ( Playback )
 				{
-				case FMeshMaterialEffectPlayback::EEffectPlaybackState::Playing: StateText = "Playing"; break;
-				case FMeshMaterialEffectPlayback::EEffectPlaybackState::Paused: StateText = "Paused"; break;
-				case FMeshMaterialEffectPlayback::EEffectPlaybackState::Finished: StateText = "Finished"; break;
+				case FMeshMaterialEffectPlayback::EEffectPlaybackState::Playing: StateText = NEditorCulture::Text( "再生中", "Playing" ); break;
+				case FMeshMaterialEffectPlayback::EEffectPlaybackState::Paused: StateText = NEditorCulture::Text( "一時停止中", "Paused" ); break;
+				case FMeshMaterialEffectPlayback::EEffectPlaybackState::Finished: StateText = NEditorCulture::Text( "終わり", "Finished" ); break;
 				default: break;
 				}
 				ImGui::TextDisabled( "%s  %.3f s", StateText, Renderer.GetEffectTime() );
 			}
 			else if ( bChanged )
 			{
-				ImGui::TextDisabled( "Preview controls will refresh after this setting is saved." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "この設定が反映されると、再生の操作も更新されます。", "Preview controls will refresh after this setting is saved." ) );
 			}
 			else if ( CurrentBinding.Effect.Material.bEnabled && Preview != nullptr && !Preview->FailureReason.IsEmpty() )
 			{
-				ImGui::TextDisabled( "Playback controls are unavailable while the effect is not prepared." );
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( "材質効果の準備ができるまで、再生の操作は使えません。", "Playback controls are unavailable while the effect is not prepared." ) );
 			}
 		}
 	}
@@ -268,18 +268,18 @@ void NWorldEditorUI::DrawModelMaterialEffectPanel( FWorldEditorState& State, int
 				const int32 MaterialIndex = EditedModel.MaterialEffect.GetValue().MaterialIndex;
 				if ( MaterialIndex < 0 || MaterialIndex >= SurfaceData.Materials.Num() )
 				{
-					ImGui::TextColored( ImVec4( 1.0f, 0.55f, 0.4f, 1.0f ), "Material index %d is outside the %d available slot(s). The saved value is preserved.", MaterialIndex, SurfaceData.Materials.Num() );
+					ImGui::TextColored( ImVec4( 1.0f, 0.55f, 0.4f, 1.0f ), NEditorCulture::Text( "マテリアルの番号 %d は、使える %d 個のスロットにありません。保存した値は残します。", "Material index %d is outside the %d available slot(s). The saved value is preserved." ), MaterialIndex, SurfaceData.Materials.Num() );
 				}
 			}
 		}
 		else
 		{
-			ImGui::TextDisabled( "Static material information is pending or unavailable; it is prepared before viewport recording." );
+			ImGui::TextDisabled( "%s", NEditorCulture::Text( "マテリアルの情報を準備しているか、読み込めませんでした。", "Static material information is pending or unavailable; it is prepared before viewport recording." ) );
 		}
 	}
 	else
 	{
-		ImGui::TextDisabled( "Static material information is unavailable until the editor asset cache is ready." );
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "アセットの準備ができるまで、マテリアルの情報を表示できません。", "Static material information is unavailable until the editor asset cache is ready." ) );
 	}
 
 	if ( bChanged )
