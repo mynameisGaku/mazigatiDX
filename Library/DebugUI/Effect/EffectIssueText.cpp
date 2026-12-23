@@ -158,6 +158,19 @@ namespace
 		{ "Effect", "材質効果" },
 	};
 
+	bool HasAsciiLetter( const FString& Text )
+	{
+		for ( int32 Index = 0; Index < Text.Len(); ++Index )
+		{
+			const char Letter = Text[Index];
+			if ( ( Letter >= 'A' && Letter <= 'Z' ) || ( Letter >= 'a' && Letter <= 'z' ) )
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// 「Prefix 番号 Suffix」を「Label 番号」に直す。ファイルの番号は 0 から、画面の番号は 1 から数える
 	FString ReplaceNumbers( FString Text, const char* Prefix, const char* Suffix, const char* Label, int32 Count )
 	{
@@ -175,7 +188,8 @@ namespace
 
 FString NDebugUI::GetEffectIssueText( const FString& Message )
 {
-	if ( FString( NEditorCulture::Get() ) != "ja" )
+	// 項目名を含まない文は、そのまま使える。問題の多いメッシュでも、毎フレームの置き換えで重くしない
+	if ( FString( NEditorCulture::Get() ) != "ja" || !HasAsciiLetter( Message ) )
 	{
 		return Message;
 	}
