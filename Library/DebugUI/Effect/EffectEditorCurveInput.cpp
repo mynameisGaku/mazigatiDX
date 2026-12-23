@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "EffectEditorCurveInput.h"
+#include "EffectEditorCurveGraph.h"
 
 
 #include "Library/Core/Types/Numeric.h"
@@ -207,10 +208,6 @@ namespace
 	{
 		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "曲線の値が正しくありません。キーを消すか、初期値に戻してください。", "Curve data is invalid. Remove a key or reset this curve." ) );
 	}
-	if ( Curve.Keys.IsEmpty() )
-	{
-		ImGui::TextDisabled( NEditorCulture::Text( "キーなし: 寿命の間ずっと %.3g", "No keys: uses %.3g for the whole lifetime" ), DefaultValue );
-	}
 	if ( Curve.Keys.Num() > FEffectScalarCurve::MaxKeys )
 	{
 		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), NEditorCulture::Text( "最初の %d 個のキーだけを表示しています。", "Only the first %d keys are shown." ), FEffectScalarCurve::MaxKeys );
@@ -227,9 +224,27 @@ namespace
 			}
 		}
 	}
+	bool bGraphInputEnded = false; // グラフでの1回の操作が終わったか。
+	bChanged |= NEffectEditorUI::DrawScalarCurveGraph( Curve, DefaultValue, Minimum, Maximum, bGraphInputEnded );
+	if ( bGraphInputEnded && bInputEnded != nullptr )
+	{
+		*bInputEnded = true;
+	}
+	// 点を足してもグラフの位置がずれないように、グラフの下へ出す。
+	if ( Curve.Keys.IsEmpty() )
+	{
+		ImGui::TextDisabled( NEditorCulture::Text( "キーなし: 寿命の間ずっと %.3g", "No keys: uses %.3g for the whole lifetime" ), DefaultValue );
+	}
+	// 数値の欄は普段は畳む。直す必要があるキーは、すぐ消せるように必ず見せる。
+	bool bShowNumbers = !CurveIssues.IsEmpty();
+	if ( !bShowNumbers && !Curve.Keys.IsEmpty() )
+	{
+		const FString NumbersLabel = FString::Printf( NEditorCulture::Text( "数値で編集（%d 個）###CurveNumbers", "Edit as numbers (%d)###CurveNumbers" ), Curve.Keys.Num() );
+		bShowNumbers = ImGui::TreeNodeEx( *NumbersLabel, ImGuiTreeNodeFlags_NoTreePushOnOpen );
+	}
 	// 表示走査の後に削除するkey index。
 	int32 RemoveIndex = INDEX_NONE;
-	for ( int32 Index = 0; Index < NMath::Min( Curve.Keys.Num(), FEffectScalarCurve::MaxKeys ); ++Index )
+	for ( int32 Index = 0; bShowNumbers && Index < NMath::Min( Curve.Keys.Num(), FEffectScalarCurve::MaxKeys ); ++Index )
 	{
 		ImGui::PushID( Index );
 		// 編集中のscalar key。
@@ -282,13 +297,6 @@ namespace
 		Curve.Keys.RemoveAt( RemoveIndex );
 		bChanged = true;
 	}
-	// PlotLinesへ渡す曲線の64点標本。
-	float32 Samples[64];
-	for ( int32 Index = 0; Index < 64; ++Index )
-	{
-		Samples[Index] = Curve.Evaluate( static_cast<float32>( Index ) / 63.0f, DefaultValue );
-	}
-	ImGui::PlotLines( "##CurveGraph", Samples, 64, 0, nullptr, Minimum, Maximum, ImVec2( -1.0f, 42.0f ) );
 	ImGui::PopID();
 	return bChanged;
 }
@@ -359,13 +367,20 @@ bool NEffectEditorUI::DrawColorCurve( const char* Label, FEffectColorCurve& Curv
 	{
 		ImGui::TextColored( ImVec4( 1.0f, 0.65f, 0.3f, 1.0f ), "%s", NEditorCulture::Text( "色の曲線の値が正しくありません。キーを消すか、初期値に戻してください。", "Color curve data is invalid. Remove a key or reset this curve." ) );
 	}
-	if ( Curve.Keys.IsEmpty() )
-	{
-		ImGui::TextDisabled( "%s", NEditorCulture::Text( "キーなし: 寿命の間ずっと元の色", "No keys: uses white multiplier for the whole lifetime" ) );
-	}
 	if ( Curve.Keys.Num() >= FEffectColorCurve::MaxKeys )
 	{
 		ImGui::TextDisabled( "%s", NEditorCulture::Text( "色のキーは 32 個まで", "Maximum 32 color keys" ) );
+	}
+	bool bGraphInputEnded = false; // 色の帯での1回の操作が終わったか。
+	bChanged |= NEffectEditorUI::DrawColorCurveGraph( Curve, bGraphInputEnded );
+	if ( bGraphInputEnded )
+	{
+		Document.EndEditSession();
+	}
+	// 点を足しても帯の位置がずれないように、帯の下へ出す。
+	if ( Curve.Keys.IsEmpty() )
+	{
+		ImGui::TextDisabled( "%s", NEditorCulture::Text( "キーなし: 寿命の間ずっと元の色", "No keys: uses white multiplier for the whole lifetime" ) );
 	}
 	// 表示走査の後に削除するkey index。
 	int32 RemoveIndex = INDEX_NONE;

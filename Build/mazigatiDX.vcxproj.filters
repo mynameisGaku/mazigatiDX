@@ -187,6 +187,9 @@
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorAppearancePanel.cpp">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorCurveGraph.cpp">
+      <Filter>Library\DebugUI\Effect</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorCurveInput.cpp">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClCompile>
@@ -3250,6 +3253,9 @@
       <Filter>Library\DebugUI\Common</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Effect\EffectEditor.h">
+      <Filter>Library\DebugUI\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\DebugUI\Effect\EffectEditorCurveGraph.h">
       <Filter>Library\DebugUI\Effect</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Effect\EffectEditorCurveInput.h">

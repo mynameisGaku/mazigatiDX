@@ -131,6 +131,7 @@
     <ClCompile Include="..\Library\DebugUI\Common\ImGuiTexture.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditor.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorAppearancePanel.cpp" />
+    <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorCurveGraph.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorCurveInput.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorFlipbookPanel.cpp" />
     <ClCompile Include="..\Library\DebugUI\Effect\EffectEditorForceFieldPanel.cpp" />
@@ -1154,6 +1155,7 @@
     <ClInclude Include="..\Library\DebugUI\Common\ImGuiPropertyInspector.h" />
     <ClInclude Include="..\Library\DebugUI\Common\ImGuiTexture.h" />
     <ClInclude Include="..\Library\DebugUI\Effect\EffectEditor.h" />
+    <ClInclude Include="..\Library\DebugUI\Effect\EffectEditorCurveGraph.h" />
     <ClInclude Include="..\Library\DebugUI\Effect\EffectEditorCurveInput.h" />
     <ClInclude Include="..\Library\DebugUI\Effect\EffectEditorInternal.h" />
     <ClInclude Include="..\Library\DebugUI\Effect\EffectPreviewSurface.h" />
