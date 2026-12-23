@@ -232,6 +232,9 @@
     <ClCompile Include="..\Library\DebugUI\Material\MaterialEditorEditing.cpp">
       <Filter>Library\DebugUI\Material</Filter>
     </ClCompile>
+    <ClCompile Include="..\Library\DebugUI\Material\MaterialNodeText.cpp">
+      <Filter>Library\DebugUI\Material</Filter>
+    </ClCompile>
     <ClCompile Include="..\Library\DebugUI\Material\MaterialPreviewSurface.cpp">
       <Filter>Library\DebugUI\Material</Filter>
     </ClCompile>
@@ -3280,6 +3283,9 @@
       <Filter>Library\DebugUI\Log</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Material\MaterialEditor.h">
+      <Filter>Library\DebugUI\Material</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Library\DebugUI\Material\MaterialNodeText.h">
       <Filter>Library\DebugUI\Material</Filter>
     </ClInclude>
     <ClInclude Include="..\Library\DebugUI\Material\MaterialPreviewSurface.h">

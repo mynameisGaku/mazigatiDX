@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: MIT
 #include "MaterialEditor.h"
+#include "MaterialNodeText.h"
 
 #include "Library/Core/File/File.h"
 #include "Library/Core/Interfaces/Render/IDrawExecutor.h"
@@ -170,7 +171,7 @@ namespace
 	{
 		const auto IsListed = [&]( const FMaterialNodeInfo& Info, const char* Category )
 		{
-			return FString( Info.Category ) == Category && NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) && MatchesSearch( Info.Name, Search )
+			return FString( Info.Category ) == Category && NMaterialNodes::IsAvailable( Info.Kind, State.Definition.Domain ) && ( MatchesSearch( Info.Name, Search ) || MatchesSearch( NMaterialEditorUI::GetNodeText( Info.Kind ).JapaneseName, Search ) )
 				   && ( LinkSource == nullptr || FindLinkPin( Info, LinkSource->Kind ) >= 0 );
 		};
 		ImGui::SetNextItemWidth( -FLT_MIN );
@@ -207,6 +208,10 @@ namespace
 					OutKind = Info.Kind;
 					bPicked = true;
 				}
+				const FMaterialNodeText NodeText = NMaterialEditorUI::GetNodeText( Info.Kind );
+				ImGui::SetItemTooltip( "%s\n%s", NEditorCulture::Text( NodeText.JapaneseName, Info.Name ), NodeText.Description );
+				ImGui::SameLine();
+				ImGui::TextDisabled( "%s", NEditorCulture::Text( NodeText.JapaneseName, "" ) );
 			}
 			ImGui::TreePop();
 		}
@@ -791,6 +796,17 @@ namespace
 			Canvas.DrawText( ImVec2( Position.x + 10.0f, Position.y - 7.0f ), bLinked ? IM_COL32( 225, 228, 238, 255 ) : IM_COL32( 160, 165, 180, 255 ), FString::Printf( "%s (%s)", OutputPins[Pin].Name, NMaterial::ToString( OutputPins[Pin].Type ) ).GetData(), 12.0f );
 		}
 
+		// ピンの説明。線を引いている間は、つなぐ先が隠れないように出さない
+		if ( Canvas.IsHovered() && State.DragFromNode < 0 && ( HoverInputPin >= 0 || HoverResultPin >= 0 ) )
+		{
+			const FMaterialNode* HoverNode = Graph.FindNode( HoverInputNode );
+			const char* const PinName = HoverResultPin >= 0 ? OutputPins[HoverResultPin].Name : ( HoverNode != nullptr ? NMaterialNodes::GetInfo( HoverNode->Kind ).Pins[HoverInputPin].Name : "" );
+			if ( const char* Description = NMaterialEditorUI::GetPinDescription( PinName ); Description != nullptr )
+			{
+				ImGui::SetTooltip( "%s\n%s", PinName, Description );
+			}
+		}
+
 		// 操作
 		const bool bAddToSelection = ImGui::GetIO().KeyShift || ImGui::GetIO().KeyCtrl;
 		if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && Canvas.IsHovered() )
@@ -960,7 +976,7 @@ namespace
 			ImGui::OpenPopup( "##addnode" );
 		}
 		// ノードの種類が多いので、メニューが画面の高さいっぱいに伸びないようにする
-		ImGui::SetNextWindowSizeConstraints( ImVec2( 240.0f, 0.0f ), ImVec2( 240.0f, 460.0f ) );
+		ImGui::SetNextWindowSizeConstraints( ImVec2( 320.0f, 0.0f ), ImVec2( 320.0f, 460.0f ) );
 		if ( ImGui::BeginPopup( "##addnode" ) )
 		{
 			EMaterialNodeKind Kind = EMaterialNodeKind::Constant;
@@ -1049,6 +1065,10 @@ namespace
 		bool bChanged = false;
 		const FMaterialNodeInfo& Info = NMaterialNodes::GetInfo( Node->Kind );
 		ImGui::Text( NEditorCulture::Text( "%s（ノード %d）", "%s  (node %d)" ), Info.Name, Node->Id );
+		const FMaterialNodeText NodeText = NMaterialEditorUI::GetNodeText( Node->Kind );
+		ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+		ImGui::TextWrapped( "%s", NodeText.Description );
+		ImGui::PopStyleColor();
 		ImGui::Separator();
 		const bool bHasName = Node->Kind == EMaterialNodeKind::ScalarParameter || Node->Kind == EMaterialNodeKind::VectorParameter || Node->Kind == EMaterialNodeKind::ParameterCollectionScalar
 							  || Node->Kind == EMaterialNodeKind::ParameterCollectionVector || Node->Kind == EMaterialNodeKind::TextureSample || Node->Kind == EMaterialNodeKind::TextureSampleTiled || Node->Kind == EMaterialNodeKind::Mask;
@@ -1152,6 +1172,10 @@ namespace
 				}
 				Node->PinDefaults[Pin] = Value;
 				bChanged = true;
+			}
+			if ( const char* Description = NMaterialEditorUI::GetPinDescription( Info.Pins[Pin].Name ); Description != nullptr )
+			{
+				ImGui::SetItemTooltip( "%s", Description );
 			}
 		}
 		ImGui::Separator();
